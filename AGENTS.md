@@ -12,12 +12,15 @@ Z variants (verified by md5), so this is the "most stable Cofi".
 
 ## Architecture (how offsets resolve)
 
-- `Cofi/XPF/` — vendored opa334/XPF + ChOma + img4lib. The app links a **prebuilt**
-  `Cofi/XPF/output/ios/libxpf.dylib` (arm64 + arm64e, already committed).
-  Rebuild it with `make -C Cofi/XPF output/ios/libxpf.dylib` (macOS) or
-  `scripts/build-xpf-linux.sh` (Linux/theos).
-- `Cofi/libgrabkernel2/` — AlfieCG's kernelcache downloader (header + static lib)
-  used to fetch the device's kernelcache for XPF at runtime.
+- `Cofi/XPF/` — vendored opa334/XPF snapshot (the one upstream ships in
+  khanhduyokzz-sys/Z @ bcac0b9: no img4lib, `xpf_start_with_kernel_path(path)`
+  two-arg-era API) + ChOma. The app links a **prebuilt**
+  `Cofi/XPF/output/ios/libxpf.dylib` (arm64 + arm64e universal, committed).
+  CI rebuilds it every run from `Cofi/XPF/Makefile` (macOS runner).
+- Kernelcache for XPF is obtained **in-tree**: `Cofi/kpf/patchfinder.m`
+  `grab_kernelcache()` copies the preboot kernelcache via a vnode `v_data`
+  swap with a Cryptex file (no libgrabkernel2 dependency — that dir was
+  removed; never re-add it).
 - `Cofi/kexploit/offsets.m` — per-band offset tables:
   - 17.0–26.0.x: original Cofi tables (device-proven),
   - 16.0–16.7.x: Lara/FFKRW band (device-proven on iPhone 12 / 16.6),
@@ -47,11 +50,20 @@ for 18.4+ and 15/16 attach uses the direct port path).
 - Preserve extmod-counter zeroing (task `vm_extmod_statistics` hygiene) — the
   calibration + zero must run around every `task_for_pid` style attach.
 - Do not edit `ds.xcodeproj` by hand without keeping both targets (Cofi,
-  CofiVPhone) in sync.
-- The committed `libxpf.dylib` must be reproducible: `make -C Cofi/XPF output/ios/libxpf.dylib`
-  on macOS must produce a compatible dylib. CI rebuilds it every run.
+  CofiVPhone) in sync. NOTE: CI currently builds only the `Cofi` scheme;
+  CofiVPhone is built locally (its resign step depends on an embedded
+  provisioning setup).
+- The committed `libxpf.dylib` is rebuilt from source by CI every run
+  (arm64 + arm64e compiled separately from `src/xpf.c`, then lipo'd together).
+  `Cofi/kexploit/kexploit_opa334.m` defines `kx_xpaci` locally (xpaci.h only
+  supplies `__xpaci`/`gIsPACSupported` — do not import both wrappers again).
 
 ## CI
 
-`.github/workflows/build.yml`: macOS runner → builds libxpf.dylib, builds both
-targets (arm64+arm64e, no codesign), packages `Cofi.ipa`.
+`.github/workflows/build.yml`: macOS runner → builds libxpf.dylib, builds the
+Cofi target (arm64+arm64e, no codesign → ldid fake-sign), packages `Cofi.ipa`
+with fail-fast Info.plist/executable checks; the full build log is uploaded as
+an artifact even on failure. A good IPA is ~7.3 MB (app ~8.2 MB, universal
+arm64+arm64e, MinOS 15.0) with `Payload/Cofi.app/Info.plist` present —
+TrollStore "Parsing Error 302 / Unable to locate Info.plist" means the bundle
+was packaged from the wrong directory (fixed 2026-12-05).
