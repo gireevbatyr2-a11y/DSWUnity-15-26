@@ -77,3 +77,21 @@ an artifact even on failure. A good IPA is ~7.3 MB (app ~8.2 MB, universal
 arm64+arm64e, MinOS 15.0) with `Payload/Cofi.app/Info.plist` present —
 TrollStore "Parsing Error 302 / Unable to locate Info.plist" means the bundle
 was packaged from the wrong directory (fixed 2026-12-05).
+## 2026-12-05 16.6 crash (iPhone 13, bug_type 309) — root cause chain
+
+Both .ips crashes (`645d7431` then `d64912f8`, EXC_BAD_ACCESS at 0x1 in
+`early_kread` via `get_vnode_by_fd`) trace to the same chain:
+
+1. iOS 15/16 have no `/private/preboot/Cryptexes/OS/...RestoreVersion.plist`.
+   `open()` returned fd=-1.
+2. `get_vnode_by_fd(-1)` computed `ofiles + 8*(-1)` — a valid-range kernel
+   address — read garbage `fileproc` that passed a value-only guard, then
+   `kread64(fileproc + 0x10)` hit an address that failed `is_kaddr_valid`
+   inside `early_kread64` → intentional `*(int*)1 = 0` crash (SIGSEGV at 0x1).
+3. fix2 (build B89C5552): copysrc falls back to an app-owned file;
+   `get_vnode_by_fd` validates fd<0, self-proc anchor, and every read SOURCE
+   address; `grab_kernelcache` aborts cleanly on bad anchors.
+
+Lesson: value-only guards are not enough — `early_kread64` panics on the
+SOURCE address when it fails `is_kaddr_valid`. Every kread in the vnode path
+must have its source pre-validated.
