@@ -49,18 +49,43 @@ jobs:
 
       - name: Build Cofi (device)
         run: |
+          RC=0
           xcodebuild -project ds.xcodeproj -scheme Cofi -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            -derivedDataPath build build > build-cofi.log 2>&1
-          RC=$?
-          grep -E "error:|warning: Build" build-cofi.log || true
+            -derivedDataPath build build > build-cofi.log 2>&1 || RC=$?
+          grep -E "error:" build-cofi.log || true
           if [ $RC -ne 0 ]; then
             echo "xcodebuild failed with exit code $RC"
-            tail -60 build-cofi.log
+            tail -80 build-cofi.log
             exit $RC
           fi
           test -d build/Build/Products/Release-iphoneos/Cofi.app
+
+      - name: Build CofiVPhone (device)
+        run: |
+          RC=0
+          xcodebuild -project ds.xcodeproj -scheme CofiVPhone -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            -derivedDataPath build build > build-vphone.log 2>&1 || RC=$?
+          grep -E "error:" build-vphone.log || true
+          if [ $RC -ne 0 ]; then
+            echo "CofiVPhone failed with exit code $RC"
+            tail -80 build-vphone.log
+            exit $RC
+          fi
+          test -d build/Build/Products/Release-iphoneos/Cofi.app
+
+      - name: Upload build logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build-cofi.log
+            build-vphone.log
+          if-no-files-found: ignore
 
       - name: Package IPA
         run: |
