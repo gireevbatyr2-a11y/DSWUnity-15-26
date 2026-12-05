@@ -219,7 +219,7 @@ Code changes (fix3):
 
 ### The trigger — the 2026-12-05 13:50 crash logs
 
-The 2026-12-05 13:50 crash logs (iPhone 13 / 16.6) still showed the
+The 2026-12-05 13:50 crash logs (iPhone 12 (A14) / 16.6) still showed the
 same failure mode — `proc_self` fails on 16.x, `get_vnode_by_fd`/XPF never
 become usable, and the app dies at the intentional `0x1` crash inside
 `early_kread` (source address failing `is_kaddr_valid`).
@@ -279,5 +279,43 @@ p_fd 0xd8 / ofiles 0x20; cr_label 0x78 on all three; so_proto 0x18; fp_glob
 
 ### What still needs the device
 
-- iPhone 13 / 16.6 retest (fix3 IPA from CI).
+- iPhone 12 (A14) / 16.6 retest (fix3 IPA from CI).
+- iOS 15.x smoke test (A8-A11, arm64 and arm64e) — the cred bootstrap now needs no per-chip table.
 - 15.x smoke test (bands now rely on computed so_cred + proven proc values).
+
+### fix4 (2026-12-05 16:30 run): activation still failed — PAC was the killer
+
+The 16:30 run on the A14/16.6 device was a huge validation in disguise: the
+exploit, kernel base, allproc/XPF resolution, the vnode-swap kernelcache grab
+and the whole proc chain (socket-thread offsets t_tro=0x370, tro_proc=0x10 —
+KC-verified) all WORKED. But `patch_sandbox_ext` returned -1 and borrow
+printed `invalid self label=0x0`.
+
+Root cause: **`ucred.cr_label` is PAC-signed on arm64e device kernels.** The
+original Cofi code read it through `kread_ptr` (which runs the XPACI
+instruction — strips the signature). fix3 "hardened" `proc_get_cred_label`
+into a plain `kread64` + range check, and a PAC-signed label fails the
+0xffff-prefix range check → every path returned 0 → "invalid self
+label=0x0". The socket-cred bootstrap failed the same way (it also validated
+the label with a range check on the raw value).
+
+fix4 changes (all universal across arm64 + arm64e, iOS 15/16 chips):
+
+1. **Every pointer-field read in the bootstrap paths now goes through
+   `kread_ptr`/`kread_smrptr` (XPACI)** — `cr_label`, label per-policy slots,
+   `t_tro`, `tro_proc`, list links, proc candidates. XPACI is a no-op on
+   unsigned pointers, so arm64 devices are unaffected.
+2. **Socket-cred scan is now three-pass**: predicted offset → ±0x40 window →
+   **full struct socket scan (0x10..0x380)** validated by
+   `cr_uid == getuid()` + PAC-stripped valid label. This needs no so_cred
+   offset at all — it is chip/build-independent.
+3. **Proc scan is two levels deep** (socket → ptr → ptr → proc), which makes
+   proc_self independent of the exact `so_background_thread`/`t_tro` offsets
+   on every 15/16 build.
+4. `proc_find`/`proc_find_by_name` start from the **allproc head** when
+   `proc_self()` fails (post-XPF universality).
+5. `off_ucred_cr_label = 0x78` added to the 15.x bands (xnu-8019 computed:
+   cr_posix@0x18 + posix_cred 0x60 — same layout as 8796).
+6. Failure diagnostics: every early return in `patch_sandbox_ext` logs its
+   values (`no usable label`, `sandbox slot empty`, ext-set), and the cred
+   scan logs `uid_hits`/`label_hits` when exhausted.

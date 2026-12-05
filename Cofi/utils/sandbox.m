@@ -31,15 +31,19 @@ int patch_sandbox_ext(void) {
         // no proc_self/allproc needed at this stage of the chain.
         uint64_t cred = kutils_cred_for_sandbox_bootstrap();
         if (cred) {
-            label = kread64(cred + off_ucred_cr_label);
+            label = kread_ptr(cred + off_ucred_cr_label);
             printf("[sandbox] socket-cred bootstrap: cred=%#llx label=%#llx\n", cred, label);
         }
     }
-    if (!label || !is_kaddr_valid(label))
+    if (!label || !is_kaddr_valid(label)) {
+        printf("[sandbox] no usable label: proc=%#llx label=%#llx\n", proc, label);
         return -1;
+    }
     uint64_t sbx = label_get_sandbox(label);
-    if (!sbx || !is_kaddr_valid(sbx))
+    if (!sbx || !is_kaddr_valid(sbx)) {
+        printf("[sandbox] label ok (%#llx) but sandbox slot empty (sbx=%#llx)\n", label, sbx);
         return -1;
+    }
 
     struct sandbox_label sbx_lbl = {0};
     kreadbuf(sbx, &sbx_lbl, sizeof(struct sandbox_label));

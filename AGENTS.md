@@ -61,6 +61,11 @@ for 18.4+ and 15/16 attach uses the direct port path).
   kernelcache-verified A13 20G75 profile in `iOS-KernelExternal/vendor/darksword/offsets.m`.
 - **proc `p_fd` = 0xD0 on 16.x** (xnu-8796 computed + kfd + A13 KC profile),
   0xD8 on 15.2+, 0xE0 on 15.0/15.1. Never unify these.
+- **PAC rule (fix4, critical)**: `ucred.cr_label` is **PAC-signed on arm64e
+  device kernels** — every pointer-field read in the bootstrap paths
+  (`cr_label`, label per-policy slots, `t_tro`, `tro_proc`, list links) must
+  go through `kread_ptr`/`kread_smrptr` (XPACI), never plain `kread64` +
+  range check. XPACI is a no-op on arm64, so this is universal.
 - **Pre-17 sandbox bootstrap**: `patch_sandbox_ext` prefers
   `proc_get_cred_label(proc_self())` and falls back to the **socket-cred
   bootstrap** (`kutils_cred_for_sandbox_bootstrap`): socket→`so_cred`→ucred
@@ -93,7 +98,7 @@ an artifact even on failure. A good IPA is ~7.3 MB (app ~8.2 MB, universal
 arm64+arm64e, MinOS 15.0) with `Payload/Cofi.app/Info.plist` present —
 TrollStore "Parsing Error 302 / Unable to locate Info.plist" means the bundle
 was packaged from the wrong directory (fixed 2026-12-05).
-## 2026-12-05 16.6 crash (iPhone 13, bug_type 309) — root cause chain
+## 2026-12-05 16.6 crash (iPhone 12 (A14, iPhone13,2), bug_type 309) — root cause chain
 
 Both .ips crashes (`645d7431` then `d64912f8`, EXC_BAD_ACCESS at 0x1 in
 `early_kread` via `get_vnode_by_fd`) trace to the same chain:
