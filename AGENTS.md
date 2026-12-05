@@ -3,7 +3,11 @@
 ## What this is
 
 The Cofi/DSWUnity external app (Free Fire ESP, external attach via kernel r/w)
-extended to cover **iOS 15.0 – 26.0.1** with a single exploit engine: the in-tree
+extended to cover **iOS 15.0 – 26.0.1** with a single exploit engine
+**Work chronicle, donors, and case studies:** read `HISTORY.md` for the
+full history of what was done, why, which repos were used as donors (with
+links), and where work stopped.
+: the in-tree
 DarkSword kernel exploit (`Cofi/kexploit/`), which is a data-only socket bug —
 **no PAC/PPL bypasses are needed or used** on any version.
 
