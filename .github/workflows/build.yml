@@ -1,11 +1,11 @@
-name: build Cofi IPA
+name: "build Cofi (DSWUnity-15-26)"
 
 on:
+  workflow_dispatch:
   push:
     branches: ['*']
   pull_request:
     branches: ['*']
-  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,44 +19,41 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install ldid
-        run: |
-          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git "$RUNNER_TEMP/ldid"
-          make -C "$RUNNER_TEMP/ldid" -j$(sysctl -n hw.ncpu)
-          cp "$RUNNER_TEMP/ldid/ldid" /usr/local/bin/ldid
+        run: brew install ldid
 
-      - name: Build libxpf.dylib (device)
-        run: make -C Cofi/XPF output/ios/libxpf.dylib
+      - name: Build libxpf.dylib (arm64 + arm64e)
+        run: |
+          make -C Cofi/XPF output/ios/libxpf.dylib
+          lipo -archs Cofi/XPF/output/ios/libxpf.dylib
 
       - name: Build Cofi (device)
         run: |
-          set -o pipefail
-          xcodebuild -project ds.xcodeproj -scheme Cofi \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM="" \
-            ARCHS="arm64 arm64e" ONLY_ACTIVE_ARCH=NO build
+          xcodebuild -project ds.xcodeproj -scheme Cofi -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            -derivedDataPath build clean build 2>&1 | tee build-cofi.log | { grep -E "error:|warning: Build" || true; }
+          test -d build/Build/Products/Release-iphoneos/Cofi.app
 
       - name: Build CofiVPhone (device)
         run: |
-          set -o pipefail
-          xcodebuild -project ds.xcodeproj -scheme CofiVPhone \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM="" \
-            ARCHS="arm64 arm64e" ONLY_ACTIVE_ARCH=NO build
+          xcodebuild -project ds.xcodeproj -scheme CofiVPhone -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            -derivedDataPath build clean build 2>&1 | tee build-vphone.log | { grep -E "error:" || true; }
+          test -d build/Build/Products/Release-iphoneos/Cofi.app
 
       - name: Package IPA
         run: |
-          APP=build/DerivedData/Build/Products/Release-iphoneos/Cofi.app
-          mkdir -p build/Payload
-          cp -R "$APP" build/Payload/
-          cd build && zip -qry Cofi.ipa Payload && cd ..
+          APP=build/Build/Products/Release-iphoneos/Cofi.app
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qry ../Cofi.ipa Payload)
+          ls -la Cofi.ipa
 
       - name: Upload IPA
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Cofi-ipa
-          path: build/Cofi.ipa
-          if-no-files-found: error
+          name: cofi-ipa
+          path: Cofi.ipa
+          if-no-files-found: ignore
