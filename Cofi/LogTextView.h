@@ -11,6 +11,10 @@
 @interface LogTextView : UITextView
 @end
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void log_init(void);
 void log_clear_display(void);
 void log_write(const char *msg);
@@ -38,6 +42,9 @@ NSString * _Nullable log_most_recent_session_path(void);
 // even when no chain session is active, so the Contact email can ship live
 // context regardless of whether log_session_begin/end ran.
 NSString *log_inapp_buffer_snapshot(void);
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 // Mirror printf into the LogTextView ring buffer. Any TU that imports this
 // header gets its printf calls echoed both to stdout and to the in-app log.
