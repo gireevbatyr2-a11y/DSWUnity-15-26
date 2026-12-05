@@ -14,7 +14,7 @@
 #import "../kexploit/vnode.h"
 #import "../kexploit/kutils.h"
 #import "../LogTextView.h"
-#import "../kexploit/offsets.h"
+#import "../kexploit/offsets.h"#import "../kexploit/kexploit_opa334.h"
 static void hexdump_file(const char *path, size_t max_bytes) {
     FILE *f = fopen(path, "rb");
     if (!f) return;
@@ -103,7 +103,7 @@ int init_xpf(void) {
     
     NSString *kernelcache_path = [NSString stringWithFormat:@"%@%@", NSHomeDirectory(), @"/Documents/kc"];
     
-    if (xpf_start_with_kernel_path(kernelcache_path.fileSystemRepresentation) == 0) {
+    if (xpf_start_with_kernel_path(kernelcache_path.fileSystemRepresentation, NULL, NULL) == 0) {
         printf("Starting XPF with %s (%s)\n", kernelcache_path.fileSystemRepresentation, gXPF.kernelVersionString);
         clock_t t = clock();
 
@@ -127,6 +127,15 @@ int init_xpf(void) {
 
         uint32_t idx = 0;
         while (sets[idx] != NULL) idx++;
+        // Kernel-base-relative offsets for the iOS 15/16 attach fallback:
+        // allproc's offset is build-independent once resolved from the cache.
+        uint64_t allprocStatic = xpf_item_resolve("kernelSymbol.allproc");
+        if (allprocStatic && gXPF.kernelBase) {
+            g_kutils_allproc_base_offset = (uint32_t)(allprocStatic - gXPF.kernelBase);
+            printf("[xpf] allproc offset from base: 0x%x\n", g_kutils_allproc_base_offset);
+        } else {
+            printf("[xpf] allproc unresolved; attach falls back to socket-thread anchor\n");
+        }
 
         if (xpf_set_is_supported("sandbox")) {
             sets[idx++] = "sandbox";

@@ -10,7 +10,36 @@ extern bool cofi_aim_write_armed;
 
 #import <mach/mach.h>
 #import <mach-o/loader.h>
+#import <sys/sysctl.h>
+#import <sys/user.h>
 #import <math.h>
+// Resolve a process PID from userspace by exact executable-name match.
+// Works on every iOS version without any kernel struct offsets.
+static pid_t cofi_pid_for_name_userspace(const char *name)
+{
+    if (!name || !name[0]) return -1;
+    size_t length = 0;
+    if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, NULL, &length, NULL, 0) != 0)
+        return -1;
+    size_t count = length / sizeof(struct kinfo_proc);
+    if (count == 0) return -1;
+    struct kinfo_proc *procs = malloc(length);
+    if (!procs) return -1;
+    if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, procs, &length, NULL, 0) != 0) {
+        free(procs);
+        return -1;
+    }
+    pid_t found = -1;
+    for (size_t i = 0; i < count; i++) {
+        const char *comm = procs[i].kp_proc.p_comm;
+        if (comm[0] && strcmp(comm, name) == 0) {
+            found = procs[i].kp_proc.p_pid;
+            break;
+        }
+    }
+    free(procs);
+    return found;
+}
 
 extern kern_return_t mach_vm_deallocate(task_t task, mach_vm_address_t addr, mach_vm_size_t size);
 
@@ -48,19 +77,22 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     memset(_failedPages, 0, sizeof(_failedPages));
     memset(_writeSlots, 0, sizeof(_writeSlots));
 
-    _procAddress = proc_find_by_name([_targetProcessName UTF8String]);
+    // Primary: resolve the PID in userspace (sysctl kern.proc) and attach by
+    // PID. proc.p_name offsets are not cross-verified on iOS 15.x, so the
+    // kernel-side name walk is only a fallback.
+    pid_t targetPid = cofi_pid_for_name_userspace([_targetProcessName UTF8String]);
+    if (targetPid > 0) {
+        _procAddress = proc_find(targetPid);
+    }
+    if (!_procAddress || _procAddress == (uint64_t)-1) {
+        _procAddress = proc_find_by_name([_targetProcessName UTF8String]);
+    }
     if (!_procAddress || _procAddress == (uint64_t)-1) {
         printf("[DarkSwordMemoryProvider] process not found: %s\n", [_targetProcessName UTF8String]);
         return self;
     }
 
-    uint64_t procRo = kread64(_procAddress + off_proc_p_proc_ro);
-    if (!procRo || !is_kaddr_valid(procRo)) {
-        printf("[DarkSwordMemoryProvider] invalid proc_ro for %s\n", [_targetProcessName UTF8String]);
-        return self;
-    }
-
-    _taskAddress = kread_ptr(procRo + off_proc_ro_pr_task);
+    _taskAddress = proc_task(_procAddress);
     if (!_taskAddress || !is_kaddr_valid(_taskAddress)) {
         printf("[DarkSwordMemoryProvider] invalid task for %s\n", [_targetProcessName UTF8String]);
         return self;
@@ -399,6 +431,16 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     uint64_t currentAddr = address;
 
     [_stateLock lock];
+
+    // One-shot: after the first write cycle the target's vm_extmod counters
+    // are non-zero, so the extmod block can be located and zeroed (FFKRW-style).
+    static bool extmodDone = false;
+    if (!extmodDone) {
+        extmodDone = true;
+        if (cofi_extmod_zero_for_task(_taskAddress)) {
+            printf("[DarkSwordMemoryProvider] extmod counters zeroed for task 0x%llx\n", _taskAddress);
+        }
+    }
 
     while (remaining > 0) {
         uint64_t pageAddr = ds_page_align(currentAddr);
