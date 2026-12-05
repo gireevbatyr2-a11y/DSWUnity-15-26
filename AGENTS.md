@@ -122,3 +122,14 @@ entirely: the sandbox is patched first via the socket-cred bootstrap and the
 kernelcache is then copied with plain file I/O. The vnode path remains only
 as a fallback for 17+ (device-proven) and for the rare case where the direct
 open is still blocked.
+
+fix4+fix5 (2026-12-05 evening): after fix3 the "activation failed" state came
+from PAC-signed pointer fields (fix4 PAC-stripped every bootstrap read), and
+the kernel panic (bug_type 210, copy_validate "kaddr not in kernel") came from
+`is_kaddr_valid`'s loose prefix fallback accepting 0xFFFF...FF when the 15/16
+bands left VM_MIN/VM_MAX unset. fix5 sets the exact kernel VA window from
+xnu vm_param.h (VM_MAX fixed 0xFFFFFFFBFFFFFFFF; VM_MIN 0xFFFFFFDC00000000 for
+arm64e A12+, 0xFFFFFFE000000000 for arm64 A8-A11) and caps every fallback.
+**No PPL/PSC bypass is needed on 15/16** — DarkSword is data-only and never
+touches PPL-protected regions; panics of this class are our own bad addresses,
+not mitigations.

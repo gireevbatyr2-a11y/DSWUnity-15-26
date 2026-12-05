@@ -319,3 +319,91 @@ fix4 changes (all universal across arm64 + arm64e, iOS 15/16 chips):
 6. Failure diagnostics: every early return in `patch_sandbox_ext` logs its
    values (`no usable label`, `sandbox slot empty`, ext-set), and the cred
    scan logs `uid_hits`/`label_hits` when exhausted.
+### fix5 (2026-12-05 17:12 panic run): kernel panic eliminated — VM window was the hole
+
+Trigger: `panic-full-2026-12-05-171244.000` (iPhone 12 / 16.6, bug_type 210,
+`panic(cpu 1): copy_validate(0x16ddae1c8, 0xffffffffffffffff, 8) - kaddr not
+in kernel @copyio.c:184`). First **kernel** panic of the project.
+
+Root cause chain:
+1. fix4's cred bootstrap (`kutils_cred_from_socket` full-socket scan +
+   `label_get_sandbox`) reads pointers with `kread_ptr` (PAC-strip). A socket
+   field containing `0xFFFFFFFFFFFFFFFF` PAC-strips to itself (xpaci no-op),
+   and subsequent `+offset` arithmetic keeps the value inside `0xFFFF…`.
+2. `is_kaddr_valid` / `kutils_is_kernel_ptr` had **no VM window on 15/16**
+   (`VM_MIN/VM_MAX` were only set in the 17+ bands), so the loose fallback
+   (`0xfffff00000000000` prefix) **accepted `0xFFFF…FF`** as a kernel pointer.
+3. `early_kread64(-1)` passed the app-side guard → getsockopt with the
+   corrupted `inp_icmp6filt = -1` → kernel `copyout` → `copy_validate` panics
+   the kernel (the kernel's own window check is far stricter than our loose
+   fallback).
+
+Fix (all universal, arm64 + arm64e, 15.0–26.0.x):
+1. `offsets.m` 15+ band now sets the exact xnu kernel VA window
+   (`osfmk/mach/arm/vm_param.h`, XNU_KERNEL_PRIVATE, non-LARGE_MEMORY):
+   `VM_MAX = 0xFFFFFFFBFFFFFFFF` (fixed for all generations);
+   `VM_MIN = 0xFFFFFFDC00000000` for arm64e A12+ (KTRR/CTRR base, −144GiB) or
+   `0xFFFFFFE000000000` for arm64 A8-A11 (H8, −128GiB). Verified against the
+   paniclog: 16.6 zone metadata at `0xFFFFFFDC06B30000` sits just above
+   `VM_MIN`, and the 17.x device-proven band already used this pair.
+   M-series iPads keep their 17.4+ LARGE_MEMORY override.
+2. `krw.m` `is_kaddr_valid` and `kutils.m` `kutils_is_kernel_ptr` loose
+   fallbacks tightened to `[0xFFFFFFC000000000, 0xFFFFFFFBFFFFFFFF]` — they
+   can no longer accept `0xFFFF…FF` even if a future band forgets the window.
+3. With strict ranges the -1 pointer is rejected at the first check, so the
+   cred bootstrap returns 0 and the app logs a clean "activation failed"
+   instead of panicking the kernel.
+
+PPL/PSC note (user question): **no PPL/PSC bypass is needed on iOS 15/16 for
+this chain.** DarkSword is data-only: the sandbox patch touches ucred label
+slots, kalloc zone elements and file-cred paths — all normal kernel heap, not
+PPL-protected regions. Dopamine 3.x (17+) needs PPL work for other reasons
+(jitbox/pmap); its techniques are irrelevant here. If a future 15/16 path
+ever needs PPL, the donor is Dopamine2-roothide's libjailbreak (already in
+the repo donor set), not Dopamine 3.x.
+
+## 11. fix5 (2026-12-05 17:12 run): kernel panic — the VM window
+
+Trigger: `panic-full-2026-12-05-171244` (iPhone 12 / 16.6, bug_type 210):
+`panic(cpu 1): copy_validate(0x16ddae1c8, 0xffffffffffffffff, 8) - kaddr not
+in kernel @copyio.c:184`. The app no longer crashed — it panicked the KERNEL.
+
+### Root cause
+
+The cred bootstrap scanned every qword of the rw socket (`kread_ptr(sock +
+off)`); one of them is `0xFFFF…FF` (padding/sentinel fields in `struct
+socket`). `xpaci` leaves such a value unchanged, and with **no VM window set
+on the 15/16 bands** the loose `is_kaddr_valid` fallback
+(`addr & 0xfffff00000000000`) **accepted it**. The next
+`early_kread64`/`early_kwrite64` then pointed the ICMPv6 filter primitive at
+`-1`, and the kernel's own `copy_validate` — which is stricter than our
+fallback — panicked instead of returning an error.
+
+### The fix
+
+1. **`offsets.m` (15+ band):** set the exact kernel VA window from
+   `xnu-8019/8796 osfmk/mach/arm/vm_param.h` (arm64 non-LARGE_MEMORY):
+   `VM_MAX = 0xFFFFFFFBFFFFFFFF` (fixed); `VM_MIN = 0xFFFFFFDC00000000`
+   (arm64e, A12+ / KTRR-CTRR era, verified against the paniclog metadata
+   base `0xFFFFFFDC06B30000`) or `0xFFFFFFE000000000` (arm64 A8-A11, H8).
+   The 17.x/18/26 bands already set these; the 17.4 M-iPad override
+   (`0xFFFFFE0000000000`) is unchanged.
+2. **Loose fallbacks** in `is_kaddr_valid` (krw.m) and
+   `kutils_is_kernel_ptr`/`kutils_is_kernel_or_smr_ptr` (kutils.m) are now
+   capped at `[0xFFFFFFC000000000, 0xFFFFFFFBFFFFFFFF]` — `0xFFFF…FF` and
+   any userspace-looking value can never pass again even if a band forgot
+   the window.
+3. Effect: garbage pointer reads now fail the app-side check and the chain
+   aborts cleanly (like the fix3/fix4 failure paths) instead of panicking.
+
+### Why no PPL/PSC bypass is involved
+
+The user asked to borrow PPL/PSC bypasses from Dopamine 3.x if needed — none
+are needed on 15/16 for this chain. DarkSword is data-only: the cred
+bootstrap reads `so_cred`→`ucred`→`cr_label` and patches sandbox
+extension-set elements in normal kernel heap (zone elements, file cred,
+ucred label slots are not PPL-protected). PPL/CTRR/PSC matter only when
+touching page tables, code pages, or trust-cache structures — out of scope
+for the sandbox/attach path. If privileged-page work is ever needed on
+15/16, the donor is Dopamine2-roothide's libjailbreak (per-15.0/15.1 PPL
+path), not Dopamine 3.x (which targets 17+).
