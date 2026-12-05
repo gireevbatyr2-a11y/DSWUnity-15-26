@@ -145,6 +145,7 @@ originals for 17+).
 | fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | superseded by fix3 |
 | fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | (not recorded) | superseded by fix4; vnode path device-proven on A14/16.6 |
 | fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
+| fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
 
 ## 8. Where we stopped
 
