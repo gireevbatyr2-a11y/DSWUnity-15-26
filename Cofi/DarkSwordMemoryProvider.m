@@ -11,7 +11,6 @@ extern bool cofi_aim_write_armed;
 #import <mach/mach.h>
 #import <mach-o/loader.h>
 #import <sys/sysctl.h>
-#import <sys/user.h>
 #import <math.h>
 // Resolve a process PID from userspace by exact executable-name match.
 // Works on every iOS version without any kernel struct offsets.
