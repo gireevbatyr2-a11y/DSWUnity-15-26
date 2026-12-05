@@ -48,7 +48,10 @@ for 18.4+ and 15/16 attach uses the direct port path).
 - Never reintroduce PAC/PPL bypasses into the kernel-RW path — DarkSword is
   data-only; adding Titan/momentarius here is wrong by design.
 - Preserve extmod-counter zeroing (task `vm_extmod_statistics` hygiene) — the
-  calibration + zero must run around every `task_for_pid` style attach.
+  calibration + zero must run around every `task_for_pid` style attach.- `filedesc.fd_ofiles` is **0x20 on iOS 15/16** (SMR `fd_files*`, arrays inline;
+  Dopamine2 device-proven 15.2–16.6.9) and **0x28 on 17+** (Cofi original). The
+  16.6 SIGSEGV-at-0x1 crash (2026-12-05 .ips) came from using 0x28 on 16.6 —
+  the vnode swap then poisoned the autorelease pool. Never unify this value.
 - Do not edit `ds.xcodeproj` by hand without keeping both targets (Cofi,
   CofiVPhone) in sync. NOTE: CI currently builds only the `Cofi` scheme;
   CofiVPhone is built locally (its resign step depends on an embedded
