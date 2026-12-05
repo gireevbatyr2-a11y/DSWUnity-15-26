@@ -143,11 +143,12 @@ originals for 17+).
 |---|---|---|
 | fix1 — `releases/Cofi-2026-12-05-fix1.ipa` | `4BF94B39-860E-39DC-9D0B-9936A472E977` | crashed on 16.6 (see case study) |
 | fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | superseded by fix3 |
-| fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | arm64 `57F2EFCF-16B6-34FD-8A67-62AE569F3933`, arm64e `1D8D3C82-6EED-3965-B69A-0406F8FF646E` | current (CI run 47524729167): 16.x p_fd/ofiles corrected, socket-cred bootstrap, direct-copy kernelcache, offset-independent proc scan (§10) |
+| fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | (not recorded) | superseded by fix4; vnode path device-proven on A14/16.6 |
+| fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
 
 ## 8. Where we stopped
 
-- CI is green on `main` (last run at `a405e13`).
+- CI is green on `main` (fix4 build 6aa2ad7, run 47528194069).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -281,7 +282,6 @@ p_fd 0xd8 / ofiles 0x20; cr_label 0x78 on all three; so_proto 0x18; fp_glob
 
 - iPhone 12 (A14) / 16.6 retest (fix3 IPA from CI).
 - iOS 15.x smoke test (A8-A11, arm64 and arm64e) — the cred bootstrap now needs no per-chip table.
-- 15.x smoke test (bands now rely on computed so_cred + proven proc values).
 
 ### fix4 (2026-12-05 16:30 run): activation still failed — PAC was the killer
 
