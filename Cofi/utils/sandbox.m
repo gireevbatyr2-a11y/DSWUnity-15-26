@@ -22,7 +22,21 @@
 // This is almost same behavior with sandbox_extension_consume with r/w on root
 // Confirmed works on iPhone 14 Pro/17.2.1, iPhone SE3/26.0
 int patch_sandbox_ext(void) {
-    uint64_t label = proc_get_cred_label(proc_self());
+    uint64_t label = 0;
+    uint64_t proc = proc_self();
+    if (proc)
+        label = proc_get_cred_label(proc);
+    if (!label) {
+        // iOS 15/16 bootstrap: our cred hangs off the rw socket (so_cred) —
+        // no proc_self/allproc needed at this stage of the chain.
+        uint64_t cred = kutils_cred_for_sandbox_bootstrap();
+        if (cred) {
+            label = kread64(cred + off_ucred_cr_label);
+            printf("[sandbox] socket-cred bootstrap: cred=%#llx label=%#llx\n", cred, label);
+        }
+    }
+    if (!label || !is_kaddr_valid(label))
+        return -1;
     uint64_t sbx = label_get_sandbox(label);
     if (!sbx || !is_kaddr_valid(sbx))
         return -1;

@@ -142,16 +142,19 @@ originals for 17+).
 | build | LC_UUID | state |
 |---|---|---|
 | fix1 — `releases/Cofi-2026-12-05-fix1.ipa` | `4BF94B39-860E-39DC-9D0B-9936A472E977` | crashed on 16.6 (see case study) |
-| fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | current; awaiting device retest |
-| latest CI artifact `cofi-ipa` | rebuilt per run | green CI as of `a405e13` |
+| fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | superseded by fix3 |
+| fix3 — built from `git push` after `e0cf1e2`-era fix3 commits | see CI run `cofi-ipa` artifact | current: 16.x p_fd/ofiles corrected, socket-cred bootstrap, direct-copy kernelcache, offset-independent proc scan (§10) |
 
 ## 8. Where we stopped
 
 - CI is green on `main` (last run at `a405e13`).
-- fix2 is built and published in `releases/` but **not yet retested on the
-  iPhone 13 / iOS 16.6 device** — that is the immediate next step.
-- Expected device behaviour on 16.6: either successful exploit, or a clean
-  abort log from `grab_kernelcache` — never SIGSEGV at `0x1`.
+- fix2 was superseded by fix3 (below) before the device could be retested.
+- fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
+  flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
+  with plain file I/O → XPF → allproc → attach. The vnode→v_data swap and the
+  fd→vnode walk are now only fallbacks, never the primary path.
+- Expected device behaviour on 16.6: exploit succeeds end-to-end, or a clean
+  failure log naming the failed stage — never SIGSEGV at `0x1`.
 - Open questions parked:
   - VPhone target resign step depends on local provisioning (not CI-tested).
   - 15.0–15.1.1 band is source-derived (wh1te4ever 15.0), not yet
@@ -170,3 +173,111 @@ originals for 17+).
    tiebreaker.
 4. Keep every donor cross-check note inline as a comment next to the
    offset it justifies.
+
+## 10. fix3 (2026-12-05 evening): 15/16 architecture rework
+
+Donor discovery that drove it: the user's own `gireevbatyr2-a11y/iOS-KernelExternal`
+repo (private, cloned that evening) carries a **kernelcache-verified iOS 16.6
+profile for iPhone12,1 (20G75, A13)** plus per-chip 16.x thread overrides —
+and mainline-consistent generic bands. Cross-checked against kfd's
+iPhone13,3/16.6 table and three freshly computed xnu trees
+(8019.80.24, 8796.141.3, 10002.1.13 — offsetof dumps compiled on the Zo
+sandbox). Results:
+
+- **`fd_ofiles` on 16.x is 0x28, not 0x20.** The old “0x20 on all 15/16” rule
+  came from misreading Dopamine2 (its 0x20 was the 15.x-only value; Dopamine2
+  never sets p_fd at all). kfd (iPhone13,3 16.6: composite 0xF8 = 0xD0 + 0x28)
+  and the A13 KC profile both say 0x28. 15.x stays 0x20.
+- **`p_fd` on 16.x is 0xd0, not 0xd8** (xnu-8796.141.3 computed + kfd + KC).
+  17.x stays 0xd0 too; 15.0/15.1 = 0xE0, 15.2+ = 0xD8 (both proven).
+- **`so_cred` (struct socket) = 0x1d0** on 15.x/16.x (xnu-computed; ±0x40
+  runtime scan window). The cred of whoever opened the rw socket is OUR cred
+  — this gives the sandbox patch a bootstrap that needs no proc_self and no
+  allproc.
+
+Code changes (fix3):
+
+1. `kexploit/offsets.m` — 16.x band: p_fd 0xd0, fd_ofiles 0x28, so_cred,
+   cr_uid; A13 16.6 (20G75) t_tro override 0x370 (KC-verified); new
+   `off_socket_so_cred`/`off_ucred_cr_uid`/`off_proc_p_ucred` (15.0/15.1
+   p_ucred = 0xd8, zeroed again on 15.2+).
+2. `kexploit/kutils.m` — `kutils_proc_from_socket_scan()` (offset-independent
+   proc discovery: pcb scan → socket back-ptr scan → socket scan → one level
+   deeper; every candidate pid-validated, PAC-decoded via `xpaci`);
+   `kutils_cred_for_sandbox_bootstrap()` (so_cred ±0x40 scan, uid+label
+   validated); `kutils_proc_from_socket_thread()` now pid-validates;
+   `proc_get_cred_label()` guards every hop and handles the 15.0/15.1
+   direct-p_ucred layout; `proc_self()` order = socket-thread chain → socket
+   scan → allproc walk.
+3. `utils/sandbox.m` — `patch_sandbox_ext()` falls back to the socket-cred
+   bootstrap when proc_self yields no label (the pre-17 path).
+4. `kpf/patchfinder.m` — `grab_kernelcache()` copies the kernelcache with
+   plain file I/O when the sandbox is already escaped (primary 15/16 path;
+   the vnode swap is now the fallback on all versions).
+5. `ESPInstallerViewController.m` — on `gCofiIOSBelow17` the sandbox is
+   patched BEFORE `init_xpf`, so the kernelcache can be read sandbox-free.
+
+### The trigger — the 2026-12-05 13:50 crash logs
+
+The 2026-12-05 13:50 crash logs (iPhone 13 / 16.6) still showed the
+same failure mode — `proc_self` fails on 16.x, `get_vnode_by_fd`/XPF never
+become usable, and the app dies at the intentional `0x1` crash inside
+`early_kread` (source address failing `is_kaddr_valid`).
+
+### Donor that unlocked the design
+
+`gireevbatyr2-a11y/iOS-KernelExternal` (the user's own kernel-external
+library, vendored `vendor/darksword`) carries a **kernelcache-verified iOS
+16.6 profile** (20G75/iPhone12,1 A13 + 20G81/iPhone11,8 A12) and a
+**`procbysock()` offset-independent proc scan** (pcb → socket via backptr →
+socket → one level deeper), plus pid-validated proc candidates everywhere
+(`checkprocforpid`). Mainline opa334 Dopamine 3.x (ClearSword era) and
+`mmishaal/Dopamine2-roothide` were re-checked for the same ideas; neither
+ships static 16.x socket/cred tables.
+
+### New cross-validation method (xnu source compile)
+
+`offsetof` dumper compiled against the real trees — xnu-8019.80.24 (15.0/15.1
+era), xnu-8796.141.3 (16.6), xnu-10002.1.13 (17.0) — with `lck_mtx_t` = 16
+bytes (arm `opaque[2]`), `filedesc_flags_t` = uint8, `proc_hp` = 8 bytes,
+arm `waitq` = 40 bytes. The method reproduces every device-proven anchor
+(17.0: p_pid 0x60 / p_fd 0xd0 / ofiles 0x28 / cdir 0x48; 15.x: p_pid 0x68 /
+p_fd 0xd8 / ofiles 0x20; cr_label 0x78 on all three; so_proto 0x18; fp_glob
+0x10; fg_data 0x38).
+
+### Offsets corrected
+
+- **16.x `proc.p_fd` = 0xd0** (was 0xd8) — computed from xnu-8796.141.3 with
+  personas on, cross-checked against kfd's iPhone13,3 16.6 table
+  (`proc__p_fd__fd_ofiles` composite 0xF8) and the A13 20G75 kernelcache
+  profile. The old 0xd8 was a Dopamine2 darwin22 misread (Dopamine2 never
+  uses p_fd; its ofiles_start=0x20 base predates the 16.x SMR split).
+- **16.x `fd_ofiles` = 0x28** (was 0x20) — same two sources. The "0x20 on all
+  15/16" rule was wrong: 0x20 is 15.x only (8019 has no `fd_afterlast`); 8796
+  adds `fd_afterlast` + `fd_freefile` and the ofiles pointer lands at 0x28.
+- 16.x A13 16.6 `t_tro` = 0x370 (kernelcache-verified; generic A13 0x368
+  stays for 16.0-16.5).
+- 15.0/15.1: `proc.p_ucred` = 0xd8 (ucred still inside proc, pre-proc_ro).
+- New: `off_socket_so_cred` = 0x1d0 on 15.x/16.x (computed; ucred.cr_uid =
+  0x18, ucred.cr_label = 0x78 — model-validated on all three trees).
+
+### New code paths
+
+1. `kutils_cred_from_socket()` — socket->so_cred with a +/-0x40 scan window;
+   a candidate cred must have uid == getuid() and a valid kernel label
+   pointer. Feeds `patch_sandbox_ext()` when `proc_self()` yields nothing
+   (pre-17 bootstrap needs neither proc_self nor allproc).
+2. `kutils_proc_from_socket_scan()` — offset-independent self-proc discovery
+   (the procbysock idea). `proc_self()` order is now: pid-validated
+   socket-thread chain → socket scan → allproc walk.
+3. `grab_kernelcache()` — if the sandbox is already escaped, the kernelcache
+   is copied with plain file I/O (no vnode swap at all). The vnode swap
+   remains as fallback.
+4. `ESPInstallerViewController` — on iOS < 17 the sandbox is patched BEFORE
+   `init_xpf`, so the kernelcache read happens sandbox-free; XPF then
+   resolves allproc for the attach path.
+
+### What still needs the device
+
+- iPhone 13 / 16.6 retest (fix3 IPA from CI).
+- 15.x smoke test (bands now rely on computed so_cred + proven proc values).

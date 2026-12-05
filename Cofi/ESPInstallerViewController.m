@@ -21,6 +21,7 @@ extern uint64_t ModuleBase;
 #import "kexploit/kexploit_opa334.h"
 #import "kexploit/kutils.h"
 #import "kexploit/krw.h"
+#import "kexploit/xpaci.h"
 #import "kpf/patchfinder.h"
 #import "utils/sandbox.h"
 #import "TaskRop/RemoteCall.h"
@@ -391,6 +392,24 @@ static void DSAttachPulse(UIView *view) {
     }
 
     log_user("[ESP] Kernel r/w established, slide=0x%llx\n", g_kernel_slide);
+
+    // iOS 15/16: escape the sandbox BEFORE XPF. The socket-cred bootstrap
+    // needs neither proc_self nor allproc, and afterwards the kernelcache
+    // can be copied with plain file I/O (no vnode->v_data swap, no fragile
+    // fd->vnode walk). XPF then resolves allproc for the attach path.
+    if (gCofiIOSBelow17 && check_sandbox_var_rw() != 0) {
+        log_user("[ESP] 15/16 path: patching sandbox extensions before XPF...\n");
+        int sret = patch_sandbox_ext();
+        if (sret != 0) {
+            log_user("[ESP] patch_sandbox_ext failed (%d), trying borrow from SpringBoard\n", sret);
+            sret = borrow_sandbox_ext("SpringBoard");
+        }
+        if (sret != 0) {
+            log_user("[ESP] sandbox escape failed pre-XPF (%d), continuing (XPF may still work)\n", sret);
+        } else {
+            log_user("[ESP] sandbox escaped (pre-XPF)\n");
+        }
+    }
 
     ret = init_xpf();
     if (ret != 0) {

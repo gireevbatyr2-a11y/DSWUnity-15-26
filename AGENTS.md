@@ -53,16 +53,28 @@ for 18.4+ and 15/16 attach uses the direct port path).
   data-only; adding Titan/momentarius here is wrong by design.
 - Preserve extmod-counter zeroing (task `vm_extmod_statistics` hygiene) — the
   calibration + zero must run around every `task_for_pid` style attach.
-- **filedesc `fd_ofiles` = 0x20 on ALL iOS 15.x–16.x** (SMR `fd_files*` pointer;
-  Dopamine2, device-proven 15.2–16.6.9). The 17+ value 0x28 must NEVER leak into
-  the pre-17 bands — this was the iPhone 13 / 16.6 launch-crash bug (wrong base
-  → garbage vnode → v_data swap to a wild kernel address).
-- `get_vnode_by_fd` now validates every hop (ofiles base / fileproc / fp_glob /
+- **filedesc `fd_ofiles` band split (CORRECTED 2026-12-05, fix3)**: **0x20 on iOS
+  15.x only**, **0x28 on iOS 16.x AND 17+**. The old "0x20 on all 15/16" rule was
+  a misreading of Dopamine2 (whose base block covers 15.x; its 16.x code reads
+  `proc_ro`-based paths). Authoritative 16.x evidence: kfd `dynamic_info.h`
+  iPhone13,3/16.6 (`proc__p_fd__fd_ofiles = 0xF8` = p_fd 0xD0 + 0x28) and the
+  kernelcache-verified A13 20G75 profile in `iOS-KernelExternal/vendor/darksword/offsets.m`.
+- **proc `p_fd` = 0xD0 on 16.x** (xnu-8796 computed + kfd + A13 KC profile),
+  0xD8 on 15.2+, 0xE0 on 15.0/15.1. Never unify these.
+- **Pre-17 sandbox bootstrap**: `patch_sandbox_ext` prefers
+  `proc_get_cred_label(proc_self())` and falls back to the **socket-cred
+  bootstrap** (`kutils_cred_for_sandbox_bootstrap`): socket→`so_cred`→ucred
+  (predicted offset ±0x40 scan, validated by `cr_uid == getuid()` and a valid
+  label pointer). On 15/16 `proc_self` may be unavailable before XPF — the
+  cred path needs neither proc_self nor allproc.
+- **Pre-17 flow order**: on `gCofiIOSBelow17` the sandbox is patched BEFORE
+  `init_xpf` (ESPInstallerViewController.ensureKernelExploit); after the
+  escape, `grab_kernelcache` copies the kernelcache with plain file I/O
+  (direct path) and only falls back to the vnode `v_data` swap. The 17+
+  order (XPF first) is device-proven — do not reorder it.
+- `get_vnode_by_fd` validates every hop (ofiles base / fileproc / fp_glob /
   vnode) with `is_kaddr_valid` and returns 0 on garbage; `grab_kernelcache`
-  aborts cleanly if the fd vnode is 0. Keep these guards.- `filedesc.fd_ofiles` is **0x20 on iOS 15/16** (SMR `fd_files*`, arrays inline;
-  Dopamine2 device-proven 15.2–16.6.9) and **0x28 on 17+** (Cofi original). The
-  16.6 SIGSEGV-at-0x1 crash (2026-12-05 .ips) came from using 0x28 on 16.6 —
-  the vnode swap then poisoned the autorelease pool. Never unify this value.
+  aborts cleanly if the fd vnode is 0. Keep these guards.
 - Do not edit `ds.xcodeproj` by hand without keeping both targets (Cofi,
   CofiVPhone) in sync. NOTE: CI currently builds only the `Cofi` scheme;
   CofiVPhone is built locally (its resign step depends on an embedded
@@ -99,3 +111,9 @@ Both .ips crashes (`645d7431` then `d64912f8`, EXC_BAD_ACCESS at 0x1 in
 Lesson: value-only guards are not enough — `early_kread64` panics on the
 SOURCE address when it fails `is_kaddr_valid`. Every kread in the vnode path
 must have its source pre-validated.
+
+fix3 (2026-12-05 evening) removed the 15/16 dependence on this chain
+entirely: the sandbox is patched first via the socket-cred bootstrap and the
+kernelcache is then copied with plain file I/O. The vnode path remains only
+as a fallback for 17+ (device-proven) and for the rare case where the direct
+open is still blocked.

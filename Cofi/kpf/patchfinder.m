@@ -8,6 +8,9 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <xpf.h>
+#import <errno.h>
+#import <fcntl.h>
+#import <unistd.h>
 
 #import "patchfinder.h"
 #import "../kexploit/krw.h"
@@ -16,6 +19,7 @@
 #import "../LogTextView.h"
 #import "../kexploit/offsets.h"
 #import "../kexploit/kexploit_opa334.h"
+#import "../utils/sandbox.h"
 static void hexdump_file(const char *path, size_t max_bytes) {
     FILE *f = fopen(path, "rb");
     if (!f) return;
@@ -54,6 +58,34 @@ int grab_kernelcache(void)
     
     unlink(kc_copydst_path.UTF8String);
     
+    // Post-escape shortcut (iOS 15/16 path): once the sandbox is patched the
+    // kernelcache can be read with plain file I/O — no vnode swap, no proc
+    // anchor needed at all. If the direct open fails (perms), fall through
+    // to the vnode->v_data swap below.
+    if (check_sandbox_var_rw() == 0) {
+        int src_fd = open(kc_path.UTF8String, O_RDONLY);
+        if (src_fd >= 0) {
+            int dst_fd = open(kc_copydst_path.UTF8String, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (dst_fd >= 0) {
+                char buf[4096];
+                ssize_t n;
+                while ((n = read(src_fd, buf, sizeof(buf))) > 0)
+                    write(dst_fd, buf, n);
+                close(dst_fd);
+                close(src_fd);
+                if (is_kernelcache_valid(kc_copydst_path)) {
+                    printf("[kc] direct copy succeeded (sandbox-free)\n");
+                    return 0;
+                }
+                printf("[kc] direct copy produced invalid data, falling back to vnode swap\n");
+            } else {
+                close(src_fd);
+            }
+        } else {
+            printf("[kc] direct open failed (errno=%d), using vnode swap\n", errno);
+        }
+    }
+
     // iOS 15/16 have no /private/preboot/Cryptexes/OS - fall back to a file we own.
     // The open fd is only used as an anchor whose vnode->v_data gets temporarily
     // swapped to point at the kernelcache, so ANY readable file works.
