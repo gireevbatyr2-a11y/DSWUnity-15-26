@@ -14,7 +14,8 @@
 #import "../kexploit/vnode.h"
 #import "../kexploit/kutils.h"
 #import "../LogTextView.h"
-#import "../kexploit/offsets.h"#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/offsets.h"
+#import "../kexploit/kexploit_opa334.h"
 static void hexdump_file(const char *path, size_t max_bytes) {
     FILE *f = fopen(path, "rb");
     if (!f) return;
@@ -53,10 +54,34 @@ int grab_kernelcache(void)
     
     unlink(kc_copydst_path.UTF8String);
     
+    // iOS 15/16 have no /private/preboot/Cryptexes/OS - fall back to a file we own.
+    // The open fd is only used as an anchor whose vnode->v_data gets temporarily
+    // swapped to point at the kernelcache, so ANY readable file works.
     int kc_copysrc_fd = open(kc_copysrc_path.UTF8String, O_RDONLY);
+    if (kc_copysrc_fd == -1) {
+        printf("[kc] no Cryptex copysrc (%s), using our own file\n", kc_copysrc_path.UTF8String);
+        NSString *own_copysrc = [NSString stringWithFormat:@"%@/Documents/kc_copysrc", NSHomeDirectory()];
+        FILE *f = fopen(own_copysrc.UTF8String, "w");
+        if (f) { fputs("copysrc", f); fclose(f); }
+        kc_copysrc_path = own_copysrc;
+        kc_copysrc_fd = open(kc_copysrc_path.UTF8String, O_RDONLY);
+    }
     int kc_copydst_fd = open(kc_copydst_path.UTF8String, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     
+    if (kc_copysrc_fd == -1 || kc_copydst_fd == -1) {
+        printf("[-] grab_kernelcache: could not open copysrc/copydst (copysrc_fd=%d, dst_fd=%d)\n", kc_copysrc_fd, kc_copydst_fd);
+        if (kc_copysrc_fd != -1) close(kc_copysrc_fd);
+        if (kc_copydst_fd != -1) close(kc_copydst_fd);
+        return -1;
+    }
+    
     uint64_t kc_copysrc_vnode = get_vnode_by_fd(kc_copysrc_fd);
+    if (!is_kaddr_valid(kc_copysrc_vnode) || !is_kaddr_valid(kc_copysrc_vnode + off_vnode_v_data)) {
+        printf("[-] grab_kernelcache: copysrc vnode invalid (0x%llx)\n", kc_copysrc_vnode);
+        close(kc_copysrc_fd);
+        close(kc_copydst_fd);
+        return -1;
+    }
     uint64_t kc_copysrc_v_data = kread64(kc_copysrc_vnode + off_vnode_v_data);
     
     NSString *kc_folder_path = [NSString stringWithFormat:@"/private/preboot/%s%@", get_bootManifestHash(), @"/System/Library/Caches/com.apple.kernelcaches"];
@@ -66,9 +91,11 @@ int grab_kernelcache(void)
         printf("Failed to get kernelcache folder vnode: %s\n", kc_folder_path.UTF8String);
         return -1;
     }
-    uint64_t kc_vnode = vnode_get_child_vnode(kc_folder_vnode, "kernelcache", kread64(kc_copysrc_vnode + off_vnode_v_data));
+    uint64_t kc_vnode = vnode_get_child_vnode(kc_folder_vnode, "kernelcache", kc_copysrc_v_data);
     if(kc_vnode == -1) {
         printf("Failed to find kernelcache vnode by searching child vnode\n");
+        close(kc_copysrc_fd);
+        close(kc_copydst_fd);
         return -1;
     }
     
