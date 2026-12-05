@@ -130,3 +130,17 @@ DSWUnity is an external iOS overlay running completely outside the game process 
 
 ---
 *Generated & Handed off on 2026-09-19.*
+
+## 2026-12-05: iOS 15.0–16.7.x support merged (branch main)
+
+- `offsets.m`: added 15.0–15.8 and 16.0–16.7.x offset bands (kfd/libkfd dynamic_info,
+  Dopamine2 `info.c` bands, wh1te4ever ds15 for 15.0 inpcb-family). Version gate now 15.0–26.0.x.
+  `off_proc_p_task` (15.0/15.1 pre-proc_ro), `off_protosw_pr_input` (base discovery <17),
+  `off_task_can_transfer_memory_ownership` (Dopamine2 bands incl. jitbox adjust), smr_base 3 on 16.0–16.2.
+- Base discovery: proto-walk (rw socket → so_proto → pr_input → page-scan for Mach-O header)
+  when `gCofiIOSBelow17`; 17+ keeps the zv_name path.
+- `proc_self`/`proc_task`: allproc walk fallback on <17; direct `proc.task` read on 15.0/15.1.
+- `DarkSwordMemoryProvider`: PID attach via userspace sysctl (kern.proc) with
+  `proc_find_by_name` fallback (p_name unverified on 15.x); extmod zeroing one-shot
+  after first write (FFKRW-style candidate search bounded by can_transfer offset).
+- Deployment target lowered to 15.0; CI green (run 47502273547).
