@@ -18,6 +18,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify ChOma include symlink
+        run: |
+          CHOMA_INCLUDE="Cofi/XPF/external/ChOma/include/choma"
+          if [ -L "$CHOMA_INCLUDE" ]; then
+            echo "Symlink OK: $(ls -la "$CHOMA_INCLUDE")"
+          elif [ -f "$CHOMA_INCLUDE" ]; then
+            TARGET=$(cat "$CHOMA_INCLUDE")
+            rm "$CHOMA_INCLUDE"
+            ln -s "$TARGET" "$CHOMA_INCLUDE"
+          else
+            mkdir -p "$(dirname "$CHOMA_INCLUDE")"
+            ln -s ../src "$CHOMA_INCLUDE"
+          fi
+
+      - name: Select Xcode
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE_PATH"
+          xcodebuild -version
+
       - name: Install ldid
         run: brew install ldid
 
@@ -25,30 +45,39 @@ jobs:
         run: |
           make -C Cofi/XPF output/ios/libxpf.dylib
           lipo -archs Cofi/XPF/output/ios/libxpf.dylib
+          test -f Cofi/XPF/output/ios/libxpf.dylib
 
       - name: Build Cofi (device)
         run: |
           xcodebuild -project ds.xcodeproj -scheme Cofi -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            -derivedDataPath build clean build 2>&1 | tee build-cofi.log | { grep -E "error:|warning: Build" || true; }
-          test -d build/Build/Products/Release-iphoneos/Cofi.app
-
-      - name: Build CofiVPhone (device)
-        run: |
-          xcodebuild -project ds.xcodeproj -scheme CofiVPhone -configuration Release \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            -derivedDataPath build clean build 2>&1 | tee build-vphone.log | { grep -E "error:" || true; }
+            -derivedDataPath build build > build-cofi.log 2>&1
+          RC=$?
+          grep -E "error:|warning: Build" build-cofi.log || true
+          if [ $RC -ne 0 ]; then
+            echo "xcodebuild failed with exit code $RC"
+            tail -60 build-cofi.log
+            exit $RC
+          fi
           test -d build/Build/Products/Release-iphoneos/Cofi.app
 
       - name: Package IPA
         run: |
+          set -euo pipefail
           APP=build/Build/Products/Release-iphoneos/Cofi.app
+          test -f "$APP/Info.plist" || { echo "FATAL: Info.plist missing in app bundle"; exit 1; }
+          BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
+          test -f "$APP/$BIN" || { echo "FATAL: executable $BIN missing in app bundle"; exit 1; }
+          cp Cofi/XPF/output/ios/libxpf.dylib "$APP/libxpf.dylib"
+          ldid -S "$APP/$BIN"
+          find "$APP" -name "*.dylib" -exec ldid -S {} \;
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           mkdir -p ipa/Payload
           cp -R "$APP" ipa/Payload/
           (cd ipa && zip -qry ../Cofi.ipa Payload)
           ls -la Cofi.ipa
+          du -sh "$APP"
 
       - name: Upload IPA
         if: always()
@@ -56,4 +85,4 @@ jobs:
         with:
           name: cofi-ipa
           path: Cofi.ipa
-          if-no-files-found: ignore
+          if-no-files-found: error

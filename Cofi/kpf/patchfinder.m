@@ -103,7 +103,7 @@ int init_xpf(void) {
     
     NSString *kernelcache_path = [NSString stringWithFormat:@"%@%@", NSHomeDirectory(), @"/Documents/kc"];
     
-    if (xpf_start_with_kernel_path(kernelcache_path.fileSystemRepresentation, NULL, NULL) == 0) {
+    if (xpf_start_with_kernel_path(kernelcache_path.fileSystemRepresentation) == 0) {
         printf("Starting XPF with %s (%s)\n", kernelcache_path.fileSystemRepresentation, gXPF.kernelVersionString);
         clock_t t = clock();
 
