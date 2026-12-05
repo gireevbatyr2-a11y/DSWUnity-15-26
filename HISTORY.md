@@ -143,7 +143,7 @@ originals for 17+).
 |---|---|---|
 | fix1 — `releases/Cofi-2026-12-05-fix1.ipa` | `4BF94B39-860E-39DC-9D0B-9936A472E977` | crashed on 16.6 (see case study) |
 | fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | superseded by fix3 |
-| fix3 — built from `git push` after `e0cf1e2`-era fix3 commits | see CI run `cofi-ipa` artifact | current: 16.x p_fd/ofiles corrected, socket-cred bootstrap, direct-copy kernelcache, offset-independent proc scan (§10) |
+| fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | arm64 `57F2EFCF-16B6-34FD-8A67-62AE569F3933`, arm64e `1D8D3C82-6EED-3965-B69A-0406F8FF646E` | current (CI run 47524729167): 16.x p_fd/ofiles corrected, socket-cred bootstrap, direct-copy kernelcache, offset-independent proc scan (§10) |
 
 ## 8. Where we stopped
 
