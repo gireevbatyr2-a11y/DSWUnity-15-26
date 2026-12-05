@@ -48,7 +48,14 @@ for 18.4+ and 15/16 attach uses the direct port path).
 - Never reintroduce PAC/PPL bypasses into the kernel-RW path — DarkSword is
   data-only; adding Titan/momentarius here is wrong by design.
 - Preserve extmod-counter zeroing (task `vm_extmod_statistics` hygiene) — the
-  calibration + zero must run around every `task_for_pid` style attach.- `filedesc.fd_ofiles` is **0x20 on iOS 15/16** (SMR `fd_files*`, arrays inline;
+  calibration + zero must run around every `task_for_pid` style attach.
+- **filedesc `fd_ofiles` = 0x20 on ALL iOS 15.x–16.x** (SMR `fd_files*` pointer;
+  Dopamine2, device-proven 15.2–16.6.9). The 17+ value 0x28 must NEVER leak into
+  the pre-17 bands — this was the iPhone 13 / 16.6 launch-crash bug (wrong base
+  → garbage vnode → v_data swap to a wild kernel address).
+- `get_vnode_by_fd` now validates every hop (ofiles base / fileproc / fp_glob /
+  vnode) with `is_kaddr_valid` and returns 0 on garbage; `grab_kernelcache`
+  aborts cleanly if the fd vnode is 0. Keep these guards.- `filedesc.fd_ofiles` is **0x20 on iOS 15/16** (SMR `fd_files*`, arrays inline;
   Dopamine2 device-proven 15.2–16.6.9) and **0x28 on 17+** (Cofi original). The
   16.6 SIGSEGV-at-0x1 crash (2026-12-05 .ips) came from using 0x28 on 16.6 —
   the vnode swap then poisoned the autorelease pool. Never unify this value.
