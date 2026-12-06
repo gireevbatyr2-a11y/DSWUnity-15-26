@@ -408,3 +408,33 @@ unnormalized `RayDirection` (`kNormalizeDir=false`), the 45° anti-flag
 prediction and lead, and `ResolveAimBone` head-center/neck/chest selection.
 All four are ported; `GameOffsets.h` now carries `PlayerNeckNode 0x6A8` and
 `PlayerChestNode 0x6B0`.
+
+## BUG-033 — local ESP menu logs "running" but nothing appears (16.6, fix23b)
+
+**Manifest.** `chain-20261207-010658.log`: tap on the top-right ESP
+Configuration button logs `[MENU] routing: LOCAL menu`, `[ESPMenuLocal] window
+built`, `rows built`, `running — trigger + panel visible`, and
+`[MENU] initialize returned 0`; the user sees no menu at all. A second tap
+reports `state=2` and stops it, so the window object exists.
+
+**Evidence.** The app has `SceneDelegate` (scene-based lifecycle). The local
+menu created `[[UIWindow alloc] initWithFrame:...]` and called
+`makeKeyAndVisible` without assigning `windowScene`. On iOS 13+ a manually
+created window in a scene-based app is not attached to any `UIWindowScene`,
+so it is built, kept alive, and reports `hidden=NO`, but never reaches the
+screen. The `running — trigger + panel visible` message was printed before
+`esp_menu_local_show_panel`, so it only proved the objects existed.
+
+**Root cause.** Missing `window.windowScene` and no root view controller for
+the manually created window.
+
+**Fix (fix23c).** Attach the window to the foreground-active `UIWindowScene`,
+give it a transparent `rootViewController`, add the trigger/panel to
+`root.view`, and log `window/scene/panel/hidden/frame` from
+`esp_menu_local_show_panel` so the next run proves visibility.
+
+**Status.** FIXED-UNVERIFIED (needs the 16.6 device run).
+
+**Lesson.** In a scene-based app, every manually created `UIWindow` must be
+assigned to a connected `UIWindowScene` before `makeKeyAndVisible`; otherwise
+it is invisible with no exception and no error code.

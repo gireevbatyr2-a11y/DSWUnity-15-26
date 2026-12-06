@@ -170,11 +170,12 @@ originals for 17+).
 | fix20 — `releases/Cofi-2026-12-06-fix20.ipa` (CI run 47660888692) | arm64 `65DE0012-26F8-3DD4-9D61-F84D69DF445F` / arm64e `F0B4807F-027F-3FEA-9788-E3D03186FAE1` — local-menu main-thread hop (BUG-027/§26) + contact scrub + docs/RESOURCES.md registry |
 | fix21 — `releases/Cofi-2026-12-06-fix21.ipa` (CI run 47679882980) | arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e `50C468C5-48F5-38D2-9337-F672BA2A1F14` — universal 9/16-slot sandbox layout + iOS 18.6 `data.kalloc.128` zone fix (BUG-029/§27); build branch `fix/universal-ios17-26-sandbox-20261206` |
 | fix23 — `releases/BlackSword-2026-12-07-fix23.ipa` (CI run 47706082272) | arm64 `377175BD-5CB4-337C-99BF-AE4D21C79075` / arm64e `4B98110A-A76D-3294-B27E-42B17B29E317` — superseded by fix23b: silent-aim writer refresh, ESP menu panel feedback, extmod retry, BlackSword rebrand (BUG-030/031/032/§27) |
-| fix23b — `releases/BlackSword-2026-12-07-fix23b.ipa` (CI run 47706655667) | arm64 `82131D6F-CB8A-303D-9FE4-07B7D9FCDA25` / arm64e `FCBA3481-DF3B-3BC3-B5B8-C2FF4530C421` — **current**: donor-parity silent aim (unnormalized ray, 45° anti-flag, fused velocity, head/neck/chest bone center); supersedes fix23 |
+| fix23b — `releases/BlackSword-2026-12-07-fix23b.ipa` (CI run 47706655667) | arm64 `82131D6F-CB8A-303D-9FE4-07B7D9FCDA25` / arm64e `FCBA3481-DF3B-3BC3-B5B8-C2FF4530C421` — superseded by fix23c: donor-parity silent aim (unnormalized ray, 45° anti-flag, fused velocity, head/neck/chest bone center); supersedes fix23 |
+| fix23c — `releases/BlackSword-2026-12-07-fix23c.ipa` (CI run 47708642419) | arm64 `8432D826-E83D-3B79-9C2C-AB6247B11A4A` / arm64e `C7945394-632B-321C-BBDB-5EC4AE7FEA58` — **current**: local menu attached to the active `UIWindowScene` (BUG-033), live shot origin + pre-fire window for silent aim; supersedes fix23b |
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-07):** fix23b built and staged — `releases/BlackSword-2026-12-07-fix23b.ipa` (CI run 47706655667; arm64 `82131D6F-CB8A-303D-9FE4-07B7D9FCDA25` / arm64e `FCBA3481-DF3B-3BC3-B5B8-C2FF4530C421`). It adds donor-parity silent aim on top of fix23 (unnormalized ray, 45° anti-flag, fused PhysX+bone velocity, head/neck/chest bone center). It packages the silent-aim writer port, the ESP-menu panel feedback, the extmod retry, and the full BlackSword rebrand. Awaiting device retest on 16.6: install fix23b (not fix21 or fix23), enable Silent Aim, fire, and tap the top-right ESP Configuration button. Logs must show `[SILENT]`, `[MENU]`, and `[extmod] resolved`/`zeroed`. The fix21 18.6.2 sandbox test is still open; Jetsam 298 events remain informational (BUG-028).
+- **Current stop (2026-12-07):** fix23c built and staged — `releases/BlackSword-2026-12-07-fix23c.ipa` (CI run 47708642419; arm64 `8432D826-E83D-3B79-9C2C-AB6247B11A4A` / arm64e `C7945394-632B-321C-BBDB-5EC4AE7FEA58`). It fixes BUG-033 (local menu window was never attached to a `UIWindowScene`, so it logged "running" but was invisible) and adds live shot origin + pre-fire window to silent aim. The fix23b log confirmed extmod (`off=0x438`, `zeroed task=...`) and the kernel-rw transport on 16.6. Awaiting device retest: install fix23c (not fix21/fix23/fix23b), tap the top-right ESP Configuration button while BlackSword is foreground (the local menu cannot float over Free Fire on 16.6), enable Silent Aim, aim within 45° of the target, fire. Logs must show `[ESPMenuLocal] show panel: window=... scene=...` and `[SILENT] write ... ok=1`. The fix21 18.6.2 sandbox test is still open; Jetsam 298 events remain informational (BUG-028).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -1152,3 +1153,25 @@ four places that decide whether a silent shot actually lands:
 
 `GameOffsets.h` gained `PlayerNeckNode = 0x6A8` and `PlayerChestNode = 0x6B0`
 (OB55 donor values).
+
+### fix23c — menu scene attachment + live silent origin (2026-12-07)
+
+The fix23b device log (`chain-20261207-010658.log`) showed the local ESP menu
+building successfully but never appearing, and silent aim writing thousands
+of rays without a hit.
+
+- **Menu (BUG-033):** the app is scene-based; the manually created
+  `ESPMenuLocal` `UIWindow` was never attached to a `UIWindowScene`, so it was
+  invisible despite `hidden=NO` and `makeKeyAndVisible`. fix23c assigns the
+  foreground-active scene, adds a transparent root view controller, moves the
+  trigger/panel to `root.view`, and logs window/scene/panel state on show.
+- **Silent aim:** `HitInfoStartPosition` is now read from the live aim-info
+  object at write time (the donor's `WriteSilentDir` behaviour) instead of
+  trusting the last `Tick` snapshot; `IsPrepareAttack` now opens the fire
+  window alongside `UGCStartFiring`.
+- The log confirmed extmod works on this device:
+  `[extmod] zeroed task=... off=0x438` and
+  `[DarkSwordMemoryProvider] extmod counters zeroed for task ...`.
+- The log also confirmed the kernel-rw transport:
+  `[provider] transport=kernel-rw (proc->task->vm_map; no
+  task_for_pid/vm_read/vm_write)`.

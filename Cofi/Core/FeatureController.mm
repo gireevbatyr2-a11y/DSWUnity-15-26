@@ -144,11 +144,22 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
             return;
         }
     }
-    if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                           aimingInfo + GameOffsets::HitInfoRayDirection, dir)) {
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    if (ok) {
         gSilentWrites.fetch_add(1, std::memory_order_relaxed);
     } else {
         gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
+    }
+    static std::atomic<uint64_t> lastLogMs{0};
+    uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    uint64_t prev = lastLogMs.load(std::memory_order_relaxed);
+    if (nowMs - prev >= 1000 &&
+        lastLogMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
+        log_user("[SILENT] write info=0x%llx dir=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f) ok=%d\n",
+                 aimingInfo, dir.x, dir.y, dir.z,
+                 current.x, current.y, current.z, ok ? 1 : 0);
     }
 }
 
