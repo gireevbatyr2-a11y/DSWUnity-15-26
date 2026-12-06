@@ -662,3 +662,30 @@ fix10 changes:
 also carry the `com.apple.security.exception.iokit-user-client-class` list
 covering `IOSurfaceRoot`/`IOSurfaceRootUserClient` (and AGX* for GPU paths),
 or IOKit user clients are denied at runtime.
+
+## 17. fix11 (2026-12-06 12:16/12:19 runs): panics returned — fix9's window floor was wrong
+
+Two identical kernel panics (bug_type 210, `copy_validate(0x16…, 0xffffffad…,
+8) - kaddr not in kernel`) on iPhone 12/16.6: the first in the boot where the
+chain log never got written, the second in a fresh boot right after. The copy
+SOURCES (0xffffffa6664725f8, 0xffffffadf7f21448) are BELOW the kernel's real
+address floor (panic zone map starts 0xffffffdc195fc000) — the kernel rightly
+rejects them, so our validator must never have passed them. It did, because
+fix9 had lowered the 15/16 `VM_MIN_KERNEL_ADDRESS` to `0xFFFFFFA000000000`
+(the "data-heap submap" theory — disproven: anything the DarkSword primitive
+touches below 0xFFFFFFDC00000000 panics, exactly as `copy_validate` says).
+Garbage decoded ipc tables (0xffffffa6…) are decode failures, not a new
+readable region.
+
+fix11 changes:
+1. 15/16 band `VM_MIN_KERNEL_ADDRESS` restored to `0xFFFFFFDC00000000`
+   (xnu-8796/8019 vm_param non-large-memory floor; matches the device's own
+   zone map base). VM_MAX stays `0xFFFFFFFBFFFFFFFF`.
+2. `ipc_entry_lookup_for_task` pre-17 decode re-gated to `!gIsPACSupported`
+   only (decoded `is_table` now validated against the window; on 16.6 arm64e
+   the decode produced below-floor garbage, so the plain pointer read is the
+   correct path — as it was before fix9).
+
+Hard rule (supersedes the fix9 window note): on 15/16 the kernel floor is
+**0xFFFFFFDC00000000** — never lower it. Any decoded/derived pointer below
+that floor is a decode failure (log + reject), not "heap below kernel".
