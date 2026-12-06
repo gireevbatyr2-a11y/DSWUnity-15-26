@@ -529,7 +529,29 @@ static uint64_t sandbox_self_label(void) {
     return label;
 }
 
+static bool sandbox_unsandboxed_fastpath(void) {
+    // fix9b: when installed via TrollStore with our entitlements (no-container /
+    // platform-application) the process is not confined at all — a successful
+    // write-test under /var/mobile proves it. Skip all label/ext_set surgery in
+    // that case (an entitlement-installed process still has a cr_label, but its
+    // sandbox slot is empty, which the label-surgery paths would misread as
+    // failure).
+    const char *probe = "/var/mobile/.cofi_sbx_probe";
+    errno = 0;
+    int pfd = open(probe, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (pfd >= 0) {
+        close(pfd);
+        unlink(probe);
+        printf("[sandbox] unsandboxed fast-path: plain write to %s succeeded — no patch needed\n", probe);
+        return true;
+    }
+    return false;
+}
+
 int patch_sandbox_ext(void) {
+    if (sandbox_unsandboxed_fastpath())
+        return 0;
+
     uint64_t proc = proc_self();
     uint64_t label = proc ? proc_get_cred_label(proc) : 0;
     if (!label)

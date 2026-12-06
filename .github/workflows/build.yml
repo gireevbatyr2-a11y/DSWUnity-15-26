@@ -95,7 +95,7 @@ jobs:
           BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
           test -f "$APP/$BIN" || { echo "FATAL: executable $BIN missing in app bundle"; exit 1; }
           cp Cofi/XPF/output/ios/libxpf.dylib "$APP/libxpf.dylib"
-          ldid -S "$APP/$BIN"
+          ldid -S"Cofi/TrollStore.entitlements" "$APP/$BIN"
           find "$APP" -name "*.dylib" -exec ldid -S {} \;
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           mkdir -p ipa/Payload

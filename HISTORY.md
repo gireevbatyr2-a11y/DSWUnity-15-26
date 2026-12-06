@@ -573,3 +573,55 @@ band). Its feature layer (`kexploit/pe/rc.m`) shows the overlay pattern used
 on 16.x ("freaky dog" overlay via SpringBoard remote calls). Porting the
 iOS16 init path is the next dedicated task; until then 16.6 runs with the
 local overlay and full memory access.
+
+## 15. fix9 (2026-12-06 11:36 run): kobject resolution unblocked — ipc table decode + window
+
+Log (iPhone 12 / 16.6): exploit → sandbox escape (iOS16 dedicated path) →
+kernelcache copy → XPF all green; the SpringBoard channel died at the first
+`task_get_ipc_port_kobject` with `[kutils] ipc table rejected … value=
+0xffffffa6660b0020`. The rejection was ours, not the kernel's:
+
+- On 16.x `ipc_space.is_table` is an SMR pointer stored **kalloc-array
+  encoded** (pe_main.js `#getSpaceTable` → `#kallocArrayDecodeAddr`,
+  unconditionally — no PAC gate). The decoded table is a pointer into the
+  kernel **data-heap submap**, which lives *below* the static kernel region:
+  `0xffffffa6660b0000` on this device.
+- Our `ipc_entry_lookup_for_task` decoded only when `!gIsPACSupported`
+  (17+/26 era logic), so on arm64e/16.6 the raw encoded value hit the
+  validator and was rejected. The 18.4-era init then aborted at the dummy
+  thread hop.
+- Second validator hole: the 15/16 window started at 0xFFFFFFDC00000000,
+  which cannot ever accept the data-heap submap.
+
+fix9 changes:
+
+1. `ipc_entry_lookup_for_task` decodes whenever `!gIsPACSupported ||
+   gCofiIOSBelow17` (pe_main parity; 17+ unchanged, still PAC-native reads).
+2. 15/16 band `VM_MIN_KERNEL_ADDRESS = 0xFFFFFFA000000000` (covers the data
+   heap with margin; 0xFFFF…FF and userspace stay rejected; VM_MAX unchanged).
+3. TaskRop init pre-17 fixes (lara/KeepSword proven constants for xnu-8796):
+   - task-side threads queue head = **0x58** (off_task_threads_next 0x350 is
+     the *thread-side* link on 16.x — it was being misused as the head);
+   - the thread walk now stops at the queue head (`next == task+0x58`) —
+     the 16.x list is circular, the 18.4-era loop misread the head as a thread;
+   - `dummyThreadTro` read via `kread_ptr` (PAC) — the last plain-kread64
+     pointer field in the init path.
+4. TrollStore entitlements (`Cofi/TrollStore.entitlements`: no-container,
+   platform-application, storage grants, SB/backboardd mach-lookup) embedded
+   by CI (`ldid -S` → `ldid -S"TrollStore.entitlements"`), plus an
+   **unsandboxed fast-path** first thing in `patch_sandbox_ext`: a plain
+   write-test under /var/mobile; when it succeeds (entitlement-installed) all
+   label/ext_set surgery is skipped — an entitlement process has an empty
+   sandbox slot that the surgery paths would misread as failure. On 17+ the
+   entitlement set is inert (sideload resigns drop/replace it; runtime
+   behavior is identical because the escape is done by the kernel path either
+   way).
+5. `cofi sbx probe` folder stays empty by design now: the fix7 iOS16 escape
+   succeeds on the first try and only the *fallback* probing writes dumps.
+
+Next device test expectation: the SpringBoard channel either completes
+(kobject → thread walk → EXC_GUARD) or the log now names the exact next hop
+(exception-port setter verification / first-exception wait). Even a failure
+there is progress: the 16.x channel port (lara `initRemoteCallForProcessIOS16`
++ stack-TRO-swap setter) is queued as the dedicated milestone, and until it
+lands 15/16 still run with the local overlay + full memory attach.
