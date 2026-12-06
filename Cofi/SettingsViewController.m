@@ -276,7 +276,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     _sectionRows = @[@[
         SettingsRow(nil, nil, @"Version", nil, version, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Build", nil, build, SettingsRowKindInfo, nil),
-        SettingsRow(nil, nil, @"Bundle ID", nil, bundle.bundleIdentifier ?: @"Ds.blacksword.Esp", SettingsRowKindInfo, nil),
+        SettingsRow(nil, nil, @"Bundle ID", nil, bundle.bundleIdentifier ?: @"com.blacksword.esp", SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"iOS System", nil, UIDevice.currentDevice.systemVersion, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Device Model", nil, UIDevice.currentDevice.model, SettingsRowKindInfo, nil),
     ]];
