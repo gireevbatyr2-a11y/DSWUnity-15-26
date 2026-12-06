@@ -387,3 +387,18 @@ empty) — the maintainer re-adds their own contact in
   `transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)`.
   A repo-wide grep must stay clean of `task_for_pid` / `vm_read` / `vm_write`
   calls in the game I/O path.
+
+fix23c/fix23d (2026-12-07): the fix23b device log showed the local ESP menu
+logging `running — trigger + panel visible` while nothing appeared. The app is
+scene-based (`SceneDelegate`); a manually created `UIWindow` that is never
+assigned to a connected `UIWindowScene` is invisible even with
+`makeKeyAndVisible` and `hidden=NO`. **Rule: every manually created window in
+this app must set `window.windowScene` to the foreground-active scene (and get
+a transparent root VC) before showing.** On 16.6 the local menu lives in the
+BlackSword app process, so it only appears while BlackSword is foreground; it
+cannot float over Free Fire (the SB-hosted menu is 17+-only by fix18).
+Silent aim now reads `HitInfoStartPosition` from the live aim-info at write
+time and opens the fire window on `IsPrepareAttack` too. fix23d adds a
+once-per-second `[SILENT] write info=... dir=... cur=... ok=...` line: use it
+to tell a failed provider write (`ok=0`) from the game overwriting the ray
+(`cur` never tracks `dir`) from a fire-window/offset problem.
