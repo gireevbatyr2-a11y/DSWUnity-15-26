@@ -152,7 +152,7 @@ originals for 17+).
 | fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | `00360900-E01F-0000-0000-000000000000` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
 | fix10 — `releases/Cofi-2026-12-06-fix10.ipa` (CI run 47631664971) | (not recorded) | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
 | fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | `00440900-E01F-0000-0000-000000000000` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
-| fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) |
+| fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) || fix13 — `releases/Cofi-2026-12-06-fix13.ipa` (CI run TBD) | TBD | current: task.map=0x28 on 15/16 bands + t1sz_boot propagated from XPF for the pre-17 kalloc-array decode (§19) |
 
 ## 8. Where we stopped
 
@@ -734,3 +734,32 @@ sandbox escaped, kernelcache copied, XPF done), then Step 4 printed
 "Memory provider not ready" while the game WAS running. fix12 makes the
 failure reason visible and the matching robust; the next run log names
 the exact failing hop and the game's real p_comm.
+
+## 19. fix13 (2026-12-06 13:19 run): FreeFire resolved — two decode bugs remained
+
+The 13:19 chain log proved fix12's provider visibility worked end to end:
+`[provider] sysctl match: pid=413 comm='FreeFire'` → proc → proc_task all
+resolved. Two new failures surfaced, both decode-related:
+
+1. **`invalid vm_map for FreeFire (task=… map=0x4922000000)`** — the 15.x/16.x
+   bands never assigned `off_task_map`, so the provider read `task + 0` (the
+   task lock word). Donor value `0x28` (iOS-KernelExternal darksword
+   `offsets.m`, KC-verified for 16.6 T8101; Dopamine2 uses 0x28 across 15.x)
+   is now set in both bands.
+
+2. **`ipc table unresolvable pre-17: raw=0xffffffa65d7c4026 … t1sz=0x0`** —
+   `t1sz_boot` was still 0 when the SpringBoard channel decoded the ipc table
+   (XPF had resolved T1SZ_BOOT=0x19 seconds earlier but nothing propagated it
+   into the global). With t1sz=0 the kalloc-array decode used `1<<63` as the
+   zone mask instead of `1<<(64-25-1)` and produced garbage below the kernel
+   floor. The real decode of `0xffffffa65d7c4026` with t1sz=0x19 is
+   `0xFFFFFFE65D7C4000` — a perfectly normal general-kheap address inside
+   `[0xFFFFFFDC, 0xFFFFFFFB]`. fix11's "data heap below the floor" theory was
+   wrong: the encoded pointer's bit-38 flip lifts it back into the window.
+   fix13 resolves `kernelConstant.T1SZ_BOOT` from XPF after `xpf_start_with_kernel_path`
+   and stores it in `t1sz_boot` (falling back to the band defaults), so the
+   donor-exact decode (`|= 0xFFFFFF8000000000` on non-PAC, then the zone-mask
+   dance) works on 15/16.
+
+With both fixed the 16.6 SpringBoard EXC_GUARD channel should resolve the
+dummy-thread kobject, and the provider should attach. 17+ paths untouched.

@@ -195,3 +195,14 @@ up to 40 process names, matching is exact→case-insensitive→substring both
 ways, and the resolution retries 3×. If a future log says "no sysctl match",
 read the dumped names — the game's real p_comm is right there; do not
 hardcode guesses, extend the candidate list from the log.
+
+fix13 (2026-12-06 13:19 run): two decode bugs. (1) The 15.x/16.x bands never
+set `off_task_map` — provider read task+0 (lock word) as the vm_map. It is
+0x28 (donor KC-verified). (2) `t1sz_boot` was 0 during the pre-17 ipc-table
+decode even though XPF had just resolved T1SZ_BOOT=0x19 — nothing propagated
+it. With t1sz=0 the kalloc-array decode used 1<<63 as zone mask → garbage
+below the kernel floor; with t1sz=0x19, raw 0xffffffa65d7c4026 decodes to
+0xFFFFFFE65D7C4000 (a normal general-kheap address — the encoded pointer's
+bit-38 flip lifts it into the window). `init_xpf` now resolves
+`kernelConstant.T1SZ_BOOT` into the global after XPF starts. Do NOT widen the
+kernel VA floor for "data heap" — that theory was wrong; fix the decode.

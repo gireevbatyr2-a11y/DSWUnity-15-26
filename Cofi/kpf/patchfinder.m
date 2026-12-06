@@ -195,6 +195,16 @@ int init_xpf(void) {
         } else {
             printf("[xpf] allproc unresolved; attach falls back to socket-thread anchor\n");
         }
+        // fix13: t1sz_boot feeds the kalloc-array decode (ipc is_table on 15/16).
+        // Without this the 16.x band decoded with t1sz=0 and produced garbage.
+        {
+            extern uint64_t t1sz_boot;
+            uint64_t t1szXPF = xpf_item_resolve("kernelConstant.T1SZ_BOOT");
+            if (t1szXPF) {
+                t1sz_boot = t1szXPF;
+                printf("[xpf] t1sz_boot: 0x%llx\n", (unsigned long long)t1sz_boot);
+            }
+        }
 
         if (xpf_set_is_supported("sandbox")) {
             sets[idx++] = "sandbox";
