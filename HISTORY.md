@@ -158,13 +158,17 @@ originals for 17+).
 | fix15 — `releases/Cofi-2026-12-06-fix15.ipa` (CI run 47643422301) | arm64 `32FA5035-3414-30B4-A680-1591C5AB8077` / arm64e `4C707F54-A52E-3AE2-9806-92BF6FF6DE0E` | superseded by fix16; walk advances on failure (§21) + dual-filter park + Safe Shutdown |
 | fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
 | fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — superseded by fix18: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
-| fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (CI run 47654078760) | arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C` — **current**: menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
+| fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (CI run 47654078760) | arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C` — menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
+| fix19 — `releases/Cofi-2026-12-06-fix19.ipa` (CI run 47658971932) | arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` / arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD` — **current**: menu gate routes `<17` to the local menu (BUG-026/§25) + `[ENV]` banner + offset-band dump in every tester log |
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-06):** fix19 pushed — menu-gate routing fix +
-  self-describing tester logs (§25, BUG-026). Awaiting device retest of the
-  fix19 IPA; the previous device-proven state is fix18 (run 47654078760,
+- **Current stop (2026-12-06):** fix19 built and staged — menu-gate routing fix +
+  self-describing tester logs (§25, BUG-026), CI run 47658971932,
+  `releases/Cofi-2026-12-06-fix19.ipa` (arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` /
+  arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD`). Awaiting device retest of the
+  fix19 IPA (hamburger must open the local menu on 16.6 with the SB channel down);
+  the previous device-proven state is fix18 (run 47654078760,
   `releases/Cofi-2026-12-06-fix18.ipa`, arm64
   `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e
   `28BE2504-D28D-3E05-857E-72C6BFFF8C6C`).
