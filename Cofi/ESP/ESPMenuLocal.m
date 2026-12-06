@@ -38,7 +38,16 @@ static float esp_menu_local_load(NSString *key, float def) {
     return (v == 0 && def != 0) ? def : v;
 }
 
-#pragma mark - Panel content
+@interface ESPMenuLocalTargetProxy : NSObject
+@end
+@implementation ESPMenuLocalTargetProxy
++ (instancetype)sharedProxy {
+    static ESPMenuLocalTargetProxy *proxy;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ proxy = [ESPMenuLocalTargetProxy new]; });
+    return proxy;
+}
+@end
 
 static void esp_menu_local_build_rows(void) {
     UIScrollView *scroll = gESPMenuLocalScroll;
@@ -191,16 +200,9 @@ static void esp_menu_local_build_window(void) {
     gESPMenuLocalWindow = window;
 }
 
-#pragma mark - Target proxy
+#pragma mark - Target proxy actions (class declared near the top)
 
-@implementation ESPMenuLocalTargetProxy
-
-+ (instancetype)sharedProxy {
-    static ESPMenuLocalTargetProxy *proxy;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ proxy = [ESPMenuLocalTargetProxy new]; });
-    return proxy;
-}
+@implementation ESPMenuLocalTargetProxy (Actions)
 
 - (void)triggerTapped {
     esp_menu_local_toggle_panel();
