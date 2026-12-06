@@ -402,3 +402,17 @@ time and opens the fire window on `IsPrepareAttack` too. fix23d adds a
 once-per-second `[SILENT] write info=... dir=... cur=... ok=...` line: use it
 to tell a failed provider write (`ok=0`) from the game overwriting the ray
 (`cur` never tracks `dir`) from a fire-window/offset problem.
+
+fix23e (2026-12-07): the local menu must never be a plain full-screen
+`UIWindow` with a transparent root view — that swallows every touch (BUG-034).
+`ESPMenuLocal` now uses `ESPMenuPassthroughView` (hitTest returns nil for
+itself) and the donor `HUDMainWindow` recipe: private overrides
+(`_isSystemWindow=YES`, `_isWindowServerHostingManaged=NO`, `_isSecure=YES`,
+`_shouldCreateContextAsSecure=YES`), `windowLevel=10000010`, and
+`SBSAccessibilityWindowHostingController
+registerWindowWithContextID:atLevel:`. The hosting call is wrapped in
+`@try/@catch` and falls back to the local window. Silent aim also writes
+`PlayerLastAimInfoAlt` and logs `[SILENT] aimQ=...` once per second: the fix23d
+log showed `cur == dir` (the primary slot really is written), so the remaining
+question is whether the game consumes `HitInfo+0x40` or the player's
+`AimRotation`.

@@ -438,3 +438,28 @@ give it a transparent `rootViewController`, add the trigger/panel to
 **Lesson.** In a scene-based app, every manually created `UIWindow` must be
 assigned to a connected `UIWindowScene` before `makeKeyAndVisible`; otherwise
 it is invisible with no exception and no error code.
+
+## BUG-034 — local ESP menu swallowed every touch (2026-12-07)
+
+**Manifest:** after enabling the local menu on 16.6 the panel was visible only
+inside BlackSword, and every touch outside the panel was dead — the app could
+not switch tabs or leave the menu.
+
+**Evidence:** fix23d device report; `ESPMenuLocal` built a full-screen
+`UIWindow` whose root view was a plain transparent `UIView`.
+
+**Root cause:** a transparent `UIView` still hit-tests as itself, so the
+full-screen window consumed every touch. And a plain `UIWindow` is confined to
+the app process, so it can never draw over Free Fire.
+
+**Fix (fix23e):** root view is now `ESPMenuPassthroughView` (`hitTest` returns
+nil for itself); the window is an `ESPMenuHUDWindow` with the donor
+`HUDMainWindow` private overrides (`_isSystemWindow`, secure context) and is
+registered with `SBSAccessibilityWindowHostingController` at
+`windowLevel=10000010`. If the hosting class is unavailable the local window is
+kept as a fallback.
+
+**Status:** FIXED-UNVERIFIED (needs a device run).
+
+**Lesson:** a transparent full-screen window is still a touch shield. Always
+use a passthrough hit-test and the donor HUD window recipe for over-game UI.
