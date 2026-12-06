@@ -235,10 +235,6 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
     return WriteAddr<T>(RemoteWriteDomain::Feature, address, value);
 }
 
-bool FeatureSilentAimEnabled(void) {
-    return gPrefs.silentAim;
-}
-
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
@@ -575,6 +571,10 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
 }
 
 } // namespace
+
+bool FeatureSilentAimEnabled(void) {
+    return gPrefs.silentAim;
+}
 
 void FeatureSyncPreferences(void) {
     if (++gSyncTick < 8) return;
