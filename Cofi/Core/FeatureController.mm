@@ -7,6 +7,7 @@
 #import "../LogTextView.h"
 extern "C" {
 #import "../kexploit/krw.h"
+#import "../kexploit/kutils.h"
 }
 
 #include <cmath>
@@ -177,8 +178,18 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
             return;
         }
     }
-    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    bool ok = false;
+    const char *via = "krw";
+    if (cofi_taskport_ready()) {
+        ok = cofi_taskport_write(aimingInfo + GameOffsets::HitInfoRayDirection,
+                                 &dir, sizeof(dir));
+        via = ok ? "taskport" : "krw";
+    }
+    if (!ok) {
+        ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+        via = "krw";
+    }
     if (ok) {
         gSilentWrites.fetch_add(1, std::memory_order_relaxed);
     } else {
@@ -190,9 +201,9 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
     uint64_t prev = lastLogMs.load(std::memory_order_relaxed);
     if (nowMs - prev >= 1000 &&
         lastLogMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
-        log_user("[SILENT] write info=0x%llx dir=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f) ok=%d\n",
+        log_user("[SILENT] write info=0x%llx dir=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f) ok=%d via=%s\n",
                  aimingInfo, dir.x, dir.y, dir.z,
-                 current.x, current.y, current.z, ok ? 1 : 0);
+                 current.x, current.y, current.z, ok ? 1 : 0, via);
     }
 }
 

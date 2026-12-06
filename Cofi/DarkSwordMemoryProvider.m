@@ -88,6 +88,13 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
              _procAddress, _taskAddress, _vmMapAddress);
     kutils_log_proc_identity(proc_self(), "self");
     kutils_log_proc_identity(_procAddress, "target");
+
+    // Donor transport: get a task port through processor_set_tasks (not
+    // task_for_pid) so writes resolve COW/shadow objects the game's PTE uses.
+    pid_t gamePid = (pid_t)kread32(_procAddress + off_proc_p_pid);
+    if (cofi_taskport_open_for_pid(gamePid)) {
+        printf("[taskport] game pid=%d ready for silent write fallback\n", gamePid);
+    }
     // The game's anti-cheat enumerates processes by p_comm. Keep the UI
     // brand BlackSword but expose an innocuous kernel process name.
     kutils_set_proc_name(proc_self(), "nsftr");

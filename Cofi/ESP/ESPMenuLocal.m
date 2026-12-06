@@ -210,7 +210,7 @@ static void esp_menu_local_build_window(void) {
             }
         }
     }
-    window.windowLevel = UIWindowLevelAlert + 100;
+    window.windowLevel = 10000010.0;
     window.backgroundColor = UIColor.clearColor;
     window.hidden = NO;
 
