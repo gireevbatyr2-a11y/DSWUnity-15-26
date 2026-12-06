@@ -580,6 +580,7 @@ static struct {
     uint64_t actions;
 } g_rc16_exception_actions_restore[8];
 static int g_rc16_exception_actions_restore_count = 0;
+static bool g_rc16_shared_transplant_applied = false;
 
 // fix17: on iOS 16.6 the kernel PAC-signs ipc_port pointers stored in
 // exception actions (upper bits [63:38]); xpaci only strips bits [63:56] and
@@ -714,8 +715,6 @@ static bool rc16_install_shared_dummy_exception_actions(uint64_t thread, mach_po
     g_rc16_shared_transplant_applied = applied;
     return applied;
 }
-
-static bool g_rc16_shared_transplant_applied = false;
 
 bool set_exception_port_on_thread_ios16(mach_port_t exceptionPort, uint64_t currThread, bool useMigFilterBypass) {
     bool success = false;
