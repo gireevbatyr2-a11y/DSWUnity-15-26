@@ -625,3 +625,40 @@ Next device test expectation: the SpringBoard channel either completes
 there is progress: the 16.x channel port (lara `initRemoteCallForProcessIOS16`
 + stack-TRO-swap setter) is queued as the dedicated milestone, and until it
 lands 15/16 still run with the local overlay + full memory attach.
+
+## 16. fix10 (2026-12-06 12:05 run): IOSurfaceCreate denied — platform-application needs the IOKit exception list
+
+Symptom (chain-20261206-120505): Step 1 died at `Failed to create surface!!!`
+(the small OOB-mapping IOSurface, before the 128 MB search mappings). fix8 on
+the same device had passed Step 1; the only Step-1 delta was the fix9
+entitlements blob.
+
+Root cause: `platform-application` flips the process into the platform trust
+class, and a platform binary's IOKit user-client opens are
+entitlement-gated. `IOSurfaceCreate` opens `IOSurfaceRootUserClient` — without
+an explicit `com.apple.security.exception.iokit-user-client-class` grant the
+open is denied and the surface comes back NULL (this would have broken 17+
+too, it just hadn't been tested there yet).
+
+Donor evidence: `lara/Config/lara.entitlements` (FFKRW, 16.6 device-proven,
+TrollStore-class install) ships exactly this key with
+`IOSurfaceRoot`/`IOSurfaceRootUserClient`/`AGXDevice*`/`AGXGLContext`/
+`AGXCommandQueue`/`AppleJPEGDriverUserClient`/`H11ANEInDirectPathClient`.
+
+fix10 changes:
+1. `Cofi/TrollStore.entitlements`: add the
+   `com.apple.security.exception.iokit-user-client-class` array (IOSurfaceRoot,
+   IOSurfaceRootUserClient, AGXDevice, AGXDeviceUserClient, AGXSharedUserClient,
+   AGXGLContext, AGXCommandQueue, AppleJPEGDriverUserClient,
+   H11ANEInDirectPathClient). Everything else unchanged.
+2. `create_physically_contiguous_mapping` now retries `IOSurfaceCreate` up to
+   3 attempts with 250 ms gaps (masks transient PurpleGfxMem pool pressure
+   after repeated test runs) and prints the attempt/size on each failure.
+3. If surface creation still fails after a fresh install of fix10: **reboot
+   the phone first** — leaked surfaces from earlier crashed runs can exhaust
+   the PurpleGfxMem pool; a reboot restores it. This is device state, not code.
+
+**Hard rule:** any entitlement file that enables `platform-application` MUST
+also carry the `com.apple.security.exception.iokit-user-client-class` list
+covering `IOSurfaceRoot`/`IOSurfaceRootUserClient` (and AGX* for GPU paths),
+or IOKit user clients are denied at runtime.

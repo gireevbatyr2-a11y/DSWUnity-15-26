@@ -178,3 +178,12 @@ device-proven, same EXC_GUARD + dummy-thread design, ip_kobject=0x48 etc.
 confirmed identical) is the port reference. `KUTILS_VERBOSE`-gated
 `[kutils] ipc … rejected` diagnostics are force-enabled on pre-17 during the
 activation chain so the next log names the failing hop.
+
+fix10 (2026-12-06 12:05 run): `platform-application` entitlements WITHOUT
+`com.apple.security.exception.iokit-user-client-class` (IOSurfaceRoot,
+IOSurfaceRootUserClient, AGX*) deny IOKit user-client opens for platform
+binaries — `IOSurfaceCreate` (PurpleGfxMem OOB mapping) returned NULL and the
+exploit aborted at Step 1. Donor: lara `Config/lara.entitlements`. The
+entitlements file now carries the IOKit exception list; surface creation also
+retries 3×. If it still fails after a fresh install, reboot the phone (leaked
+PurpleGfxMem surfaces from crashed runs can exhaust the pool).
