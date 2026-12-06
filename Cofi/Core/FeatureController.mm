@@ -170,12 +170,33 @@ void SilentForceWrite(Vector3 dir) {
 
     uint64_t localPawn = gSilentLocalPawn.load(std::memory_order_relaxed);
     if (!isValidPtr(localPawn)) return;
+
     uint64_t fresh = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
     if (!isValidPtr(fresh))
         fresh = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
-    if (!isValidPtr(fresh) || fresh == aimingInfo) return;
-    gSilentAimPtr.store(fresh, std::memory_order_relaxed);
-    SilentWriteDir(fresh, dir);
+    if (isValidPtr(fresh) && fresh != aimingInfo) {
+        gSilentAimPtr.store(fresh, std::memory_order_relaxed);
+        SilentWriteDir(fresh, dir);
+    }
+
+    // Some OB55 builds keep the shot-consuming object in the auxiliary slot.
+    // Writing both slots is harmless (the donor's kWriteAltAimInfo experiment)
+    // and covers the case where the primary slot is only a visual mirror.
+    uint64_t alt = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+    if (isValidPtr(alt) && alt != aimingInfo && alt != fresh) {
+        SilentWriteDir(alt, dir);
+    }
+
+    static std::atomic<uint64_t> lastAimQLogMs{0};
+    uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+    uint64_t prev = lastAimQLogMs.load(std::memory_order_relaxed);
+    if (nowMs - prev >= 1000 &&
+        lastAimQLogMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
+        Quaternion aimQ = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
+        log_user("[SILENT] aimQ=(%.3f,%.3f,%.3f,%.3f) dir=(%.2f,%.2f,%.2f)\n",
+                 aimQ.x, aimQ.y, aimQ.z, aimQ.w, dir.x, dir.y, dir.z);
+    }
 }
 
 bool SilentComputeDir(uint64_t now, Vector3 *out) {

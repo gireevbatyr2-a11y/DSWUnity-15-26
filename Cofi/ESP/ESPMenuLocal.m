@@ -39,6 +39,29 @@ static float esp_menu_local_load(NSString *key, float def) {
     return (v == 0 && def != 0) ? def : v;
 }
 
+// Touches outside the trigger/panel must fall through to the app (and, when
+// the window is hosted over SpringBoard, to the game). A transparent UIView
+// still hit-tests as itself, which is what blocked every touch in fix23b.
+@interface ESPMenuPassthroughView : UIView
+@end
+@implementation ESPMenuPassthroughView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+@end
+
+// Donor HUDMainWindow private overrides: a normal UIWindow is confined to the
+// app; these flags let SpringBoard host it above other applications.
+@interface ESPMenuHUDWindow : UIWindow
+@end
+@implementation ESPMenuHUDWindow
++ (BOOL)_isSystemWindow { return YES; }
+- (BOOL)_isWindowServerHostingManaged { return NO; }
+- (BOOL)_isSecure { return YES; }
+- (BOOL)_shouldCreateContextAsSecure { return YES; }
+@end
+
 @interface ESPMenuLocalTargetProxy : NSObject
 @end
 @implementation ESPMenuLocalTargetProxy
@@ -156,7 +179,10 @@ static void esp_menu_local_toggle_panel(void) {
 }
 
 static void esp_menu_local_build_window(void) {
-    UIWindow *window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    Class hudClass = [ESPMenuHUDWindow class];
+    UIWindow *window = hudClass
+        ? [[hudClass alloc] initWithFrame:[UIScreen mainScreen].bounds]
+        : [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     // Scene-based apps (this app has SceneDelegate) ignore a manually created
     // UIWindow unless it is attached to the active UIWindowScene. Without this
     // the window is built and logged as "visible" but never reaches the screen.
@@ -174,6 +200,7 @@ static void esp_menu_local_build_window(void) {
     window.hidden = NO;
 
     UIViewController *root = [UIViewController new];
+    root.view = [ESPMenuPassthroughView new];
     root.view.backgroundColor = UIColor.clearColor;
     window.rootViewController = root;
 
@@ -326,8 +353,52 @@ int esp_menu_local_initialize(void) {
         [gESPMenuLocalTrigger addGestureRecognizer:pan];
 
         [gESPMenuLocalWindow makeKeyAndVisible];
+
+        // Donor recipe: register the window context with SpringBoard's
+        // accessibility hosting service so it draws (and receives touches)
+        // above the game, not only inside BlackSword.
+        BOOL hosted = NO;
+        @try {
+            Class hostingClass = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+            if (hostingClass) {
+                id controller = [[hostingClass alloc] init];
+                SEL contextSel = NSSelectorFromString(@"_contextId");
+                SEL registerSel = NSSelectorFromString(@"registerWindowWithContextID:atLevel:");
+                if ([gESPMenuLocalWindow respondsToSelector:contextSel] &&
+                    [controller respondsToSelector:registerSel]) {
+                    NSMethodSignature *contextSig =
+                        [gESPMenuLocalWindow methodSignatureForSelector:contextSel];
+                    NSInvocation *contextInv =
+                        [NSInvocation invocationWithMethodSignature:contextSig];
+                    [contextInv setTarget:gESPMenuLocalWindow];
+                    [contextInv setSelector:contextSel];
+                    [contextInv invoke];
+                    unsigned int contextId = 0;
+                    [contextInv getReturnValue:&contextId];
+
+                    double level = gESPMenuLocalWindow.windowLevel;
+                    NSMethodSignature *regSig =
+                        [NSMethodSignature signatureWithObjCTypes:"v@:Id"];
+                    NSInvocation *regInv =
+                        [NSInvocation invocationWithMethodSignature:regSig];
+                    [regInv setTarget:controller];
+                    [regInv setSelector:registerSel];
+                    [regInv setArgument:&contextId atIndex:2];
+                    [regInv setArgument:&level atIndex:3];
+                    [regInv invoke];
+                    hosted = YES;
+                    log_user("[ESPMenuLocal] SBSAccessibility hosting registered context=%u level=%.0f\n",
+                             contextId, level);
+                }
+            }
+        } @catch (NSException *ex) {
+            log_user("[ESPMenuLocal] SBSAccessibility hosting failed: %s\n",
+                     ex.reason.UTF8String ?: "?");
+        }
+
         gESPMenuLocalState = ESPMenuOverlayStateRunning;
-        log_user("[ESPMenuLocal] running — trigger + panel visible\n");
+        log_user("[ESPMenuLocal] running — trigger + panel visible (hosted=%s)\n",
+                 hosted ? "yes" : "no");
         return 0;
     } @catch (NSException *ex) {
         log_user("[ESPMenuLocal] init EXCEPTION: %s (callStack: %s)\n",
