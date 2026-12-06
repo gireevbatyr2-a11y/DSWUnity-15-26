@@ -119,6 +119,79 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
 }
 @end
 
+// Donor silent-only target scoring: closest to the crosshair when on screen,
+// most-forward when off screen. Applies the same ignore-bot / ignore-knocked /
+// visibility / distance filters as the aimbot, so silent aim never picks an
+// enemy the user excluded. Used only when the aim engine returned no target.
+static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
+                                             const float *matrix,
+                                             CameraMatrixLayout layout,
+                                             float screenWidth,
+                                             float screenHeight,
+                                             float aimFov) {
+    if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f)
+        return 0;
+
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    const BOOL ignoreBot = [defaults boolForKey:@"renew.aimIgnoreBot"];
+    const BOOL ignoreKnock = [defaults boolForKey:@"renew.aimIgnoreKnock"];
+    const BOOL checkVisible = [defaults objectForKey:@"renew.aimCheckVisible"]
+        ? [defaults boolForKey:@"renew.aimCheckVisible"] : YES;
+    const float maxDistance = 500.0f;
+    const float centerX = screenWidth * 0.5f;
+    const float centerY = screenHeight * 0.5f;
+
+    const Vector3 myLoc = snapshot.localPosition;
+    const Quaternion q = snapshot.viewRotation;
+    const Vector3 forward = {
+        2.0f * (q.x * q.z + q.w * q.y),
+        2.0f * (q.y * q.z - q.w * q.x),
+        1.0f - 2.0f * (q.x * q.x + q.y * q.y)
+    };
+
+    uint64_t bestPawn = 0;
+    float bestScore = FLT_MAX;
+    for (ESPPlayerData *p in snapshot.players) {
+        if (p.pawn == 0 || p.pawn == snapshot.localPlayer) continue;
+        if (ignoreBot && p.isBot) continue;
+        if (ignoreKnock && p.isKnocked) continue;
+        if (!(p.distance > 0.0f) || p.distance > maxDistance) continue;
+        // Same polarity as the aim engine: "aim through walls" ON skips the
+        // rendered-avatar gate; turning it off restricts to rendered avatars.
+        if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn))
+            continue;
+
+        Vector3 w2s = WorldToScreen(p.headWorld, matrix, layout,
+                                    screenWidth, screenHeight);
+        float score;
+        if (w2s.z > 0.001f) {
+            const float dx = w2s.x - centerX;
+            const float dy = w2s.y - centerY;
+            score = dx * dx + dy * dy;
+            if (aimFov > 1.0f) {
+                const float fovSq = aimFov * aimFov;
+                if (score > fovSq * 9.0f) continue; // coarse 3x window
+            }
+        } else {
+            const Vector3 to = { p.headWorld.x - myLoc.x,
+                                 p.headWorld.y - myLoc.y,
+                                 p.headWorld.z - myLoc.z };
+            const float len2 = to.x * to.x + to.y * to.y + to.z * to.z;
+            if (len2 <= 0.01f) continue;
+            const float inv = 1.0f / sqrtf(len2);
+            const float dot = (to.x * forward.x + to.y * forward.y +
+                               to.z * forward.z) * inv;
+            score = 1e9f + (1.0f - dot);
+        }
+
+        if (score < bestScore) {
+            bestScore = score;
+            bestPawn = p.pawn;
+        }
+    }
+    return bestPawn;
+}
+
 @implementation ESPFrameBuilder
 
 - (instancetype)init {
@@ -250,14 +323,9 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
     // enemy so the silent hit-info rewrite still has a target.
     uint64_t silentTarget = aim.targetPawn;
     if (silentTarget == 0 && FeatureSilentAimEnabled()) {
-        float bestDistance = 1e9f;
-        for (ESPPlayerData *p in snapshot.players) {
-            if (p.pawn == 0 || p.pawn == snapshot.localPlayer || p.isKnocked) continue;
-            if (p.distance > 0.0f && p.distance < bestDistance) {
-                bestDistance = p.distance;
-                silentTarget = p.pawn;
-            }
-        }
+        silentTarget = SelectSilentTargetDonorStyle(snapshot, matrix, matrixLayout,
+                                                    screenWidth, screenHeight,
+                                                    aim.fovRadius);
     }
     FeatureTick(snapshot.localPlayer, silentTarget);
     packet->showFov = aim.active && aim.showFov ? 1 : 0;
