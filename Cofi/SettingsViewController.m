@@ -6,6 +6,7 @@
 #import <sys/utsname.h>
 #import "UITheme.h"
 #import "ESPInstallerViewController.h"
+#import "kexploit/kexploit_opa334.h"
 
 #pragma mark - Settings Keys
 
@@ -61,6 +62,15 @@ void settings_register_defaults(void) {
 
 void settings_best_effort_termination_cleanup(const char *reason) {
     log_user("[CLEANUP] %s\n", reason);
+    kexploit_terminal_cleanup();
+}
+
+void settings_safe_shutdown_now(void) {
+    log_user("[SHUTDOWN] safe shutdown requested — parking PCB restore snapshot\n");
+    bool parked = kexploit_terminal_cleanup();
+    log_user("[SHUTDOWN] teardown parked=%d — exiting now\n", parked);
+    sleep(1);
+    exit(0);
 }
 
 void settings_application_did_become_active(void) {}
@@ -263,6 +273,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
                     @"https://t.me/duydzne", nil, SettingsRowKindAction, nil),
         SettingsRow(@"xmark.circle.fill", UIColor.systemRedColor, @"Reset Settings",
                     nil, nil, SettingsRowKindAction, UIColor.systemRedColor),
+        SettingsRow(@"power.circle", UIColor.systemOrangeColor, @"Safe Shutdown",
+                    @"Restores kernel state, then exits. Do this BEFORE deleting the app.",
+                    nil, SettingsRowKindAction, UIColor.systemOrangeColor),
     ];
 
     NSArray *menu = @[
@@ -629,6 +642,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         NSString *title = row[@"title"];
         if ([title isEqualToString:@"Reset Settings"]) {
             [self confirmCleanup];
+        } else if ([title isEqualToString:@"Safe Shutdown"]) {
+            settings_safe_shutdown_now();
         } else if ([title isEqualToString:@"Telegram Contact"]) {
             NSURL *url = [NSURL URLWithString:@"https://t.me/duydzne"];
             if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];

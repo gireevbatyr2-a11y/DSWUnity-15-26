@@ -31,6 +31,7 @@ extern NSString * const kSettingsAimLine;
 
 void settings_register_defaults(void);
 void settings_best_effort_termination_cleanup(const char *reason);
+void settings_safe_shutdown_now(void);
 void settings_application_did_become_active(void);
 void settings_application_will_enter_foreground(void);
 void settings_application_did_enter_background(void);
