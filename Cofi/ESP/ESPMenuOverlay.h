@@ -21,4 +21,6 @@ void esp_menu_overlay_refresh_layout_in_session(void);
 
 void esp_menu_apply_physical_visibility(BOOL visible);
 
+#import "ESPMenuLocal.h"
+
 #endif
