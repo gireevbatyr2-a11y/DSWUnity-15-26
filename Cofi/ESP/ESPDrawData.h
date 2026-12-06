@@ -28,6 +28,10 @@ typedef struct {
     CGPoint leftToePos;
     CGPoint rightToePos;
 
+    // UMA skeleton: 21 world-to-screen bone points plus a validity byte each.
+    CGPoint umaBones[21];
+    uint8_t umaBoneValid[21];
+
     float hpPercent;
     int32_t currentHP;
     int32_t maximumHP;

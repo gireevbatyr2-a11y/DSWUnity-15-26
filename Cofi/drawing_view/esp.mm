@@ -4,6 +4,7 @@
 #import "../Core/GameOffsets.h"
 #import "../Core/MemoryUtils.h"
 #import "../Core/AimAssistEngine.h"
+#import "../Core/FeatureController.h"
 
 #include <cmath>
 #include <cstring>
@@ -126,6 +127,7 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
         _collector = [[ESPDataCollector alloc] init];
         _collector.collectNames = YES;
         _collector.collectSkeleton = NO;
+        _collector.collectUMA = NO;
         _aimEngine = [[AimAssistEngine alloc] init];
         memset(_projectedBoxTracks, 0, sizeof(_projectedBoxTracks));
         _projectionFrameIndex = 0;
@@ -144,6 +146,7 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
     _projectedTrackNativeOffset = 0;
     _hasProjectedTrackIdentity = NO;
     [_aimEngine reset];
+    FeatureReset();
 }
 
 - (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
@@ -162,6 +165,8 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
 
     if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
 
+    _collector.collectUMA = [[NSUserDefaults standardUserDefaults]
+                                boolForKey:@"renew.showBones"];
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;
@@ -171,6 +176,7 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
         // only depends on the preference mirror.
         [_aimEngine syncPreferences];
         packet->count = 0;
+        FeatureTick(snapshot.localPlayer, 0);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
         packet->fovRadius = [_aimEngine fovRadius];
         packet->aimHasTarget = 0;
@@ -200,9 +206,13 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
                               &projection)) {
+        FeatureTick(snapshot.localPlayer, 0);
         return NO;
     }
-    if (!isfinite(projection.score) || projection.score < 0.0f) return NO;
+    if (!isfinite(projection.score) || projection.score < 0.0f) {
+        FeatureTick(snapshot.localPlayer, 0);
+        return NO;
+    }
 
     BOOL identityChanged = !_hasProjectedTrackIdentity ||
         _projectedTrackCameraSource != projection.cameraSource ||
@@ -235,6 +245,7 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
                                             projection:&projection
                                            screenWidth:screenWidth
                                           screenHeight:screenHeight];
+    FeatureTick(snapshot.localPlayer, aim.targetPawn);
     packet->showFov = aim.active && aim.showFov ? 1 : 0;
     packet->fovRadius = aim.fovRadius;
     packet->aimHasTarget = (aim.hasTarget && aim.showLine) ? 1 : 0;
@@ -318,6 +329,29 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
         entry->box = CGRectMake(x, y, boxWidth, boxHeight);
         entry->headPos = CGPointMake(w2sHead.x, w2sHead.y);
         entry->leftToePos = CGPointMake(w2sToe.x, w2sToe.y);
+
+        for (int b = 0; b < 21; b++) {
+            entry->umaBones[b] = CGPointMake(NAN, NAN);
+            entry->umaBoneValid[b] = 0;
+        }
+        if (p.umaBoneData.length == sizeof(Vector3) * 21 &&
+            p.umaBoneValid.length == 21) {
+            Vector3 world[21];
+            uint8_t mask[21];
+            memcpy(world, p.umaBoneData.bytes, sizeof(world));
+            memcpy(mask, p.umaBoneValid.bytes, sizeof(mask));
+            for (int b = 0; b < 21; b++) {
+                if (!mask[b]) continue;
+                Vector3 s = WorldToScreen(world[b], matrix, matrixLayout,
+                                          screenWidth, screenHeight);
+                if (!isfinite(s.x) || !isfinite(s.y) || !(s.z > 0.001f)) {
+                    continue;
+                }
+                entry->umaBones[b] = CGPointMake(s.x, s.y);
+                entry->umaBoneValid[b] = 1;
+                entry->hasBones = 1;
+            }
+        }
 
         int curHp = p.currentHP;
         int maxHp = p.maxHP > 0 ? p.maxHP : 200;

@@ -34,6 +34,7 @@
 typedef struct {
     CAShapeLayer *boxLayer;
     CAShapeLayer *lineLayer;
+    CAShapeLayer *boneLayer;
     CAShapeLayer *infoTriangle;
     UIView *hpBg;
     UIView *hpFill;
@@ -168,6 +169,14 @@ static void esp_draw_overlay_ensure_player_slot(NSUInteger index, UIView *parent
     slot->boxLayer.hidden = YES;
     [parent.layer addSublayer:slot->boxLayer];
 
+    slot->boneLayer = [CAShapeLayer layer];
+    slot->boneLayer.fillColor = nil;
+    slot->boneLayer.strokeColor = [UIColor whiteColor].CGColor;
+    slot->boneLayer.lineWidth = 0.7f;
+    slot->boneLayer.actions = @{@"path": [NSNull null], @"hidden": [NSNull null]};
+    slot->boneLayer.hidden = YES;
+    [parent.layer addSublayer:slot->boneLayer];
+
     slot->infoTriangle = [CAShapeLayer layer];
     slot->infoTriangle.fillColor = [UIColor whiteColor].CGColor;
     slot->infoTriangle.actions = @{@"path": [NSNull null], @"hidden": [NSNull null]};
@@ -209,6 +218,7 @@ static void esp_draw_overlay_hide_player_slot(ESPPlayerSlotView *slot) {
     if (!slot || !slot->allocated) return;
     slot->boxLayer.hidden = YES;
     slot->lineLayer.hidden = YES;
+    slot->boneLayer.hidden = YES;
     slot->infoTriangle.hidden = YES;
     slot->hpBg.hidden = YES;
     slot->hpFill.hidden = YES;
@@ -223,6 +233,7 @@ static void esp_draw_overlay_destroy_slots(void) {
         if (!slot->allocated) continue;
         [slot->boxLayer removeFromSuperlayer];
         [slot->lineLayer removeFromSuperlayer];
+        [slot->boneLayer removeFromSuperlayer];
         [slot->infoTriangle removeFromSuperlayer];
         [slot->hpBg removeFromSuperview];
         [slot->hpFill removeFromSuperview];
@@ -231,6 +242,7 @@ static void esp_draw_overlay_destroy_slots(void) {
         [slot->distLabel removeFromSuperview];
         slot->boxLayer = nil;
         slot->lineLayer = nil;
+        slot->boneLayer = nil;
         slot->infoTriangle = nil;
         slot->hpBg = nil;
         slot->hpFill = nil;
@@ -824,6 +836,42 @@ static void esp_draw_overlay_apply_name(ESPPlayerSlotView *slot,
     slot->nameLabel.hidden = !enabled;
 }
 
+static void esp_draw_overlay_apply_bones(ESPPlayerSlotView *slot,
+                                         const ESPPlayerDrawEntry *player,
+                                         BOOL enabled) {
+    if (!enabled || !player->hasBones) {
+        slot->boneLayer.hidden = YES;
+        return;
+    }
+
+    static const uint8_t edges[][2] = {
+        {0, 1}, {1, 2}, {2, 3}, {3, 4},
+        {1, 5}, {5, 6}, {6, 7}, {7, 8},
+        {1, 9}, {9, 10}, {10, 11}, {11, 12},
+        {4, 13}, {13, 14}, {14, 15}, {15, 16},
+        {4, 17}, {17, 18}, {18, 19}, {19, 20},
+    };
+
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
+        uint8_t a = edges[i][0];
+        uint8_t b = edges[i][1];
+        if (!player->umaBoneValid[a] || !player->umaBoneValid[b]) continue;
+        CGPoint pa = player->umaBones[a];
+        CGPoint pb = player->umaBones[b];
+        if (!isfinite(pa.x) || !isfinite(pa.y) ||
+            !isfinite(pb.x) || !isfinite(pb.y)) {
+            continue;
+        }
+        [path moveToPoint:pa];
+        [path addLineToPoint:pb];
+    }
+
+    BOOL empty = CGPathIsEmpty(path.CGPath);
+    slot->boneLayer.path = empty ? nil : path.CGPath;
+    slot->boneLayer.hidden = empty;
+}
+
 static void esp_draw_overlay_apply_distance(ESPPlayerSlotView *slot,
                                             const ESPPlayerDrawEntry *player,
                                             const UnityPlayerInfoLayout *layout,
@@ -857,6 +905,7 @@ static BOOL esp_draw_overlay_apply_player(uint32_t index,
     esp_draw_overlay_apply_line(slot, player->box, lineOrigin, packet->showLines != 0,
                                 packet->showHealth != 0, packet->showNames != 0);
     esp_draw_overlay_apply_box(slot, player->box, packet->showBoxes != 0);
+    esp_draw_overlay_apply_bones(slot, player, YES);
 
     // Fixed geometry verified against reference implementations.
     uint32_t info = unity_math_info_visibility(packet->showHealth != 0, packet->showNames != 0);

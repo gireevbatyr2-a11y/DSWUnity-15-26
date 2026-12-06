@@ -40,6 +40,7 @@ static const float kVelocityMaxMagnitude = 100.0f;
 #pragma mark - Preference cache
 
 static bool   gAimbot = false;
+static bool   gSilentAim = false;
 static bool   gShowFov = true;
 static bool   gAimLine = false;
 static bool   gAimIgnoreBot = false;
@@ -348,6 +349,7 @@ static bool AimWriteSteering(uint64_t myPawn,
 
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     gAimbot          = [d boolForKey:@"renew.aimbot"];
+    gSilentAim       = [d boolForKey:@"renew.silentAim"];
     gShowFov         = [d objectForKey:@"renew.showFov"] ? [d boolForKey:@"renew.showFov"] : YES;
     gAimLine         = [d boolForKey:@"renew.aimLine"];
     gAimIgnoreBot    = [d boolForKey:@"renew.aimIgnoreBot"];
@@ -384,12 +386,15 @@ static bool AimWriteSteering(uint64_t myPawn,
     outcome.showLine = gAimLine;
     outcome.active = gAimbot;
 
-    if (!gAimbot || !snapshot.isValid || !projection ||
+    // Silent Aim needs the same target selection even when the rotating
+    // aimbot is off; it only writes the hit-info ray.
+    if ((!gAimbot && !gSilentAim) || !snapshot.isValid || !projection ||
         !(screenWidth > 1.0f) || !(screenHeight > 1.0f)) {
         gAimLockTarget = 0;
         gAimLockLostFrames = 0;
         outcome.active = NO;
         outcome.showFov = NO;
+        outcome.targetPawn = 0;
         return outcome;
     }
 
@@ -398,6 +403,7 @@ static bool AimWriteSteering(uint64_t myPawn,
         gAimLockTarget = 0;
         outcome.active = NO;
         outcome.showFov = NO;
+        outcome.targetPawn = 0;
         return outcome;
     }
 
@@ -484,6 +490,7 @@ static bool AimWriteSteering(uint64_t myPawn,
         }
     }
 
+    outcome.targetPawn = bestTarget;
     outcome.hasTarget = (bestTarget != 0 && gAimLockTarget != 0);
     if (outcome.hasTarget) {
         outcome.targetPoint = bestScreen;
@@ -495,6 +502,15 @@ static bool AimWriteSteering(uint64_t myPawn,
     const bool firing = AimGetIsFiring(myPawn);
     const bool scoping = AimGetIsScoping(myPawn);
     AimReportWriteStats(bestTarget != 0);
+    if (gTriggerMode != 0) {
+        static unsigned int triggerLogTick = 0;
+        if (++triggerLogTick >= 60) {
+            triggerLogTick = 0;
+            log_user("[AIM] trigger=%d fire=%d scope=%d target=%d\n",
+                     gTriggerMode, firing ? 1 : 0, scoping ? 1 : 0,
+                     bestTarget ? 1 : 0);
+        }
+    }
 
     bool shouldAim = false;
     switch (gTriggerMode) {

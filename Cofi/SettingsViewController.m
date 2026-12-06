@@ -34,6 +34,17 @@ NSString * const kSettingsAimIgnoreKnock     = @"renew.aimIgnoreKnock";
 NSString * const kSettingsAimCheckVisible    = @"renew.aimCheckVisible";
 NSString * const kSettingsAimLine            = @"renew.aimLine";
 
+NSString * const kSettingsShowBones          = @"renew.showBones";
+NSString * const kSettingsSilentAim          = @"renew.silentAim";
+NSString * const kSettingsBackJump           = @"renew.backJump";
+NSString * const kSettingsTelaParada         = @"renew.telaParada";
+NSString * const kSettingsSpeed              = @"renew.speed";
+NSString * const kSettingsSpeedLite          = @"renew.speedLite";
+NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
+NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
+NSString * const kSettingsHighCamera         = @"renew.highCamera";
+NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
+
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
         kSettingsKeepAlive:         @YES,
@@ -57,6 +68,17 @@ void settings_register_defaults(void) {
         kSettingsAimIgnoreKnock:    @NO,
         kSettingsAimCheckVisible:   @YES,
         kSettingsAimLine:           @NO,
+
+        kSettingsShowBones:         @NO,
+        kSettingsSilentAim:         @NO,
+        kSettingsBackJump:          @NO,
+        kSettingsTelaParada:        @NO,
+        kSettingsSpeed:             @NO,
+        kSettingsSpeedLite:         @NO,
+        kSettingsSpeedLiteLevel:    @3.0,
+        kSettingsSpeedTimer:        @NO,
+        kSettingsHighCamera:        @NO,
+        kSettingsHighCameraLevel:   @1.0,
     }];
 }
 
@@ -322,6 +344,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Player Nickname", kSettingsDrawName),
         ToggleRow(@"Distance Meter", kSettingsDrawDistance),
         ToggleRow(@"Live Player Counter", kSettingsDrawPlayerCount),
+        ToggleRow(@"UMA Skeleton", kSettingsShowBones),
     ];
 
     NSArray *espSection = @[
@@ -343,12 +366,25 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Aim Through Walls", kSettingsAimCheckVisible),
     ];
 
-    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)"];
-    _sectionRows = @[drawSection, espSection, aimSection];
+    NSArray *exploitSection = @[
+        ToggleRow(@"Silent Aim", kSettingsSilentAim),
+        ToggleRow(@"Back Jump", kSettingsBackJump),
+        ToggleRow(@"Tela Parada (auto dash)", kSettingsTelaParada),
+        ToggleRow(@"Speed", kSettingsSpeed),
+        ToggleRow(@"Speed Lite", kSettingsSpeedLite),
+        SliderRow(@"Speed Lite Level", @"0 - 10", kSettingsSpeedLiteLevel, 0.0f, 10.0f, @""),
+        ToggleRow(@"Speed Timer", kSettingsSpeedTimer),
+        ToggleRow(@"High Camera", kSettingsHighCamera),
+        SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
+    ];
+
+    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits"];
+    _sectionRows = @[drawSection, espSection, aimSection, exploitSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 30 Hz).",
-        @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing."
+        @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
     ];
 }
 

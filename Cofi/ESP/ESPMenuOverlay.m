@@ -308,6 +308,7 @@ static void esp_menu_build_rows(void) {
         { "renew.drawName",              "toggle", 0,    0,     0 },
         { "renew.drawDistance",          "toggle", 0,    0,     0 },
         { "renew.drawPlayerCount",       "toggle", 0,    0,     0 },
+        { "renew.showBones",             "toggle", 0,    0,     0 },
         { "renew.espRateTick",           "stepper",0,    1,     30 },
         // Aim engine (VIP standard) — same renew.* keys as the settings UI.
         { "renew.aimbot",                "toggle", 0,    0,     0 },
@@ -320,6 +321,15 @@ static void esp_menu_build_rows(void) {
         { "renew.aimIgnoreBot",          "toggle", 0,    0,     0 },
         { "renew.aimIgnoreKnock",        "toggle", 0,    0,     0 },
         { "renew.aimCheckVisible",       "toggle", 0,    0,     0 },
+        { "renew.silentAim",             "toggle", 0,    0,     0 },
+        { "renew.backJump",              "toggle", 0,    0,     0 },
+        { "renew.telaParada",            "toggle", 0,    0,     0 },
+        { "renew.speed",                 "toggle", 0,    0,     0 },
+        { "renew.speedLite",             "toggle", 0,    0,     0 },
+        { "renew.speedLiteLevel",        "slider", 0,    0,     10 },
+        { "renew.speedTimer",            "toggle", 0,    0,     0 },
+        { "renew.highCamera",            "toggle", 0,    0,     0 },
+        { "renew.highCameraLevel",       "slider", 0,    1,     100 },
     };
 
     NSUInteger count = sizeof(defs) / sizeof(defs[0]);

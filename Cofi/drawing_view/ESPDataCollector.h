@@ -45,6 +45,12 @@ static const float kEspAirborneDeltaMeters = 110.0f;
 @property (nonatomic, assign) uint64_t bLAnkle;
 @property (nonatomic, assign) uint64_t bRAnkle;
 
+// UMA skeleton positions resolved through the donor bone-hash chain. NSData
+// keeps the Objective-C interface free of C++ arrays: 21 Vector3 values plus
+// one validity byte per bone.
+@property (nonatomic, strong) NSData *umaBoneData;
+@property (nonatomic, strong) NSData *umaBoneValid;
+
 // Camera projection sample (head + toe for matrix validation)
 @property (nonatomic, assign) CameraProjectionSample projectionSample;
 @end
@@ -79,6 +85,7 @@ extern uint64_t ModuleBase;
 /// not keep issuing cross-process reads.
 @property (nonatomic, assign) BOOL collectNames;
 @property (nonatomic, assign) BOOL collectSkeleton;
+@property (nonatomic, assign) BOOL collectUMA;
 - (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize;
 @end
 

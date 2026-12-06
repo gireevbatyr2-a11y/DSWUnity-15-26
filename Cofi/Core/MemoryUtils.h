@@ -14,6 +14,7 @@
 // every TU shares the same switch (the aim engine arms it when the user
 // enables Aimbot, and disarms it when Aimbot or the session turns off).
 extern bool cofi_aim_write_armed;
+extern bool cofi_feature_write_armed;
 
 // Userspace pointer range for the Free Fire process on iOS. Alignment is not
 // enforced here: struct/byte reads have no alignment requirement, while
@@ -29,6 +30,7 @@ inline bool isValidPtr(uint64_t addr) {
 enum class RemoteWriteDomain : uint8_t {
     Aim = 0,
     Swipe = 1,
+    Feature = 2,
 };
 
 inline void SetRemoteWriteDomainEnabled(RemoteWriteDomain domain, bool enabled) {
@@ -36,9 +38,13 @@ inline void SetRemoteWriteDomainEnabled(RemoteWriteDomain domain, bool enabled) 
     // every other value so future domains cannot inherit Aim's arm state.
     if (domain == RemoteWriteDomain::Aim)
         cofi_aim_write_armed = enabled;
+    else if (domain == RemoteWriteDomain::Feature)
+        cofi_feature_write_armed = enabled;
 }
 inline bool IsRemoteWriteDomainEnabled(RemoteWriteDomain domain) {
-    return domain == RemoteWriteDomain::Aim && cofi_aim_write_armed;
+    if (domain == RemoteWriteDomain::Aim) return cofi_aim_write_armed;
+    if (domain == RemoteWriteDomain::Feature) return cofi_feature_write_armed;
+    return false;
 }
 inline void SetPureSafeModeEnabled(bool) {}
 inline bool IsPureSafeModeEnabled(void) { return false; }
@@ -63,7 +69,9 @@ inline bool _read(uint64_t addr, void *buffer, int len) {
 // the active provider exposes a write transport. Every caller must treat a
 // false return as "the game state was not modified".
 inline bool _write(RemoteWriteDomain domain, uint64_t addr, const void *buffer, int len) {
-    if (!cofi_aim_write_armed || domain != RemoteWriteDomain::Aim) return false;
+    bool armed = (domain == RemoteWriteDomain::Aim && cofi_aim_write_armed) ||
+                 (domain == RemoteWriteDomain::Feature && cofi_feature_write_armed);
+    if (!armed) return false;
     if (!buffer || len <= 0) return false;
     if (addr < 0x100000000ULL || addr >= 0x1600000000ULL) return false;
     return phantom_write_bytes(addr, buffer, static_cast<size_t>(len));

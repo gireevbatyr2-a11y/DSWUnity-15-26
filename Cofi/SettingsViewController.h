@@ -29,6 +29,17 @@ extern NSString * const kSettingsAimIgnoreKnock;
 extern NSString * const kSettingsAimCheckVisible;
 extern NSString * const kSettingsAimLine;
 
+extern NSString * const kSettingsShowBones;
+extern NSString * const kSettingsSilentAim;
+extern NSString * const kSettingsBackJump;
+extern NSString * const kSettingsTelaParada;
+extern NSString * const kSettingsSpeed;
+extern NSString * const kSettingsSpeedLite;
+extern NSString * const kSettingsSpeedLiteLevel;
+extern NSString * const kSettingsSpeedTimer;
+extern NSString * const kSettingsHighCamera;
+extern NSString * const kSettingsHighCameraLevel;
+
 void settings_register_defaults(void);
 void settings_best_effort_termination_cleanup(const char *reason);
 void settings_safe_shutdown_now(void);

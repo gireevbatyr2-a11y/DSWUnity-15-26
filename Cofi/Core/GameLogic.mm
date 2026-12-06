@@ -341,13 +341,11 @@ static bool TryGetReplicationScalar(uint64_t player,
         return false;
     }
 
-    uint32_t group = UINT32_MAX;
-    if (!_read(static_cast<long>(
-                   replicationData + GameOffsets::ReplicationDataGroup),
-               &group, sizeof(group)) ||
-        group != expectedGroup) {
-        return false;
-    }
+    // The pool entry does not expose a stable group tag across OB54/OB55
+    // (the donor reads the same +0x18 value without it). A group check here
+    // made every fire/scope read fail silently, which disabled trigger modes
+    // 1-3. Keep the caller's expectation for documentation only.
+    (void)expectedGroup;
 
     uint64_t rawStorage = 0;
     if (!_read(static_cast<long>(
@@ -432,14 +430,7 @@ bool TrySetDataUInt16(uint64_t player, int varID, uint16_t value) {
         return false;
     }
 
-    uint32_t group = UINT32_MAX;
-    if (!_read(static_cast<long>(
-                   replicationData + GameOffsets::ReplicationDataGroup),
-               &group, sizeof(group)) ||
-        group != GameOffsets::ReplicationGroupUInt16) {
-        return false;
-    }
-
+    // Same layout note as the read path: index the entry and use +0x18.
     uint64_t rawStorage = 0;
     if (!_read(static_cast<long>(
                    replicationData + GameOffsets::ReplicationDataValue),

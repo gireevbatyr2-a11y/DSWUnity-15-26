@@ -61,6 +61,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.drawName",        @"ESP Names",       @"toggle"],
         @[@"renew.drawDistance",    @"ESP Distance",    @"toggle"],
         @[@"renew.drawPlayerCount", @"Player Count",    @"toggle"],
+        @[@"renew.showBones",       @"UMA Skeleton",    @"toggle"],
         @[@"renew.aimbot",          @"Aimbot",          @"toggle"],
         @[@"renew.showFov",         @"Show FOV",        @"toggle"],
         @[@"renew.aimLine",         @"Aim Line",        @"toggle"],
@@ -72,6 +73,15 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.aimIgnoreKnock",  @"Ignore Knocked",  @"toggle"],
         @[@"renew.aimCheckVisible", @"Check Visible",   @"toggle"],
         @[@"renew.espRateTick",     @"ESP Rate",        @"slider", @1,   @30],
+        @[@"renew.silentAim",       @"Silent Aim",      @"toggle"],
+        @[@"renew.backJump",        @"Back Jump",       @"toggle"],
+        @[@"renew.telaParada",      @"Tela Parada",     @"toggle"],
+        @[@"renew.speed",           @"Speed",           @"toggle"],
+        @[@"renew.speedLite",       @"Speed Lite",      @"toggle"],
+        @[@"renew.speedLiteLevel",  @"Speed Lite Lvl",  @"slider", @0,   @10],
+        @[@"renew.speedTimer",      @"Speed Timer",     @"toggle"],
+        @[@"renew.highCamera",      @"High Camera",     @"toggle"],
+        @[@"renew.highCameraLevel", @"Camera Height",   @"slider", @1,   @100],
     ];
 
     CGFloat width = scroll.bounds.size.width;

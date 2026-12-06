@@ -90,10 +90,73 @@ inline constexpr uint64_t PlayerAvatarManager = 0x770ULL;      // Player.m_Avata
 inline constexpr uint64_t AvatarManagerUmaAvatar = 0x138ULL;   // AvatarManager.m_Avatar
 inline constexpr uint64_t UmaAvatarIsVisible = 0x101ULL;       // IUmaAvatar.IsVisible (bool)
 
+// UMA skeleton chain (donor OB55): Player.AvatarManager -> IUmaAvatar ->
+// UMAData -> UMASkeleton -> bone list -> BoneData. Bone names are matched by
+// their Unity hash so the layout is independent of the avatar asset order.
+inline constexpr uint64_t UmaDataOffsetAvatarBase = 0x28ULL;   // IUmaAvatar: UMAData
+inline constexpr uint64_t UmaSkeletonOffset = 0x138ULL;        // UMAData: UMASkeleton
+inline constexpr uint64_t UmaBoneListOffset = 0x20ULL;         // UMASkeleton: boneHashDataBackup
+inline constexpr uint64_t UmaListItemsOffset = 0x10ULL;        // Unity List<T>: _items
+inline constexpr uint64_t UmaListSizeOffset = 0x18ULL;         // Unity List<T>: _size
+inline constexpr uint64_t UmaArrayItemsOffset = 0x20ULL;       // Il2CppArray: first element
+inline constexpr uint64_t UmaBoneNameHashOffset = 0x10ULL;     // BoneData: boneNameHash
+inline constexpr uint64_t UmaBoneTransformOffset = 0x18ULL;    // BoneData: boneTransform
+
+inline constexpr int32_t UmaBoneHeadHash = -2111735698;
+inline constexpr int32_t UmaBoneNeckHash = 96688289;
+inline constexpr int32_t UmaBoneHipsHash = 1529948125;
+inline constexpr int32_t UmaBoneSpineHash = -1051086991;
+inline constexpr int32_t UmaBoneSpine1Hash = -1541408846;
+inline constexpr int32_t UmaBoneLeftClavHash = -617253997;
+inline constexpr int32_t UmaBoneRightClavHash = 92030410;
+inline constexpr int32_t UmaBoneLeftArmHash = 1604555488;
+inline constexpr int32_t UmaBoneLeftForeArmHash = -1129867206;
+inline constexpr int32_t UmaBoneLeftHandHash = 1892485702;
+inline constexpr int32_t UmaBoneRightArmHash = -1391784435;
+inline constexpr int32_t UmaBoneRightForeArmHash = 1507255706;
+inline constexpr int32_t UmaBoneRightHandHash = -1367065569;
+inline constexpr int32_t UmaBoneLeftLegUpperHash = -285661123;
+inline constexpr int32_t UmaBoneLeftLegHash = -1305646021;
+inline constexpr int32_t UmaBoneLeftAnkleHash = -344692431;
+inline constexpr int32_t UmaBoneLeftToeHash = -1258743979;
+inline constexpr int32_t UmaBoneRightLegUpperHash = 952826536;
+inline constexpr int32_t UmaBoneRightLegHash = 1082519766;
+inline constexpr int32_t UmaBoneRightAnkleHash = -115488425;
+inline constexpr int32_t UmaBoneRightToeHash = 1179749304;
+
 // PhysicalCCT drive state — real velocity used for bullet-drop style
 // prediction. Chain: Player.PhysicalCCT -> EOGPGNIDOKF.Velocity.
 inline constexpr uint64_t PlayerPhysicalCCT = 0x268ULL;
 inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
+
+// ─── Exploit offsets (OB55 dump, same version as the aim/game chain) ───
+inline constexpr uint64_t PlayerAttributes = 0x768ULL;
+inline constexpr uint64_t PlayerAttributesFallingSpeedUpScale = 0x2BCULL;
+inline constexpr uint64_t PlayerAttributesRunSpeedUpScale = 0x2C0ULL;
+
+inline constexpr uint64_t PlayerUserControl = 0x4D0ULL;
+inline constexpr uint64_t UserControlAxisData = 0x68ULL;
+inline constexpr uint64_t UserControlFingerInDashArea = 0x90ULL;
+inline constexpr uint64_t UserControlLockFingerInDashArea = 0x94ULL;
+inline constexpr uint64_t UserControlDashByMovingJoystick = 0x9CULL;
+inline constexpr uint64_t AxisDataIsTouched = 0x4BULL;
+
+inline constexpr uint64_t BaseGameGameTimer = 0x18ULL;
+inline constexpr uint64_t BaseGameSimulationTimer = 0x20ULL;
+inline constexpr uint64_t TimeServiceFixedDeltaTime = 0x2CULL;
+inline constexpr float FixedDeltaOff = 0.033f;
+
+inline constexpr uint64_t GameVarDefEnableAccelerationOnFalling = 0x2CDFULL;
+inline constexpr uint64_t GameVarDefEnableLowFallingSwapWeapon = 0x3055ULL;
+
+inline constexpr uint64_t PlayerFollowCamera = 0x690ULL;
+inline constexpr uint64_t FollowCameraFOVOffset = 0x84ULL;
+
+inline constexpr uint64_t PlayerLastAimInfo = 0xE50ULL;
+inline constexpr uint64_t PlayerLastAimInfoAlt = 0xE58ULL;
+inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
+inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
+inline constexpr uint64_t HitInfoScatter = 0x5CULL;
 
 // Weapon data chain: Player.InventoryManager(0x740) -> itemOnHand(0xA0) ->
 // weapon object -> UGCWeaponRepItem(0x768). All floats/bools live on the

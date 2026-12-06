@@ -1,4 +1,5 @@
 #import "ESPDataCollector.h"
+#import "../Core/UMASkeleton.h"
 
 #include <climits>
 
@@ -221,6 +222,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) {
                 _entityTracks[i] = ESPEntityTrack();
             }
+            UMAExternal::ClearCache();
             _activeMatch = match;
         }
 
@@ -738,6 +740,22 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             pData.bSpine     = track->bSpine;
             pData.bHeadBone  = track->bHeadBone;
             pData.bHipsBone  = track->bHipsBone;
+        }
+
+        if (self.collectUMA && !pData.isInVehicle &&
+            dist < kEspSkeletonLodDistance) {
+            std::array<Vector3, UMAExternal::kUmaBoneCount> world{};
+            std::array<bool, UMAExternal::kUmaBoneCount> valid{};
+            if (UMAExternal::ReadPositions(pawn, &world, &valid)) {
+                uint8_t mask[UMAExternal::kUmaBoneCount] = {};
+                for (int i = 0; i < UMAExternal::kUmaBoneCount; i++) {
+                    mask[i] = valid[i] ? 1 : 0;
+                }
+                pData.umaBoneData = [NSData dataWithBytes:world.data()
+                                                   length:sizeof(world)];
+                pData.umaBoneValid = [NSData dataWithBytes:mask
+                                                    length:sizeof(mask)];
+            }
         }
 
         // Camera projection sample

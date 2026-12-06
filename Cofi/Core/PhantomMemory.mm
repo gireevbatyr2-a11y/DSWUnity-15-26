@@ -6,6 +6,7 @@ static __weak DarkSwordMemoryProvider *s_activeProvider = nil;
 // true: the aim engine flips it only while the user has Aimbot enabled and a
 // healthy provider session is active.
 bool cofi_aim_write_armed = false;
+bool cofi_feature_write_armed = false;
 
 void phantom_memory_set_provider(DarkSwordMemoryProvider *provider) {
     s_activeProvider = provider;
