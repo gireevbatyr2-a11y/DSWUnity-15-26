@@ -341,8 +341,15 @@ int esp_draw_overlay_initialize_in_session(void) {
     if (gDrawState == ESPDrawOverlayStateRunning && gOverlayWindow)
         return 0;
 
-    if (!remote_call_has_local_state() || !remote_call_current_success())
-        return -1;
+
+    // fix8: the local HUDMainWindow renders fine on its own when Cofi is the
+    // foreground app; the SpringBoard remote channel only upgrades it to a
+    // system-hosted overlay. On 15/16 the channel may be unavailable (the
+    // 18.4+-era dummy-thread hijack is not proven there), which must not
+    // abort the whole activation — proceed and register with SB opportunistically.
+    if (!remote_call_has_local_state() || !remote_call_current_success()) {
+        log_user("[ESPOverlay] SpringBoard channel unavailable — running local overlay only\n");
+    }
 
     gDrawState = ESPDrawOverlayStateInitializing;
 

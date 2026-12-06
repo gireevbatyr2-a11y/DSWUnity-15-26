@@ -525,3 +525,51 @@ mechanics** found in the donor sweep:
 - Retest procedure unchanged: triangle → chain log; on success expect
   `[SBX16] escape verified by open()` or the fix6-stage success line; the
   kernelcache copy then proceeds via the direct plain-file path.
+
+## 14. fix8 (2026-12-06 11:12 run): activation reaches the overlay — channel made non-fatal
+
+### The 11:12 log
+
+The fix7 chain on iPhone 12 / 16.6 (20G75, arm64e):
+
+1. Kernel r/w acquired (socket race + PCB marker, slide 0x1330c000).
+2. `[sandbox/iOS16] escape succeeded (probe=0xffffffdf04226c00
+   container=0xffffffdf04250500 meta=0x500)` — the fix7 iOS16 dedicated
+   escape WORKED on device (real extension + container-meta transplant).
+3. `[kc] direct copy succeeded (sandbox-free)` → XPF parsed the 16.6
+   kernelcache (xnu-8796.142.1, T8101) in 0.13 s.
+4. `[ESP] Sandbox already escaped` — Step 2 verified.
+5. Step 3 FAILED: `init_remote_call` could not resolve the dummy thread's
+   IPC port kobject (`mach=0x58fa07 addr=0`) → `[ESP] Activation failed`.
+
+So kernel r/w, sandbox escape and kernelcache are all DONE on 16.6; the only
+dead step is the SpringBoard remote-call channel.
+
+### Why Step 3 must not be fatal
+
+`ensureSpringBoardChannel` only feeds the TaskRop/overlay-hosting machinery.
+The DarkSword memory provider (`MemoryProviderOwner` → `DarkSwordMemoryProvider`)
+attaches by `proc_find(pid)` → `proc_task` → `vm_map` and never touches the
+channel — nothing else in the 15/16 path consumes it. fix8:
+
+- Step 3 non-fatal on `gCofiIOSBelow17` (warn + continue; fatal on 17+,
+  which is device-proven).
+- `esp_draw_overlay_initialize_in_session` no longer aborts without the
+  channel: the local HUDMainWindow is created regardless and the SB
+  `SBSAccessibilityWindowHostingController` registration runs only when the
+  channel is up ("local overlay only" logged otherwise).
+- `KUTILS_VERBOSE` diagnostics force-enabled pre-17 so the next log carries
+  `[kutils] ipc <hop> rejected …` lines naming the exact failing hop of the
+  dummy-thread kobject lookup.
+
+### Donor for the 16.x channel (next milestone)
+
+lara/FFKRW (KeepSword zip) ships a 16.x device-proven remote-call engine:
+`lara/kexploit/TaskRop/RemoteCall.m` (3855 lines, same EXC_GUARD +
+dummy-thread design as ours; iOS16 dedicated `initRemoteCallForProcessIOS16`
+path, `rc_task_get_ipc_port_kobject` with ip_kobject=0x48, itk_space=0x300,
+is_table=0x20, ie_object=0, sizeof_ipc_entry=0x18 — all matching our 16.x
+band). Its feature layer (`kexploit/pe/rc.m`) shows the overlay pattern used
+on 16.x ("freaky dog" overlay via SpringBoard remote calls). Porting the
+iOS16 init path is the next dedicated task; until then 16.6 runs with the
+local overlay and full memory access.

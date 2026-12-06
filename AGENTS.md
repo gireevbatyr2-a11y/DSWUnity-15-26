@@ -163,3 +163,18 @@ sandbox escape is NOT label/ext_set surgery. Instead:
 5. If the self label/ext_set resolves empty on any pre-17 version,
    `borrow_sandbox_ext` searches allproc (anchored on launchd pid 1) for a
    running app with a populated ext_set — per-field `kread_ptr` reads only.
+
+fix8 (2026-12-06 11:12 run): the 16.6 chain reached the overlay with kernel
+r/w + sandbox escaped + kernelcache copied — then died at Step 3
+("failed to resolve dummy thread kobject"). Fix: Step 3 (SpringBoard
+remote-call channel) is NON-FATAL on iOS <17 — the DarkSword memory provider
+attaches directly via kernel r/w and never uses the channel; only the
+SB-hosted overlay upgrade does. `esp_draw_overlay_initialize_in_session` now
+proceeds with the local HUDMainWindow when the channel is down (window
+renders while Cofi is foreground; SB hosting registers opportunistically).
+The 18.4+-era dummy-thread hijack failing on 16.6 is a separate donor task:
+lara/FFKRW's `kexploit/TaskRop/RemoteCall.m` (KeepSword zip, 16.x
+device-proven, same EXC_GUARD + dummy-thread design, ip_kobject=0x48 etc.
+confirmed identical) is the port reference. `KUTILS_VERBOSE`-gated
+`[kutils] ipc … rejected` diagnostics are force-enabled on pre-17 during the
+activation chain so the next log names the failing hop.

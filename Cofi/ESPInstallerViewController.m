@@ -350,9 +350,18 @@ static void DSAttachPulse(UIView *view) {
     [self updateStep:ESPStepSandboxEscape];
     if (![self ensureSandboxEscape]) return NO;
 
-    // Step 3: SpringBoard remote call channel
+    // Step 3: SpringBoard remote call channel (fix8: non-fatal on pre-17 —
+    // the 15/16 attach is the direct kernel-r/w port path and the provider
+    // never touches the channel; the 18.4+-era dummy-thread hijack simply is
+    // not proven on 16.x yet, so log, continue, and register SB opportunistically)
     [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) return NO;
+    if (![self ensureSpringBoardChannel]) {
+        if (gCofiIOSBelow17) {
+            log_user("[ESP] SpringBoard channel unavailable on pre-17 — continuing (direct attach path)\n");
+        } else {
+            return NO;
+        }
+    }
 
     // Step 4: Memory provider
     [self updateStep:ESPStepMemoryProvider];
