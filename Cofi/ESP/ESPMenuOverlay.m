@@ -3,6 +3,8 @@
 #import "../SettingsViewController.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../TaskRop/VM.h"
+#import "../kexploit/xpaci.h"
+#import "ESPMenuLocal.h"
 
 #pragma mark - Remote ObjC helpers
 
@@ -458,6 +460,7 @@ static void esp_menu_layout_windows(void) {
 #pragma mark - Visibility
 
 void esp_menu_apply_physical_visibility(BOOL visible) {
+    if (esp_menu_local_active()) return; // local menu lives in Cofi; nothing to suspend
     if (gESPMenuWindow) {
         rc_msg1(gESPMenuWindow, "setHidden:", (uint64_t)!visible);
         if (gESPMenuVisibleByte)
@@ -471,10 +474,18 @@ void esp_menu_apply_physical_visibility(BOOL visible) {
 #pragma mark - Initialize
 
 ESPMenuOverlayState esp_menu_overlay_state(void) {
+    if (esp_menu_local_active()) return esp_menu_local_state();
     return gESPMenuState;
 }
 
 int esp_menu_overlay_initialize_in_session(void) {
+    // fix18: on iOS 15/16 the menu always runs locally in Cofi. The SB-hosted
+    // menu is dozens of hijack cycles; a single transient failure zeroed the
+    // channel state (poll guard-panicked Cofi) and the machinery hung
+    // SpringBoard's main thread to the watchdog on another run.
+    if (esp_menu_local_should_use())
+        return esp_menu_local_initialize();
+
     if (gESPMenuState != ESPMenuOverlayStateIdle)
         return -1;
 
@@ -644,6 +655,10 @@ static void esp_menu_clear_local_state(void) {
 }
 
 void esp_menu_overlay_stop_in_session(void) {
+    if (esp_menu_local_active()) {
+        esp_menu_local_stop();
+        return;
+    }
     if (gESPMenuState == ESPMenuOverlayStateIdle)
         return;
 
@@ -674,6 +689,10 @@ void esp_menu_overlay_forget_remote_state(void) {
 #pragma mark - Value sync
 
 void esp_menu_overlay_set_value_in_session(NSString *key, float value) {
+    if (esp_menu_local_active()) {
+        esp_menu_local_set_value(key, value);
+        return;
+    }
     if (gESPMenuState != ESPMenuOverlayStateRunning) return;
 
     for (ESPMenuRemoteEntry *entry in gESPMenuEntries) {
@@ -744,7 +763,14 @@ static float esp_menu_read_control_value(ESPMenuRemoteEntry *entry) {
 }
 
 int esp_menu_overlay_poll_changes_in_session(void (^changeHandler)(NSString *, float)) {
+    // fix18: local mode keeps its controls live in-process; nothing to poll.
+    if (esp_menu_local_active()) return 0;
+
+    // fix18: a transient remote-call failure zeroes the channel state; polling
+    // through a dead/stale vm map must never reach the guarded vm walk.
     if (gESPMenuState != ESPMenuOverlayStateRunning || !gESPMenuMailbox)
+        return 0;
+    if (!remote_call_has_local_state() || !remote_call_current_success())
         return 0;
 
     uint8_t dirtyFlag = 0;
@@ -776,6 +802,7 @@ int esp_menu_overlay_poll_changes_in_session(void (^changeHandler)(NSString *, f
 #pragma mark - Refresh layout
 
 void esp_menu_overlay_refresh_layout_in_session(void) {
+    if (esp_menu_local_active()) return;
     if (gESPMenuState != ESPMenuOverlayStateRunning) return;
     esp_menu_layout_windows();
 }

@@ -173,3 +173,53 @@ shipped, device not re-tested), `FIXED` (device-confirmed), `WONTFIX`/`BY-DESIGN
   xpaci; compare via nativestrip or against a device-populated reference
   (the dummy thread's own slot).
 - Why it crashed: with verify stuck false, the loop leaked a fresh actions array per iteration, transplanted the dummy's array into the target tro+0x58, and the cleanup `thread_set_exception_ports(dummy,0,…)` zeroed the SHARED array — the subsequent `inject_guard_exception` raised an unhandled EXC_GUARD → task kill (triangle-press crash).
+
+### BUG-024 — menu poll guard-panic (Cofi 309 crash at 15:49:52, 2026-12-06) — FIXED-UNVERIFIED (fix18)
+
+**Manifest:** ESP drew fine over the game; user opened the menu (hamburger) → Cofi UI stopped
+responding → app crash (bug_type 309). Frames:
+`esp_menu_overlay_poll_changes_in_session → remote_read → get_shmem_for_page →
+vm_map_remote_page → vm_get_object → vm_map_find_entry → vm_map_iterate_entries →
+kread_ptr → early_kread64 → early_kread` — intentional guard write to 0x1
+(EXC_BAD_ACCESS at 0x00000001, "Data Abort byte write").
+
+**Root cause:** the menu poll timer (250 ms, Cofi main queue) reads the SpringBoard mailbox
+through the channel's vm map (`g_RC_vmMap`). A transient remote-call failure runs
+`abandon_remote_call`, which zeroes `g_RC_vmMap`; the next poll fed `0` into the kernel vm walk,
+whose header read is a **guarded** `kread_ptr` → guard fired → panic. `vm_map_iterate_entries`
+also walked entry chains with guarded reads and no per-hop validation, so ANY stale/garbage map
+pointer could panic the kernel-side guard from userspace.
+
+**Fix (fix18):**
+- `get_shmem_for_page`/`vm_map_remote_page*`/`vm_map_remote_page_readonly`: reject a zero or
+  out-of-window map pointer before walking (`is_kaddr_valid`).
+- `vm_map_iterate_entries`: validate map, header, and every entry hop before each guarded read —
+  a bad pointer degrades to an empty walk, never a panic.
+- `esp_menu_overlay_poll_changes_in_session`: skip a cycle when the channel state is gone
+  (`remote_call_has_local_state`/`remote_call_current_success`).
+
+**Lesson:** every kernel-side walk fed from app state must validate its anchor BEFORE the first
+guarded read; "channel dead" must mean "read fails gracefully", not "walk on a zeroed pointer".
+
+### BUG-025 — SpringBoard hang + spinner respawns when building the menu remotely (15:49 unfair-lock abort + 15:56 watchdog, 2026-12-06) — FIXED-UNVERIFIED (fix18)
+
+**Manifest:** session A: menu appeared, then SpringBoard crashed 3 s later
+(`_os_unfair_lock_corruption_abort` in `look_up_class` ← `NSClassFromString` ← the SB-hosted
+overlay path; "os_unfair_lock is corrupt"). Session B: menu creation froze SpringBoard's main
+thread → WATCHDOG kill after 60 s → screen spinner (respawn, not a kernel panic). Cofi itself
+survived in session B.
+
+**Root cause:** the SB-hosted menu is dozens of EXC_GUARD hijack cycles; each one swaps a live
+SpringBoard kernel stack and stages a fake mutex. One transient failure/deadlock (a remote call
+stuck waiting) blocks Cofi's main thread (hamburger "not responding") and, depending on which SB
+thread/lock the machinery touches, either corrupts an objc runtime lock or starves SB's main
+thread until the watchdog fires.
+
+**Fix (fix18):** on iOS 15/16 the ESP menu is now **fully local** — `ESP/ESPMenuLocal.m` renders
+the same `renew.*` controls in a plain UIWindow inside Cofi (zero kernel involvement, zero remote
+calls). The SB-hosted menu stays for iOS 17+ (device-proven). The drawing overlay (which worked
+reliably for both sessions) is untouched.
+
+**Lesson:** on pre-17 (where the hijack machinery is least proven), interactive UI must not be
+built through repeated remote-call hijacks; reserve the SB channel for the one call class that is
+device-proven (overlay registration), and keep everything else in-process.

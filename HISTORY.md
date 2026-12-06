@@ -157,7 +157,8 @@ originals for 17+).
 | fix14 — `releases/Cofi-2026-12-05-fix14.ipa` (CI run 47640133927) | arm64 `F13C6B47-F06C-3E15-A134-324CAE2CBA93` / arm64e `46D026C8-86D8-3C9B-A603-D79C9FAD57A0` | superseded by fix15; 4 swallowed offset assignments restored + lara A13+ 16.x thread offsets (§20) |
 | fix15 — `releases/Cofi-2026-12-06-fix15.ipa` (CI run 47643422301) | arm64 `32FA5035-3414-30B4-A680-1591C5AB8077` / arm64e `4C707F54-A52E-3AE2-9806-92BF6FF6DE0E` | superseded by fix16; walk advances on failure (§21) + dual-filter park + Safe Shutdown |
 | fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
-| fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — **current**: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
+| fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — superseded by fix18: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
+| fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (TBD) | TBD — **current**: menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
 
 ## 8. Where we stopped
 
@@ -901,3 +902,44 @@ Note: the earlier "app-delete panic / freed mutex" theory for the triangle
 crash was superseded — with the fixed verify the primary (stack-swap) install
 path succeeds in iteration 0 and the shared-fallback + cleanup cascade never
 runs. The Safe Shutdown button stays (fix15) for the socket-filter park.
+
+
+## 24. fix18 (2026-12-06 15:49 + 15:56 device logs): menu kill-switch — poll guard-panic + SpringBoard hang
+
+Device logs (iPhone 12 / 16.6, fix17 build `253A3BE6`): ESP drew over the game for 5+ minutes in
+both sessions (rc16 verify ok, provider matched FreeFire, AIM writes ~1000/s clean) — but
+opening the ESP menu (hamburger) killed the run twice:
+
+- 15:49 session: `esp_menu_overlay_poll_changes_in_session → remote_read → get_shmem_for_page →
+  vm_map_remote_page → vm_map_find_entry → vm_map_iterate_entries → kread_ptr → early_kread64`
+  guard-panic (bug_type 309, write to 0x1) — the poll timer fed a **zeroed channel vm map**
+  (`abandon_remote_call` sets `g_RC_vmMap = 0` on a transient call failure) into the kernel vm
+  walk, whose header read is a guarded kread. Three seconds later SpringBoard died with
+  `_os_unfair_lock_corruption_abort` (runtimeLock, in the NSClassFromString path our overlay
+  registration uses).
+- 15:56 session: everything healthy, menu creation froze SpringBoard's main thread → WATCHDOG
+  killed SpringBoard after 60 s → screen spinner (respawn, not a panic). Cofi survived.
+
+Diagnosis: the SB-hosted menu is dozens of EXC_GUARD hijack cycles (each swaps a live SpringBoard
+kernel stack and stages a fake mutex) — one transient failure/deadlock either zeroed the channel
+state under the poller (BUG-024) or blocked/corrupted SpringBoard (BUG-025). Both entries in
+`docs/BUGJOURNAL.md`.
+
+fix18 changes:
+- **Menu kill-switch (BUG-025):** on iOS 15/16 the ESP menu is **fully local**
+  (`ESP/ESPMenuLocal.{h,m}`): a plain UIWindow + draggable trigger + panel with the same
+  `renew.*` controls (toggles/sliders) bound to NSUserDefaults + `SettingsStateDidChange` —
+  zero kernel involvement, zero remote calls, zero poll reads. The SB-hosted menu stays for
+  iOS 17+ (device-proven). The drawing overlay is untouched (it worked reliably in both runs).
+- **vm-walk hardening (BUG-024):** `get_shmem_for_page`, `vm_map_remote_page*` and
+  `DarkSwordMemoryProvider.mapPage` reject a zero/out-of-window map pointer
+  (`is_kaddr_valid`) before walking; `vm_map_iterate_entries` validates the map, header and
+  every entry hop before each guarded read — a stale map degrades to an empty walk, never a
+  panic. The poll itself skips a cycle when channel state is gone.
+- ESP drawing overlay `pollLoopPause`/`pollLoopResume` (fix18 ops in ESPDrawOverlay.m) added
+  for parity with the menu lifecycle.
+- 17+ behavior byte-for-byte unchanged: remote menu, verify path, provider, AIM writes.
+
+Test expectation (iPhone 12 / 16.6): ESP over game works as before; hamburger now opens the menu
+instantly inside Cofi; SpringBoard stays alive; no crash regardless of channel state.
+

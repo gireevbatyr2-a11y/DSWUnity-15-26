@@ -1494,6 +1494,9 @@ struct VMShmem *get_shmem_for_page(uint64_t pageAddr)
 {
     struct VMShmem *cached = get_shmem_from_cache(pageAddr);
     if (cached) return cached;
+    // fix18: a stale/zero channel map must fail the read gracefully, never
+    // feed garbage into the kernel vm walk (guard-panicked Cofi at 15:49).
+    if (!g_RC_vmMap || !is_kaddr_valid(g_RC_vmMap)) return NULL;
 
     struct VMShmem newShmem = vm_map_remote_page(g_RC_vmMap, pageAddr);
     if (!newShmem.localAddress) {

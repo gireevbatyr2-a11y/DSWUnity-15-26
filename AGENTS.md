@@ -237,6 +237,16 @@ T8101 profile in the 16.x band (t_tro 0x370, ctid 0x418, kstackptr 0xf0, mutex
 contextdata 0xa8), applied LAST, gated by
 `kern.osversion == 20G75 && machine ∈ {iPhone12,1, iPhone13,2}`.
 
+fix18 (2026-12-06 15:49/15:56 runs): menu kill-switch + vm-walk hardening. The SB-hosted ESP
+menu is dozens of EXC_GUARD hijack cycles; on pre-17 it zeroed the channel vm map under the
+250 ms poller (guarded kread → Cofi crash, BUG-024) and hung SpringBoard to the watchdog on
+another run (BUG-025). Rule: on iOS <17 the ESP menu is fully local (`ESP/ESPMenuLocal.m` —
+plain UIWindow, zero kernel/remote involvement, same renew.* keys); the SB-hosted menu stays
+17+-only. And every kernel vm walk fed from app state must `is_kaddr_valid` its map pointer
+BEFORE the first guarded read (`vm_map_iterate_entries`, `get_shmem_for_page`,
+`vm_map_remote_page*`, provider `mapPage`) — "channel dead" must degrade to a failed read,
+never to a guard panic.
+
 **Standing rules (additions):**
 - **Bug journal is mandatory**: every new failure (panic, crash, silent logic
   failure, broken build, regression) gets an entry the same session it is

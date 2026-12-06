@@ -327,8 +327,11 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     }
     if (_readTransactionDepth > 0) _transactionNewMapCount++;
 
-    struct DSPageSlot *slot = [self evictLRUSlot];
+    // fix18: never feed a stale/zero vm_map into the kernel walk — the walk
+    // guards itself now, but skipping here also keeps the failed-page cache hot.
+    if (!_vmMapAddress || !is_kaddr_valid(_vmMapAddress)) return NULL;
 
+    struct DSPageSlot *slot = [self evictLRUSlot];
     struct VMShmem shmem = vm_map_remote_page_readonly(_vmMapAddress, pageAddr);
     if (!shmem.used) {
         _consecutiveOperationalFailures++;
