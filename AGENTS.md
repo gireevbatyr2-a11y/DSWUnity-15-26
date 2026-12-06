@@ -416,3 +416,34 @@ registerWindowWithContextID:atLevel:`. The hosting call is wrapped in
 log showed `cur == dir` (the primary slot really is written), so the remaining
 question is whether the game consumes `HitInfo+0x40` or the player's
 `AimRotation`.
+
+## 2026-12-07 silent transport / HUD donors (fix23i/fix23j)
+
+- **HitInfo probe**: Free Fire builds differ. Minhduchehe (FF) uses
+  `HitObjectInfo` 0xDC8 / alt 0xDD0 with origin `+0x4C`, direction `+0x40`,
+  **normalized**, 2 writes/iter, primary only. The Good donor uses
+  0xE50/0xE58. `FeatureController` now probes all four and picks the first
+  with a live `+0x4C` origin. Do not assume one offset covers all builds.
+- **Write transport**: DarkSword `vm_map_remote_page` maps the entry's
+  object; if the game's PTE uses a COW shadow, the write lands in the shadow
+  and the game never sees it. fix23i adds a donor `processor_set_tasks`
+  task-port fallback (`mach_vm_write`) — **not** `task_for_pid`. Log line
+  `[SILENT] write ... via=taskport|krw` says which path won.
+- **Menu level**: `SBSAccessibilityWindowHostingController` must be
+  registered at the donor `kHUDLevel` 10000010, not `UIWindowLevelAlert+100`
+  (2100). A 2100-level window stays below the game.
+- **Original app modes** (`External-iOS-App`): `Kernel` = kernelcache +
+  `post_kernel_exploit` (kernel r/w); `User` = `task_for_pid` +
+  `vm_read_overwrite`/`vm_write` (`Memory.cpp`). We use the kernel-rw mode
+  only; the task-port fallback exists solely because the kernel-rw remap can
+  miss a COW shadow.
+- **HUD process donor**: Minhduchehe `esp/hud/HUDApp.mm` runs a separate
+  `-hud` process (`HUDMainApplication`, `BKSHIDEventRegisterEventCallback`,
+  `AXEventRepresentation`, `TSEventFetcher` re-inject). That is the correct
+  over-game menu architecture: the HUD owns all touches and forwards the
+  non-HUD ones to the game. Our UIKit `UIWindow` menu cannot do that.
+- **DarkLQ overlay donor**: commit `2e936e4f` (SpringBoard remote WKWebView +
+  WebSocket server) shows the alternative: full-screen ESP webview with
+  `interactive:NO`, menu webview `interactive:YES` hidden until opened, small
+  FAB webview. It also removed a blocking `scrollView` call from the main
+  thread and lays out the window before attaching the overlay.
