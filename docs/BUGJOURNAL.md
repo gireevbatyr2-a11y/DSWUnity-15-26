@@ -463,3 +463,58 @@ kept as a fallback.
 
 **Lesson:** a transparent full-screen window is still a touch shield. Always
 use a passthrough hit-test and the donor HUD window recipe for over-game UI.
+
+## BUG-034 — local menu window owns every touch (fix23g)
+**Manifest:** after opening the ESP Configuration menu on iOS 16.6, all taps
+in BlackSword stop working; closing the panel leaves the trigger circle and
+the app is still frozen.
+**Evidence:** `ESPMenuLocal` built a full-screen `UIWindow` (`UIScreen.bounds`)
+with a transparent passthrough root view. The passthrough `hitTest` returned
+nil for the root, but the window itself was a `HUDMainWindow`
+(`_isSystemWindow=YES`) and still owned the whole screen at the window-server
+level, so touches never reached the app.
+**Root cause:** a system-level full-screen window captures touches before the
+view hit-test can decline them.
+**Fix (fix23g):** the window frame is only the trigger rect (48x48) when the
+panel is closed and only the panel rect when it is open. Dragging moves the
+window frame. No full-screen window remains, so the app is always touchable
+outside the visible control.
+**Status:** FIXED-UNVERIFIED (device retest pending).
+**Lesson:** for a floating local control, size the window to the control, not
+to the screen; a passthrough root view cannot undo a system window's capture.
+
+## BUG-035 — silent aim writes land but the shot still misses (fix23d/fix23f/fix23g)
+**Manifest:** `[SILENT] write ... dir=(...) cur=(...) ok=1` every second, but
+Free Fire shots do not hit.
+**Evidence:** the fix23d log shows `cur == dir` on the next tick, so the write
+reaches the page our read mapping sees; extmod is zeroed for self and target;
+transport is `kernel-rw`. The donor `silent.mm` was compared line by line:
+4-iteration lead, `kYBias=0.03`, `kBulletSpeed=700`, `kHitLag=0.02`, 45-degree
+anti-flag, unnormalized ray, primary aim-info only, HP/LOS/match guards.
+**Root cause (remaining):** either the game consumes a different field than
+`HitInfo+0x40` (e.g. `Player+AimRotation`) or the server rejects the ray
+(dead target, cover, or anti-cheat). The donor port itself is faithful.
+**Fix (fix23g):** added the donor's corpse and 350 ms LOS gates and the
+donor-style target scoring; `aimQ` diagnostics already log the player's real
+aim quaternion next to our direction.
+**Status:** OPEN — waiting for a fix23g log with `[SILENT] aimQ=...` and a
+hit/miss report. If `aimQ` forward matches `dir` and shots still miss, the
+game is not consuming `HitInfo+0x40` on this build.
+**Lesson:** `cur == dir` only proves our read mapping is coherent; it does not
+prove the game's thread consumes the field. Compare the player's real aim
+quaternion and the donor's guards before changing the transport.
+
+## BUG-036 — anti-cheat process-name exposure (fix23g)
+**Manifest:** Free Fire detects/kicks the session even with extmod zeroed.
+**Evidence:** the original `External-iOS-App` first state used `nsftr` /
+`gh.notsofter`; the unified build exposes `BlackSword` /
+`com.blacksword.esp` in the process list and bundle path.
+**Root cause:** extmod is only one detection vector; the game enumerates
+`p_comm` / bundle identifiers.
+**Fix (fix23g):** after the provider is ready, `p_comm` is rewritten to
+`nsftr` in the kernel (`kutils_set_proc_name`) and `[stealth]` logs print
+self/target pid/name/p_flag/task. The UI brand stays BlackSword.
+**Status:** FIXED-UNVERIFIED (needs a device run; if detection persists, dump
+the game's log/network report and compare `[stealth]` output).
+**Lesson:** stealth is layered: transport (extmod), name (`p_comm`), bundle
+path, overlay visibility, and behavior. Fix them one at a time and log each.
