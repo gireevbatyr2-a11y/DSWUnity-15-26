@@ -158,11 +158,11 @@ originals for 17+).
 | fix15 — `releases/Cofi-2026-12-06-fix15.ipa` (CI run 47643422301) | arm64 `32FA5035-3414-30B4-A680-1591C5AB8077` / arm64e `4C707F54-A52E-3AE2-9806-92BF6FF6DE0E` | superseded by fix16; walk advances on failure (§21) + dual-filter park + Safe Shutdown |
 | fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
 | fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — superseded by fix18: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
-| fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (TBD) | TBD — **current**: menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
+| fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (CI run 47654078760) | arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C` — **current**: menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
 
 ## 8. Where we stopped
 
-- CI is green on `main` (fix17, run 47649471830; artifact `releases/Cofi-2026-12-06-fix17.ipa`, arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D`).
+- CI is green on `main` (fix18, run 47654078760; artifact `releases/Cofi-2026-12-06-fix18.ipa`, arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C`).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
