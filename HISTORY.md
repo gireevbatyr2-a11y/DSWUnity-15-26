@@ -147,10 +147,12 @@ originals for 17+).
 | fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
 | fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
 | fix6 — `releases/Cofi-2026-12-05-fix6.ipa` (CI run 47624162483) | `10370900-E01F-0000-0000-000000000000` | live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
-| fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) || fix8 — `releases/Cofi-2026-12-05-fix8.ipa` (CI run 47628071391) | (not recorded) | SB channel non-fatal pre-17, overlay proceeds local (§14) |
+| fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) |
+| fix8 — `releases/Cofi-2026-12-05-fix8.ipa` (CI run 47628071391) | (not recorded) | SB channel non-fatal pre-17, overlay proceeds local (§14) |
 | fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | `00360900-E01F-0000-0000-000000000000` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
 | fix10 — `releases/Cofi-2026-12-06-fix10.ipa` (CI run 47631664971) | (not recorded) | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
 | fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | `00440900-E01F-0000-0000-000000000000` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
+| fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) |
 
 ## 8. Where we stopped
 
@@ -727,3 +729,8 @@ Note: the user authorized using PAC/PPL-bypass machinery from
 resolution, not a mitigation. The rule stays: no PAC/PPL bypasses in the
 kernel-RW path unless a specific device-proven blocker demands one.
 
+The 12:45 chain log shows the full chain green through Step 3 (kernel r/w,
+sandbox escaped, kernelcache copied, XPF done), then Step 4 printed
+"Memory provider not ready" while the game WAS running. fix12 makes the
+failure reason visible and the matching robust; the next run log names
+the exact failing hop and the game's real p_comm.
