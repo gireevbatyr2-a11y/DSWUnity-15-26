@@ -157,11 +157,11 @@ originals for 17+).
 | fix14 — `releases/Cofi-2026-12-05-fix14.ipa` (CI run 47640133927) | arm64 `F13C6B47-F06C-3E15-A134-324CAE2CBA93` / arm64e `46D026C8-86D8-3C9B-A603-D79C9FAD57A0` | superseded by fix15; 4 swallowed offset assignments restored + lara A13+ 16.x thread offsets (§20) |
 | fix15 — `releases/Cofi-2026-12-06-fix15.ipa` (CI run 47643422301) | arm64 `32FA5035-3414-30B4-A680-1591C5AB8077` / arm64e `4C707F54-A52E-3AE2-9806-92BF6FF6DE0E` | superseded by fix16; walk advances on failure (§21) + dual-filter park + Safe Shutdown |
 | fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
-| fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run TBD) | LC_UUID TBD — **current**: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
+| fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — **current**: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
 
 ## 8. Where we stopped
 
-- CI is green on `main` (fix4 build 6aa2ad7, run 47528194069).
+- CI is green on `main` (fix17, run 47649471830; artifact `releases/Cofi-2026-12-06-fix17.ipa`, arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D`).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -865,50 +865,7 @@ running (start the game BEFORE pressing the triangle), overlay draws,
 Safe Shutdown before deleting the app. If anything still fails, the chain log
 now captures every hop — and the journal gets the next entry.
 
-## 23. fix17 (2026-12-06 15:xx run): rc16 verify could never pass — exception ports have no kobject
-
-Chain log evidence (13:58 run): the stack tro swap DID install a fresh,
-correctly-populated exception-actions array on the SpringBoard thread
-(`behavior=0x80000002 flavor=0x6` matched exactly) — but the verify still
-reported `ok=0` because it compared the action's port field against
-`task_get_ipc_port_kobject(...)` which is always **0** for a plain
-`mach_port_allocate`'d receive right (lara uses the port OBJECT pointer).
-With verify stuck failing, the loop leaked a fresh array per iteration,
-transplanted the dummy's actions array into the target's `tro+0x58`, and the
-cleanup call `thread_set_exception_ports(dummy, 0, …)` zeroed that SHARED
-array — blanking the target's EXC_GUARD slot right before
-`inject_guard_exception` raised an unhandled EXC_GUARD → app crash.
-
-Second, independent bug found in the same log: the kernel PAC-signs ipc_port
-pointers stored in exception actions on 16.6 — observed port field
-`0xafe8ee686f89d150` vs the raw port pointer `0xffffffe86f89d150` (PAC bits
-occupy [63:38]; low bits identical). `__xpaci` only strips [63:56] and could
-never reconcile the pair. The device-proven comparator is lara's
-`nativestrip` (`addr & 0x7FFFFFFFFF`, low-39 VA bits) — `rc16_ptr_matches`
-now does the same, and the verify additionally accepts a match against the
-dummy thread's EXC_GUARD slot (populated by the userspace shared-actions
-call) as a secondary device-truth reference.
-
-fix17 changes (TaskRop/RemoteCall.m):
-- `rc16_ptr_matches`: nativestrip (low-39) compare instead of xpaci.
-- `rc16_verify_exception_actions`: expected = `task_get_ipc_port_object`
-  (+ new `kutils.h` decl), dummy-slot secondary reference, expanded log line.
-- init: first/second exception-port addresses now resolve via
-  `task_get_ipc_port_object` (kobject lookups logged rejects for these ports —
-  cosmetic but misleading).
-- `g_rc16_shared_transplant_applied` guard: skip the dummy-port clear while a
-  shared transplant is live (prevents zeroing the target's EXC_GUARD slot).
-
-Note: the earlier "app-delete panic / freed mutex" theory for the triangle
-crash was superseded — with the fixed verify the primary (stack-swap) install
-path succeeds in iteration 0 and the shared-fallback + cleanup cascade never
-runs. The Safe Shutdown button stays (fix15) for the socket-filter park.
-
-**Expected device result for fix17:** with Free Fire running, triangle → the
-verify line prints `ok=1` right after `iter 0 stack tro replace count=1`,
-remote-call channel opens, ESP/FOV draw.
-
-## 23. fix17 (2026-12-06 13:58 run): rc16 verify false-negative — the PAC'd action ports
+## 23. fix17 (2026-12-06 13:58 log → 15:22 run 47649471830): rc16 verify false-negative — the PAC'd action ports
 
 Device log (13:58 chain): the rc16 chain reached the stack-swap stage and the
 swapped `thread_set_exception_ports` actually installed a FRESH, correctly
@@ -939,3 +896,8 @@ lookup (they were kobject lookups that always returned 0 pre-17).
 Expected device result for fix17: `verify exc-actions after-stack-swap … ok=1`
 on the first iteration, no shared fallback, then the guard inject delivers and
 the overlay draws.
+
+Note: the earlier "app-delete panic / freed mutex" theory for the triangle
+crash was superseded — with the fixed verify the primary (stack-swap) install
+path succeeds in iteration 0 and the shared-fallback + cleanup cascade never
+runs. The Safe Shutdown button stays (fix15) for the socket-filter park.

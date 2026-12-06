@@ -152,43 +152,7 @@ shipped, device not re-tested), `FIXED` (device-confirmed), `WONTFIX`/`BY-DESIGN
 - Manifests as: a build proven on iPhone 12 (A14) may panic or mis-resolve on A12/A13/A15+ 16.x devices.
 - Mitigation in progress: `tools/kcverify/` pipeline (kernelcache per (device, build) → verify every field in `offsets_checklist.md` → sysctl-gated profile blocks, fix16 pattern). Every new device report becomes a profile block, never a silent global change.
 
-### BUG-023 — rc16 verify always failed: exception ports have no ip_kobject — FIXED-UNVERIFIED (fix17, 2026-12-06 15:xx run)
-- Manifests as: chain log on 16.6 showed `[rc16] verify exc-actions after-stack-swap ... expected=0 ... ok=0` immediately after a *successful-looking* stack tro swap (`iter 0 stack tro replace count=1`), then the shared-dummy fallback ran, then the loop kept re-swapping for all 10 iterations, and pressing the triangle afterwards crashed the app (`[-] setsockopt failed!!!` last captured line, no further output).
-- Evidence: `task_get_ipc_port_kobject(task_self(), exceptionPort)` reads `ip_kobject` of a plain `mach_port_allocate`'d receive right — always 0. The verify compared the target's EXC_GUARD action port field against 0 → never ok.
-- Root cause (2 parts):
-  1. Wrong expected value: lara's proven code uses the port OBJECT pointer (`rc_task_get_ipc_port_object`), not the kobject. Fixed identically (`task_get_ipc_port_object`).
-  2. Wrong comparator: the kernel PAC-signs ipc_port pointers stored in exception actions on 16.6 — observed port field `0xafe8ee686f89d150` vs raw port `0xffffffe86f89d150` (PAC bits occupy [63:38]; bits [37:0] identical). `__xpaci` only strips [63:56] and could never reconcile them. lara's `nativestrip` (`addr & 0x7FFFFFFFFF`, low-39 VA bits) is the device-proven comparator — `rc16_ptr_matches` now does the same. `kalloc_array_decode(0) == 0x4000000000` in the log was cosmetic (decode of a zero kobject), not the failure.
-- Why it crashed the app: with verify stuck failing, the loop (a) leaked a fresh actions array per iteration, (b) transplanted the dummy's actions array into the target's `tro+0x58`, then (c) `thread_set_exception_ports(dummy, 0, …)` cleanup ZEROED that shared array — blanking the target's EXC_GUARD slot — and the subsequent `inject_guard_exception` produced an unhandled EXC_GUARD → task kill.
-- Fix: truthful verify (object-based expected + dummy-slot secondary reference via nativestrip), and the dummy-port clear is skipped while a shared transplant is live (`g_rc16_shared_transplant_applied`).
-- Lesson: "verify ok=0" diagnostics must distinguish a real mismatch from a resolver that can never return a match for the compared class of object. kobject != object: task/thread ports have kobjects; plain receive rights do not.
-
-### BUG-023 — rc16 exception-actions verify could never pass; cleanup zeroed the shared actions array — FIXED-UNVERIFIED (fix17)
-- Manifests as: triangle-press crash after `iter 0 stack tro replace count=1`;
-  log shows `verify exc-actions ... expected=0 ok=0` despite
-  `behavior=0x80000002 flavor=0x6` matching, then repeated iterations and
-  `shared-actions fallback`, then `[-] setsockopt failed!!!` as the last line.
-- Evidence: 2026-12-06 13:58 chain log. Two independent facts decoded from it:
-  (1) `expected=0` came from `task_get_ipc_port_kobject` — plain
-  mach_port_allocate'd receive rights have `ip_kobject == 0`, so the verify
-  could never pass even when the install was CORRECT (lara compares the port
-  OBJECT pointer). (2) the action's port field read
-  `0xafe8ee686f89d150` — the kernel PAC-signs ipc_port pointers stored in
-  exception actions on 16.6 (raw pointer `0xffffffe86f89d150`, PAC bits
-  [63:38]); `__xpaci` strips only [63:56] and cannot match the pair; lara's
-  `nativestrip` (low-39 mask) is the device-proven comparator.
-- Root cause chain: verify always false → redo loop leaks a fresh actions
-  array per iteration → shared-dummy fallback transplants the dummy's array
-  into the target tro → cleanup `thread_set_exception_ports(dummy, 0, …)`
-  zeroes the SHARED array → target's EXC_GUARD slot empty →
-  `inject_guard_exception` raises an unhandled EXC_GUARD → crash.
-- Fix (fix17): nativestrip comparator; expected = port object; dummy-slot
-  secondary reference; skip the dummy clear while a shared transplant is live.
-- Lesson: never use a kobject lookup as the reference for a port you know is
-  a plain receive right; and when a verify "mysteriously" fails while
-  behavior/flavor match, suspect pointer-encoding (PAC/TBI) differences
-  between the two values before suspecting the data.
-
-### BUG-023 — rc16 verify false-negative: kobject≠port-object + PAC'd action ports — FIXED-UNVERIFIED (fix17)
+### BUG-023 — rc16 verify false-negative: kobject≠port-object + PAC'd action ports — FIXED-UNVERIFIED (fix17, CI run 47649471830)
 - Manifests as: `[rc16] verify exc-actions … expected=0 … ok=0` on every
   iteration even though the stack-swap DID install correct actions
   (behavior=0x80000002 flavor=0x6 match); then needless shared-fallback,
@@ -208,3 +172,4 @@ shipped, device not re-tested), `FIXED` (device-confirmed), `WONTFIX`/`BY-DESIGN
   PAC-signed in bits [63:38] — never compare raw vs stripped forms with
   xpaci; compare via nativestrip or against a device-populated reference
   (the dummy thread's own slot).
+- Why it crashed: with verify stuck false, the loop leaked a fresh actions array per iteration, transplanted the dummy's array into the target tro+0x58, and the cleanup `thread_set_exception_ports(dummy,0,…)` zeroed the SHARED array — the subsequent `inject_guard_exception` raised an unhandled EXC_GUARD → task kill (triangle-press crash).

@@ -266,7 +266,7 @@ Two bugs decoded from the 13:58 chain log (see BUG-023):
 - While a shared-dummy transplant is live, never call
   `thread_set_exception_ports(dummy, 0, …)` — it zeroes the SHARED actions
   array and blanks the target's EXC_GUARD slot (unhandled EXC_GUARD → crash).
-fix17 (2026-12-06 13:58 run): rc16 verify was a false-negative — exception
+fix17 (run 47649471830): rc16 verify was a false-negative — exception
 ports are plain receive rights (ip_kobject=0), so the kobject-based expected
 value never matched; and 16.6 kernel PAC-signs ipc_port pointers inside
 exception actions (bits [63:38]) which xpaci cannot strip. Fix: verify via
