@@ -358,14 +358,28 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 #pragma mark - ESP Menu Overlay Helper
 
 - (void)espMenuButtonTapped:(UIBarButtonItem *)sender {
-    if (esp_menu_overlay_state() == ESPMenuOverlayStateRunning) {
+    // fix19: detailed decision logging — every outcome of this button is
+    // visible in the chain log (menu mode, gate results, init ret code).
+    ESPMenuOverlayState st = esp_menu_overlay_state();
+    log_user("[MENU] button tapped: state=%d localShouldUse=%s sbChannelLocal=%s sbChannelSuccess=%s",
+             (int)st, esp_menu_local_should_use() ? "yes" : "no",
+             remote_call_has_local_state() ? "yes" : "no",
+             remote_call_current_success() ? "yes" : "no");
+    if (st == ESPMenuOverlayStateRunning) {
         [self stopESPMenuPolling];
         esp_menu_overlay_stop_in_session();
         [self updateESPMenuButton];
+        log_user("[MENU] was running -> stopped");
         return;
     }
 
-    if (!remote_call_has_local_state() || !remote_call_current_success()) {
+    // fix19/BUG-026: the SB-channel pre-check must only gate the REMOTE
+    // (SB-hosted) menu. On iOS 15/16 the menu is fully local (fix18) and the
+    // channel is legitimately down (fix8) — blocking on it here kept the
+    // local menu from ever opening ("failed" with no menu).
+    if (!esp_menu_local_should_use() &&
+        (!remote_call_has_local_state() || !remote_call_current_success())) {
+        log_user("[MENU] rejected: SB channel down and remote menu required (17+)");
         [self presentESPMenuError:@"SpringBoard channel is not open. Activate ESP first."];
         return;
     }
@@ -373,6 +387,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     sender.enabled = NO;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int ret = esp_menu_overlay_initialize_in_session();
+        log_user("[MENU] initialize returned %d (0 = ok)", ret);
         dispatch_async(dispatch_get_main_queue(), ^{
             sender.enabled = YES;
             if (ret != 0) {

@@ -13,6 +13,7 @@
 
 #import "ESPMenuLocal.h"
 #import <UIKit/UIKit.h>
+#import "../LogTextView.h"
 #import "../kexploit/xpaci.h"
 
 static ESPMenuOverlayState gESPMenuLocalState = ESPMenuOverlayStateIdle;
@@ -258,14 +259,23 @@ ESPMenuOverlayState esp_menu_local_state(void) {
 }
 
 int esp_menu_local_initialize(void) {
-    if (gESPMenuLocalState == ESPMenuOverlayStateRunning) return 0;
-    if (gESPMenuLocalState == ESPMenuOverlayStateInitializing) return -1;
+    if (gESPMenuLocalState == ESPMenuOverlayStateRunning) {
+        log_user("[ESPMenuLocal] already running\n");
+        return 0;
+    }
+    if (gESPMenuLocalState == ESPMenuOverlayStateInitializing) {
+        log_user("[ESPMenuLocal] init already in progress\n");
+        return -1;
+    }
+    log_user("[ESPMenuLocal] initializing (local window mode, no kernel involvement)\n");
 
     gESPMenuLocalState = ESPMenuOverlayStateInitializing;
 
     @try {
         esp_menu_local_build_window();
+        log_user("[ESPMenuLocal] window built\n");
         esp_menu_local_build_rows();
+        log_user("[ESPMenuLocal] rows built\n");
 
         ESPMenuLocalTargetProxy *proxy = [ESPMenuLocalTargetProxy sharedProxy];
         [gESPMenuLocalTrigger addTarget:proxy
@@ -279,15 +289,19 @@ int esp_menu_local_initialize(void) {
 
         [gESPMenuLocalWindow makeKeyAndVisible];
         gESPMenuLocalState = ESPMenuOverlayStateRunning;
+        log_user("[ESPMenuLocal] running — trigger + panel visible\n");
         return 0;
     } @catch (NSException *ex) {
-        printf("[ESPMenuLocal] init exception: %s\n", ex.reason.UTF8String ?: "?");
+        log_user("[ESPMenuLocal] init EXCEPTION: %s (callStack: %s)\n",
+                 ex.reason.UTF8String ?: "?",
+                 ex.callStackSymbols ? [[ex.callStackSymbols componentsJoinedByString:@" | "] UTF8String] : "?");
         esp_menu_local_stop();
         return -1;
     }
 }
 
 void esp_menu_local_stop(void) {
+    log_user("[ESPMenuLocal] stop (state=%d)\n", gESPMenuLocalState);
     if (gESPMenuLocalWindow) {
         gESPMenuLocalWindow.hidden = YES;
         [gESPMenuLocalWindow resignKeyWindow];

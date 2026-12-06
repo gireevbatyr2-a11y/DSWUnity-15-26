@@ -4,6 +4,7 @@
 #import "../TaskRop/RemoteCall.h"
 #import "../TaskRop/VM.h"
 #import "../kexploit/xpaci.h"
+#import "../LogTextView.h"
 #import "ESPMenuLocal.h"
 
 #pragma mark - Remote ObjC helpers
@@ -483,14 +484,22 @@ int esp_menu_overlay_initialize_in_session(void) {
     // menu is dozens of hijack cycles; a single transient failure zeroed the
     // channel state (poll guard-panicked Cofi) and the machinery hung
     // SpringBoard's main thread to the watchdog on another run.
-    if (esp_menu_local_should_use())
+    if (esp_menu_local_should_use()) {
+        log_user("[ESPMenu] routing: LOCAL menu (iOS <17)\n");
         return esp_menu_local_initialize();
+    }
+    log_user("[ESPMenu] routing: SB-hosted menu (iOS 17+)\n");
 
-    if (gESPMenuState != ESPMenuOverlayStateIdle)
+    if (gESPMenuState != ESPMenuOverlayStateIdle) {
+        log_user("[ESPMenu] init refused: state=%d (not idle)\n", gESPMenuState);
         return -1;
+    }
 
-    if (!remote_call_has_local_state() || !remote_call_current_success())
+    if (!remote_call_has_local_state() || !remote_call_current_success()) {
+        log_user("[ESPMenu] init refused: SB channel down (hasState=%d success=%d)\n",
+                 remote_call_has_local_state(), remote_call_current_success());
         return -2;
+    }
 
     gESPMenuState = ESPMenuOverlayStateInitializing;
 

@@ -162,7 +162,12 @@ originals for 17+).
 
 ## 8. Where we stopped
 
-- CI is green on `main` (fix18, run 47654078760; artifact `releases/Cofi-2026-12-06-fix18.ipa`, arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C`).
+- **Current stop (2026-12-06):** fix19 pushed — menu-gate routing fix +
+  self-describing tester logs (§25, BUG-026). Awaiting device retest of the
+  fix19 IPA; the previous device-proven state is fix18 (run 47654078760,
+  `releases/Cofi-2026-12-06-fix18.ipa`, arm64
+  `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e
+  `28BE2504-D28D-3E05-857E-72C6BFFF8C6C`).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -943,3 +948,35 @@ fix18 changes:
 Test expectation (iPhone 12 / 16.6): ESP over game works as before; hamburger now opens the menu
 instantly inside Cofi; SpringBoard stays alive; no crash regardless of channel state.
 
+
+## 25. fix19 — menu gate routing + self-describing tester logs (2026-12-06, after the 16:40 "menu failed" report)
+
+Device report (iPhone 12 / 16.6, fix18 build): ESP activates, overlay draws,
+tapping the hamburger shows only "ESP menu overlay failed to initialize" —
+no menu, no crash. See BUG-026. Two independent parts:
+
+1. **Menu gate routing (the bug).** The button handler's SB-channel
+   pre-check ran before the local/remote routing decision, so on 16.6 —
+   where the SB channel is legitimately closed (fix8) — the local menu
+   from fix18 was never attempted. The pre-check now only gates the
+   remote (17+) path; `<17` routes straight to `esp_menu_local_initialize()`.
+2. **Universal tester logging (user request: "максимально полное
+   логирование с учетом всех возможных исходов" for other-version
+   testers).** Every run now starts with a `[ENV]` banner — iOS version,
+   build, xnu release, device identifier, model, PAC/below-17/A18 flags —
+   followed by a full dump of the resolved offset band (proc/thread/label
+   offsets) via `gCofiOffsetBandName`, set by `offsets_init` (including the
+   20G75 T8101 profile override). Menu path logging: button-tap decision
+   state, routing choice, every init refusal reason with its operands,
+   local-menu build steps, and exception + call stack via `log_user`
+   (printf alone never reached the chain log — fix12 lesson, now applied
+   everywhere in the menu path).
+
+Files: `kexploit_opa334.m` (banner + profile dump), `offsets.h`/`offsets.m`
+(`gCofiOffsetBandName`), `SettingsViewController.m` (gate + `[MENU]`
+logs), `ESP/ESPMenuOverlay.m` (routing logs), `ESP/ESPMenuLocal.m` (step
+logs, exception call stack).
+
+Test expectation (iPhone 12 / 16.6): tapping the hamburger opens the local
+menu instantly; if anything fails, the chain log names the exact failing
+step and every `[ENV]` line needed to reproduce on the same band.

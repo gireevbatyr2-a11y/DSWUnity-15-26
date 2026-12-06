@@ -223,3 +223,30 @@ reliably for both sessions) is untouched.
 **Lesson:** on pre-17 (where the hijack machinery is least proven), interactive UI must not be
 built through repeated remote-call hijacks; reserve the SB channel for the one call class that is
 device-proven (overlay registration), and keep everything else in-process.
+
+### BUG-026 — ESP menu button: "failed" with no menu on iOS 16.6 (fix18 build, 16:40 chain log, 2026-12-06) — FIXED-UNVERIFIED (fix19)
+
+**Manifest:** user activates ESP fine (overlay draws), taps the hamburger
+menu button → error alert only ("ESP menu overlay failed to initialize"),
+no menu window, no crash, no SpringBoard respawn.
+
+**Root cause:** fix18 made the menu local on iOS <17, but the button
+handler's pre-check (`remote_call_has_local_state() &&
+remote_call_current_success()`) still ran BEFORE the routing decision and
+aborted with the error alert whenever the SB channel was down — which is
+the normal steady state on pre-17 (fix8: the SB channel is non-fatal and
+legitimately closed there). The local menu was never even attempted.
+
+**Fix (fix19):** the SB-channel pre-check now only gates the REMOTE
+(SB-hosted) menu path (17+); on <17 the button routes straight to
+`esp_menu_local_initialize()`. Plus: `[MENU]` decision logging in the
+button handler (state, localShouldUse, SB channel flags, init ret),
+routing logs in `esp_menu_overlay_initialize_in_session`, step logs +
+exception call-stack logging in `ESPMenuLocal`, and a one-line-per-run
+environment banner (`[ENV]` iOS/build/device + full resolved offset-band
+dump via `gCofiOffsetBandName`) so any tester log is self-describing.
+
+**Lesson:** a routing gate must sit at the level of the branch it guards.
+When a fallback path exists, gates written for the primary path will
+silently disable the fallback — test the fallback with its precondition
+purposefully false.

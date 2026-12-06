@@ -1,15 +1,52 @@
 # DSWUnity-15-26 (Cofi) — unified DarkSword external, iOS 15.0–26.0.1
 
+## START HERE — resume protocol for any new agent (past → present → future)
+
+Any agent picking this repo up mid-stream must do this BEFORE touching code:
+
+1. **Read this `AGENTS.md` top-to-bottom.** It is the *current state*:
+   architecture, version coverage, hard rules, CI contract, and the
+   dated fix notes toward the bottom (each one is a lesson, not history).
+2. **Read `HISTORY.md`** — the full work chronicle: the prehistory
+   (Dopamine-roothide experiment), one section per fix (root cause, donor
+   repos with links, what changed), the release table with the shipped
+   IPAs' LC_UUIDs, and the "Where we stopped" section. Past + present.
+3. **Read `docs/BUGJOURNAL.md`** — every failure ever hit (kernel panics,
+   app crashes, silent logic bugs, build breakages), each with manifest →
+   evidence → root cause → fix → status → lesson. Never repeat them;
+   never delete entries.
+4. **Check ground truth:** `gh run list` for the newest CI run,
+   `ls releases/` for the newest IPA, and the release table's LC_UUID
+   for what the user last had installed on the device.
+5. **Do not re-diagnose solved bugs.** If a symptom matches a journal
+   entry, start from that entry's fix state (FIXED = verified on device,
+   FIXED-UNVERIFIED = merged but needs the user's device run).
+
+**Continuing the story (the future part) — the loop every session:**
+
+- Diagnose from the user's chain log / .ips files first; every NEW failure
+  gets a `BUG-0xx` entry in `docs/BUGJOURNAL.md` the same session it is
+  diagnosed (manifest → evidence → root cause → fix → status → lesson).
+- Each fix = one commit `fixN: …`, a numbered `HISTORY.md` section, a
+  release-table row carrying the shipped IPA's real LC_UUID (extract with
+  `tools/kcverify/extract_ipa_uuids.py`), and an `AGENTS.md` note when it
+  establishes a durable rule.
+- Verify any new offset band/profile against a real kernelcache via
+  `tools/kcverify/` before shipping it.
+- All three files are APPEND-ONLY. Never rewrite history — a wrong claim
+  gets a dated correction note, not an edit.
+
 ## What this is
 
 The Cofi/DSWUnity external app (Free Fire ESP, external attach via kernel r/w)
-extended to cover **iOS 15.0 – 26.0.1** with a single exploit engine
+extended to cover **iOS 15.0 – 26.0.1** with a single exploit engine:
+the in-tree
+DarkSword kernel exploit (`Cofi/kexploit/`), which is a data-only socket bug —
+**no PAC/PPL bypasses are needed or used** on any version.
+
 **Work chronicle, donors, and case studies:** read `HISTORY.md` for the
 full history of what was done, why, which repos were used as donors (with
 links), and where work stopped.
-: the in-tree
-DarkSword kernel exploit (`Cofi/kexploit/`), which is a data-only socket bug —
-**no PAC/PPL bypasses are needed or used** on any version.
 
 Base: the Z-main DSWUnity drop (2026-09-19) — identical exploit code across all
 Z variants (verified by md5), so this is the "most stable Cofi".
