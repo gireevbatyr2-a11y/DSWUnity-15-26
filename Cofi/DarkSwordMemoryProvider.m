@@ -86,6 +86,11 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
     log_user("[DarkSwordMemoryProvider] initialized: proc=0x%llx task=0x%llx vmMap=0x%llx\n",
              _procAddress, _taskAddress, _vmMapAddress);
+    kutils_log_proc_identity(proc_self(), "self");
+    kutils_log_proc_identity(_procAddress, "target");
+    // The game's anti-cheat enumerates processes by p_comm. Keep the UI
+    // brand BlackSword but expose an innocuous kernel process name.
+    kutils_set_proc_name(proc_self(), "nsftr");
     log_user("[provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)\n");
     _ready = YES;
     return self;

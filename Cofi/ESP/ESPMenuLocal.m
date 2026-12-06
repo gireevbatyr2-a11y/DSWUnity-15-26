@@ -21,6 +21,8 @@ static UIWindow *gESPMenuLocalWindow = nil;
 static UIView *gESPMenuLocalPanel = nil;
 static UIScrollView *gESPMenuLocalScroll = nil;
 static UIButton *gESPMenuLocalTrigger = nil;
+static CGRect gESPMenuLocalTriggerRect = CGRectZero;
+static CGRect gESPMenuLocalPanelRect = CGRectZero;
 
 static UIColor *esp_menu_local_accent(void) {
     return [UIColor colorWithRed:0.025 green:0.714 blue:0.831 alpha:1.0];
@@ -170,9 +172,22 @@ static void esp_menu_local_build_rows(void) {
 }
 
 static void esp_menu_local_toggle_panel(void) {
-    if (!gESPMenuLocalPanel) return;
+    if (!gESPMenuLocalPanel || !gESPMenuLocalWindow) return;
     BOOL show = gESPMenuLocalPanel.hidden;
-    [UIView transitionWithView:gESPMenuLocalWindow duration:0.18
+    UIWindow *window = gESPMenuLocalWindow;
+    UIView *rootView = window.rootViewController.view;
+    if (show) {
+        window.frame = gESPMenuLocalPanelRect;
+        rootView.frame = window.bounds;
+        gESPMenuLocalPanel.frame = rootView.bounds;
+        gESPMenuLocalTrigger.hidden = YES;
+    } else {
+        window.frame = gESPMenuLocalTriggerRect;
+        rootView.frame = window.bounds;
+        gESPMenuLocalTrigger.frame = rootView.bounds;
+        gESPMenuLocalTrigger.hidden = NO;
+    }
+    [UIView transitionWithView:window duration:0.18
         options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
             gESPMenuLocalPanel.hidden = !show;
         } completion:nil];
@@ -210,7 +225,9 @@ static void esp_menu_local_build_window(void) {
     trigger.titleLabel.font = [UIFont boldSystemFontOfSize:22];
     [trigger setTitle:@"⊕" forState:UIControlStateNormal];
     CGRect screen = [UIScreen mainScreen].bounds;
-    trigger.frame = CGRectMake(screen.size.width - 72, screen.size.height * 0.42, 48, 48);
+    gESPMenuLocalTriggerRect = CGRectMake(screen.size.width - 72,
+                                          screen.size.height * 0.42, 48, 48);
+    trigger.frame = CGRectMake(0, 0, 48, 48);
     [root.view addSubview:trigger];
     gESPMenuLocalTrigger = trigger;
 
@@ -222,9 +239,19 @@ static void esp_menu_local_build_window(void) {
     panel.hidden = YES;
     CGFloat panelW = screen.size.width - 32;
     CGFloat panelH = screen.size.height * 0.62;
-    panel.frame = CGRectMake(16, (screen.size.height - panelH) / 2, panelW, panelH);
+    gESPMenuLocalPanelRect = CGRectMake(16, (screen.size.height - panelH) / 2,
+                                        panelW, panelH);
+    panel.frame = CGRectMake(0, 0, panelW, panelH);
     [root.view addSubview:panel];
     gESPMenuLocalPanel = panel;
+
+    // The window is only as large as the visible control. A full-screen
+    // transparent window (even with a passthrough root view) still owns every
+    // touch at the window-server level on a system window, which is what kept
+    // the whole app frozen after the menu was opened.
+    window.frame = gESPMenuLocalTriggerRect;
+    root.view.frame = window.bounds;
+    trigger.frame = root.view.bounds;
 
     UILabel *title = [UILabel new];
     title.text = @"BlackSword ESP";
@@ -278,21 +305,20 @@ static void esp_menu_local_build_window(void) {
 }
 
 - (void)triggerDragged:(UIPanGestureRecognizer *)pan {
-    static CGPoint origin = {0, 0};
-    UIButton *trigger = gESPMenuLocalTrigger;
-    if (!trigger) return;
+    static CGRect startRect = CGRectZero;
+    UIWindow *window = gESPMenuLocalWindow;
+    if (!window) return;
     if (pan.state == UIGestureRecognizerStateBegan) {
-        origin = [pan translationInView:gESPMenuLocalWindow];
-        origin.x += trigger.center.x;
-        origin.y += trigger.center.y;
-    }
-    else if (pan.state == UIGestureRecognizerStateChanged) {
-        CGPoint t = [pan translationInView:gESPMenuLocalWindow];
-        CGPoint c = CGPointMake(origin.x + t.x, origin.y + t.y);
-        CGRect bounds = gESPMenuLocalWindow.bounds;
-        c.x = MAX(24, MIN(bounds.size.width - 24, c.x));
-        c.y = MAX(24, MIN(bounds.size.height - 24, c.y));
-        trigger.center = c;
+        startRect = window.frame;
+    } else if (pan.state == UIGestureRecognizerStateChanged) {
+        CGPoint t = [pan translationInView:nil];
+        CGRect screen = [UIScreen mainScreen].bounds;
+        CGFloat x = startRect.origin.x + t.x;
+        CGFloat y = startRect.origin.y + t.y;
+        x = MAX(0, MIN(screen.size.width - startRect.size.width, x));
+        y = MAX(0, MIN(screen.size.height - startRect.size.height, y));
+        window.frame = CGRectMake(x, y, startRect.size.width, startRect.size.height);
+        gESPMenuLocalTriggerRect = window.frame;
     }
 }
 @end

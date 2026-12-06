@@ -327,6 +327,30 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                                                     screenWidth, screenHeight,
                                                     aim.fovRadius);
     }
+    if (silentTarget != 0 && FeatureSilentAimEnabled()) {
+        // Donor guard: never write a ray at a corpse, and drop a target that
+        // has been unrendered for longer than the donor's 350 ms LOS grace —
+        // the server rejects shots through cover and the write is wasted.
+        ESPPlayerData *silentData = nil;
+        for (ESPPlayerData *p in snapshot.players) {
+            if (p.pawn == silentTarget) { silentData = p; break; }
+        }
+        if (silentData && silentData.currentHP <= 0 && !silentData.isKnocked) {
+            silentTarget = 0;
+        }
+        static uint64_t sLosTarget = 0;
+        static double sLosLastVisibleMs = 0.0;
+        if (silentTarget != 0) {
+            double nowMs = CFAbsoluteTimeGetCurrent() * 1000.0;
+            if (IsPlayerAvatarRendered(silentTarget)) {
+                sLosTarget = silentTarget;
+                sLosLastVisibleMs = nowMs;
+            } else if (silentTarget == sLosTarget &&
+                       nowMs - sLosLastVisibleMs > 350.0) {
+                silentTarget = 0;
+            }
+        }
+    }
     FeatureTick(snapshot.localPlayer, silentTarget);
     packet->showFov = aim.active && aim.showFov ? 1 : 0;
     packet->fovRadius = aim.fovRadius;
