@@ -9,9 +9,9 @@ This document is a comprehensive handoff guide for **Claude** (or any subsequent
 - **Project Name:** DSWUnity (formerly Cofi / External-FF)
 - **App Display Name:** `DSWUnity`
 - **Bundle Identifier:** `Ds.Dswunity.Esp`
-- **Target OS:** iOS / iPadOS 17.0 – 18.7.1 & 26.0 – 26.0.1 (arm64 / arm64e, A12–A17, M1–M3, A16 T8110 verified)
+- **Target OS:** iOS / iPadOS 15.0 – 26.0.1 (arm64 / arm64e, A12–A17, M1–M3, A16 T8110 verified)
 - **Primary Game Target:** Free Fire (Current Offsets: Version `1.132.1`)
-- **GitHub Repository:** `tuananh404/luachuasv` (Branch: `main`)
+- **GitHub Repository:** `gireevbatyr2-a11y/DSWUnity-15-26` (working branch: `fix/universal-ios17-26-sandbox-20261206`)
 - **Support / Contact Link:** intentionally blank (removed 2026-12-06; current maintainer adds their own contact later)
 
 ---
@@ -45,7 +45,18 @@ DSWUnity is an external iOS overlay running completely outside the game process 
 
 ## 🛠️ 4. Summary of Recent Fixes & Modifications Applied
 
-0. **Aim Engine (VIP Standard) Re-Added — 2026-09-20:**
+0. **Universal sandbox `extension_set` slots + iOS 18.6 zone fix (fix21) — 2026-12-06:**
+   - `extension_set` is **not** globally 16 buckets. iOS 18.6 uses a
+     128-byte object with **9** type buckets; 15/16/18.3 builds may use 16.
+   - The patcher now uses 9 as the safe baseline for the 17-26 matrix and
+     probes slots 9-15 for a real `com.apple.*` class node. It only selects
+     16 when the probe succeeds, so no OS-version table is needed.
+   - `kwrite_zone_field` performs aligned read-modify-write 32-byte stores for
+     interior fields/buckets; `kwrite_zone_element` stays for element starts
+     (VM map entries may be 0x50-aligned).
+   - Root cause and evidence: `docs/BUGJOURNAL.md` BUG-029.
+
+1. **Aim Engine (VIP Standard) Re-Added — 2026-09-20:**
    - New `Cofi/Core/AimAssistEngine.h/.mm` — full VIP-standard aimbot port:
      FOV-window target scan (3× drawn radius), lock persistence (2 lost
      frames), PhysicalCCT velocity + weapon-profile bullet prediction,
@@ -72,36 +83,36 @@ DSWUnity is an external iOS overlay running completely outside the game process 
      player's weapon profile; AimSpeed scales the Slerp factor (1000 ==
      reference constants 0.97/0.92/0.85).
 
-1. **GitHub Actions CI/CD Fixes:**
+2. **GitHub Actions CI/CD Fixes:**
    - Installed `ldid` via `brew install ldid` in workflow.
    - Added manual copy step `cp Cofi/XPF/output/ios/libxpf.dylib $APP_PATH/libxpf.dylib` to prevent missing dylib launch crash.
    - Preserved git symlink `Cofi/XPF/external/ChOma/include/choma` with mode `120000`.
 
-2. **Game Offsets Updated to v1.132.1:**
+3. **Game Offsets Updated to v1.132.1:**
    - `Cofi/Core/GameOffsets.h` updated with values verified against `ffdump132`:
      - `GameFacadeTypeInfo` = `0xBB46A50ULL`
      - `GameVarDefTypeInfo` = `0xBB46AF8ULL`
      - `PlayerHeadNode` = `0x6A0ULL`
      - `PlayerAimRotation` = `0x614ULL`
 
-3. **Complete UI Redesign (DSWUnity):**
+4. **Complete UI Redesign (DSWUnity):**
    - Redesigned app theme to Cyan (`#06B6D4`) & Deep Slate (`#0F172A`) gaming aesthetic in `UITheme.h` and `SettingsViewController.m`.
    - Removed all unneeded non-ESP functions (Aim, FOV, No Recoil, Ghost, Fast Fire, Fast Reload, Fast Medikit, Fast Run).
    - Focused strictly on pure ESP features: Tracelines, 2D Box, Health Bar, Nickname, Distance, Player Counter, Refresh Rate (1–30 Hz).
    - Support contact fields intentionally blank (contact removed 2026-12-06).
 
-4. **App Icon Set Update:**
+5. **App Icon Set Update:**
    - Converted `new.jpg` into all required iOS/iPadOS/macOS icon sizes in `Cofi/Assets.xcassets/AppIcon.appiconset/`.
 
-5. **Anti-Screen Capture Removal:**
+6. **Anti-Screen Capture Removal:**
    - Completely removed `setDisableUpdateMask:0x10` and `kSettingsHideScreenCapture` from codebase because `setDisableUpdateMask` caused `CALayer` rendering to become hidden on iOS 26.
 
-6. **iOS 26 Camera Matrix Projection Optimization (`Core/UnityMath.mm`):**
+7. **iOS 26 Camera Matrix Projection Optimization (`Core/UnityMath.mm`):**
    - Expanded camera native C++ memory scan window `kCameraScanSize` from `0x240` to `0x480` bytes to cover Unity Engine 2023/2024 matrix offsets on iOS 26.
    - Lowered calibration score threshold `kLockedScoreThreshold` from `18.0f` to `4.0f` for instant matrix locking.
    - Added instant fallback projection so ESP draws from frame 1 without delay.
 
-7. **Enemy Counter Indicator (`ESP/ESPDrawOverlay.m`):**
+8. **Enemy Counter Indicator (`ESP/ESPDrawOverlay.m`):**
    - Updated `esp_draw_overlay_apply_counter`:
      - When ESP is active (`gDrawState == ESPDrawOverlayStateRunning`), the top-center counter label **always displays `--`** as an active status indicator.
      - When in-game with valid target data, it automatically displays the real numeric enemy count (e.g. `1`, `2`, `3`...).
@@ -119,7 +130,7 @@ DSWUnity is an external iOS overlay running completely outside the game process 
      Failure to do so will break the `ChOma` C++ header include during CI build!
 
 2. **Automated CI/CD Workflow:**
-   - Pushing to `main` branch automatically triggers `.github/workflows/build.yml` on GitHub Actions, which builds the IPA, uploads artifact zip, and creates a Release on GitHub (`tuananh404/luachuasv`).
+   - Pushing to `main` branch automatically triggers `.github/workflows/build.yml` on GitHub Actions, which builds the IPA, uploads artifact zip, and creates a Release on GitHub (`gireevbatyr2-a11y/DSWUnity-15-26`).
 
 3. **Key Header Files:**
    - `Cofi/Core/GameOffsets.h` — Offsets for Free Fire (ESP + Aim).

@@ -183,8 +183,11 @@ Never hardcode l_perpolicy_sandbox. The patcher now probes slots 0..15 and
 accepts only semantically-validated sandbox ext_sets (class names containing
 "sandbox"), patches every FILE-type extension with a '/'-path to "/" +
 read-write class, fills empty hash slots, and verifies with a real open()
-before reporting success. extension_set has 16 hash slots (the old 9-bucket
-struct was a misread). Do not install foreign pointers into a live ext_set.
+before reporting success. extension_set layout is version-dependent: the
+safe baseline is **9 type buckets** (18.6 is a 128-byte object), while some
+15/16/18.3 builds expose **16**. The patcher probes slots 9-15 and only uses
+16 when a real `com.apple.*` class node is present; never select the width
+from the OS version alone. Do not install foreign pointers into a live ext_set.
 
 fix7 (2026-12-06 morning run, donor: KeepSword `lara/kexploit/pe/sbx.m`
 `ios16_sbx_escape` — the FFKRW-16 device-proven design): on iOS 16 the
@@ -333,10 +336,12 @@ target's EXC_GUARD slot and turns the next inject into an unhandled crash).
 BUG-029: a 16-slot sandbox `extension_set` loop wrote a 32-byte class-node
 block at `ext_set+0x68`; on 18.6 the set is a 128-byte nine-bucket object, so
 the write crossed the element end and panicked in
-`zone_element_bounds_check`. Fix: probe 9 vs 16 buckets at runtime, require
-0x20-aligned class nodes with a valid `com.apple.*` class-name pointer, and
-use `kwrite_zone_field` to align every interior 32-byte store and
-read-modify-write it. Never assume a fixed bucket count from another kernelcache.
+`zone_element_bounds_check`. Fix: use 9 buckets as the safe baseline for the
+17-26 matrix, probe slots 9-15 for a real `com.apple.*` class node, and use 16
+only when that probe succeeds (covers 15/16/18.3 16-slot builds). Class nodes
+must be 0x20-aligned; interior writes use `kwrite_zone_field` (align down +
+read-modify-write). Never select the width from the OS version alone: 18.3 is
+16-slot while 18.6 is 9-slot.
 
 ## 2026-12-06 17:17 menu init off-main-thread (fix20)
 

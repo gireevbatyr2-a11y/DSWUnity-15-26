@@ -450,8 +450,14 @@ fix6 implementation (`utils/sandbox.m`):
 2. `sandbox_patch_ext_set` patches every FILE-type extension whose data
    pointer really holds a '/'-string, rewrites class to read-write, fills
    empty hash slots, then **empirically verifies with a real open()**.
-3. `extension_set` corrected to **16 hash slots** (the old 9-bucket struct was
-   reversed on 18.3 and guessed wrong).
+3. `extension_set` was corrected to **16 hash slots** at the time (the old
+   9-bucket struct looked wrong on 18.3).
+
+   > **CORRECTION (2026-12-06, fix21):** the layout is version-dependent, not
+   > globally 16. iOS 18.6 is a 128-byte object with **9** type buckets; 18.3
+   > is 16. The current patcher uses 9 as the safe baseline for 17-26 and
+   > probes slots 9-15 for a real `com.apple.*` class node before selecting
+   > 16. See `docs/BUGJOURNAL.md` BUG-029.
 4. `borrow_sandbox_ext` uses the discovered slot and refuses to copy a victim
    ext_set that has no sandbox classes (never install foreign pointers into a
    live ext_set).

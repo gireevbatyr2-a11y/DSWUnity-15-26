@@ -351,11 +351,12 @@ a 32-byte store.
 
 **Fix (fix21):** `kwrite_zone_field` rounds interior writes down to a
 32-byte block and read-modify-writes it, so short/unaligned writes cannot
-cross a zone boundary. Sandbox slots are probed at runtime (9 unless slots
-9–15 contain a real `com.apple.*` class node); class nodes are required to
-be 0x20-aligned with a valid class-name pointer; bucket/field writes use the
-zone-safe primitive. This keeps 16-slot builds working and makes the 18.6
-nine-slot layout safe.
+cross a zone boundary. The sandbox patcher uses **9 buckets as the universal
+baseline** for iOS 17-26 and probes slots 9-15: it switches to 16 only when
+a real `com.apple.*` class node is found there, which covers 15/16/18.3
+16-slot builds without a version table (18.3 is 16, 18.6 is 9). Class nodes
+must be 0x20-aligned with a valid class-name pointer; bucket/field writes use
+the zone-safe primitive.
 
 **Status:** FIXED-UNVERIFIED — needs a device run on 18.6.2.
 
