@@ -157,9 +157,25 @@ static void esp_menu_local_toggle_panel(void) {
 
 static void esp_menu_local_build_window(void) {
     UIWindow *window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    // Scene-based apps (this app has SceneDelegate) ignore a manually created
+    // UIWindow unless it is attached to the active UIWindowScene. Without this
+    // the window is built and logged as "visible" but never reaches the screen.
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]] &&
+                scene.activationState == UISceneActivationStateForegroundActive) {
+                window.windowScene = (UIWindowScene *)scene;
+                break;
+            }
+        }
+    }
     window.windowLevel = UIWindowLevelAlert + 100;
     window.backgroundColor = UIColor.clearColor;
     window.hidden = NO;
+
+    UIViewController *root = [UIViewController new];
+    root.view.backgroundColor = UIColor.clearColor;
+    window.rootViewController = root;
 
     UIButton *trigger = [UIButton buttonWithType:UIButtonTypeCustom];
     trigger.backgroundColor = [esp_menu_local_accent() colorWithAlphaComponent:0.92];
@@ -168,7 +184,7 @@ static void esp_menu_local_build_window(void) {
     [trigger setTitle:@"⊕" forState:UIControlStateNormal];
     CGRect screen = [UIScreen mainScreen].bounds;
     trigger.frame = CGRectMake(screen.size.width - 72, screen.size.height * 0.42, 48, 48);
-    [window addSubview:trigger];
+    [root.view addSubview:trigger];
     gESPMenuLocalTrigger = trigger;
 
     UIView *panel = [UIView new];
@@ -180,7 +196,7 @@ static void esp_menu_local_build_window(void) {
     CGFloat panelW = screen.size.width - 32;
     CGFloat panelH = screen.size.height * 0.62;
     panel.frame = CGRectMake(16, (screen.size.height - panelH) / 2, panelW, panelH);
-    [window addSubview:panel];
+    [root.view addSubview:panel];
     gESPMenuLocalPanel = panel;
 
     UILabel *title = [UILabel new];
@@ -330,6 +346,15 @@ void esp_menu_local_show_panel(void) {
     if (gESPMenuLocalState != ESPMenuOverlayStateRunning || !gESPMenuLocalPanel)
         return;
     gESPMenuLocalPanel.hidden = NO;
+    log_user("[ESPMenuLocal] show panel: window=%p hidden=%d level=%.0f scene=%p panel=%p hidden=%d frame=(%.0f,%.0f,%.0f,%.0f)\n",
+             gESPMenuLocalWindow,
+             gESPMenuLocalWindow.hidden ? 1 : 0,
+             gESPMenuLocalWindow.windowLevel,
+             gESPMenuLocalWindow.windowScene,
+             gESPMenuLocalPanel,
+             gESPMenuLocalPanel.hidden ? 1 : 0,
+             gESPMenuLocalPanel.frame.origin.x, gESPMenuLocalPanel.frame.origin.y,
+             gESPMenuLocalPanel.frame.size.width, gESPMenuLocalPanel.frame.size.height);
 }
 
 void esp_menu_local_stop(void) {

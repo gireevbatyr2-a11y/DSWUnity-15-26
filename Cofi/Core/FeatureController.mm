@@ -174,6 +174,18 @@ bool SilentComputeDir(uint64_t now, Vector3 *out) {
         std::lock_guard<std::mutex> lock(gSilentLock);
         snap = gSilentSnap;
     }
+    // The game refreshes the shot start position in the aim-info object.
+    // Reading it here (instead of trusting the last Tick snapshot) keeps the
+    // origin correct when the player strafes between two render frames.
+    uint64_t info = gSilentAimPtr.load(std::memory_order_relaxed);
+    if (isValidPtr(info)) {
+        Vector3 liveStart = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+        if (isfinite(liveStart.x) && isfinite(liveStart.y) && isfinite(liveStart.z) &&
+            !(liveStart.x == 0.0f && liveStart.y == 0.0f && liveStart.z == 0.0f)) {
+            snap.startPos = liveStart;
+        }
+    }
+
     float age = (now > snap.timeMs) ? (float)(now - snap.timeMs) / 1000.0f : 0.0f;
     if (age > 0.30f) age = 0.30f;
     Vector3 predicted = snap.rawPos + snap.boneVel * age;
@@ -584,7 +596,7 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
 
     uint8_t firingNow = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring);
     uint8_t preparing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack);
-    if (firingNow != 0)
+    if (firingNow != 0 || preparing != 0)
         gSilentFiringUntilMs.store(now + kSilentFireWindowMs, std::memory_order_relaxed);
     const bool inFireWindow = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
 
