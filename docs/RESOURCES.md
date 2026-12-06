@@ -1,0 +1,66 @@
+# RESOURCES — everything this project is built on
+
+Every donor, source, tool and document the work relies on. If a future agent
+needs context for a mechanism (sandbox escape, ipc decode, offsets, VM
+layout), start here — each entry says **what it was used for**.
+
+## Exploit donors (code we borrowed design or data from)
+
+| Donor | Link | What we took |
+|---|---|---|
+| Z-main DSWUnity drop (base tree) | user-provided zip `Z-main-06a872b38eaf.zip` | The 17–26.0.1-proven Cofi engine: kernel exploit, provider, overlay, aim. All Z variants verified identical by md5. |
+| KeepSword / lara (FFKRW 16.x) | user-provided zip `KeepSword-main-bd95107358e1.zip` (linked project: https://github.com/tttanh48-alt) | iOS 16 device-proven logic: sandbox escape via real `sandbox_extension_consume_file` + container-meta transplant (`lara/lara/kexploit/pe/sbx.m`), 16.x exception-port remote call + EXC_GUARD thread hijack (`lara/lara/kexploit/TaskRop/RemoteCall.m`, `utils.m` `task_self`), 16.x/A13+ thread offsets, exception-port verify + PAC'd port comparator (`nativestrip & 0x7FFFFFFFFF`), vm walk with `task_threads_next` (`task+0x58` on 16.x). |
+| Dopamine2-roothide | https://github.com/gireevbatyr2-a11y/Dopamine-roothide (fork of mmishaal's Dopamine2-roothide) | iOS 15.x offset values (proc/p_fd/fd_ofiles/ucred/label layout), filedesc `fd_flags` usage, the philosophy that 15/16 need NO PPL/PSC bypass for data-only patches (`BaseBin/libjailbreak`). |
+| iOS-KernelExternal (own research tree) | https://github.com/gireevbatyr2-a11y/iOS-KernelExternal | Kernelcache-verified offset profiles incl. the 20G75/A14 (iPhone 12, T8101) profile in `vendor/darksword/offsets.m`. |
+| auto-darksword / SeeMirra | https://github.com/SeeMirra/auto-darksword | Verified DarkSword socket-bug applicability column per iOS band. |
+| wh1te4ever | https://github.com/wh1te4ever | CVE-2021-30937 (iOS 15.0) tables used to seed 15.0/15.1 bands. |
+| opa334 XPF | vendored snapshot in `Cofi/XPF/` (upstream ships in khanhduyokzz-sys/Z @ bcac0b9) | Kernel offset runtime resolution (XPF) + ChOma MachO parsing. Two-arg-era `xpf_start_with_kernel_path`. |
+| kfd (felix-pb) | https://github.com/felix-pb/kfd | `dynamic_info.h` per-device/per-version struct offsets (incl. iPhone13,3 / iOS 16.6 `proc__p_fd__fd_ofiles = 0xF8` evidence for the 16.x band split). |
+| Lrdsnow kfd_offsets | https://github.com/Lrdsnow/kfd_offsets | Cross-check table for kfd-style offsets. |
+| in7egral ios-jailbreak-patchfinder64 | https://github.com/in7egral/ios-jailbreak-patchfinder64 | Patchfinder techniques reference. |
+| Trigon | https://github.com/alfiecg24/Trigon | Jailbreak chain reference (offset handling patterns). |
+| TrollStore | https://github.com/opa334/TrollStore (mirror seen: conchimlenmen12/trollstore) | Install path (TrollStore installs the IPA); CoreTrust signing-bypass knowledge; TrollStore-edition Filza donor for sandbox-extension behavior. |
+| FilzaJailedDS | https://github.com/linxiang1208-netizen/FilzaJailedDS | Jailed-app sandbox escape reference. |
+| new-darksword- fork | https://github.com/kvyy01391-sudo/new-darksword- | DarkSword fork comparison (what NOT to change). |
+| darksword-agent | https://github.com/linxiang1208-netizen/darksword-agent | DarkSword agent/automation notes. |
+| DSPloit | https://github.com/tosoonmulu123-ui/DSPloit | lara-based external with `lara/kexploit/pe/sbx.m` (same donor design as KeepSword). |
+| Polaris / Rein / maaaba / makemenu2 | https://github.com/Y4s7cyzyfm-png/Polaris · https://github.com/Y4s7cyzyfm-png/Rein · https://github.com/Y4s7cyzyfm-png/maaaba · https://github.com/conchimlenmen12/makemenu2 | Community menu/overlay implementations (UI patterns only; kernel paths in these forks were rejected — see BUGJOURNAL). |
+| w0lfsword (Devpost) | https://devpost.com/software/w0lfsword | Public description of the DarkSword-style external approach. |
+| deepwiki: DarkSword supported targets | https://deepwiki.com/jianbuzhai698-ui/ios/1.2-supported-targets:-ios-versions-and-apple-silicon-chips | Version/chip support matrix for DarkSword. |
+
+## Kernel sources (ground truth for every offset argument)
+
+- **xnu-7195 (iOS 14.x)** — for 15.0/15.1 proc layout roots. Apple opensource mirrors (e.g. https://github.com/apple-oss-distributions/xnu tag `xnu-7195.*`).
+- **xnu-8019 (iOS 15.x/16.x family)** — local snapshot at `/tmp/xnutrees/xnu-xnu-8019.80.24` during development (re-download via Apple opensource distribution tags when needed).
+- **xnu-8796 (iOS 16.6, Darwin 22.6)** — THE reference for the 16.x band. Key reads:
+  - `osfmk/mach/arm/vm_param.h` — kernel VA window (VM_MIN/VM_MAX, LARGE_MEMORY split) → fix5 hard rule.
+  - `osfmk/kern/lock_mtx.h` + `kern/lockc.c` — mutex struct size/validity (fix15 park logic).
+  - `osfmk/ipc/ipc_entry.c` / `ipc_table.c` / `ipc_space.h` — `kalloc_array_decode` table encoding, `IE_BITS_RO`, entries grow-from-front rule → fix11 table decode.
+  - `osfmk/arm64/copyio.c` `copy_validate` — why addresses outside `[VM_MIN, 0xFFFFFFFBFFFFFFFF]` panic.
+  - `bsd/sys/proc_internal.h` — proc struct (p_pid 0x60, p_fd 0xD0/0xD8/0xE0 per band, p_ucred).
+- **Offset math helper**: a clang-based offsetof dumper compiled the three xnu trees to produce authoritative struct offsets (see BUGJOURNAL BUG-016 for the method and its pitfalls).
+
+## Tools & infrastructure
+
+| Tool | Purpose |
+|---|---|
+| `ldid` | Fake-sign the IPA in CI (https://github.com/ProcursusTeam/ldid). |
+| `ipsw` (blacktop) | IPSW/kernelcache extraction for offset verification — https://github.com/blacktop/ipsw. Downloads run on the user's machine, never in the sandbox. |
+| AppleDB / ipsw.me | Firmware URL lookup for kernelcache pulls (https://appledb.dev, https://ipsw.me). |
+| `tools/kcverify/` (this repo) | Our own pipeline: `extract_ipa_uuids.py` (fat-slice LC_UUID extraction), `verify_checklist.py`, `offsets_checklist.md`, `kcverify.sh` — every shipped band/profile must be checked here. |
+| Xcode + xcodebuild on CI runner | macOS runner builds `libxpf.dylib` (arm64+arm64e) and the Cofi app; see `.github/workflows/build.yml`. |
+| entitlements donor | lara `Config/lara.entitlements` — `platform-application` + `com.apple.security.exception.iokit-user-client-class` (IOSurfaceRoot, IOSurfaceRootUserClient, AGX*) — required for PurpleGfxMem/IOSurface on 16.x (fix10). |
+
+## Internal documents (read in this order)
+
+1. `AGENTS.md` — current state, hard rules, fix notes (the resume protocol).
+2. `HISTORY.md` — full chronicle: prehistory, one section per fix, release table with shipped IPA LC_UUIDs.
+3. `docs/BUGJOURNAL.md` — every failure (BUG-001…), manifest → evidence → root cause → fix → status → lesson.
+4. `HANDOFF.md` — the original Z-main author's handoff (historical; offset tables there are 17+ era).
+
+## Rules of engagement for future agents
+
+- **No PPL/PSC bypass in this codebase** — DarkSword is data-only on every supported version. If a 15/16 task seems to need PPL, the task is wrong (see AGENTS.md hard rules).
+- **Never trust a guessed offset** — verify against a real kernelcache via `tools/kcverify/` before shipping, or annotate as FIXED-UNVERIFIED in the journal.
+- **One `;`-terminated assignment per line in `offsets.m`** — `//` runs swallow everything after them (BUG-018/BUG-020 class).
+- **Log every hop**: provider/attach/activation code must `log_user` each resolution step — invisible failures cost a whole device round-trip to diagnose (fix12 lesson).

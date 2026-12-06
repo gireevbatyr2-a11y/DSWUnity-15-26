@@ -255,7 +255,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SettingsRow(nil, nil, @"Version", nil, version, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Build", nil, build, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Bundle ID", nil, bundle.bundleIdentifier ?: @"Ds.Dswunity.Esp", SettingsRowKindInfo, nil),
-        SettingsRow(nil, nil, @"Telegram Support", nil, @"@duydzne", SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"iOS System", nil, UIDevice.currentDevice.systemVersion, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Device Model", nil, UIDevice.currentDevice.model, SettingsRowKindInfo, nil),
     ]];
@@ -269,8 +268,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     UIColor *blue = [UIColor colorWithRed:0.231 green:0.510 blue:0.965 alpha:1.0];
 
     NSArray *quickActions = @[
-        SettingsRow(@"paperplane.fill", blue, @"Telegram Contact",
-                    @"https://t.me/duydzne", nil, SettingsRowKindAction, nil),
         SettingsRow(@"xmark.circle.fill", UIColor.systemRedColor, @"Reset Settings",
                     nil, nil, SettingsRowKindAction, UIColor.systemRedColor),
         SettingsRow(@"power.circle", UIColor.systemOrangeColor, @"Safe Shutdown",
@@ -659,9 +656,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             [self confirmCleanup];
         } else if ([title isEqualToString:@"Safe Shutdown"]) {
             settings_safe_shutdown_now();
-        } else if ([title isEqualToString:@"Telegram Contact"]) {
-            NSURL *url = [NSURL URLWithString:@"https://t.me/duydzne"];
-            if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
         }
     }
 }

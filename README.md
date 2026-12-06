@@ -2,7 +2,6 @@
 
 <p align="center">
   <strong>Native iOS Free Fire ESP Overlay + Aim Engine</strong><br>
-  Contact / Support: <a href="https://t.me/duydzne">https://t.me/duydzne</a>
 </p>
 
 ---
@@ -41,4 +40,3 @@
 
 ## 📱 Contact
 
-Telegram: [https://t.me/duydzne](https://t.me/duydzne)

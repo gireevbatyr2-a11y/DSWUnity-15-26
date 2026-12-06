@@ -12,7 +12,7 @@ This document is a comprehensive handoff guide for **Claude** (or any subsequent
 - **Target OS:** iOS / iPadOS 17.0 – 18.7.1 & 26.0 – 26.0.1 (arm64 / arm64e, A12–A17, M1–M3, A16 T8110 verified)
 - **Primary Game Target:** Free Fire (Current Offsets: Version `1.132.1`)
 - **GitHub Repository:** `tuananh404/luachuasv` (Branch: `main`)
-- **Support / Contact Link:** `https://t.me/duydzne` (`@duydzne`)
+- **Support / Contact Link:** intentionally blank (removed 2026-12-06; current maintainer adds their own contact later)
 
 ---
 
@@ -88,7 +88,7 @@ DSWUnity is an external iOS overlay running completely outside the game process 
    - Redesigned app theme to Cyan (`#06B6D4`) & Deep Slate (`#0F172A`) gaming aesthetic in `UITheme.h` and `SettingsViewController.m`.
    - Removed all unneeded non-ESP functions (Aim, FOV, No Recoil, Ghost, Fast Fire, Fast Reload, Fast Medikit, Fast Run).
    - Focused strictly on pure ESP features: Tracelines, 2D Box, Health Bar, Nickname, Distance, Player Counter, Refresh Rate (1–30 Hz).
-   - Set Telegram Support Contact to: `https://t.me/duydzne` (`@duydzne`).
+   - Support contact fields intentionally blank (contact removed 2026-12-06).
 
 4. **App Icon Set Update:**
    - Converted `new.jpg` into all required iOS/iPadOS/macOS icon sizes in `Cofi/Assets.xcassets/AppIcon.appiconset/`.

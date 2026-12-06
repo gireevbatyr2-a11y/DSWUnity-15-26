@@ -3,7 +3,7 @@
 //  DSWUnity — Game tab (modern dashboard UI)
 //
 //  Completely redesigned interface: gradient hero status card, glowing
-//  activation button, 2×2 pipeline status grid and a Telegram support card.
+//  activation button, 2×2 pipeline status grid and a support card.
 //  All engine logic (activation chain, tick loop, teardown) is unchanged.
 //
 
@@ -53,8 +53,10 @@ typedef NS_ENUM(NSInteger, ESPActivationStep) {
 
 #pragma mark - Design Tokens
 
-static NSString * const DSSupportURL    = @"https://t.me/duydzne";
-static NSString * const DSSupportHandle = @"@duydzne";
+// fix20: contact fields intentionally blank — the current maintainer adds
+// their own contact here (URL + handle) later.
+static NSString * const DSSupportURL    = @"";
+static NSString * const DSSupportHandle = @"";
 
 static inline UIColor *DSLiveColor(void) {
     return [UIColor colorWithRed:0.20 green:0.80 blue:0.42 alpha:1.0]; // #33CC6B
@@ -1103,7 +1105,7 @@ static void DSAttachPulse(UIView *view) {
     UIView *plate = [self ds_iconPlate:[UIImage systemImageNamed:@"paperplane.fill"]
                                   size:36 tint:DSTealColor() symbolPoint:16];
 
-    UILabel *title = DSLabel(@"Telegram Support", 15, UIFontWeightSemibold, UIColor.labelColor);
+    UILabel *title = DSLabel(@"Support", 15, UIFontWeightSemibold, UIColor.labelColor);
     UILabel *handle = DSLabel(DSSupportHandle, 12, UIFontWeightRegular, UIColor.secondaryLabelColor);
     UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[title, handle]];
     labels.axis = UILayoutConstraintAxisVertical;
@@ -1149,7 +1151,7 @@ static void DSAttachPulse(UIView *view) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == ESPSectionSupport ? @"DSWUnity · Native External Engine · t.me/duydzne" : nil;
+    return section == ESPSectionSupport ? @"DSWUnity · Native External Engine" : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1163,6 +1165,7 @@ static void DSAttachPulse(UIView *view) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section != ESPSectionSupport) return;
+    if (DSSupportURL.length == 0) return; // fix20: no contact configured yet
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [haptic impactOccurred];

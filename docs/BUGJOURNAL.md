@@ -250,3 +250,67 @@ dump via `gCofiOffsetBandName`) so any tester log is self-describing.
 When a fallback path exists, gates written for the primary path will
 silently disable the fallback — test the fallback with its precondition
 purposefully false.
+
+### BUG-027 — local menu init EXCEPTION "Call must be made on main thread" (fix19 build, 17:17 chain log, 2026-12-06) — FIXED-UNVERIFIED (fix20)
+
+**Manifest:** ESP displayed fine, tapping the menu button logged
+`routing: LOCAL menu (iOS <17)` then
+`init EXCEPTION: Call must be made on main thread` → `initialize returned -1`,
+no menu, no panic.
+
+**Evidence:** chain-20261206-171742 call stack: `esp_menu_local_initialize`
+was invoked from `__espMenuButtonTapped__block_invoke` running on
+`libdispatch` **wqthread** (the handler dispatches onto a global QoS queue —
+correct for the 17+ SB-hosted path which must not block main, but UIKit
+window creation requires the main thread).
+
+**Root cause:** `esp_menu_local_initialize` built `UIWindow` on whatever
+thread it was called from and only *caught* the UIKit main-thread exception.
+fix19 routed correctly but never moved the work to main.
+
+**Fix (fix20):** `esp_menu_local_initialize` and `esp_menu_local_stop` now
+`dispatch_sync` onto the main queue when called off-main (hop happens before
+the state-machine checks; the caller's return code stays accurate). Also:
+contact/developer fields scrubbed — `DSSupportURL`/`DSSupportHandle` blank
+(card guarded), Settings Telegram row + quick-action removed, README/HANDOFF
+contact lines deleted; `docs/RESOURCES.md` added (full donor/link registry).
+
+**Status:** FIXED-UNVERIFIED — needs a device run (menu must open on 16.6).
+
+**Lesson:** UIKit work is main-thread-only — library entry points that
+create UI must be thread-safe at the *entry* (hop inside), not rely on
+callers choosing the right queue. A QoS background queue is right for
+kernel work and wrong for window construction.
+
+### BUG-027 — local menu "failed -1": UIKit init off the main thread (fix19 build, 17:17 chain log, 2026-12-06) — FIXED (fix20)
+
+**Manifest:** ESP renders fine; tapping the menu button logs
+`[MENU] button tapped … routing: LOCAL menu (iOS <17)` →
+`[ESPMenuLocal] initializing …` → `init EXCEPTION: Call must be made on
+main thread (… UIKitCore … esp_menu_local_initialize +300 …
+__46-[SettingsViewController espMenuButtonTapped:]_block_invoke …
+libdispatch … _pthread_wqthread +228)` → `[MENU] initialize returned -1`,
+no menu ever appears. No panic, no reboot.
+
+**Evidence:** the exception call stack shows the init ran on a
+`_pthread_wqthread` (background dispatch queue), and UIKitCore threw an
+NSInternalInconsistencyException when `esp_menu_local_build_window` touched
+UIWindow off-main; our fix19 try/catch caught it and returned -1.
+
+**Root cause:** `espMenuButtonTapped` runs the init inside
+`dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, …))` —
+correct for the 17+ SB-hosted path (its UI is later pushed to main by the
+overlay code), but the fix18 LOCAL path built its window directly in that
+block.
+
+**Fix (fix20):** `esp_menu_local_initialize` and `esp_menu_local_stop` now
+hop to the main queue with `dispatch_sync` when called off-main, so the
+window/rows/gesture code always runs on main while the caller's return code
+stays accurate (the button handler keeps its background dispatch). The
+state-guard checks moved AFTER the hop (they must be evaluated on the same
+thread that mutates state).
+
+**Lesson:** every UIKit entry point must be main-thread-safe on its own —
+callers dispatch for their own reasons (SB channel, timeouts), and a local
+UI helper cannot assume which queue it lands on. Gate UI-touching functions
+with an `[NSThread isMainThread]` hop, not with caller discipline.

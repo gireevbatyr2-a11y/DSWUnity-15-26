@@ -18,6 +18,9 @@ Any agent picking this repo up mid-stream must do this BEFORE touching code:
 4. **Check ground truth:** `gh run list` for the newest CI run,
    `ls releases/` for the newest IPA, and the release table's LC_UUID
    for what the user last had installed on the device.
+4. **Check ground truth:** `gh run list` for the newest CI run,
+   `ls releases/` for the newest IPA, and the release table's LC_UUID
+   for what the user last had installed on the device.
 5. **Do not re-diagnose solved bugs.** If a symptom matches a journal
    entry, start from that entry's fix state (FIXED = verified on device,
    FIXED-UNVERIFIED = merged but needs the user's device run).
@@ -33,6 +36,9 @@ Any agent picking this repo up mid-stream must do this BEFORE touching code:
   establishes a durable rule.
 - Verify any new offset band/profile against a real kernelcache via
   `tools/kcverify/` before shipping it.
+- **`docs/RESOURCES.md` is the donor/link registry** — every external repo,
+   tool, kernel source and doc the project relies on, with one line on what
+   each was used for. Add any new donor/resource there in the same commit.
 - All three files are APPEND-ONLY. Never rewrite history — a wrong claim
   gets a dated correction note, not an edit.
 
@@ -321,3 +327,18 @@ task_get_ipc_port_object + lara nativestrip (`& 0x7FFFFFFFFF`) comparator;
 skip the dummy `thread_set_exception_ports(…, 0, …)` clear while the
 shared-actions transplant is live (zeroing a shared array blanks the
 target's EXC_GUARD slot and turns the next inject into an unhandled crash).
+
+## 2026-12-06 17:17 menu init off-main-thread (fix20)
+
+BUG-027: the local menu "failed -1" on 16.6 — `espMenuButtonTapped`
+dispatches onto a background QoS queue (right for the 17+ SB-hosted path),
+and `esp_menu_local_initialize` built UIWindow/made it key+visible on that
+background thread → UIKit "Call must be made on main thread" exception,
+caught by the init try/catch → returned -1 with no menu.
+Fix: `esp_menu_local_initialize`/`esp_menu_local_stop` hop to the main
+queue via `dispatch_sync` when called off-main (return code stays accurate).
+Also fix20: all duydzne / t.me contact fields are blanked (README, HANDOFF
+notes, Settings row, Telegram card opens nothing while `DSSupportURL` is
+empty) — the maintainer re-adds their own contact in
+`ESPInstallerViewController.m` (`DSSupportURL`/`DSSupportHandle`).
+`docs/RESOURCES.md` now carries the full donor/resource registry.

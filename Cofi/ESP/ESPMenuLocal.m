@@ -259,6 +259,18 @@ ESPMenuOverlayState esp_menu_local_state(void) {
 }
 
 int esp_menu_local_initialize(void) {
+    if (![NSThread isMainThread]) {
+        // fix20/BUG-027: UIKit (UIWindow/makeKeyAndVisible) must run on the
+        // main thread. The menu button handler dispatches onto a background
+        // QoS queue (correct for the 17+ SB-hosted path), so hop to main
+        // synchronously here — the caller's return code stays accurate.
+        __block int ret = -1;
+        log_user("[ESPMenuLocal] not on main thread — hopping to main queue\n");
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            ret = esp_menu_local_initialize();
+        });
+        return ret;
+    }
     if (gESPMenuLocalState == ESPMenuOverlayStateRunning) {
         log_user("[ESPMenuLocal] already running\n");
         return 0;
@@ -301,6 +313,11 @@ int esp_menu_local_initialize(void) {
 }
 
 void esp_menu_local_stop(void) {
+    if (![NSThread isMainThread]) {
+        // fix20: UIKit teardown must also run on main (same reason as init).
+        dispatch_sync(dispatch_get_main_queue(), ^{ esp_menu_local_stop(); });
+        return;
+    }
     log_user("[ESPMenuLocal] stop (state=%d)\n", gESPMenuLocalState);
     if (gESPMenuLocalWindow) {
         gESPMenuLocalWindow.hidden = YES;
