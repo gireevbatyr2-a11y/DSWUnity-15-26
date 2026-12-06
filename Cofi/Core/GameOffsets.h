@@ -155,6 +155,10 @@ inline constexpr uint64_t GameVarDefEnableLowFallingSwapWeapon = 0x3055ULL;
 inline constexpr uint64_t PlayerFollowCamera = 0x690ULL;
 inline constexpr uint64_t FollowCameraFOVOffset = 0x84ULL;
 
+// Minhduchehe silent uses 0xDC8/0xDD0 (FF/MAX); the Good donor uses 0xE50/0xE58.
+// All are probed at runtime; the first one with a live +0x4C origin wins.
+inline constexpr uint64_t PlayerHitObjectInfo = 0xDC8ULL;
+inline constexpr uint64_t PlayerHitObjectInfoAlt = 0xDD0ULL;
 inline constexpr uint64_t PlayerLastAimInfo = 0xE50ULL;
 inline constexpr uint64_t PlayerLastAimInfoAlt = 0xE58ULL;
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;

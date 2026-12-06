@@ -532,9 +532,25 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     gSilentLocalPawn.store(localPawn, std::memory_order_relaxed);
     SilentStartIfNeeded();
 
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-    if (!isValidPtr(info))
-        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+    // Minhduchehe uses HitObjectInfo 0xDC8/0xDD0; the Good donor uses
+    // 0xE50/0xE58. The game's fire ray is the one with a live +0x4C origin.
+    static const uint64_t kAimInfoCandidates[] = {
+        GameOffsets::PlayerHitObjectInfo,
+        GameOffsets::PlayerHitObjectInfoAlt,
+        GameOffsets::PlayerLastAimInfo,
+        GameOffsets::PlayerLastAimInfoAlt,
+    };
+    uint64_t info = 0;
+    uint64_t infoOff = 0;
+    for (uint64_t off : kAimInfoCandidates) {
+        uint64_t cand = ReadAddr<uint64_t>(localPawn + off);
+        if (!isValidPtr(cand)) continue;
+        Vector3 origin = ReadAddr<Vector3>(cand + GameOffsets::HitInfoStartPosition);
+        bool originOk = isfinite(origin.x) && isfinite(origin.y) && isfinite(origin.z) &&
+                        !(origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f);
+        if (!info) { info = cand; infoOff = off; }
+        if (originOk) { info = cand; infoOff = off; break; }
+    }
     if (!isValidPtr(info)) {
         static uint64_t sNoInfoLogMs = 0;
         if (now - sNoInfoLogMs > 3000) {
@@ -680,8 +696,12 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     const bool inFireWindow = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
 
     Vector3 dir = SilentAimVelocity(snap, target);
-    if (Vector3::Magnitude(dir) > 1e-4f) {
-        int burst = inFireWindow ? 32 : 4;
+    float dirLen = Vector3::Magnitude(dir);
+    if (dirLen > 1e-4f) {
+        // Minhduchehe writes a normalized direction; the game reuses +0x40 as a
+        // unit ray. Two writes per tick is enough (32 polluted non-fire paths).
+        dir.x /= dirLen; dir.y /= dirLen; dir.z /= dirLen;
+        int burst = inFireWindow ? 4 : 2;
         for (int i = 0; i < burst; i++) SilentWriteDir(info, dir);
     }
 
