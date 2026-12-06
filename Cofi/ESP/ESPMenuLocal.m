@@ -21,8 +21,8 @@ static UIWindow *gESPMenuLocalWindow = nil;
 static UIView *gESPMenuLocalPanel = nil;
 static UIScrollView *gESPMenuLocalScroll = nil;
 static UIButton *gESPMenuLocalTrigger = nil;
-static CGRect gESPMenuLocalTriggerRect = CGRectZero;
-static CGRect gESPMenuLocalPanelRect = CGRectZero;
+static CGRect gESPMenuLocalTriggerRect = {0};
+static CGRect gESPMenuLocalPanelRect = {0};
 
 static UIColor *esp_menu_local_accent(void) {
     return [UIColor colorWithRed:0.025 green:0.714 blue:0.831 alpha:1.0];
@@ -305,7 +305,7 @@ static void esp_menu_local_build_window(void) {
 }
 
 - (void)triggerDragged:(UIPanGestureRecognizer *)pan {
-    static CGRect startRect = CGRectZero;
+    static CGRect startRect = {0};
     UIWindow *window = gESPMenuLocalWindow;
     if (!window) return;
     if (pan.state == UIGestureRecognizerStateBegan) {
