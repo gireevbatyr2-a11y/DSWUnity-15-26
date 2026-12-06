@@ -161,10 +161,11 @@ originals for 17+).
 | fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (CI run 47654078760) | arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C` — menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
 | fix19 — `releases/Cofi-2026-12-06-fix19.ipa` (CI run 47658971932) | arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` / arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD` — menu gate routes `<17` to the local menu (BUG-026/§25) + `[ENV]` banner + offset-band dump in every tester log |
 | fix20 — `releases/Cofi-2026-12-06-fix20.ipa` (CI run 47660888692) | arm64 `65DE0012-26F8-3DD4-9D61-F84D69DF445F` / arm64e `F0B4807F-027F-3FEA-9788-E3D03186FAE1` — **current**: local-menu main-thread hop (BUG-027/§26) + contact scrub + docs/RESOURCES.md registry |
+| fix21 — `releases/Cofi-2026-12-06-fix21.ipa` (CI run 47679882980) | arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e `50C468C5-48F5-38D2-9337-F672BA2A1F14` — **current**: universal 9/16-slot sandbox layout + iOS 18.6 `data.kalloc.128` zone fix (BUG-029/§27); build branch `fix/universal-ios17-26-sandbox-20261206` |
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-06):** fix20 built and staged — local-menu main-thread hop (BUG-027/§26), contact scrub, docs/RESOURCES.md registry; CI run 47660888692, `releases/Cofi-2026-12-06-fix20.ipa` (arm64 `65DE0012-26F8-3DD4-9D61-F84D69DF445F` / arm64e `F0B4807F-027F-3FEA-9788-E3D03186FAE1`). Awaiting device retest: the hamburger must open the LOCAL menu on 16.6 on first tap (`hopping to main queue` → `running` in the log). Jetsam 298 events in the 17:19/17:40 logs are informational (BUG-028). The previous device-proven state is fix19 (run 47658971932, `releases/Cofi-2026-12-06-fix19.ipa`).
+- **Current stop (2026-12-06):** fix21 built and staged — universal sandbox `extension_set` layout (9-bucket baseline for 17-26, probe 16) and the iOS 18.6.2 `data.kalloc.128` zone fix; CI run 47679882980, `releases/Cofi-2026-12-06-fix21.ipa` (arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e `50C468C5-48F5-38D2-9337-F672BA2A1F14`). Awaiting device retest on 18.6.2: Get Kernel R/W → `menu_freefire_title` must no longer panic with `zone_element_bounds_check`. The previous device-proven state is fix20 (run 47660888692); fix20's local-menu test on 16.6 still applies. Jetsam 298 events in the 17:19/17:40 logs are informational (BUG-028).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -1057,6 +1058,10 @@ Test expectation (iPhone 12 / 16.6): first tap of the hamburger logs
 BUG-029: a 16-slot sandbox `extension_set` loop wrote a 32-byte class-node
 block at `ext_set+0x68`; on 18.6 the set is a 128-byte nine-bucket object, so
 the write crossed the element end and panicked in
-`zone_element_bounds_check`. Fixed by probing 9 vs 16 buckets at runtime,
-validating class nodes, and using `kwrite_zone_field` for interior 32-byte
-stores so they are aligned and read-modify-written. See `docs/BUGJOURNAL.md` BUG-029.
+`zone_element_bounds_check`. Fixed by using 9 buckets as the universal
+baseline for 17-26, probing slots 9-15 for a real `com.apple.*` class node
+before selecting 16 (covers 15/16/18.3), and using `kwrite_zone_field` for
+interior 32-byte stores so they are aligned and read-modify-written.
+CI run 47679882980 built `releases/Cofi-2026-12-06-fix21.ipa`
+(arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e
+`50C468C5-48F5-38D2-9337-F672BA2A1F14`). See `docs/BUGJOURNAL.md` BUG-029.

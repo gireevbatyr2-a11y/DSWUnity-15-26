@@ -55,6 +55,9 @@ DSWUnity is an external iOS overlay running completely outside the game process 
      interior fields/buckets; `kwrite_zone_element` stays for element starts
      (VM map entries may be 0x50-aligned).
    - Root cause and evidence: `docs/BUGJOURNAL.md` BUG-029.
+   - CI run **47679882980** built `releases/Cofi-2026-12-06-fix21.ipa`
+     (arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e
+     `50C468C5-48F5-38D2-9337-F672BA2A1F14`); device retest pending on 18.6.2.
 
 1. **Aim Engine (VIP Standard) Re-Added — 2026-09-20:**
    - New `Cofi/Core/AimAssistEngine.h/.mm` — full VIP-standard aimbot port:

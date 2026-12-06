@@ -341,7 +341,9 @@ the write crossed the element end and panicked in
 only when that probe succeeds (covers 15/16/18.3 16-slot builds). Class nodes
 must be 0x20-aligned; interior writes use `kwrite_zone_field` (align down +
 read-modify-write). Never select the width from the OS version alone: 18.3 is
-16-slot while 18.6 is 9-slot.
+16-slot while 18.6 is 9-slot. CI run 47679882980 built
+`releases/Cofi-2026-12-06-fix21.ipa` (arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` /
+arm64e `50C468C5-48F5-38D2-9337-F672BA2A1F14`); device run still pending.
 
 ## 2026-12-06 17:17 menu init off-main-thread (fix20)
 

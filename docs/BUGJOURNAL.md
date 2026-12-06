@@ -358,7 +358,10 @@ a real `com.apple.*` class node is found there, which covers 15/16/18.3
 must be 0x20-aligned with a valid class-name pointer; bucket/field writes use
 the zone-safe primitive.
 
-**Status:** FIXED-UNVERIFIED — needs a device run on 18.6.2.
+**Status:** FIXED-UNVERIFIED — CI run 47679882980 built
+`releases/Cofi-2026-12-06-fix21.ipa` (arm64
+`5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e
+`50C468C5-48F5-38D2-9337-F672BA2A1F14`); needs a device run on 18.6.2.
 
 **Lesson:** never assume a fixed hash-table width from one kernelcache; and
 never issue a 32-byte socket store at a struct offset that is not known to
