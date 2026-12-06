@@ -133,3 +133,12 @@ arm64e A12+, 0xFFFFFFE000000000 for arm64 A8-A11) and caps every fallback.
 **No PPL/PSC bypass is needed on 15/16** — DarkSword is data-only and never
 touches PPL-protected regions; panics of this class are our own bad addresses,
 not mitigations.
+
+fix6 (2026-12-05 17:47 run): the sandbox policy's l_perpolicy slot index is
+NOT fixed at [1] on 16.6 (device-proven: slot 1 held foreign data / -1).
+Never hardcode l_perpolicy_sandbox. The patcher now probes slots 0..15 and
+accepts only semantically-validated sandbox ext_sets (class names containing
+"sandbox"), patches every FILE-type extension with a '/'-path to "/" +
+read-write class, fills empty hash slots, and verifies with a real open()
+before reporting success. extension_set has 16 hash slots (the old 9-bucket
+struct was a misread). Do not install foreign pointers into a live ext_set.

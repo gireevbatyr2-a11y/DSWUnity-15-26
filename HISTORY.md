@@ -146,6 +146,7 @@ originals for 17+).
 | fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | (not recorded) | superseded by fix4; vnode path device-proven on A14/16.6 |
 | fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
 | fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
+| fix6 — `releases/Cofi-2026-12-05-fix6.ipa` | see CI `cofi-ipa` artifact | current: live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
 
 ## 8. Where we stopped
 
@@ -408,3 +409,36 @@ touching page tables, code pages, or trust-cache structures — out of scope
 for the sandbox/attach path. If privileged-page work is ever needed on
 15/16, the donor is Dopamine2-roothide's libjailbreak (per-15.0/15.1 PPL
 path), not Dopamine 3.x (which targets 17+).
+
+## 12. fix6 (2026-12-05 17:47 run): sandbox escape rebuilt around the live policy slot
+
+Trigger: fix5 chain log — exploit + kernel r/w + KC all fine, but
+`patch_sandbox_ext` found no container class and
+`borrow_sandbox_ext` read `sandbox=0xffffffffffffffff` for SpringBoard.
+
+Root cause: **the sandbox policy's slot inside `mac_label.l_perpolicy` is
+registration-order dependent and is not fixed at [1]** on iOS 16.6.
+l_perpolicy[1] held a foreign policy's data for our process and -1 for
+SpringBoard. Cofi's sandbox patcher hardcoded `l_perpolicy_sandbox = 0x10`
+(slot 1), so both the primary patch and the borrow fed on the wrong struct.
+
+Donor: `linxiang1208-netizen/FilzaJailedDS` `sandbox_escape.m` (CrazyMind90
+18.3 root.m lineage) — walks `label → sandbox → ext_set`, patches ALL
+FILE-type extensions of the set to "/" with class
+`com.apple.app-sandbox.read-write`, fills empty hash slots with a patched
+class node, and **verifies by actually opening /var/mobile/.sbx_test**.
+
+fix6 implementation (`utils/sandbox.m`):
+1. `sandbox_find_ext_set(label)` probes `l_perpolicy[0..15]`
+   (base = `off_label_l_perpolicy_amfi` = 0x8); a candidate is accepted only
+   when its class-node names contain "sandbox" — semantic validation makes
+   foreign slots harmless. Live slot is cached in `gSandboxPolicySlot`.
+2. `sandbox_patch_ext_set` patches every FILE-type extension whose data
+   pointer really holds a '/'-string, rewrites class to read-write, fills
+   empty hash slots, then **empirically verifies with a real open()**.
+3. `extension_set` corrected to **16 hash slots** (the old 9-bucket struct was
+   reversed on 18.3 and guessed wrong).
+4. `borrow_sandbox_ext` uses the discovered slot and refuses to copy a victim
+   ext_set that has no sandbox classes (never install foreign pointers into a
+   live ext_set).
+5. No per-version table needed — the same probe works on 15.x, 16.x, 17+.
