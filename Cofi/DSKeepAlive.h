@@ -1,6 +1,6 @@
 //
 //  DSKeepAlive.h
-//  Cofi
+//  BlackSword
 //
 
 #import <Foundation/Foundation.h>

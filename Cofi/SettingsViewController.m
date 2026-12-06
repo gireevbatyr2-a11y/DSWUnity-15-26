@@ -228,7 +228,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = self.bundleTitle ?: @"DSWUnity";
+    self.title = self.bundleTitle ?: @"BlackSword";
     UIConfigureTable(self);
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 58, 0, 0);
     [self buildRows];
@@ -272,15 +272,15 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *version = bundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.0";
     NSString *build = bundle.infoDictionary[@"CFBundleVersion"] ?: @"1";
-    _sectionHeaders = @[@"About DSWUnity"];
+    _sectionHeaders = @[@"About BlackSword"];
     _sectionRows = @[@[
         SettingsRow(nil, nil, @"Version", nil, version, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Build", nil, build, SettingsRowKindInfo, nil),
-        SettingsRow(nil, nil, @"Bundle ID", nil, bundle.bundleIdentifier ?: @"Ds.Dswunity.Esp", SettingsRowKindInfo, nil),
+        SettingsRow(nil, nil, @"Bundle ID", nil, bundle.bundleIdentifier ?: @"Ds.blacksword.Esp", SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"iOS System", nil, UIDevice.currentDevice.systemVersion, SettingsRowKindInfo, nil),
         SettingsRow(nil, nil, @"Device Model", nil, UIDevice.currentDevice.model, SettingsRowKindInfo, nil),
     ]];
-    _sectionFooters = @[@"DSWUnity · High-Performance Native iOS Overlay"];
+    _sectionFooters = @[@"BlackSword · High-Performance Native iOS Overlay"];
 }
 
 #pragma mark - Root Rows
@@ -305,13 +305,13 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSArray *more = @[
         SettingsRow(@"paintpalette", UIColor.systemIndigoColor, @"Appearance",
                     @"Theme and background modes.", nil, SettingsRowKindDisclosure, nil),
-        SettingsRow(@"info.circle", [UIColor colorWithRed:0.35 green:0.45 blue:0.58 alpha:1.0], @"About DSWUnity",
+        SettingsRow(@"info.circle", [UIColor colorWithRed:0.35 green:0.45 blue:0.58 alpha:1.0], @"About BlackSword",
                     @"Version and device details.", nil, SettingsRowKindDisclosure, nil),
     ];
 
     _sectionHeaders = @[@"Contact & Reset", @"ESP Overlay", @"System"];
     _sectionRows = @[quickActions, menu, more];
-    _sectionFooters = @[@"", @"", @"DSWUnity - Clean & Fast ESP Engine"];
+    _sectionFooters = @[@"", @"", @"BlackSword - Clean & Fast ESP Engine"];
 }
 
 #pragma mark - Launch Options
@@ -328,7 +328,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     _sectionHeaders = @[@"Advanced System Options"];
     _sectionRows = @[rows];
     _sectionFooters = @[
-        @"Keep Alive allows DSWUnity to remain active in background."
+        @"Keep Alive allows BlackSword to remain active in background."
     ];
 }
 
@@ -378,13 +378,20 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
     ];
 
-    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits"];
-    _sectionRows = @[drawSection, espSection, aimSection, exploitSection];
+    NSArray *menuSection = @[
+        SettingsRow(@"slider.horizontal.3", UIColor.systemTealColor, @"Open ESP Menu",
+                    @"Opens the floating in-game menu (same toggles as this page).",
+                    nil, SettingsRowKindAction, nil),
+    ];
+
+    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits", @"ESP Menu"];
+    _sectionRows = @[drawSection, espSection, aimSection, exploitSection, menuSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 30 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
+        @"The same menu is available from the top-right navigation bar button."
     ];
 }
 
@@ -406,26 +413,37 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         return;
     }
 
-    // fix19/BUG-026: the SB-channel pre-check must only gate the REMOTE
-    // (SB-hosted) menu. On iOS 15/16 the menu is fully local (fix18) and the
-    // channel is legitimately down (fix8) — blocking on it here kept the
-    // local menu from ever opening ("failed" with no menu).
+    // The SB-channel pre-check only affects the REMOTE (SB-hosted) menu.
+    // On iOS 15/16 the menu is fully local (fix18) and the channel is
+    // legitimately down (fix8). On 17+ a down channel or a failed remote
+    // init now falls back to the local menu instead of leaving the button
+    // dead: the app is foreground here, so a plain UIWindow is valid.
     if (!esp_menu_local_should_use() &&
         (!remote_call_has_local_state() || !remote_call_current_success())) {
-        log_user("[MENU] rejected: SB channel down and remote menu required (17+)");
-        [self presentESPMenuError:@"SpringBoard channel is not open. Activate ESP first."];
-        return;
+        log_user("[MENU] SB channel down -> local menu fallback");
     }
 
     sender.enabled = NO;
+    __block BOOL usedLocal = NO;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int ret = esp_menu_overlay_initialize_in_session();
-        log_user("[MENU] initialize returned %d (0 = ok)", ret);
+        if (ret != 0 && !esp_menu_local_should_use()) {
+            log_user("[MENU] SB-hosted init failed %d -> local menu fallback", ret);
+            esp_menu_overlay_stop_in_session();
+            ret = esp_menu_local_initialize();
+            usedLocal = (ret == 0);
+        }
+        log_user("[MENU] initialize returned %d (local=%s)", ret,
+                 usedLocal ? "yes" : "no");
         dispatch_async(dispatch_get_main_queue(), ^{
             sender.enabled = YES;
             if (ret != 0) {
                 [self presentESPMenuError:
                     [NSString stringWithFormat:@"ESP menu overlay failed to initialize: %d", ret]];
+            } else if (esp_menu_local_should_use() || usedLocal) {
+                // The local menu builds a floating trigger; open its panel
+                // immediately so the button visibly does something.
+                esp_menu_local_show_panel();
             } else {
                 [self startESPMenuPolling];
             }
@@ -676,7 +694,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
     if (kind == SettingsRowKindDisclosure) {
         NSString *title = row[@"title"];
-        NSDictionary *destinations = @{@"ESP Configuration": @1, @"Appearance": @5, @"About DSWUnity": @2};
+        NSDictionary *destinations = @{@"ESP Configuration": @1, @"Appearance": @5, @"About BlackSword": @2};
         NSNumber *destination = destinations[title];
         if (!destination) return;
         NSInteger section = destination.integerValue;
@@ -692,6 +710,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             [self confirmCleanup];
         } else if ([title isEqualToString:@"Safe Shutdown"]) {
             settings_safe_shutdown_now();
+        } else if ([title isEqualToString:@"Open ESP Menu"]) {
+            [self espMenuButtonTapped:nil];
         }
     }
 }

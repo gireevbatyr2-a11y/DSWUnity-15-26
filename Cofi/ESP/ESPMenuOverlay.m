@@ -471,7 +471,7 @@ static void esp_menu_layout_windows(void) {
 #pragma mark - Visibility
 
 void esp_menu_apply_physical_visibility(BOOL visible) {
-    if (esp_menu_local_active()) return; // local menu lives in Cofi; nothing to suspend
+    if (esp_menu_local_active()) return; // local menu lives in BlackSword; nothing to suspend
     if (gESPMenuWindow) {
         rc_msg1(gESPMenuWindow, "setHidden:", (uint64_t)!visible);
         if (gESPMenuVisibleByte)
@@ -490,9 +490,9 @@ ESPMenuOverlayState esp_menu_overlay_state(void) {
 }
 
 int esp_menu_overlay_initialize_in_session(void) {
-    // fix18: on iOS 15/16 the menu always runs locally in Cofi. The SB-hosted
+    // fix18: on iOS 15/16 the menu always runs locally in BlackSword. The SB-hosted
     // menu is dozens of hijack cycles; a single transient failure zeroed the
-    // channel state (poll guard-panicked Cofi) and the machinery hung
+    // channel state (poll guard-panicked BlackSword) and the machinery hung
     // SpringBoard's main thread to the watchdog on another run.
     if (esp_menu_local_should_use()) {
         log_user("[ESPMenu] routing: LOCAL menu (iOS <17)\n");
@@ -563,7 +563,7 @@ int esp_menu_overlay_initialize_in_session(void) {
     // Title label
     gESPMenuTitle = esp_menu_create_label(
         (RCGRect){16, 10, panelW - 32, 28},
-        "DSWUnity ESP Menu",
+        "BlackSword ESP Menu",
         17.0,
         esp_menu_color_white_alpha(1.0, 1.0)
     );

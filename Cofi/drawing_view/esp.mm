@@ -245,7 +245,21 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
                                             projection:&projection
                                            screenWidth:screenWidth
                                           screenHeight:screenHeight];
-    FeatureTick(snapshot.localPlayer, aim.targetPawn);
+    // Silent aim must not depend on the aimbot being enabled: the aim engine
+    // returns targetPawn=0 when Aimbot is off. Fall back to the nearest live
+    // enemy so the silent hit-info rewrite still has a target.
+    uint64_t silentTarget = aim.targetPawn;
+    if (silentTarget == 0 && FeatureSilentAimEnabled()) {
+        float bestDistance = 1e9f;
+        for (ESPPlayerData *p in snapshot.players) {
+            if (p.pawn == 0 || p.pawn == snapshot.localPlayer || p.isKnocked) continue;
+            if (p.distance > 0.0f && p.distance < bestDistance) {
+                bestDistance = p.distance;
+                silentTarget = p.pawn;
+            }
+        }
+    }
+    FeatureTick(snapshot.localPlayer, silentTarget);
     packet->showFov = aim.active && aim.showFov ? 1 : 0;
     packet->fovRadius = aim.fovRadius;
     packet->aimHasTarget = (aim.hasTarget && aim.showLine) ? 1 : 0;

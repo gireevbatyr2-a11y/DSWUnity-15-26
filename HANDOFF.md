@@ -1,17 +1,17 @@
-# HANDOFF.md — Project DSWUnity (iOS External ESP Overlay)
+# HANDOFF.md — Project BlackSword (iOS External ESP Overlay)
 
-This document is a comprehensive handoff guide for **Claude** (or any subsequent AI assistant) to take over and continue working on the **DSWUnity** project without requiring the user to re-explain project history, architecture, or status.
+This document is a comprehensive handoff guide for **Claude** (or any subsequent AI assistant) to take over and continue working on the **BlackSword** project without requiring the user to re-explain project history, architecture, or status.
 
 ---
 
 ## 📌 1. Project Overview & Identity
 
-- **Project Name:** DSWUnity (formerly Cofi / External-FF)
-- **App Display Name:** `DSWUnity`
-- **Bundle Identifier:** `Ds.Dswunity.Esp`
+- **Project Name:** BlackSword (formerly BlackSword / External-FF)
+- **App Display Name:** `BlackSword`
+- **Bundle Identifier:** `Ds.blacksword.Esp`
 - **Target OS:** iOS / iPadOS 15.0 – 26.0.1 (arm64 / arm64e, A12–A17, M1–M3, A16 T8110 verified)
 - **Primary Game Target:** Free Fire (Current Offsets: Version `1.132.1`)
-- **GitHub Repository:** `gireevbatyr2-a11y/DSWUnity-15-26` (working branch: `fix/universal-ios17-26-sandbox-20261206`)
+- **GitHub Repository:** `gireevbatyr2-a11y/BlackSword-15-26` (working branch: `fix/universal-ios17-26-sandbox-20261206`)
 - **Support / Contact Link:** intentionally blank (removed 2026-12-06; current maintainer adds their own contact later)
 
 ---
@@ -19,8 +19,8 @@ This document is a comprehensive handoff guide for **Claude** (or any subsequent
 ## 📁 2. Workspace File System Layout
 
 - **`/storage/emulated/0/DarkSwordFreeFire/freefiresv/`**: The main Git repository root containing all source code, Xcode project (`ds.xcodeproj`), and GitHub Actions workflow (`.github/workflows/build.yml`).
-- **`/storage/emulated/0/DarkSwordFreeFire/Cofi-1.0.ipa`**: The latest successfully compiled and packaged unsigned IPA artifact (7.0 MB).
-- **`/storage/emulated/0/DarkSwordFreeFire/DarkSwordFreeFire.zip`** & **`DSWUnity_Project.zip`**: Full archive containing source code, offsets, artifacts, and dumper files.
+- **`/storage/emulated/0/DarkSwordFreeFire/BlackSword-1.0.ipa`**: The latest successfully compiled and packaged unsigned IPA artifact (7.0 MB).
+- **`/storage/emulated/0/DarkSwordFreeFire/DarkSwordFreeFire.zip`** & **`BlackSword_Project.zip`**: Full archive containing source code, offsets, artifacts, and dumper files.
 - **`/storage/emulated/0/DarkSwordFreeFire/ffdump132/`**: Official IL2CPP dump files for Free Fire v1.132.1 (`dump.cs`, `script.json`, `il2cpp.h`).
 - **`/storage/emulated/0/DarkSwordFreeFire/new.jpg`**: Source image used for generating the app icon set.
 - **`/storage/emulated/0/debugdsw/`**: Device test execution logs (`no.log` for iOS 17.5.1 A13, `ok.log` for iOS 18.0 / 26.0 A16).
@@ -29,11 +29,11 @@ This document is a comprehensive handoff guide for **Claude** (or any subsequent
 
 ## 🏗️ 3. Architecture & Execution Pipeline
 
-DSWUnity is an external iOS overlay running completely outside the game process without repackaging or injecting dylibs into the game.
+BlackSword is an external iOS overlay running completely outside the game process without repackaging or injecting dylibs into the game.
 
 ### Execution Chain:
 1. **Kernel Exploit (`kexploit/kexploit_opa334.m`):** Acquires Kernel R/W via a TCP-socket race & `icmp6filter` memory overwrite.
-2. **XPF Kernel Patchfinder (`kpf/patchfinder.m`):** Uses `/Cofi/XPF/output/ios/libxpf.dylib` to dynamically find kernel symbols (`allproc`, `ptov_table`, `gPhysBase`, etc.) in <0.2s.
+2. **XPF Kernel Patchfinder (`kpf/patchfinder.m`):** Uses `/BlackSword/XPF/output/ios/libxpf.dylib` to dynamically find kernel symbols (`allproc`, `ptov_table`, `gPhysBase`, etc.) in <0.2s.
 3. **Sandbox Escape (`utils/sandbox.m`):** Patches sandbox extensions to grant cross-process memory access.
 4. **RemoteCall / SpringBoard Channel (`TaskRop/RemoteCall.m`):** Injects EXC_GUARD thread hijack into `SpringBoard` (PID ~3738) to host a passthrough overlay window (`windowLevel = 10000001`).
 5. **Memory Provider (`DarkSwordMemoryProvider.m` + `Core/PhantomMemory.m`):** Reads game process memory (`UnityFramework` base address, roster, camera data) via kernel read.
@@ -55,12 +55,12 @@ DSWUnity is an external iOS overlay running completely outside the game process 
      interior fields/buckets; `kwrite_zone_element` stays for element starts
      (VM map entries may be 0x50-aligned).
    - Root cause and evidence: `docs/BUGJOURNAL.md` BUG-029.
-   - CI run **47679882980** built `releases/Cofi-2026-12-06-fix21.ipa`
+   - CI run **47679882980** built `releases/BlackSword-2026-12-06-fix21.ipa`
      (arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e
      `50C468C5-48F5-38D2-9337-F672BA2A1F14`); device retest pending on 18.6.2.
 
 1. **Aim Engine (VIP Standard) Re-Added — 2026-09-20:**
-   - New `Cofi/Core/AimAssistEngine.h/.mm` — full VIP-standard aimbot port:
+   - New `BlackSword/Core/AimAssistEngine.h/.mm` — full VIP-standard aimbot port:
      FOV-window target scan (3× drawn radius), lock persistence (2 lost
      frames), PhysicalCCT velocity + weapon-profile bullet prediction,
      Slerp quaternion steering, AuxAimResetTime zeroing, ±89° pitch limits,
@@ -88,24 +88,24 @@ DSWUnity is an external iOS overlay running completely outside the game process 
 
 2. **GitHub Actions CI/CD Fixes:**
    - Installed `ldid` via `brew install ldid` in workflow.
-   - Added manual copy step `cp Cofi/XPF/output/ios/libxpf.dylib $APP_PATH/libxpf.dylib` to prevent missing dylib launch crash.
-   - Preserved git symlink `Cofi/XPF/external/ChOma/include/choma` with mode `120000`.
+   - Added manual copy step `cp BlackSword/XPF/output/ios/libxpf.dylib $APP_PATH/libxpf.dylib` to prevent missing dylib launch crash.
+   - Preserved git symlink `BlackSword/XPF/external/ChOma/include/choma` with mode `120000`.
 
 3. **Game Offsets Updated to v1.132.1:**
-   - `Cofi/Core/GameOffsets.h` updated with values verified against `ffdump132`:
+   - `BlackSword/Core/GameOffsets.h` updated with values verified against `ffdump132`:
      - `GameFacadeTypeInfo` = `0xBB46A50ULL`
      - `GameVarDefTypeInfo` = `0xBB46AF8ULL`
      - `PlayerHeadNode` = `0x6A0ULL`
      - `PlayerAimRotation` = `0x614ULL`
 
-4. **Complete UI Redesign (DSWUnity):**
+4. **Complete UI Redesign (BlackSword):**
    - Redesigned app theme to Cyan (`#06B6D4`) & Deep Slate (`#0F172A`) gaming aesthetic in `UITheme.h` and `SettingsViewController.m`.
    - Removed all unneeded non-ESP functions (Aim, FOV, No Recoil, Ghost, Fast Fire, Fast Reload, Fast Medikit, Fast Run).
    - Focused strictly on pure ESP features: Tracelines, 2D Box, Health Bar, Nickname, Distance, Player Counter, Refresh Rate (1–30 Hz).
    - Support contact fields intentionally blank (contact removed 2026-12-06).
 
 5. **App Icon Set Update:**
-   - Converted `new.jpg` into all required iOS/iPadOS/macOS icon sizes in `Cofi/Assets.xcassets/AppIcon.appiconset/`.
+   - Converted `new.jpg` into all required iOS/iPadOS/macOS icon sizes in `BlackSword/Assets.xcassets/AppIcon.appiconset/`.
 
 6. **Anti-Screen Capture Removal:**
    - Completely removed `setDisableUpdateMask:0x10` and `kSettingsHideScreenCapture` from codebase because `setDisableUpdateMask` caused `CALayer` rendering to become hidden on iOS 26.
@@ -128,19 +128,19 @@ DSWUnity is an external iOS overlay running completely outside the game process 
    - Android filesystems convert symlinks to plain text files. Before running `git commit`, ALWAYS execute:
      ```bash
      printf '../src' | git hash-object -w --stdin
-     git update-index --add --cacheinfo 120000,5cd551cf2693e4b4f65d7954ec621454c2b20326,Cofi/XPF/external/ChOma/include/choma
+     git update-index --add --cacheinfo 120000,5cd551cf2693e4b4f65d7954ec621454c2b20326,BlackSword/XPF/external/ChOma/include/choma
      ```
      Failure to do so will break the `ChOma` C++ header include during CI build!
 
 2. **Automated CI/CD Workflow:**
-   - Pushing to `main` branch automatically triggers `.github/workflows/build.yml` on GitHub Actions, which builds the IPA, uploads artifact zip, and creates a Release on GitHub (`gireevbatyr2-a11y/DSWUnity-15-26`).
+   - Pushing to `main` branch automatically triggers `.github/workflows/build.yml` on GitHub Actions, which builds the IPA, uploads artifact zip, and creates a Release on GitHub (`gireevbatyr2-a11y/BlackSword-15-26`).
 
 3. **Key Header Files:**
-   - `Cofi/Core/GameOffsets.h` — Offsets for Free Fire (ESP + Aim).
-   - `Cofi/Core/UnityMath.mm` — Matrix calculation & WorldToScreen.
-   - `Cofi/Core/AimAssistEngine.mm` — VIP-standard aim engine.
-   - `Cofi/ESP/ESPDrawOverlay.m` — Overlay window rendering, FOV circle, counter label.
-   - `Cofi/SettingsViewController.m` — DSWUnity main dashboard & settings.
+   - `BlackSword/Core/GameOffsets.h` — Offsets for Free Fire (ESP + Aim).
+   - `BlackSword/Core/UnityMath.mm` — Matrix calculation & WorldToScreen.
+   - `BlackSword/Core/AimAssistEngine.mm` — VIP-standard aim engine.
+   - `BlackSword/ESP/ESPDrawOverlay.m` — Overlay window rendering, FOV circle, counter label.
+   - `BlackSword/SettingsViewController.m` — BlackSword main dashboard & settings.
 
 ---
 *Generated & Handed off on 2026-09-19.*
@@ -152,7 +152,7 @@ DSWUnity is an external iOS overlay running completely outside the game process 
   `off_proc_p_task` (15.0/15.1 pre-proc_ro), `off_protosw_pr_input` (base discovery <17),
   `off_task_can_transfer_memory_ownership` (Dopamine2 bands incl. jitbox adjust), smr_base 3 on 16.0–16.2.
 - Base discovery: proto-walk (rw socket → so_proto → pr_input → page-scan for Mach-O header)
-  when `gCofiIOSBelow17`; 17+ keeps the zv_name path.
+  when `gBlackSwordIOSBelow17`; 17+ keeps the zv_name path.
 - `proc_self`/`proc_task`: allproc walk fallback on <17; direct `proc.task` read on 15.0/15.1.
 - `DarkSwordMemoryProvider`: PID attach via userspace sysctl (kern.proc) with
   `proc_find_by_name` fallback (p_name unverified on 15.x); extmod zeroing one-shot

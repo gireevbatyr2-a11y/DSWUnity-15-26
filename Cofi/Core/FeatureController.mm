@@ -8,6 +8,12 @@
 
 #include <cmath>
 #include <cstring>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
+
+#include <pthread/qos.h>
 
 extern uint64_t ModuleBase;
 
@@ -22,6 +28,7 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     int  speedLiteLevel = 3;
+    int  aimPos = 0;
     float highCameraLevel = 1.0f;
 };
 
@@ -42,9 +49,194 @@ bool sBackJumpWasActive = false;
 bool sHighCameraWasActive = false;
 uint64_t sLastFollowCamera = 0;
 
+// ---------------------------------------------------------------------------
+// Silent aim
+//
+// The donor (Good branch, SilentAim::RunSilentAim) does not write once per
+// render frame: it runs a dedicated writer thread that refreshes the shot ray
+// many times inside the game's fire window, because the game samples the ray
+// on its own fire tick, which usually falls between two render frames. The
+// single-write port only landed when the sampling tick happened to coincide
+// with the ESP frame, so silent aim looked "off" on most weapons.
+// ---------------------------------------------------------------------------
+constexpr float kSilentBulletSpeed = 700.0f;
+constexpr float kSilentHitLag = 0.020f;
+constexpr float kSilentMaxLead = 0.200f;
+constexpr float kSilentYBias = 0.03f;
+constexpr float kSilentMaxBoneSpeed = 250.0f;
+constexpr uint64_t kSilentTargetGraceMs = 60;
+constexpr uint64_t kSilentVisibleGraceMs = 350;
+constexpr uint64_t kSilentFireWindowMs = 220;
+constexpr uint64_t kSilentBurstFireSleepMs = 90;
+constexpr uint64_t kSilentBurstIdleSleepUs = 1000;
+
+struct SilentSnapshot {
+    Vector3 startPos;
+    Vector3 rawPos;
+    Vector3 targetVel;
+    Vector3 localVel;
+    Vector3 boneVel;
+    float bulletSpeed = kSilentBulletSpeed;
+    uint64_t timeMs = 0;
+    int posMode = 0;
+};
+
+std::mutex gSilentLock;
+SilentSnapshot gSilentSnap;
+std::atomic<bool> gSilentHasData{false};
+std::atomic<bool> gSilentStarted{false};
+std::atomic<uint64_t> gSilentGeneration{0};
+std::atomic<uint64_t> gSilentLocalPawn{0};
+std::atomic<uint64_t> gSilentAimPtr{0};
+std::atomic<uint64_t> gSilentFiringUntilMs{0};
+std::atomic<uint64_t> gSilentLastActivityMs{0};
+std::atomic<uint64_t> gSilentWrites{0};
+std::atomic<uint64_t> gSilentWriteFails{0};
+std::atomic<uint64_t> gSilentFireBursts{0};
+uint64_t gSilentLastTargetMs = 0;
+uint64_t gSilentLastVisibleMs = 0;
+uint64_t gSilentLastGeneration = 0;
+uint64_t gSilentLastLogMs = 0;
+bool gSilentAimPtrLogged = false;
+
+uint64_t SilentNowMs(void) {
+    using namespace std::chrono;
+    return (uint64_t)duration_cast<milliseconds>(
+        steady_clock::now().time_since_epoch()).count();
+}
+
+Vector3 SilentAimVelocity(const SilentSnapshot &snap, Vector3 target) {
+    Vector3 origin = snap.startPos;
+    Vector3 aim = target;
+    for (int i = 0; i < 4; i++) {
+        Vector3 delta = aim - origin;
+        float dist = Vector3::Magnitude(delta);
+        float t = dist / (snap.bulletSpeed > 1.0f ? snap.bulletSpeed : kSilentBulletSpeed)
+                + kSilentHitLag;
+        if (t < 0.0f) t = 0.0f;
+        if (t > kSilentMaxLead) t = kSilentMaxLead;
+
+        origin = snap.startPos + snap.localVel * t;
+        aim = target + snap.targetVel * t;
+        aim.y += kSilentYBias;
+    }
+
+    Vector3 dir = aim - origin;
+    float mag = Vector3::Magnitude(dir);
+    if (!(mag > 1e-4f) || !isfinite(mag)) return Vector3::zero();
+    return dir / mag;
+}
+
+void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
+    if (!isValidPtr(aimingInfo)) return;
+    if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                           aimingInfo + GameOffsets::HitInfoRayDirection, dir)) {
+        gSilentWrites.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+void SilentForceWrite(Vector3 dir) {
+    uint64_t aimingInfo = gSilentAimPtr.load(std::memory_order_relaxed);
+    if (!isValidPtr(aimingInfo)) return;
+    SilentWriteDir(aimingInfo, dir);
+
+    uint64_t localPawn = gSilentLocalPawn.load(std::memory_order_relaxed);
+    if (!isValidPtr(localPawn)) return;
+    uint64_t fresh = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+    if (!isValidPtr(fresh))
+        fresh = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+    if (!isValidPtr(fresh) || fresh == aimingInfo) return;
+    gSilentAimPtr.store(fresh, std::memory_order_relaxed);
+    SilentWriteDir(fresh, dir);
+}
+
+bool SilentComputeDir(uint64_t now, Vector3 *out) {
+    if (!out) return false;
+    SilentSnapshot snap;
+    {
+        std::lock_guard<std::mutex> lock(gSilentLock);
+        snap = gSilentSnap;
+    }
+    float age = (now > snap.timeMs) ? (float)(now - snap.timeMs) / 1000.0f : 0.0f;
+    if (age > 0.30f) age = 0.30f;
+    Vector3 predicted = snap.rawPos + snap.boneVel * age;
+    Vector3 dir = SilentAimVelocity(snap, predicted);
+    if (Vector3::Magnitude(dir) <= 1e-4f) return false;
+    *out = dir;
+    return true;
+}
+
+void SilentWorker(void) {
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    const uint64_t generation = gSilentGeneration.load(std::memory_order_relaxed);
+
+    while (generation == gSilentGeneration.load(std::memory_order_relaxed)) {
+        uint64_t now = SilentNowMs();
+        uint64_t activity = gSilentLastActivityMs.load(std::memory_order_relaxed);
+        if (now - activity > 1200) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            continue;
+        }
+        if (!gSilentHasData.load(std::memory_order_relaxed)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            continue;
+        }
+
+        Vector3 dir;
+        if (!SilentComputeDir(now, &dir)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
+            continue;
+        }
+
+        bool firing = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
+        uint64_t limit = firing ? 64 : 4;
+        for (uint64_t i = 0; i < limit; i++) {
+            if (generation != gSilentGeneration.load(std::memory_order_relaxed)) break;
+            // Recompute per write: a 90 ms fire burst with a stale direction
+            // misses a moving target, which is exactly how "silent aim does
+            // nothing" looks in game.
+            Vector3 fresh;
+            if (SilentComputeDir(SilentNowMs(), &fresh)) dir = fresh;
+            SilentForceWrite(dir);
+        }
+
+        if (firing) {
+            gSilentFireBursts.fetch_add(1, std::memory_order_relaxed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(kSilentBurstFireSleepMs));
+        } else {
+            std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
+        }
+    }
+
+    gSilentStarted.store(false, std::memory_order_release);
+}
+
+void SilentStop(void) {
+    gSilentHasData.store(false, std::memory_order_relaxed);
+    gSilentGeneration.fetch_add(1, std::memory_order_relaxed);
+    gSilentAimPtr.store(0, std::memory_order_relaxed);
+    gSilentFiringUntilMs.store(0, std::memory_order_relaxed);
+    gSilentLastTargetMs = 0;
+    gSilentLastVisibleMs = 0;
+    gSilentLastGeneration = 0;
+}
+
+void SilentStartIfNeeded(void) {
+    bool expected = false;
+    if (gSilentStarted.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+        std::thread(SilentWorker).detach();
+    }
+}
+
 template <typename T>
 inline bool FeatureWrite(uint64_t address, const T &value) {
     return WriteAddr<T>(RemoteWriteDomain::Feature, address, value);
+}
+
+bool FeatureSilentAimEnabled(void) {
+    return gPrefs.silentAim;
 }
 
 bool AnyWriteFeatureEnabled(void) {
@@ -191,29 +383,103 @@ void TickHighCamera(uint64_t localPawn) {
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
-    if (!gPrefs.silentAim || !isValidPtr(localPawn) || !isValidPtr(targetPawn)) return;
-
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-    if (!isValidPtr(info)) {
-        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
-    }
-    if (!isValidPtr(info)) return;
-
-    uint64_t headTransform = getHead(targetPawn);
-    Vector3 target = isValidPtr(headTransform)
-        ? getPositionExt(headTransform) : Vector3::zero();
-    if (!isfinite(target.x) || !isfinite(target.y) || !isfinite(target.z) ||
-        (target.x == 0.0f && target.y == 0.0f && target.z == 0.0f)) {
+    if (!gPrefs.silentAim) {
+        SilentStop();
         return;
     }
-    target.y += 0.03f;
+
+    const uint64_t now = SilentNowMs();
+    bool targetOk = isValidPtr(localPawn) && isValidPtr(targetPawn);
+    const bool knocked = targetOk && IsPlayerKnockedDown(targetPawn);
+    const bool rendered = targetOk && IsPlayerAvatarRendered(targetPawn);
+    if (knocked) targetOk = false;
+    if (targetOk && !rendered) {
+        if (gSilentLastVisibleMs == 0 ||
+            now - gSilentLastVisibleMs > kSilentVisibleGraceMs) {
+            targetOk = false;
+        }
+    } else if (targetOk) {
+        gSilentLastVisibleMs = now;
+    }
+
+    if (!targetOk) {
+        if (gSilentHasData.load(std::memory_order_relaxed) &&
+            gSilentLastTargetMs != 0 &&
+            now - gSilentLastTargetMs < kSilentTargetGraceMs) {
+            gSilentLastActivityMs.store(now, std::memory_order_relaxed);
+            return;
+        }
+        static uint64_t sSkipLogMs = 0;
+        if (now - sSkipLogMs > 3000) {
+            sSkipLogMs = now;
+            log_user("[SILENT] skip: local=0x%llx target=0x%llx knocked=%d rendered=%d\n",
+                     (unsigned long long)localPawn, (unsigned long long)targetPawn,
+                     knocked ? 1 : 0, rendered ? 1 : 0);
+        }
+        gSilentHasData.store(false, std::memory_order_relaxed);
+        gSilentLastTargetMs = 0;
+        return;
+    }
+
+    gSilentLastTargetMs = now;
+    gSilentLastActivityMs.store(now, std::memory_order_relaxed);
+
+    if (gSilentLastGeneration != localPawn) {
+        gSilentLastGeneration = localPawn;
+        gSilentGeneration.fetch_add(1, std::memory_order_relaxed);
+        gSilentHasData.store(false, std::memory_order_relaxed);
+    }
+    gSilentLocalPawn.store(localPawn, std::memory_order_relaxed);
+    SilentStartIfNeeded();
+
+    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+    if (!isValidPtr(info))
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+    if (!isValidPtr(info)) {
+        static uint64_t sNoInfoLogMs = 0;
+        if (now - sNoInfoLogMs > 3000) {
+            sNoInfoLogMs = now;
+            log_user("[SILENT] no aiming info (localPawn=0x%llx)\n",
+                     (unsigned long long)localPawn);
+        }
+        return;
+    }
+    if (gSilentAimPtr.load(std::memory_order_relaxed) != info) {
+        gSilentAimPtr.store(info, std::memory_order_relaxed);
+        if (!gSilentAimPtrLogged) {
+            gSilentAimPtrLogged = true;
+            log_user("[SILENT] aiming info resolved: 0x%llx\n",
+                     (unsigned long long)info);
+        }
+    }
+
+    uint64_t headTransform = getHead(targetPawn);
+    Vector3 head = isValidPtr(headTransform)
+        ? getPositionExt(headTransform) : Vector3::zero();
+    if (!isfinite(head.x) || !isfinite(head.y) || !isfinite(head.z) ||
+        (head.x == 0.0f && head.y == 0.0f && head.z == 0.0f)) {
+        return;
+    }
+
+    float yOffset = 0.03f;
+    switch (gPrefs.aimPos) {
+        case 1:  yOffset = -0.10f; break; // neck
+        case 2:  yOffset = -0.25f; break; // chest
+        case 3:  yOffset = 0.05f;  break; // upper head
+        default: yOffset = 0.03f;  break; // head
+    }
+    Vector3 target = head;
+    target.y += yOffset;
 
     Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
     if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z)) {
         uint64_t myHead = getHead(localPawn);
         start = isValidPtr(myHead) ? getPositionExt(myHead) : Vector3::zero();
     }
-    if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z)) return;
+    if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z) ||
+        (start.x == 0.0f && start.y == 0.0f && start.z == 0.0f)) {
+        return;
+    }
 
     Vector3 targetVel = Vector3::zero();
     uint64_t targetCct = ReadAddr<uint64_t>(targetPawn + GameOffsets::PlayerPhysicalCCT);
@@ -233,38 +499,78 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         }
     }
 
-    const float bulletSpeed = 700.0f;
-    const float hitLag = 0.020f;
-    const float maxLead = 0.200f;
-    const float yBias = 0.03f;
+    // Track the target bone's own velocity. The writer extrapolates from the
+    // last snapshot, so a target that keeps moving between snapshots is still
+    // aimed at its current position. A teleport (speed above the fuse) drops
+    // the snapshot instead of writing a garbage direction.
+    static uint64_t sBonePawn = 0;
+    static uint64_t sBoneLastMs = 0;
+    static Vector3 sBoneLast = Vector3::zero();
+    static Vector3 sBoneVel = Vector3::zero();
+    if (sBonePawn != targetPawn) {
+        sBonePawn = targetPawn;
+        sBoneLastMs = 0;
+        sBoneLast = Vector3::zero();
+        sBoneVel = Vector3::zero();
+    }
+    Vector3 boneVel = sBoneVel;
+    if (sBoneLastMs != 0 && now > sBoneLastMs) {
+        float dt = (float)(now - sBoneLastMs) / 1000.0f;
+        if (dt > 0.001f && dt < 0.5f) {
+            Vector3 inst = (target - sBoneLast) / dt;
+            float speed = Vector3::Magnitude(inst);
+            if (isfinite(speed) && speed <= kSilentMaxBoneSpeed) {
+                sBoneVel = sBoneVel * 0.65f + inst * 0.35f;
+                boneVel = sBoneVel;
+            } else {
+                sBoneVel = Vector3::zero();
+                boneVel = Vector3::zero();
+            }
+        }
+    }
+    sBoneLast = target;
+    sBoneLastMs = now;
 
-    Vector3 origin = start;
-    Vector3 aim = target;
-    for (int i = 0; i < 4; i++) {
-        Vector3 delta = aim - origin;
-        float dist = Vector3::Magnitude(delta);
-        float t = dist / bulletSpeed + hitLag;
-        if (t < 0.0f) t = 0.0f;
-        if (t > maxLead) t = maxLead;
+    SilentSnapshot snap;
+    snap.startPos = start;
+    snap.rawPos = target;
+    snap.targetVel = targetVel;
+    snap.localVel = localVel;
+    snap.boneVel = boneVel;
+    snap.bulletSpeed = kSilentBulletSpeed;
+    snap.timeMs = now;
+    snap.posMode = gPrefs.aimPos;
+    {
+        std::lock_guard<std::mutex> lock(gSilentLock);
+        gSilentSnap = snap;
+    }
+    gSilentHasData.store(true, std::memory_order_release);
 
-        origin = start + localVel * t;
-        aim = target + targetVel * t;
-        aim.y += yBias;
+    uint8_t firingNow = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring);
+    uint8_t preparing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack);
+    if (firingNow != 0)
+        gSilentFiringUntilMs.store(now + kSilentFireWindowMs, std::memory_order_relaxed);
+    const bool inFireWindow = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
+
+    Vector3 dir = SilentAimVelocity(snap, target);
+    if (Vector3::Magnitude(dir) > 1e-4f) {
+        int burst = inFireWindow ? 32 : 4;
+        for (int i = 0; i < burst; i++) SilentWriteDir(info, dir);
     }
 
-    Vector3 dir = aim - origin;
-    float mag = Vector3::Magnitude(dir);
-    if (!(mag > 1e-4f) || !isfinite(mag)) return;
-
-    Vector3 current = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-    float currentMag = Vector3::Magnitude(current);
-    if (isfinite(currentMag) && currentMag > 1e-4f) {
-        float cosine = Vector3::Dot(current, dir) / (currentMag * mag);
-        if (cosine < 0.70710678f) return; // >45 degree correction is a server-side flag
-    }
-
-    for (int i = 0; i < 4; i++) {
-        FeatureWrite<Vector3>(info + GameOffsets::HitInfoRayDirection, dir);
+    if (now - gSilentLastLogMs >= 2000) {
+        gSilentLastLogMs = now;
+        log_user("[SILENT] target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) aim=(%.2f,%.2f,%.2f) "
+                 "vel=(%.2f,%.2f,%.2f) bone=(%.2f,%.2f,%.2f) writes=%llu fail=%llu "
+                 "bursts=%llu fire=%d prep=%d\n",
+                 (unsigned long long)targetPawn, gPrefs.aimPos,
+                 start.x, start.y, start.z, target.x, target.y, target.z,
+                 targetVel.x, targetVel.y, targetVel.z,
+                 boneVel.x, boneVel.y, boneVel.z,
+                 (unsigned long long)gSilentWrites.load(std::memory_order_relaxed),
+                 (unsigned long long)gSilentWriteFails.load(std::memory_order_relaxed),
+                 (unsigned long long)gSilentFireBursts.load(std::memory_order_relaxed),
+                 inFireWindow ? 1 : 0, preparing != 0 ? 1 : 0);
     }
 }
 
@@ -275,7 +581,11 @@ void FeatureSyncPreferences(void) {
     gSyncTick = 0;
 
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    bool wasSilent = gPrefs.silentAim;
     gPrefs.silentAim   = [d boolForKey:@"renew.silentAim"];
+    if (wasSilent != gPrefs.silentAim) {
+        log_user("[SILENT] preference %s\n", gPrefs.silentAim ? "ON" : "OFF");
+    }
     gPrefs.backJump    = [d boolForKey:@"renew.backJump"];
     gPrefs.telaParada  = [d boolForKey:@"renew.telaParada"];
     gPrefs.speed       = [d boolForKey:@"renew.speed"];
@@ -285,6 +595,9 @@ void FeatureSyncPreferences(void) {
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
+
+    float aimPos = [d floatForKey:@"renew.aimPos"];
+    gPrefs.aimPos = (aimPos >= 0.0f && aimPos <= 3.0f) ? (int)aimPos : 0;
 
     float cam = [d floatForKey:@"renew.highCameraLevel"];
     if (!(cam >= 1.0f)) cam = 1.0f;
@@ -296,6 +609,11 @@ void FeatureSyncPreferences(void) {
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     FeatureSyncPreferences();
+    if (!gPrefs.silentAim &&
+        (gSilentStarted.load(std::memory_order_relaxed) ||
+         gSilentHasData.load(std::memory_order_relaxed))) {
+        SilentStop();
+    }
     if (!AnyWriteFeatureEnabled()) return;
 
     TickSpeed(localPawn);
@@ -314,6 +632,7 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.silentAim = false;
+    SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 
     TickSpeed(0);

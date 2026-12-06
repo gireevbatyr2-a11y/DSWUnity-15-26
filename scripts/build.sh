@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build Cofi for iphoneos and package the resulting .app into a
-# versioned IPA under build/, e.g. build/Cofi-1.0.ipa, with a
-# build/Cofi.ipa symlink pointing at the latest build.
+# Build BlackSword for iphoneos and package the resulting .app into a
+# versioned IPA under build/, e.g. build/BlackSword-1.0.ipa, with a
+# build/BlackSword.ipa symlink pointing at the latest build.
 # With SDK=iphonesimulator, build the simulator .app and skip IPA
 # packaging.
 #
@@ -20,21 +20,21 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# NOTE: SCHEME / PROJECT / APP_NAME still reference "Cofi" — that's
-# the internal Xcode scheme + binary name kept for build tooling.  The
-# shipping product is identified by CFBundleDisplayName=Cofi and
-# bundle id Ds.Freefire.Esp (see Info.plist and project.pbxproj).
-SCHEME="${SCHEME:-Cofi}"
-if [ "$SCHEME" = "CofiVPhone" ]; then
+# NOTE: SCHEME / PROJECT / APP_NAME use the BlackSword product name.
+# The source folder is still Cofi/ (historical path kept to avoid a
+# repository-wide include rewrite). The shipping product is identified by
+# CFBundleDisplayName=BlackSword and bundle id com.blacksword.esp.
+SCHEME="${SCHEME:-BlackSword}"
+if [ "$SCHEME" = "BlackSwordVPhone" ]; then
     CONFIG="${CONFIG:-VPhone Debug}"
     if [ "$CONFIG" != "VPhone Debug" ]; then
-        echo "error: CofiVPhone must use CONFIG='VPhone Debug'" >&2
+        echo "error: BlackSwordVPhone must use CONFIG='VPhone Debug'" >&2
         exit 1
     fi
 else
     CONFIG="${CONFIG:-Debug}"
     if [ "$CONFIG" = "VPhone Debug" ]; then
-        echo "error: CONFIG='VPhone Debug' is only for SCHEME=CofiVPhone" >&2
+        echo "error: CONFIG='VPhone Debug' is only for SCHEME=BlackSwordVPhone" >&2
         exit 1
     fi
 fi
@@ -42,11 +42,11 @@ SDK="${SDK:-iphoneos}"
 PROJECT="ds.xcodeproj"
 DERIVED="$PWD/build/DerivedData"
 PRODUCT_DIR="$DERIVED/Build/Products/${CONFIG}-${SDK}"
-APP_NAME="Cofi.app"
-if [ "$SCHEME" = "CofiVPhone" ]; then
-    IPA_PREFIX="CofiVPhone"
+APP_NAME="BlackSword.app"
+if [ "$SCHEME" = "BlackSwordVPhone" ]; then
+    IPA_PREFIX="BlackSwordVPhone"
 else
-    IPA_PREFIX="Cofi"
+    IPA_PREFIX="BlackSword"
 fi
 IPA_LATEST="$PWD/build/${IPA_PREFIX}.ipa"
 XCODEBUILD_EXTRA=()
@@ -89,7 +89,7 @@ if [ "$SDK" = "iphonesimulator" ]; then
     exit 0
 fi
 
-if [ "$SCHEME" = "CofiVPhone" ]; then
+if [ "$SCHEME" = "BlackSwordVPhone" ]; then
     VPHONE_BRIDGE_SRC="$PWD/vphone-assets/vphone_springboard_bridge.dylib"
     VPHONE_BRIDGE_SOURCE="$PWD/vphone-assets/vphone_springboard_bridge.m"
     VPHONE_BRIDGE_DST="$APP_PATH/vphone_springboard_bridge.dylib"
@@ -156,19 +156,19 @@ SIZE=$(du -h "$IPA_OUT" | cut -f1)
 echo "==> wrote $IPA_OUT ($SIZE)"
 echo "==> symlink $IPA_LATEST -> $IPA_BASENAME"
 
-if [ "$SCHEME" = "CofiVPhone" ]; then
+if [ "$SCHEME" = "BlackSwordVPhone" ]; then
     ARM64_IPA_OUT="$PWD/build/${IPA_PREFIX}-arm64.ipa"
     ARM64_STAGE="$(mktemp -d -t external-ff-vphone-arm64)"
     trap 'rm -rf "$STAGE" "${ARM64_STAGE:-}"' EXIT
     mkdir -p "$ARM64_STAGE/Payload"
-    ditto "$APP_PATH" "$ARM64_STAGE/Payload/Cofi.app"
-    lipo "$ARM64_STAGE/Payload/Cofi.app/Cofi" -thin arm64 \
-        -output "$ARM64_STAGE/Payload/Cofi.app/Cofi.arm64"
-    mv "$ARM64_STAGE/Payload/Cofi.app/Cofi.arm64" \
-        "$ARM64_STAGE/Payload/Cofi.app/Cofi"
-    chmod +x "$ARM64_STAGE/Payload/Cofi.app/Cofi"
+    ditto "$APP_PATH" "$ARM64_STAGE/Payload/BlackSword.app"
+    lipo "$ARM64_STAGE/Payload/BlackSword.app/BlackSword" -thin arm64 \
+        -output "$ARM64_STAGE/Payload/BlackSword.app/BlackSword.arm64"
+    mv "$ARM64_STAGE/Payload/BlackSword.app/BlackSword.arm64" \
+        "$ARM64_STAGE/Payload/BlackSword.app/BlackSword"
+    chmod +x "$ARM64_STAGE/Payload/BlackSword.app/BlackSword"
     ldid -S"$PWD/scripts/vphone_app.entitlements" \
-        "$ARM64_STAGE/Payload/Cofi.app/Cofi"
+        "$ARM64_STAGE/Payload/BlackSword.app/BlackSword"
     rm -f "$ARM64_IPA_OUT"
     ( cd "$ARM64_STAGE" && zip -qry "$ARM64_IPA_OUT" Payload )
     ARM64_SIZE=$(du -h "$ARM64_IPA_OUT" | cut -f1)

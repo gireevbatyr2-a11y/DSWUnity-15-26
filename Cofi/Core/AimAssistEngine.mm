@@ -1,11 +1,11 @@
-// Core/AimAssistEngine.mm — VIP-standard aim assist for DSWUnity.
+// Core/AimAssistEngine.mm — VIP-standard aim assist for BlackSword.
 //
 // Faithful port of the reference Vip build's aimbot pipeline:
 //   target scan (FOV window + score) -> lock persistence -> velocity
 //   prediction (PhysicalCCT + tracker + weapon data) -> quaternion steering
 //   (Slerp + AuxAimResetTime + pitch limits) -> single-shot snap + auto-fire.
 //
-// Cofi differences that are deliberate:
+// BlackSword differences that are deliberate:
 //   * Prediction feeds the LOCAL player's weapon into GetWeaponData (the
 //     reference comment states this intent but passed the target pawn).
 //   * AimSpeed preference scales the Slerp factor; 1000 reproduces the

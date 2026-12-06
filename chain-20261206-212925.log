@@ -1,0 +1,128 @@
+# Cofi chain session 2026-12-06 21:29:25
+[21:29:25.869] [KRW] not ready: missing sockets control=-1 rw=-1
+[21:29:25.869] [ESP] Step 1: Running kernel exploit...
+[21:29:25.870] [offsets] applied 20G75 T8101 KC-verified profile
+[21:29:25.870] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[21:29:25.870] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[21:29:25.870] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[21:29:25.870] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[21:29:25.870] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[21:29:25.870] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[21:29:25.870] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[21:29:25.870] [KRW] No cached state — running fresh exploit chain.
+[21:29:25.870] [+] Running on non-A18/M4 device
+[21:29:25.870] [KRW] Racing TCP socket zone allocator...
+[21:29:25.872] [+] readFd: 5
+[21:29:25.872] [+] writeFd: 6
+[21:29:25.872] [i] process marker guest='Cofi' host='Cofi' kernel='Cofi'
+[21:29:25.872] [i] process_marker[0]=Cofi
+[21:29:25.872] [i] totalSearchMappingPagesNum: 0x10000
+[21:29:25.872] [i] searchMappingSize: 0x8000000
+[21:29:25.872] [i] totalSearchMappingSize: 0x40000000
+[21:29:25.872] [i] searchMappingNum: 0x8
+[21:29:25.873] [+] physicalMappingAddress: 0x1196f0000
+[21:29:25.873] [+] pcObject: 33795
+[21:29:25.873] [+] pcAddress: 0xe2e2b0000
+[21:29:25.882] [KRW] not ready: missing sockets control=-1 rw=-1
+[21:29:25.907] [KRW] not ready: missing sockets control=-1 rw=-1
+[21:29:26.405] [i] socketPortsCount: 22528
+[21:29:26.405] [i] startPcbId: 991556
+[21:29:26.405] [i] endPcbId: 1036610
+[21:29:26.405] [i] looking in search mapping: 0
+[21:29:29.704] [+] matched PCB via process marker: Cofi
+[21:29:29.704] [+] pcbStartOffset: 0
+[21:29:29.704] [+] targetInpGencnt: 0xf6740
+[21:29:29.704] [+] inpListNextPointer: 0xffffffe8756d4400
+[21:29:29.704] [+] icmp6Filter: 0xffffffeb24ec90e0
+[21:29:29.704] [KRW] restore snapshot saved controlFilter=0xffffffeb24ec90e0 rwFilter=0xffffffeb24ec90c0
+[21:29:29.704] [+] Corrupting icmp6filter pointer...
+[21:29:29.717] [+] target corrupted: 0xffffffe8756d4550
+[21:29:29.717] [+] Found control_socket at idx: 8958
+[21:29:29.801] [+] pe_v1: post-acquire cleanup complete
+[21:29:29.801] [+] highestSuccessIdx: 500
+[21:29:29.801] [+] successReadCount: 266
+[21:29:29.814] [OK] Kernel memory r/w acquired.
+[21:29:29.814] [+] controlSocketPcb: 0xffffffe8756d4000
+[21:29:29.814] [+] proto walk: socket=0xffffffeb21fce628 proto=0xfffffff01ef73cc0 pr_input=0xfffffff01cbe28bc
+[21:29:29.814] [+] searching for kernel Mach-O header from 0xfffffff01cbe0000...
+[21:29:29.815] [+] candidate Mach-O at 0xfffffff01bba0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[21:29:29.815] [+] candidate Mach-O at 0xfffffff01bae4000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[21:29:29.815] [+] candidate Mach-O at 0xfffffff01badc000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[21:29:29.815] [+] found MH_FILESET header at 0xfffffff01badc000
+[21:29:29.815] [+] kernel_base:  0xfffffff01badc000
+[21:29:29.815] [+] kernel_slide: 0x14ad8000
+[21:29:29.815] [OK] Kernel mapped at 0xfffffff01badc000 (slide +0x14ad8000).
+[21:29:29.815] early_kread64(0xfffffff01badc000) -> 0x100000cfeedfacf
+[21:29:29.815] win??
+[21:29:30.820] [ESP] Kernel r/w established, slide=0x14ad8000
+[21:29:30.916] [kc] direct copy succeeded (sandbox-free)
+[21:29:30.969] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[21:29:30.969] Kernel base: 0xfffffff007004000
+[21:29:30.969] Kernel entry: 0xfffffff007d7c540
+[21:29:30.999] [xpf] allproc offset from base: 0x34ff670
+[21:29:31.007] [xpf] t1sz_boot: 0x19
+[21:29:31.094] 0xfffffff007d7c000 <- kernelSymbol.iorvbar
+[21:29:31.094] 0xfffffff00a4a5288 <- kernelSymbol.cdevsw
+[21:29:31.094] 0xfffffff00a4e5320 <- kernelSymbol.perfmon_devices
+[21:29:31.094] 0xfffffff0078e2818 <- kernelSymbol.pv_head_table
+[21:29:31.094] 0x0000000000000019 <- kernelConstant.T1SZ_BOOT
+[21:29:31.094] 0xfffffff007f42f40 <- kernelSymbol.vn_kqfilter
+[21:29:31.094] 0xfffffff007904a88 <- kernelSymbol.vm_last_phys
+[21:29:31.094] 0xfffffff00a4e4790 <- kernelSymbol.vm_first_phys_ppnum
+[21:29:31.094] 0xfffffff00a4e4788 <- kernelSymbol.vm_page_array_ending_addr
+[21:29:31.094] 0xfffffff0078e2890 <- kernelSymbol.vm_page_array_beginning_addr
+[21:29:31.094] 0xfffffff0079303b8 <- kernelSymbol.gPhysBase
+[21:29:31.094] 0xfffffff007904010 <- kernelSymbol.cpu_ttep
+[21:29:31.094] 0xfffffff007dc9524 <- kernelSymbol.kalloc_data_external
+[21:29:31.094] 0xfffffff007ef4278 <- kernelSymbol.perfmon_dev_open
+[21:29:31.094] 0xfffffff0079176a8 <- kernelSymbol.mach_kobj_count
+[21:29:31.094] 0x0000000000000040 <- kernelStruct.vm_map.pmap
+[21:29:31.094] 0xfffffff0079303c0 <- kernelSymbol.gPhysSize
+[21:29:31.094] 0x0000000000000002 <- kernelConstant.kernel_el
+[21:29:31.094] 0x000000000000022c <- kernelConstant.nsysent
+[21:29:31.094] 0x0000000000000730 <- kernelStruct.proc.struct_size
+[21:29:31.094] 0xfffffff007ed14e4 <- kernelSymbol.pmap_enter_options_addr
+[21:29:31.094] 0xfffffff007904a80 <- kernelSymbol.vm_first_phys
+[21:29:31.094] 0x0000000000000080 <- kernelConstant.mach_trap_count
+[21:29:31.094] 0xfffffff007ed1054 <- kernelSymbol.pmap_remove_options
+[21:29:31.094] 0xfffffff0078e2810 <- kernelSymbol.pp_attr_table
+[21:29:31.094] 0xfffffff007921708 <- kernelSymbol.developer_mode_enabled
+[21:29:31.094] 0x0000000000000300 <- kernelStruct.task.itk_space
+[21:29:31.094] 0x0000000000000004 <- kernelConstant.PT_INDEX_MAX
+[21:29:31.094] 0xfffffff0078e38f0 <- kernelSymbol.ptov_table
+[21:29:31.094] 0xfffffff0079211b0 <- kernelSymbol.trust_cache_rt
+[21:29:31.094] 0x0000007000000000 <- kernelConstant.ARM_TT_L1_INDEX_MASK
+[21:29:31.094] 0xfffffff00a503670 <- kernelSymbol.allproc
+[21:29:31.094] 0xffffff8000000000 <- kernelConstant.pointer_mask
+[21:29:31.094] 0xfffffff00792e570 <- kernelSymbol.gVirtBase
+[21:29:31.094] 0xfffffff007dc9b64 <- kernelSymbol.kfree_data_external
+[21:29:31.094] XPF finished in 0.125225 seconds
+[21:29:31.095] [ESP] Sandbox already escaped
+[21:29:31.095] [ESP] Step 3: Opening SpringBoard channel...
+[21:29:31.096] [RemoteCall] Found SpringBoard in kernel (pid=545) — preparing EXC_GUARD thread hijack.
+[21:29:31.104] [rc16] helper staged target=0xffffffe78fc4abd8 dummy mutex fake=0x10000000 original=0
+[21:29:31.313] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1ab4000
+[21:29:31.418] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fc4abd8 tro=0xffffffe73e2d37c0 actions=0xffffffea3d738800 port=0x45aedde87089d0c0 expected=0xffffffe87089d0c0 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[21:29:31.418] [rc16] helper cleanup kstack=0 success=1
+[21:29:31.419] [rc16] helper staged target=0xffffffe78fbb7290 dummy mutex fake=0x10000000 original=0
+[21:29:31.628] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1788000
+[21:29:31.733] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fbb7290 tro=0xffffffe73e1d3340 actions=0xffffffea3d738000 port=0xfdecb4e87089d0c0 expected=0xffffffe87089d0c0 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[21:29:31.733] [rc16] helper cleanup kstack=0 success=1
+[21:29:31.733] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[21:29:31.733] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[21:29:33.462] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=545).
+[21:29:33.463] [ESP] SpringBoard channel open (pid=545)
+[21:29:33.463] [ESP] Step 4: Initializing DarkSword memory provider...
+[21:29:33.464] [provider] no sysctl match for 'FreeFire' — 271 procs, names: @
+[21:29:33.464] [provider] userspace pid lookup failed (errno=0)
+[21:29:33.469] [provider] kernel name walk -> proc=0
+[21:29:33.875] [provider] no sysctl match for 'FreeFire' — 271 procs, names: @
+[21:29:33.875] [provider] userspace pid lookup failed (errno=0)
+[21:29:33.883] [provider] kernel name walk -> proc=0
+[21:29:34.289] [provider] no sysctl match for 'FreeFire' — 271 procs, names: @
+[21:29:34.289] [provider] userspace pid lookup failed (errno=0)
+[21:29:34.297] [provider] kernel name walk -> proc=0
+[21:29:34.297] [DarkSwordMemoryProvider] process not found: FreeFire
+[21:29:34.297] [ESP] Memory provider not ready — is FreeFire running?
+[21:29:34.297] [DarkSwordMemoryProvider] shutdown complete
+[21:29:34.297] [ESP] Activation failed

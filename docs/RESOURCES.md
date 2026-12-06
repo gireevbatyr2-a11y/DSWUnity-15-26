@@ -27,6 +27,7 @@ layout), start here — each entry says **what it was used for**.
 | Polaris / Rein / maaaba / makemenu2 | https://github.com/Y4s7cyzyfm-png/Polaris · https://github.com/Y4s7cyzyfm-png/Rein · https://github.com/Y4s7cyzyfm-png/maaaba · https://github.com/conchimlenmen12/makemenu2 | Community menu/overlay implementations (UI patterns only; kernel paths in these forks were rejected — see BUGJOURNAL). |
 | w0lfsword (Devpost) | https://devpost.com/software/w0lfsword | Public description of the DarkSword-style external approach. |
 | deepwiki: DarkSword supported targets | https://deepwiki.com/jianbuzhai698-ui/ios/1.2-supported-targets:-ios-versions-and-apple-silicon-chips | Version/chip support matrix for DarkSword. |
+| 95yd5qz4fb-gif/-exte (branch `Good`) | https://github.com/95yd5qz4fb-gif/-exte/tree/Good | fix23 donor for the silent-aim writer thread (fire-window burst, per-write direction refresh), `aimPos` head/neck/chest bone selection, and the trigger-mode feature set. |
 
 ## Kernel sources (ground truth for every offset argument)
 

@@ -1,4 +1,11 @@
-# BUGJOURNAL — DSWUnity-15-26 (Cofi)
+# BUGJOURNAL — BlackSword (formerly DSWUnity-15-26 / Cofi)
+
+> **Rename note (2026-12-06):** the project, app, bundle and IPA are now
+> **BlackSword**. Historical entries below keep the old names *Cofi* /
+> *DSWUnity* because these files are append-only; they describe this same
+> codebase. New entries use BlackSword.
+
+
 
 Standing rule (binding for every future session/agent): **any** new failure —
 kernel panic, app crash, silent logic failure, broken build, regression — must
@@ -367,3 +374,29 @@ the zone-safe primitive.
 never issue a 32-byte socket store at a struct offset that is not known to
 fit inside the containing zone element. Probe the object and write through a
 zone-safe read-modify-write.
+
+### BUG-030 — Silent Aim looked dead on 16.6 (2026-12-07 00:13 log) — FIXED-UNVERIFIED
+- **Manifests:** Silent Aim enabled in Settings, shots land on the crosshair instead of the enemy; the chain log has no `[SILENT]` lines at all.
+- **Evidence:** `chain-20261207-001337.log` — activation completes, `[AIM] writes=… fail=0` runs continuously, but there is no `[SILENT] aiming info resolved` / `[SILENT] target=…` line. The `[extmod] self counters still zero; deferring offset discovery` string in the same log is from the fix21 binary, i.e. the installed IPA predates the donor port.
+- **Root cause (two layers):** (1) the tested IPA did not contain the ported silent-aim writer; (2) in the ported code the worker computed the direction once per outer loop and reused it for a 64-write fire burst, so a moving target was aimed at a stale point. Toggling Silent Aim off also left `gSilentHasData`/`gSilentAimPtr` alive until the next tick.
+- **Fix:** `Core/FeatureController.mm` — donor-style writer thread, `SilentComputeDir()` re-evaluated before every burst write, `SilentStop()` on the off transition, and `FeatureSilentAimEnabled()` for the ESP tick to fall back to the nearest live enemy when Aimbot is off. `drawing_view/esp.mm` passes the real `targetPawn` into `FeatureTick`.
+- **Status:** FIXED-UNVERIFIED — needs the fix23 IPA installed on the 16.6 device.
+- **Lesson:** "Silent does nothing" is often a stale binary; always confirm the log contains the new feature's first-line tag before diagnosing the feature.
+
+
+### BUG-031 — ESP Configuration top-right button appeared dead (2026-12-07) — FIXED-UNVERIFIED
+- **Manifests:** in Settings → ESP Configuration, tapping the three-line `slider.horizontal.3` button produces no visible menu and no log line on the tested build.
+- **Evidence:** the button action's first statement is `log_user("[MENU] button tapped…")`; none of the four 2026-12-06/07 chain logs contain `[MENU]`. The tested IPA predates fix19's handler logging, and the local menu only built a small floating ⊕ trigger (panel hidden), so even a successful init looked like "nothing happened".
+- **Root cause:** no visible feedback path; the nav button and the local menu panel were not connected.
+- **Fix:** `SettingsViewController.m` — the handler now calls `esp_menu_local_show_panel()` after a successful local init, and a new "Open ESP Menu" action row invokes the same handler. `ESP/ESPMenuLocal.m` exports `esp_menu_local_show_panel()`.
+- **Status:** FIXED-UNVERIFIED — fix23 IPA.
+- **Lesson:** a menu button must open a visible panel on the first tap; a floating trigger alone is not feedback.
+
+
+### BUG-032 — extmod counters never zeroed on 15/16/17/18 (2026-12-06 23:31/00:17 logs) — FIXED-UNVERIFIED
+- **Manifests:** `[extmod] self counters still zero; deferring offset discovery` printed twice per write, thousands of times; no `[extmod] zeroed task=…` line.
+- **Evidence:** `chain-20261206-232827.log` lines 1714-1748 and `chain-20261207-000741.log` lines 1738-1772.
+- **Root cause:** the old resolver gave up permanently (`state=2`) after three pre-sandbox spawn failures, and the band fallback guessed `can_transfer - 0x50`, which is not constant across xnu releases. A failed attempt before the sandbox opened therefore disabled zeroing for the whole session.
+- **Fix:** `kexploit/kutils.m` — only the device-proven 20G75 offset is pinned; all other bands resolve from the self `TASK_EXTMOD_INFO` counters. Failed attempts now retry after a 5 s cooldown instead of latching `state=2`; `task_self()` falls back to `proc_self()` so 15/16 allproc recovery works; spawn tries `/usr/bin/true`, then `/bin/sh -c 'exit 0'`, then `fork`.
+- **Status:** FIXED-UNVERIFIED — fix23 IPA; the log must show `[extmod] resolved …` or `[extmod] zeroed task=…`.
+- **Lesson:** never latch a runtime-discovery failure permanently; the sandbox state changes during activation.

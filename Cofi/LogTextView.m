@@ -1,6 +1,6 @@
 //
 //  LogTextView.m
-//  Cofi
+//  BlackSword
 //
 //  Created by seo on 4/7/26.
 //
@@ -158,7 +158,7 @@ void log_user(const char *fmt, ...) {
 static NSURL *log_session_dir_url(void) {
     // Logs land at the root of the app's Documents, which Info.plist's
     // UIFileSharingEnabled exposes to Files.app under
-    // On My iPhone → Cofi → chain-*.log.
+    // On My iPhone → BlackSword → chain-*.log.
     NSURL *docs = [[[NSFileManager defaultManager]
                     URLsForDirectory:NSDocumentDirectory
                            inDomains:NSUserDomainMask] firstObject];
@@ -221,7 +221,7 @@ void log_session_begin(void) {
         time_t t = time(NULL);
         struct tm tm; localtime_r(&t, &tm);
         fprintf(log_file,
-                "# Cofi chain session %04d-%02d-%02d %02d:%02d:%02d\n",
+                "# BlackSword chain session %04d-%02d-%02d %02d:%02d:%02d\n",
                 tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                 tm.tm_hour, tm.tm_min, tm.tm_sec);
         fflush(log_file);

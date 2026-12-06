@@ -1,6 +1,6 @@
 //
 //  LogViewController.h
-//  Cofi
+//  BlackSword
 //
 //  Tab host for the live LogTextView ring buffer. Mirrors every printf
 //  that the app or in-process tweaks emit, in real time.

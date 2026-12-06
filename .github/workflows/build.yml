@@ -1,4 +1,4 @@
-name: "build Cofi (DSWUnity-15-26)"
+name: "build BlackSword (iOS 15-26)"
 
 on:
   workflow_dispatch:
@@ -47,35 +47,35 @@ jobs:
           lipo -archs Cofi/XPF/output/ios/libxpf.dylib
           test -f Cofi/XPF/output/ios/libxpf.dylib
 
-      - name: Build Cofi (device)
+      - name: Build BlackSword (device)
         run: |
           RC=0
-          xcodebuild -project ds.xcodeproj -scheme Cofi -configuration Release \
+          xcodebuild -project ds.xcodeproj -scheme BlackSword -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            -derivedDataPath build build > build-cofi.log 2>&1 || RC=$?
-          grep -E "error:" build-cofi.log || true
+            -derivedDataPath build build > build-blacksword.log 2>&1 || RC=$?
+          grep -E "error:" build-blacksword.log || true
           if [ $RC -ne 0 ]; then
             echo "xcodebuild failed with exit code $RC"
-            tail -80 build-cofi.log
+            tail -80 build-blacksword.log
             exit $RC
           fi
-          test -d build/Build/Products/Release-iphoneos/Cofi.app
+          test -d build/Build/Products/Release-iphoneos/BlackSword.app
 
-      - name: Build CofiVPhone (device)
+      - name: Build BlackSwordVPhone (device)
         run: |
           RC=0
-          xcodebuild -project ds.xcodeproj -scheme CofiVPhone -configuration Release \
+          xcodebuild -project ds.xcodeproj -scheme BlackSwordVPhone -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            -derivedDataPath build build > build-vphone.log 2>&1 || RC=$?
-          grep -E "error:" build-vphone.log || true
+            -derivedDataPath build build > build-blacksword-vphone.log 2>&1 || RC=$?
+          grep -E "error:" build-blacksword-vphone.log || true
           if [ $RC -ne 0 ]; then
-            echo "CofiVPhone failed with exit code $RC"
-            tail -80 build-vphone.log
+            echo "BlackSwordVPhone failed with exit code $RC"
+            tail -80 build-blacksword-vphone.log
             exit $RC
           fi
-          test -d build/Build/Products/Release-iphoneos/Cofi.app
+          test -d build/Build/Products/Release-iphoneos/BlackSword.app
 
       - name: Upload build logs (always)
         if: always()
@@ -83,14 +83,14 @@ jobs:
         with:
           name: build-logs
           path: |
-            build-cofi.log
-            build-vphone.log
+            build-blacksword.log
+            build-blacksword-vphone.log
           if-no-files-found: ignore
 
       - name: Package IPA
         run: |
           set -euo pipefail
-          APP=build/Build/Products/Release-iphoneos/Cofi.app
+          APP=build/Build/Products/Release-iphoneos/BlackSword.app
           test -f "$APP/Info.plist" || { echo "FATAL: Info.plist missing in app bundle"; exit 1; }
           BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
           test -f "$APP/$BIN" || { echo "FATAL: executable $BIN missing in app bundle"; exit 1; }
@@ -100,14 +100,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           mkdir -p ipa/Payload
           cp -R "$APP" ipa/Payload/
-          (cd ipa && zip -qry ../Cofi.ipa Payload)
-          ls -la Cofi.ipa
+          (cd ipa && zip -qry ../BlackSword.ipa Payload)
+          ls -la BlackSword.ipa
           du -sh "$APP"
 
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cofi-ipa
-          path: Cofi.ipa
+          name: blacksword-ipa
+          path: BlackSword.ipa
           if-no-files-found: error

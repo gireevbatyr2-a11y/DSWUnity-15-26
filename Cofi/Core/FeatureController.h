@@ -9,6 +9,7 @@
 // a task port or task_for_pid.
 void FeatureSyncPreferences(void);
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn);
+bool FeatureSilentAimEnabled(void);
 void FeatureReset(void);
 
 #endif /* FeatureController_h */

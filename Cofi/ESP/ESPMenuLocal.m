@@ -1,12 +1,12 @@
 //
 //  ESPMenuLocal.m
-//  Cofi
+//  BlackSword
 //
 //  fix18: on iOS 15/16 the SpringBoard-hosted menu is too dangerous —
 //  building it needs dozens of EXC_GUARD hijack cycles (each one swaps a
 //  live SpringBoard kernel stack), which corrupted SpringBoard locks and
 //  watchdog-killed it when a call deadlocked (15:49 + 15:56 runs). This is
-//  a fully local UIKit implementation inside Cofi's own window: zero kernel
+//  a fully local UIKit implementation inside BlackSword's own window: zero kernel
 //  involvement, zero remote calls, same renew.* keys as the settings UI.
 //  On iOS 17+ the original SpringBoard-hosted menu (device-proven) is kept.
 //
@@ -184,7 +184,7 @@ static void esp_menu_local_build_window(void) {
     gESPMenuLocalPanel = panel;
 
     UILabel *title = [UILabel new];
-    title.text = @"Cofi ESP";
+    title.text = @"BlackSword ESP";
     title.font = [UIFont boldSystemFontOfSize:18];
     title.textColor = esp_menu_local_accent();
     title.frame = CGRectMake(18, 12, panelW - 90, 32);
@@ -257,7 +257,7 @@ static void esp_menu_local_build_window(void) {
 #pragma mark - Public API
 
 BOOL esp_menu_local_should_use(void) {
-    return gCofiIOSBelow17;
+    return gBlackSwordIOSBelow17;
 }
 
 BOOL esp_menu_local_active(void) {
@@ -320,6 +320,16 @@ int esp_menu_local_initialize(void) {
         esp_menu_local_stop();
         return -1;
     }
+}
+
+void esp_menu_local_show_panel(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_sync(dispatch_get_main_queue(), ^{ esp_menu_local_show_panel(); });
+        return;
+    }
+    if (gESPMenuLocalState != ESPMenuOverlayStateRunning || !gESPMenuLocalPanel)
+        return;
+    gESPMenuLocalPanel.hidden = NO;
 }
 
 void esp_menu_local_stop(void) {

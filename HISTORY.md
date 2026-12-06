@@ -1,4 +1,11 @@
-# HISTORY.md — work chronicle of DSWUnity-15-26 (Cofi)
+# HISTORY.md — work chronicle of BlackSword (formerly DSWUnity-15-26 / Cofi)
+
+> **Rename note (2026-12-06):** the project, app, bundle and IPA are now
+> **BlackSword**. Historical entries below keep the old names *Cofi* /
+> *DSWUnity* because these files are append-only; they describe this same
+> codebase. New entries use BlackSword.
+
+
 
 Written 2026-12-05 by the Zo agent (gireevbatyr2-a11y), per the user's
 request: "leave complete documentation of what we did, the full history,
@@ -1065,3 +1072,58 @@ interior 32-byte stores so they are aligned and read-modify-written.
 CI run 47679882980 built `releases/Cofi-2026-12-06-fix21.ipa`
 (arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e
 `50C468C5-48F5-38D2-9337-F672BA2A1F14`). See `docs/BUGJOURNAL.md` BUG-029.
+
+## 27. fix23 — silent-aim writer port completed, menu button feedback, extmod retry (2026-12-07)
+
+**Context:** the tester's four chain logs (`21:29`, `23:28`, `00:07`, `00:13`)
+came from the fix21 binary: they contain the old
+`[extmod] self counters still zero; deferring offset discovery` string and no
+`[SILENT]` / `[MENU]` tags at all. The donor port and the menu logging were
+already in the working tree but had never been packaged into an IPA the
+tester installed. fix23 packages them and closes the remaining logic gaps.
+
+**Silent aim (donor: `95yd5qz4fb-gif/-exte` branch `Good`):**
+- `Core/FeatureController.mm` now owns the full donor-style writer thread:
+  a snapshot (start, head, target velocity, local velocity, bone velocity,
+  bullet speed) is refreshed from `TickSilentAim`, and `SilentWorker` rewrites
+  `PlayerLastAimInfo + HitInfoRayDirection` inside the fire window.
+- `SilentComputeDir()` is evaluated **before every burst write**, so a 90 ms
+  burst tracks a moving target instead of reusing one stale direction.
+- Toggling Silent Aim off now calls `SilentStop()` immediately and clears
+  `gSilentHasData` / `gSilentAimPtr` / the fire deadline.
+- `drawing_view/esp.mm` passes the real `silentTarget` (aim target, or the
+  nearest live enemy when Aimbot is off) into `FeatureTick`.
+
+**ESP Configuration menu button (BUG-031):**
+- The top-right `slider.horizontal.3` button opens the ESP menu overlay. On
+  iOS <17 that is the local `ESPMenuLocal` window; on 17+ it is the
+  SpringBoard-hosted menu. It previously built only a small floating ⊕
+  trigger with the panel hidden, so a successful init looked like nothing.
+- `esp_menu_local_show_panel()` now opens the panel on the first tap, and a
+  new "Open ESP Menu" row in the ESP Configuration table invokes the same
+  handler as a fallback.
+
+**extmod zeroing (BUG-032):**
+- Only the device-proven 20G75 `task+0x438` offset is pinned; every other
+  band resolves from the self `TASK_EXTMOD_INFO` counters.
+- A failed pre-sandbox attempt now retries after 5 s instead of latching
+  `state=2` forever. `task_self()` falls back to `proc_self()` (allproc walk)
+  so 15/16 recovery works; spawn tries `/usr/bin/true`, `/bin/sh`, then
+  `fork`.
+
+**Kernel-only transport evidence:** `DarkSwordMemoryProvider` logs
+`transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)`
+at init; a repo-wide grep finds no `task_for_pid` / `vm_read` / `vm_write`
+call in the app. Reads and writes go through the provider's `vm_map` page
+walk and page-table mapping, not a task port.
+
+**Files:** `Core/FeatureController.mm`, `drawing_view/esp.mm`,
+`SettingsViewController.m`, `ESP/ESPMenuLocal.{h,m}`,
+`DarkSwordMemoryProvider.m`, `kexploit/kutils.m`, `kexploit/offsets.m`,
+`scripts/build.sh`, plus the BlackSword rename artifacts.
+
+**Test expectation (iPhone 12 / 16.6):** install the fix23 IPA (not fix21),
+enable Silent Aim, fire — the log must contain `[SILENT] aiming info
+resolved`, `[SILENT] target=…`, and `[extmod] resolved` / `[extmod] zeroed`.
+Tap the top-right button — the log must contain `[MENU] button tapped` and
+the local menu panel must appear.

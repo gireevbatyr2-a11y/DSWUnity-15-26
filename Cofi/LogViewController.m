@@ -1,6 +1,6 @@
 //
 //  LogViewController.m
-//  Cofi
+//  BlackSword
 //
 
 #import "LogViewController.h"

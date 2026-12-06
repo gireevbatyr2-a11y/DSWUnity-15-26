@@ -1,6 +1,6 @@
 //
 //  ESPInstallerViewController.m
-//  DSWUnity — Game tab (modern dashboard UI)
+//  BlackSword — Game tab (modern dashboard UI)
 //
 //  Completely redesigned interface: gradient hero status card, glowing
 //  activation button, 2×2 pipeline status grid and a support card.
@@ -190,7 +190,7 @@ static void DSAttachPulse(UIView *view) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"DSWUnity";
+    self.title = @"BlackSword";
     UIConfigureTable(self);
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.estimatedRowHeight = 108.0;
@@ -358,7 +358,7 @@ static void DSAttachPulse(UIView *view) {
     // not proven on 16.x yet, so log, continue, and register SB opportunistically)
     [self updateStep:ESPStepSpringBoardChannel];
     if (![self ensureSpringBoardChannel]) {
-        if (gCofiIOSBelow17) {
+        if (gBlackSwordIOSBelow17) {
             log_user("[ESP] SpringBoard channel unavailable on pre-17 — continuing (direct attach path)\n");
         } else {
             return NO;
@@ -408,7 +408,7 @@ static void DSAttachPulse(UIView *view) {
     // needs neither proc_self nor allproc, and afterwards the kernelcache
     // can be copied with plain file I/O (no vnode->v_data swap, no fragile
     // fd->vnode walk). XPF then resolves allproc for the attach path.
-    if (gCofiIOSBelow17 && check_sandbox_var_rw() != 0) {
+    if (gBlackSwordIOSBelow17 && check_sandbox_var_rw() != 0) {
         log_user("[ESP] 15/16 path: patching sandbox extensions before XPF...\n");
         int sret = patch_sandbox_ext();
         if (sret != 0) {
@@ -1151,7 +1151,7 @@ static void DSAttachPulse(UIView *view) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == ESPSectionSupport ? @"DSWUnity · Native External Engine" : nil;
+    return section == ESPSectionSupport ? @"BlackSword · Native External Engine" : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {

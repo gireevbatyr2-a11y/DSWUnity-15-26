@@ -86,6 +86,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
     log_user("[DarkSwordMemoryProvider] initialized: proc=0x%llx task=0x%llx vmMap=0x%llx\n",
              _procAddress, _taskAddress, _vmMapAddress);
+    log_user("[provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)\n");
     _ready = YES;
     return self;
 }

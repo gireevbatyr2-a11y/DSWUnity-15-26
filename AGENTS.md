@@ -1,4 +1,11 @@
-# DSWUnity-15-26 (Cofi) — unified DarkSword external, iOS 15.0–26.0.1
+# BlackSword (formerly DSWUnity-15-26 / Cofi) — unified DarkSword external, iOS 15.0–26.0.1
+
+> **Rename note (2026-12-06):** the project, app, bundle and IPA are now
+> **BlackSword**. Historical entries below keep the old names *Cofi* /
+> *DSWUnity* because these files are append-only; they describe this same
+> codebase. New entries use BlackSword.
+
+
 
 ## START HERE — resume protocol for any new agent (past → present → future)
 
@@ -359,3 +366,24 @@ notes, Settings row, Telegram card opens nothing while `DSSupportURL` is
 empty) — the maintainer re-adds their own contact in
 `ESPInstallerViewController.m` (`DSSupportURL`/`DSSupportHandle`).
 `docs/RESOURCES.md` now carries the full donor/resource registry.
+
+## 2026-12-07 fix23 notes (silent aim / menu button / extmod)
+
+- **Silent aim is a writer thread, not a per-frame write.** The game samples
+  the shot ray on its own fire tick, which falls between render frames. Keep
+  `SilentWorker` refreshing `PlayerLastAimInfo + HitInfoRayDirection` inside
+  the fire window and recompute the direction before every burst write. Do
+  not collapse it back into `TickSilentAim`.
+- **A menu button must open a visible panel.** The ESP Configuration
+  top-right `slider.horizontal.3` item calls the same handler as the
+  "Open ESP Menu" row; on iOS <17 the handler must call
+  `esp_menu_local_show_panel()` after a successful init. A floating ⊕
+  trigger with a hidden panel is not feedback.
+- **extmod has no static gap from `task_can_transfer_memory_ownership`.**
+  Only the device-proven 20G75 `task+0x438` is pinned. Every other band
+  resolves at runtime from self `TASK_EXTMOD_INFO`; a failed pre-sandbox
+  attempt must retry after a cooldown, never latch `state=2`.
+- **Transport proof is in the log:** `DarkSwordMemoryProvider` prints
+  `transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)`.
+  A repo-wide grep must stay clean of `task_for_pid` / `vm_read` / `vm_write`
+  calls in the game I/O path.

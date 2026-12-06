@@ -1,6 +1,6 @@
 //
 //  SettingsViewController.h
-//  DSWUnity
+//  BlackSword
 //
 
 #import <UIKit/UIKit.h>

@@ -1,6 +1,6 @@
 //
 //  Thread.m
-//  Cofi
+//  BlackSword
 //
 //  Created by seo on 4/4/26.
 //

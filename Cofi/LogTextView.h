@@ -1,6 +1,6 @@
 //
 //  LogTextView.h
-//  Cofi
+//  BlackSword
 //
 //  Created by seo on 4/7/26.
 //
@@ -29,7 +29,7 @@ void log_user(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 // is tee'd into that file with an [HH:MM:SS.mmm] prefix. Call log_session_end()
 // when the chain run finishes (typically in @finally) to flush + close.
 // Info.plist's UIFileSharingEnabled surfaces these files in Files.app under
-// On My iPhone → Cofi.
+// On My iPhone → BlackSword.
 void log_session_begin(void);
 void log_session_end(void);
 

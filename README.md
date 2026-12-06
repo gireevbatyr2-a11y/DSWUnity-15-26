@@ -1,4 +1,4 @@
-# DSWUnity
+# BlackSword
 
 <p align="center">
   <strong>Native iOS Free Fire ESP Overlay + Aim Engine</strong><br>
@@ -8,7 +8,7 @@
 
 ## 📌 Overview
 
-**DSWUnity** is a high-performance rootless iOS ESP overlay + aim assist for Free Fire. It runs entirely outside the game process, acquires kernel read/write via exploit chain, opens a SpringBoard remote-call channel, and streams live enemy geometry into a passthrough overlay window rendered locally with `CAShapeLayer`.
+**BlackSword** is a high-performance rootless iOS ESP overlay + aim assist for Free Fire. It runs entirely outside the game process, acquires kernel read/write via exploit chain, opens a SpringBoard remote-call channel, and streams live enemy geometry into a passthrough overlay window rendered locally with `CAShapeLayer`.
 
 ---
 

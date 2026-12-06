@@ -37,6 +37,7 @@ inline constexpr uint64_t EntityPRIReceivedFirstTime = 0x68ULL;
 inline constexpr uint64_t PlayerPRIDataPool = 0x70ULL;
 inline constexpr uint64_t PlayerIsDead = 0x7CULL;
 inline constexpr uint64_t PlayerUGCStartFiring = 0x259ULL;
+inline constexpr uint64_t PlayerIsPrepareAttack = 0x7D8ULL; // donor Good: fire-window precursor
 inline constexpr uint64_t PlayerIsInZeppelin = 0x2ECULL;
 inline constexpr uint64_t PlayerLastStartFireTime = 0x37CULL;
 inline constexpr uint64_t PlayerMainCameraTransform = 0x3E8ULL;

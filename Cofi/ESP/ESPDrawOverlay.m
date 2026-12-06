@@ -354,7 +354,7 @@ int esp_draw_overlay_initialize_in_session(void) {
         return 0;
 
 
-    // fix8: the local HUDMainWindow renders fine on its own when Cofi is the
+    // fix8: the local HUDMainWindow renders fine on its own when BlackSword is the
     // foreground app; the SpringBoard remote channel only upgrades it to a
     // system-hosted overlay. On 15/16 the channel may be unavailable (the
     // 18.4+-era dummy-thread hijack is not proven there), which must not

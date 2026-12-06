@@ -23,7 +23,7 @@ inline bool isValidPtr(uint64_t addr) {
     return addr >= 0x100000000ULL && addr < 0x1600000000ULL;
 }
 
-// Cofi routes memory access through the DarkSword provider. Remote writes are
+// BlackSword routes memory access through the DarkSword provider. Remote writes are
 // reserved for the Aim engine and must be explicitly armed by the user-facing
 // toggle: every write helper fails closed while its domain is disabled, so a
 // stray call can never mutate the game when Aim is off.
