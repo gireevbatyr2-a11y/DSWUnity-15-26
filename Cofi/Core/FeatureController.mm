@@ -129,6 +129,36 @@ Vector3 SilentAimVelocity(const SilentSnapshot &snap, Vector3 target) {
     return dir;
 }
 
+// One-shot layout probe for the silent-aim object. The donor's field map
+// (start +0x30, ray +0x40) was taken from a different Free Fire build; if the
+// shot still misses while `cur == dir`, the real RayDirection may sit at a
+// different offset. This prints 16-byte rows as both hex and floats so a
+// vector field is obvious in the chain log.
+static void SilentDumpHitInfo(uint64_t info, uint64_t localPawn) {
+    static std::atomic<uint64_t> lastDumpMs{0};
+    uint64_t now = SilentNowMs();
+    uint64_t prev = lastDumpMs.load(std::memory_order_relaxed);
+    if (now - prev < 2000 || !lastDumpMs.compare_exchange_strong(prev, now)) return;
+    if (!isValidPtr(info)) return;
+
+    uint8_t buf[0x100] = {};
+    kreadbuf(info, buf, sizeof(buf));
+    for (int off = 0; off < 0x100; off += 0x10) {
+        uint32_t w[4] = {};
+        float f[4] = {};
+        memcpy(w, buf + off, 16);
+        memcpy(f, buf + off, 16);
+        printf("[HITINFO] +0x%02x: %08x %08x %08x %08x | %.2f %.2f %.2f %.2f\n",
+               off, w[0], w[1], w[2], w[3], f[0], f[1], f[2], f[3]);
+    }
+    if (isValidPtr(localPawn)) {
+        float aimQ[4] = {};
+        kreadbuf(localPawn + GameOffsets::PlayerAimRotation, aimQ, sizeof(aimQ));
+        printf("[HITINFO] player aimQ=(%.3f,%.3f,%.3f,%.3f)\n",
+               aimQ[0], aimQ[1], aimQ[2], aimQ[3]);
+    }
+}
+
 void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
     if (!isValidPtr(aimingInfo)) return;
     // Donor anti-flag: never bend the shot more than 45 degrees away from
@@ -507,6 +537,8 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
                      (unsigned long long)info);
         }
     }
+
+    SilentDumpHitInfo(info, localPawn);
 
     uint64_t headTransform = getHead(targetPawn);
     Vector3 head = isValidPtr(headTransform)
