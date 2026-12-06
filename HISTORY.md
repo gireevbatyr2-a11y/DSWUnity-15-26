@@ -171,11 +171,12 @@ originals for 17+).
 | fix21 — `releases/Cofi-2026-12-06-fix21.ipa` (CI run 47679882980) | arm64 `5EABA66B-E93E-35CA-90E4-ABAC9B6A9865` / arm64e `50C468C5-48F5-38D2-9337-F672BA2A1F14` — universal 9/16-slot sandbox layout + iOS 18.6 `data.kalloc.128` zone fix (BUG-029/§27); build branch `fix/universal-ios17-26-sandbox-20261206` |
 | fix23 — `releases/BlackSword-2026-12-07-fix23.ipa` (CI run 47706082272) | arm64 `377175BD-5CB4-337C-99BF-AE4D21C79075` / arm64e `4B98110A-A76D-3294-B27E-42B17B29E317` — superseded by fix23b: silent-aim writer refresh, ESP menu panel feedback, extmod retry, BlackSword rebrand (BUG-030/031/032/§27) |
 | fix23b — `releases/BlackSword-2026-12-07-fix23b.ipa` (CI run 47706655667) | arm64 `82131D6F-CB8A-303D-9FE4-07B7D9FCDA25` / arm64e `FCBA3481-DF3B-3BC3-B5B8-C2FF4530C421` — superseded by fix23c: donor-parity silent aim (unnormalized ray, 45° anti-flag, fused velocity, head/neck/chest bone center); supersedes fix23 |
-| fix23c — `releases/BlackSword-2026-12-07-fix23c.ipa` (CI run 47708642419) | arm64 `8432D826-E83D-3B79-9C2C-AB6247B11A4A` / arm64e `C7945394-632B-321C-BBDB-5EC4AE7FEA58` — **current**: local menu attached to the active `UIWindowScene` (BUG-033), live shot origin + pre-fire window for silent aim; supersedes fix23b |
+| fix23c — `releases/BlackSword-2026-12-07-fix23c.ipa` (CI run 47708642419) | arm64 `8432D826-E83D-3B79-9C2C-AB6247B11A4A` / arm64e `C7945394-632B-321C-BBDB-5EC4AE7FEA58` — superseded by fix23d: local menu attached to the active `UIWindowScene` (BUG-033), live shot origin + pre-fire window for silent aim; supersedes fix23b |
+| fix23d — `releases/BlackSword-2026-12-07-fix23d.ipa` (CI run 47709279652) | arm64 `33C2E346-A964-349A-B0B0-2CB459DF76E9` / arm64e `501C95F3-F73B-364D-91A6-B3950E1DD356` — **current**: fix23c plus a once-per-second `[SILENT] write ... dir/cur/ok` diagnostic; supersedes fix23c |
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-07):** fix23c built and staged — `releases/BlackSword-2026-12-07-fix23c.ipa` (CI run 47708642419; arm64 `8432D826-E83D-3B79-9C2C-AB6247B11A4A` / arm64e `C7945394-632B-321C-BBDB-5EC4AE7FEA58`). It fixes BUG-033 (local menu window was never attached to a `UIWindowScene`, so it logged "running" but was invisible) and adds live shot origin + pre-fire window to silent aim. The fix23b log confirmed extmod (`off=0x438`, `zeroed task=...`) and the kernel-rw transport on 16.6. Awaiting device retest: install fix23c (not fix21/fix23/fix23b), tap the top-right ESP Configuration button while BlackSword is foreground (the local menu cannot float over Free Fire on 16.6), enable Silent Aim, aim within 45° of the target, fire. Logs must show `[ESPMenuLocal] show panel: window=... scene=...` and `[SILENT] write ... ok=1`. The fix21 18.6.2 sandbox test is still open; Jetsam 298 events remain informational (BUG-028).
+- **Current stop (2026-12-07):** fix23d built and staged — `releases/BlackSword-2026-12-07-fix23d.ipa` (CI run 47709279652; arm64 `33C2E346-A964-349A-B0B0-2CB459DF76E9` / arm64e `501C95F3-F73B-364D-91A6-B3950E1DD356`). It fixes BUG-033 (local menu window was never attached to a `UIWindowScene`, so it logged "running" but was invisible) and adds live shot origin + pre-fire window to silent aim. The fix23b log confirmed extmod (`off=0x438`, `zeroed task=...`) and the kernel-rw transport on 16.6. Awaiting device retest: install fix23d (not fix21/fix23/fix23b/fix23c), tap the top-right ESP Configuration button while BlackSword is foreground (the local menu cannot float over Free Fire on 16.6), enable Silent Aim, aim within 45° of the target, fire. Logs must show `[ESPMenuLocal] show panel: window=... scene=...` and `[SILENT] write ... ok=1`. The fix21 18.6.2 sandbox test is still open; Jetsam 298 events remain informational (BUG-028).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -1175,3 +1176,20 @@ of rays without a hit.
 - The log also confirmed the kernel-rw transport:
   `[provider] transport=kernel-rw (proc->task->vm_map; no
   task_for_pid/vm_read/vm_write)`.
+
+### fix23d — silent write diagnostic (2026-12-07)
+
+fix23c is the functional fix; fix23d adds one throttled line per second from
+`SilentWriteDir`:
+
+`[SILENT] write info=0x... dir=(x,y,z) cur=(x,y,z) ok=1`
+
+`dir` is what we wrote, `cur` is the game ray read just before the write, and
+`ok` is the provider write result. On the next device log this separates the
+three remaining silent-aim hypotheses:
+
+1. `ok=0` — the provider cannot write that page;
+2. `ok=1` but `cur` never approaches the previous `dir` — the game overwrites
+   `HitInfo+0x40` before the shot, so the field is not the live shot ray;
+3. `ok=1` and `cur` tracks `dir` — the write lands; the remaining problem is
+   the fire-window/offset, not the transport.
