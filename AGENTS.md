@@ -206,3 +206,11 @@ below the kernel floor; with t1sz=0x19, raw 0xffffffa65d7c4026 decodes to
 bit-38 flip lifts it into the window). `init_xpf` now resolves
 `kernelConstant.T1SZ_BOOT` into the global after XPF starts. Do NOT widen the
 kernel VA floor for "data heap" — that theory was wrong; fix the decode.
+fix14 (2026-12-06 13:39 run): the decode was right — 4 offset assignments in
+offsets.m were comment-swallowed (15.x task_map ×2 + l_perpolicy_amfi ×2
+inside `//` runs). All live again. Plus lara A13+/16.x thread overrides now
+apply on iPhone 12 (A14): the old "A12 bridge" guard skipped every A13+
+device, so 16.x ran 15.x thread offsets (t_tro/ctid/kstackptr/ast/machine).
+Hard rule: one `;`-terminated assignment per line in offsets.m; after any
+band edit grep-verify every `off_* =` in the touched band — a line-opening
+`//` comment swallows everything after it.

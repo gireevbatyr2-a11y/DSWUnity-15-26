@@ -152,7 +152,10 @@ originals for 17+).
 | fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | `00360900-E01F-0000-0000-000000000000` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
 | fix10 — `releases/Cofi-2026-12-06-fix10.ipa` (CI run 47631664971) | (not recorded) | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
 | fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | `00440900-E01F-0000-0000-000000000000` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
-| fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) || fix13 — `releases/Cofi-2026-12-06-fix13.ipa` (CI run TBD) | TBD | current: task.map=0x28 on 15/16 bands + t1sz_boot propagated from XPF for the pre-17 kalloc-array decode (§19) |
+| fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) |
+| fix13 — `releases/Cofi-2026-12-06-fix13.ipa` (CI run 47638418127) | arm64 `67F1DBA5-D479-2337-A14B-4B4578AD2ADA` / arm64e `0D404CDA-224C-AA31-B89F-E525E2C1B2E7` | superseded by fix14 | task.map=0x28 on 15/16 bands + t1sz_boot propagated from XPF for the pre-17 kalloc-array decode (§19) |
+
+| fix14 — `releases/Cofi-2026-12-05-fix14.ipa` (CI run 47640133927) | arm64 `476B3CF1-6CF0-153E-A134-324CAE2CBA93` / arm64e `C826D046-D886-9B3C-A603-D79C9FAD57A0` | current: 4 swallowed offset assignments restored + lara A13+ 16.x thread offsets (§20) |
 
 ## 8. Where we stopped
 
@@ -763,3 +766,13 @@ resolved. Two new failures surfaced, both decode-related:
 
 With both fixed the 16.6 SpringBoard EXC_GUARD channel should resolve the
 dummy-thread kobject, and the provider should attach. 17+ paths untouched.
+
+## 20. fix14 (2026-12-06 13:39 run): the decode was right — 4 offset assignments were dead
+
+The 13:39 chain log proved fix13's decode model correct: `raw=0xfffffff0447a2f26` decoded to a clean `0xFFFFFFE0447A2F00` table candidate and the probe accepted it (`picked table=0xFFFFFFE0447A2F00 t1sz=0x19`). The remaining failure was `res=(nil)`, and audit found why — **4 assignments in offsets.m had been silently swallowed into multi-line comment blocks** (lines starting with `//` left no AST node, so a sloppy edit had folded the next assignment into the comment):
+
+- 15.x band: `off_task_map = 0x28` ×2 and `off_label_l_perpolicy_amfi = 0x8` ×2 were inside comment runs — task.map stayed 0 and amfi base stayed 0 despite fix13's "0x28 everywhere".
+- Fix: all four assignments are live again on 15.x; 16.x already had 0x28.
+- Plus: lara A13+/16.x thread overrides now apply (t_tro 0x358, ctid 0x428, kstackptr 0xE8, ast 0x118, machine 0x330) — the A12 bridge guard was skipping every device ≥A13, including iPhone 12 (A14), so 16.x was running 15.x thread offsets.
+
+**Hard rule:** never fold assignment lines into trailing comments in offsets.m — if a block edit rewrites a line, keep one `;`-terminated assignment per line and re-verify with a grep for each `off_* =` in the touched band (a comment that starts a line kills everything after it until the comment ends).
