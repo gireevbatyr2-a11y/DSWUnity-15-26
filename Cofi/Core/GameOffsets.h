@@ -59,6 +59,8 @@ inline constexpr uint64_t PhysXStateClassRef = 0x20ULL;
 inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 
 inline constexpr uint64_t PlayerHeadNode = 0x6A0ULL;
+inline constexpr uint64_t PlayerNeckNode = 0x6A8ULL;
+inline constexpr uint64_t PlayerChestNode = 0x6B0ULL;
 inline constexpr uint64_t PlayerHipNode = 0x6A8ULL;
 inline constexpr uint64_t PlayerLeftAnkleNode = 0x6D8ULL;
 inline constexpr uint64_t PlayerRightAnkleNode = 0x6E0ULL;

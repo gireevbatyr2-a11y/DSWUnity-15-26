@@ -400,3 +400,11 @@ zone-safe read-modify-write.
 - **Fix:** `kexploit/kutils.m` — only the device-proven 20G75 offset is pinned; all other bands resolve from the self `TASK_EXTMOD_INFO` counters. Failed attempts now retry after a 5 s cooldown instead of latching `state=2`; `task_self()` falls back to `proc_self()` so 15/16 allproc recovery works; spawn tries `/usr/bin/true`, then `/bin/sh -c 'exit 0'`, then `fork`.
 - **Status:** FIXED-UNVERIFIED — fix23 IPA; the log must show `[extmod] resolved …` or `[extmod] zeroed task=…`.
 - **Lesson:** never latch a runtime-discovery failure permanently; the sandbox state changes during activation.
+
+**BUG-030 follow-up (fix23b, 2026-12-07):** a diff against the donor
+`sources/silent.mm` found four parity gaps beyond the writer thread:
+unnormalized `RayDirection` (`kNormalizeDir=false`), the 45° anti-flag
+(`cos < 0.7071` → skip write), 50/50 PhysX+bone velocity fusion used for both
+prediction and lead, and `ResolveAimBone` head-center/neck/chest selection.
+All four are ported; `GameOffsets.h` now carries `PlayerNeckNode 0x6A8` and
+`PlayerChestNode 0x6B0`.

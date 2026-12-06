@@ -121,14 +121,29 @@ Vector3 SilentAimVelocity(const SilentSnapshot &snap, Vector3 target) {
         aim.y += kSilentYBias;
     }
 
+    // Donor writes the unnormalized ray: the engine uses the vector length
+    // for the spread cone. Normalizing made silent shots miss/scatter.
     Vector3 dir = aim - origin;
     float mag = Vector3::Magnitude(dir);
     if (!(mag > 1e-4f) || !isfinite(mag)) return Vector3::zero();
-    return dir / mag;
+    return dir;
 }
 
 void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
     if (!isValidPtr(aimingInfo)) return;
+    // Donor anti-flag: never bend the shot more than 45 degrees away from
+    // the player's real raycast. A magnetic ray far off the camera is the
+    // pattern the server rejects, and it also means the aim info is stale.
+    Vector3 current = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+    float curMag = Vector3::Magnitude(current);
+    float dirMag = Vector3::Magnitude(dir);
+    if (curMag > 1e-4f && dirMag > 1e-4f) {
+        float cosA = Vector3::Dot(current, dir) / (curMag * dirMag);
+        if (cosA < 0.70710678f) {
+            gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+    }
     if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                            aimingInfo + GameOffsets::HitInfoRayDirection, dir)) {
         gSilentWrites.fetch_add(1, std::memory_order_relaxed);
@@ -457,15 +472,33 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         return;
     }
 
-    float yOffset = 0.03f;
-    switch (gPrefs.aimPos) {
-        case 1:  yOffset = -0.10f; break; // neck
-        case 2:  yOffset = -0.25f; break; // chest
-        case 3:  yOffset = 0.05f;  break; // upper head
-        default: yOffset = 0.03f;  break; // head
-    }
     Vector3 target = head;
-    target.y += yOffset;
+    if (gPrefs.aimPos == 0) {
+        uint64_t chestTransform = getBone(targetPawn, (int)GameOffsets::PlayerChestNode);
+        Vector3 chest = isValidPtr(chestTransform)
+            ? getPositionExt(chestTransform) : Vector3::zero();
+        Vector3 axis = head - chest;
+        float axisLen = Vector3::Magnitude(axis);
+        if (isfinite(axisLen) && axisLen > 0.05f) {
+            target = head + axis * (0.03f / axisLen);
+        } else {
+            target.y += 0.03f;
+        }
+    } else if (gPrefs.aimPos == 1) {
+        uint64_t neckTransform = getBone(targetPawn, (int)GameOffsets::PlayerNeckNode);
+        Vector3 neck = isValidPtr(neckTransform)
+            ? getPositionExt(neckTransform) : Vector3::zero();
+        target = (isfinite(neck.x) && isfinite(neck.y) && isfinite(neck.z) &&
+                  !(neck.x == 0.0f && neck.y == 0.0f && neck.z == 0.0f))
+            ? neck : Vector3(head.x, head.y - 0.12f, head.z);
+    } else {
+        uint64_t chestTransform = getBone(targetPawn, (int)GameOffsets::PlayerChestNode);
+        Vector3 chest = isValidPtr(chestTransform)
+            ? getPositionExt(chestTransform) : Vector3::zero();
+        target = (isfinite(chest.x) && isfinite(chest.y) && isfinite(chest.z) &&
+                  !(chest.x == 0.0f && chest.y == 0.0f && chest.z == 0.0f))
+            ? chest : Vector3(head.x, head.y - 0.32f, head.z);
+    }
 
     Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
     if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z)) {
@@ -527,12 +560,19 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     sBoneLast = target;
     sBoneLastMs = now;
 
+    // Donor fuses PhysX and per-bone velocity 50/50; the fused vector drives
+    // both sub-frame prediction and bullet lead. Using them separately
+    // double-counted movement and made moving targets miss.
+    Vector3 fusedVel = targetVel * 0.5f + boneVel * 0.5f;
+    float fusedSpeed = Vector3::Magnitude(fusedVel);
+    if (fusedSpeed > 15.0f) fusedVel = fusedVel * (15.0f / fusedSpeed);
+
     SilentSnapshot snap;
     snap.startPos = start;
     snap.rawPos = target;
-    snap.targetVel = targetVel;
+    snap.targetVel = fusedVel;
     snap.localVel = localVel;
-    snap.boneVel = boneVel;
+    snap.boneVel = fusedVel;
     snap.bulletSpeed = kSilentBulletSpeed;
     snap.timeMs = now;
     snap.posMode = gPrefs.aimPos;

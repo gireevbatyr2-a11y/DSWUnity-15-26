@@ -1128,3 +1128,26 @@ enable Silent Aim, fire — the log must contain `[SILENT] aiming info
 resolved`, `[SILENT] target=…`, and `[extmod] resolved` / `[extmod] zeroed`.
 Tap the top-right button — the log must contain `[MENU] button tapped` and
 the local menu panel must appear.
+
+### fix23b — donor parity details found by diffing the Good branch (2026-12-07)
+
+The first fix23 port was structurally right but differed from the donor in
+four places that decide whether a silent shot actually lands:
+
+1. **RayDirection must stay unnormalized.** Donor `kNormalizeDir=false`
+   (the engine uses the vector length for the spread cone). fix23 was writing
+   `dir / |dir|`; now it writes `aim - origin` unchanged.
+2. **45° anti-flag.** Donor `WriteSilentDir` reads the current game ray and
+   refuses to write when the correction is more than 45° away
+   (`cos < 0.7071`). Ported; a stale aim-info now fails the write instead of
+   injecting a magnetic ray.
+3. **Fuse PhysX and bone velocity 50/50.** Donor uses one fused velocity for
+   both sub-frame prediction and bullet lead. fix23 used bone velocity for
+   prediction and PhysX velocity for lead, double-counting movement on moving
+   targets. Now `fusedVel = 0.5*PhysX + 0.5*bone`, clamped to 15 m/s.
+4. **Bone selection matches `ResolveAimBone`:** head uses the chest→head axis
+   offset (`kHeadCenterOffset 0.03`), neck uses `Player+0x6A8`, chest uses
+   `Player+0x6B0`; the old head-only y-offset is gone.
+
+`GameOffsets.h` gained `PlayerNeckNode = 0x6A8` and `PlayerChestNode = 0x6B0`
+(OB55 donor values).
