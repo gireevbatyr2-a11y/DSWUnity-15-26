@@ -147,6 +147,7 @@ originals for 17+).
 | fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
 | fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
 | fix6 — `releases/Cofi-2026-12-05-fix6.ipa` (CI run 47624162483) | `10370900-E01F-0000-0000-000000000000` | live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
+| fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) |
 
 ## 8. Where we stopped
 
@@ -442,3 +443,85 @@ fix6 implementation (`utils/sandbox.m`):
    ext_set that has no sandbox classes (never install foreign pointers into a
    live ext_set).
 5. No per-version table needed — the same probe works on 15.x, 16.x, 17+.
+
+## 13. fix7 (2026-12-06 morning run): iOS16 dedicated sandbox escape
+
+fix6's shape-validated slot probe still returned no label on the 16.6 device
+(the `credential` chain log at 17:47 showed the same `no usable label`
+outcome), so the escape was rebuilt on the **lara/FFKRW device-proven 16.6
+mechanics** found in the donor sweep:
+
+- **Primary donor: KeepSword (KeepSword-main.zip) — `lara/kexploit/pe/sbx.m`
+  `ios16_sbx_escape()` (828 lines total; the iOS16 block is 536-828).**
+  Same file also ships `Kernel/Vendor/utils.m` procbysock + `Vendor/offsets.m`
+  (the A13 20G75 KC-verified profile we already cite).
+- Secondary donors confirmed by the sweep: FilzaJailedDS `sandbox_escape.m`
+  (fix6 basis, 16 slots, '/' patch, real-open verify), the `-uc` DSWUnity
+  drops (older Cofi-era code, no dedicated 16 path), new-darksword-
+  `research/sandbox_research.m` (raw struct hexdump tool only),
+  Polaris/Rein/maaaba (17+ only, no sandbox patcher beyond offsets.h stubs),
+  kfd_offsets / Trigon / patchfinder64 (offset collections + KPF, no 16
+  sandbox path), DSPloit-lara is the same codebase as KeepSword (KeepSword is
+  the newer drop with the iOS16 block).
+
+### What `ios16_sbx_escape` does differently (and what we adopted)
+
+1. **It does not need our label at all as a prerequisite for class names:**
+   it issues a REAL sandbox extension via `libsandbox.dylib`
+   (`sandbox_extension_issue_file(_with_app)_to_process`) against
+   `getppid()`/launchd, then reads back the token bytes — this both yields a
+   **true 16.6 FILE ext_set pointer + the real policy slot index** (the token
+   embeds `type | (slot << 8)` — the same trick our bootstrap used, now with
+   guaranteed-valid inputs) and provides a **template extension** whose
+   container metadata can be transplanted.
+2. **Container-metadata transplant**: each extension's data pointer is a
+   `container` object (meta at +0x50, string buffer at +0x60, meta pointer
+   at +0xB0) whose declared path length sits at +0x20 of the 0x50 block.
+   The escape rewrites the path to `/` inside our own issued extension and
+   re-signs nothing — the kernel copies what the userspace string says at
+   consume time.
+3. **18 hash buckets on 16.x** (not 16): `typedef struct { void *buckets[18]; }
+   IOS16_SANDBOX_EXT_TABLE` and the ext table hangs at **`sandbox + 0x08`**
+   (the 18.x layout offset), found by scanning the first 32 bytes when 0x08
+   yields no valid head.
+4. **Path rewrite to "/"** on every FILE extension reachable from the table
+   (`ext->next` walk + bucket sweep), class string replaced with
+   `com.apple.app-sandbox.read-write` (byte-compared against the kext-variant
+   name first, like lara does).
+5. **Ext-list walk**: extensions are also chained via the `extension *next`
+   field — the walker follows it so patching cannot miss extensions that
+   hash-collide away from the first bucket.
+6. **Empirical verify**: `open()` under `NSTemporaryDirectory` +
+   `"/.ios16_sbx_verify"`; success = written marker + unlink == 0. Only then
+   "escape succeeded".
+
+### Cofi implementation (utils/sandbox.m, +521/-215)
+
+- `kutils_sbx_ensure_credentials_ios16()` — called from
+  `kutils_cred_for_sandbox_bootstrap()` on `gCofiIOSBelow17` when the socket
+  scan found no label: issues the real ext via libsandbox (declared weak via
+  dlsym so the binary still links if the symbol moves), transplants container
+  metadata, then reuses the token's embedded slot index to set
+  `gSandboxPolicySlot` — after this `patch_sandbox_ext` resolves the label
+  with the same semantics as fix6 but with **guaranteed-valid inputs**.
+- `cofi_ios16_sbx_escape()` — the dedicated 16.x patcher (18 buckets, ext
+  table at `sbx+0x08` with 32-byte head scan, path rewrite to "/", kext-name
+  byte-compare, ext-list walk, real-open verify). Chosen over the generic
+  16-slot patcher when `ios16_system()`.
+- Every pointer field read per-field with `kread_ptr` (no bulk struct reads —
+  PAC rule).
+- `borrow_sandbox_ext` (17+) and the 15.x bootstrap are untouched; the 16.x
+  path no longer needs to borrow from another process because the issued
+  extension IS ours (no foreign-pointer installs into live ext_sets).
+- `patch_sandbox_ext` order on 15/16: shape-validated slot resolve (fix6) →
+  ios16 dedicated escape (fix7, 16 only) → allproc victim borrow (filler).
+  Each stage logs its outcome so the chain log names the failing stage.
+
+### Build
+
+- CI run 47625591388 — green (1m50s).
+- `releases/Cofi-2026-12-05-fix7.ipa` — LC_UUIDs `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` (arm64) /
+  `4F0535DE-EDED-3610-AFDA-367B0325279D` (arm64e).
+- Retest procedure unchanged: triangle → chain log; on success expect
+  `[SBX16] escape verified by open()` or the fix6-stage success line; the
+  kernelcache copy then proceeds via the direct plain-file path.

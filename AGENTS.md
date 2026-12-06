@@ -142,3 +142,24 @@ accepts only semantically-validated sandbox ext_sets (class names containing
 read-write class, fills empty hash slots, and verifies with a real open()
 before reporting success. extension_set has 16 hash slots (the old 9-bucket
 struct was a misread). Do not install foreign pointers into a live ext_set.
+
+fix7 (2026-12-06 morning run, donor: KeepSword `lara/kexploit/pe/sbx.m`
+`ios16_sbx_escape` — the FFKRW-16 device-proven design): on iOS 16 the
+sandbox escape is NOT label/ext_set surgery. Instead:
+1. **Issue a REAL extension** via `sandbox_extension_consume_file` from
+   libsandbox, then **transplant the container metadata pointers** from the
+   /var/mobile container profile into the issued extension's ext node
+   (`ext_node.meta` @ +0x50, `ext_node.meta_flags` @ +0x58, deep-copied at
+   +0x30/+0x38/+0x40, extension data ptr replaced with the container's).
+   A root-file ext without container meta FAILS the kernel ext validation on
+   16.x — this is why fix6-style patches alone could not unsandbox 16.6.
+2. **Rewrite the extension data path to "/"** and walk/patch the extension
+   list itself (ext table at `sbx+0x08` walking `*ext`, NOT the sbx struct).
+3. **18 hash buckets** in the 16.x ext structures (NOT 9, NOT 16).
+4. Verify with a real `open("/var/mobile/.sbx16")` write+unlink before
+   reporting success. On 17+ the fix6 label/ext_set path stays as-is; on 15.x
+   the fix6 path remains the primary (16-only mechanics are gated by
+   `SYSTEM_VERSION_LESS_THAN(@"17.0") && SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"16.0")`).
+5. If the self label/ext_set resolves empty on any pre-17 version,
+   `borrow_sandbox_ext` searches allproc (anchored on launchd pid 1) for a
+   running app with a populated ext_set — per-field `kread_ptr` reads only.
