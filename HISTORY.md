@@ -143,19 +143,20 @@ originals for 17+).
 |---|---|---|
 | fix1 — `releases/Cofi-2026-12-05-fix1.ipa` | `4BF94B39-860E-39DC-9D0B-9936A472E977` | crashed on 16.6 (see case study) |
 | fix2 — `releases/Cofi-2026-12-05-fix2.ipa` | `B89C5552-B296-318C-A92A-1749DC5CDCEF` | superseded by fix3 |
-| fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | (not recorded) | superseded by fix4; vnode path device-proven on A14/16.6 |
-| fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
-| fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
-| fix6 — `releases/Cofi-2026-12-05-fix6.ipa` (CI run 47624162483) | `10370900-E01F-0000-0000-000000000000` | live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
+| fix3 — `releases/Cofi-2026-12-05-fix3.ipa` | arm64 `57F2EFCF-16B6-34FD-8A67-62AE569F3933` / arm64e `1D8D3C82-6EED-3965-B69A-0406F8FF646E` | superseded by fix4; vnode path device-proven on A14/16.6 |
+| fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | arm64 `8140F2E2-D04C-3071-909D-79473788E765` / arm64e `51F1680E-C881-30AB-9EA6-A392CC30C526` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
+| fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | arm64 `75E23BC7-5A27-3948-A999-2C74F77F7AF2` / arm64e `13F4B8BE-4046-3C42-B355-58FC3AE8EBEC` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
+| fix6 — `releases/Cofi-2026-12-05-fix6.ipa` (CI run 47624162483) | arm64 `74198560-D557-3357-ABF6-AFF0A64B5077` / arm64e `1132678D-AB07-39B3-805C-49EA1861EDA5` | live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
 | fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) |
-| fix8 — `releases/Cofi-2026-12-05-fix8.ipa` (CI run 47628071391) | (not recorded) | SB channel non-fatal pre-17, overlay proceeds local (§14) |
-| fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | `00360900-E01F-0000-0000-000000000000` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
-| fix10 — `releases/Cofi-2026-12-06-fix10.ipa` (CI run 47631664971) | (not recorded) | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
-| fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | `00440900-E01F-0000-0000-000000000000` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
+| fix8 — `releases/Cofi-2026-12-05-fix8.ipa` (CI run 47628071391) | arm64 `492A4EF7-385B-3B0B-B379-8679BEAC7E17` / arm64e `B9881818-1111-3A77-AA58-2EEBE2BC34A6` | SB channel non-fatal pre-17, overlay proceeds local (§14) |
+| fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | arm64 `BE660B3C-5C67-38D1-B91A-9ECE6CD82292` / arm64e `A57F27A6-D3A9-377C-A8DA-A5DD49D29CF4` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
+| fix10 — `releases/Cofi-2026-12-05-fix10.ipa` (CI run 47631664971) | arm64 `83500C03-BA43-3353-AB19-ECCFD8D63BAB` / arm64e `2F9E6983-1C2F-3DFE-9E94-AC0015D492DF` | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
+| fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | arm64 `2295D31E-3B04-3882-9EAC-116B95D39F18` / arm64e `95385678-6997-39CA-8A23-F607EDC3EDC9` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
 | fix12 — `releases/Cofi-2026-12-06-fix12.ipa` (CI run 47636908130) | arm64 `DEC5E2C9-CAF5-38DC-A643-89FBC66965AA` / arm64e `EEC20BA3-8B60-324D-B9EA-61C023A4338B` | current: provider Step 4 visibility + robust FreeFire name matching (§18) |
-| fix13 — `releases/Cofi-2026-12-06-fix13.ipa` (CI run 47638418127) | arm64 `67F1DBA5-D479-2337-A14B-4B4578AD2ADA` / arm64e `0D404CDA-224C-AA31-B89F-E525E2C1B2E7` | superseded by fix14 | task.map=0x28 on 15/16 bands + t1sz_boot propagated from XPF for the pre-17 kalloc-array decode (§19) |
-
-| fix14 — `releases/Cofi-2026-12-05-fix14.ipa` (CI run 47640133927) | arm64 `476B3CF1-6CF0-153E-A134-324CAE2CBA93` / arm64e `C826D046-D886-9B3C-A603-D79C9FAD57A0` | current: 4 swallowed offset assignments restored + lara A13+ 16.x thread offsets (§20) |
+| fix13 — `releases/Cofi-2026-12-06-fix13.ipa` (CI run 47638418127) | arm64 `A5DBF167-79D4-3723-A14B-4B4578AD2ADA` / arm64e `DA4C400D-4C22-31AA-B89F-E525E2C1B2E7` | superseded by fix14; task.map=0x28 on 15/16 bands + t1sz_boot propagated from XPF for the pre-17 kalloc-array decode (§19) |
+| fix14 — `releases/Cofi-2026-12-05-fix14.ipa` (CI run 47640133927) | arm64 `F13C6B47-F06C-3E15-A134-324CAE2CBA93` / arm64e `46D026C8-86D8-3C9B-A603-D79C9FAD57A0` | superseded by fix15; 4 swallowed offset assignments restored + lara A13+ 16.x thread offsets (§20) |
+| fix15 — `releases/Cofi-2026-12-06-fix15.ipa` (CI run 47643422301) | arm64 `32FA5035-3414-30B4-A680-1591C5AB8077` / arm64e `4C707F54-A52E-3AE2-9806-92BF6FF6DE0E` | superseded by fix16; walk advances on failure (§21) + dual-filter park + Safe Shutdown |
+| fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — **current**: 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
 
 ## 8. Where we stopped
 
@@ -827,3 +828,39 @@ AIM wrote ~300 writes per 4 s with lock=yes. Two problems remained:
    and exits; `applicationWillTerminate` also runs the cleanup. SIGKILL
    (SpringBoard delete) gives no callback, so the flow is: open Cofi →
    Safe Shutdown → then delete. Documented on the row subtitle.
+
+## 22. fix16 (2026-12-06 14:32 panic → 14:55 build): KC-verified 20G75 thread profile
+
+After fix15 the walk advanced correctly, but pressing the triangle still
+panicked (bug_type 210, freed-mutex) on iPhone 12 / 16.6 / 20G75. Root cause:
+`off_thread_task_threads_next = 0x358` (lara A13-band guess) made the walk read
+a *neighbour array element* as a thread; the exception-port install then
+corrupted a live mutex.
+
+fix16 replaces the guessed thread layout for this device with a
+**kernelcache-verified 20G75 T8101 profile** (source:
+`iOS-KernelExternal/vendor/darksword/offsets.m apply_ios16_6_offsets`, verified
+against the real 20G75 kernelcache): t_tro 0x370, ctid 0x418, kstackptr 0xf0,
+mutex data 0x3a0, ast 0x340, task_threads_next 0x360, jop_pid 0x160,
+rop_pid 0x158, guard code 0x318, contextdata 0xa8. Applied LAST in the 16.x
+band, gated by `kern.osversion == 20G75 && hw.machine ∈ {iPhone12,1,
+iPhone13,2}` (A13/A14 same T8101 generation).
+
+Infrastructure added the same session:
+- `docs/BUGJOURNAL.md` — standing error journal (every failure gets an entry:
+  symptom, evidence, root cause, fix, status, lesson). All 2026-12-05/06
+  errors are recorded there now.
+- `tools/kcverify/` — kernelcache-driven offsets-verification pipeline
+  (acquire IPSW via blacktop/ipsw → extract+symbolicate kernelcache → fill
+  `offsets_checklist.md` → add a sysctl-gated profile block in offsets.m).
+  Heavy downloads run on the user's machine, never inside the sandbox.
+
+Also fixed in this session: the first fix16 band edit mangled offsets.m with
+mid-statement comments (CI failure `expected identifier or '('`) — rewritten
+cleanly; the band-edit verification rule is now part of the journal.
+
+**Expected device result for fix16:** activation completes with Free Fire
+running (start the game BEFORE pressing the triangle), overlay draws,
+Safe Shutdown before deleting the app. If anything still fails, the chain log
+now captures every hop — and the journal gets the next entry.
+

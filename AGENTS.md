@@ -228,3 +228,27 @@ the next zone op panics. kexploit_terminal_cleanup must park BOTH filters
 (rw + control, filter pointer + checksum) before closing fds. Deliverable:
 Settings → "Safe Shutdown" (parks + exit(0)); SIGKILL from SpringBoard delete
 has no callback, so users must tap Safe Shutdown before deleting.
+
+fix16 (2026-12-06 14:32 panic): the freed-mutex panic on triangle press came
+from the lara-guess `task_threads_next` (0x358) for 20G75/A14 — the walk read a
+neighbour queue element as a thread. fix16 adds a kernelcache-verified 20G75
+T8101 profile in the 16.x band (t_tro 0x370, ctid 0x418, kstackptr 0xf0, mutex
+0x3a0, ast 0x340, task_threads_next 0x360, jop 0x160, rop 0x158, guard 0x318,
+contextdata 0xa8), applied LAST, gated by
+`kern.osversion == 20G75 && machine ∈ {iPhone12,1, iPhone13,2}`.
+
+**Standing rules (additions):**
+- **Bug journal is mandatory**: every new failure (panic, crash, silent logic
+  failure, broken build, regression) gets an entry the same session it is
+  diagnosed in `docs/BUGJOURNAL.md` — how it manifests, evidence, root cause,
+  fix, status (`OPEN` / `FIXED-UNVERIFIED` / `FIXED`), lesson. Never delete
+  entries; append follow-ups. Release-table LC_UUIDs must come from the actual
+  shipped IPA (fat-slice UUID extraction, bytes-big-endian), not from memory.
+- **Per-device offsets via profiles, never silent globals**: thread/proc
+  layouts differ per SoC generation (A12 vs A13 vs A14 differ by +0x8/+0x10 on
+  16.x). New device evidence → a new `sysctl`-gated profile block in
+  `offsets.m` (fix16 pattern), then verify with `tools/kcverify/` against the
+  real kernelcache when possible.
+- `tools/kcverify/` — kernelcache-driven verification pipeline (blacktop/ipsw
+  download → extract → checklist → profile). Heavy downloads run on the user's
+  machine, never inside the sandbox.
