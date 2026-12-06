@@ -252,3 +252,25 @@ contextdata 0xa8), applied LAST, gated by
 - `tools/kcverify/` — kernelcache-driven verification pipeline (blacktop/ipsw
   download → extract → checklist → profile). Heavy downloads run on the user's
   machine, never inside the sandbox.
+
+## 2026-12-06 15:xx rc16 verify + PAC'd action ports (fix17)
+
+Two bugs decoded from the 13:58 chain log (see BUG-023):
+- Exception ports are plain receive rights → `ip_kobject == 0`; the rc16
+  verify must compare against `task_get_ipc_port_object` (the ipc_port
+  pointer), never the kobject.
+- On 16.6 the kernel PAC-signs ipc_port pointers stored in exception actions
+  (PAC bits [63:38]; e.g. `0xafe8ee686f89d150` ↔ raw
+  `0xffffffe86f89d150`). `__xpaci` cannot reconcile that pair — comparator is
+  lara's nativestrip (`& 0x7FFFFFFFFF`), implemented as `rc16_ptr_matches`.
+- While a shared-dummy transplant is live, never call
+  `thread_set_exception_ports(dummy, 0, …)` — it zeroes the SHARED actions
+  array and blanks the target's EXC_GUARD slot (unhandled EXC_GUARD → crash).
+fix17 (2026-12-06 13:58 run): rc16 verify was a false-negative — exception
+ports are plain receive rights (ip_kobject=0), so the kobject-based expected
+value never matched; and 16.6 kernel PAC-signs ipc_port pointers inside
+exception actions (bits [63:38]) which xpaci cannot strip. Fix: verify via
+task_get_ipc_port_object + lara nativestrip (`& 0x7FFFFFFFFF`) comparator;
+skip the dummy `thread_set_exception_ports(…, 0, …)` clear while the
+shared-actions transplant is live (zeroing a shared array blanks the
+target's EXC_GUARD slot and turns the next inject into an unhandled crash).
