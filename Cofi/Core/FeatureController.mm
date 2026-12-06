@@ -5,7 +5,9 @@
 #import "UnityMath.h"
 #import "../drawing_view/ESPDataCollector.h"
 #import "../LogTextView.h"
+extern "C" {
 #import "../kexploit/krw.h"
+}
 
 #include <cmath>
 #include <cstring>
