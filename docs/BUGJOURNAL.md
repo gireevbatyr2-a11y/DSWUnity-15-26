@@ -518,3 +518,30 @@ self/target pid/name/p_flag/task. The UI brand stays BlackSword.
 the game's log/network report and compare `[stealth]` output).
 **Lesson:** stealth is layered: transport (extmod), name (`p_comm`), bundle
 path, overlay visibility, and behavior. Fix them one at a time and log each.
+
+## BUG-035 — Silent log was from a pre-fix23h build; menu level 2100 (2026-12-07)
+
+**Manifest:** `chain-20261207-023647.log` shows `[extmod] self-counter bump
+attempt 1 failed` / `using band offset` / `zeroed task=...` but none of the
+fix23g verbose lines (`[extmod] resolve state=`, `before=`, `after=`), no
+`[stealth]` identity block, and no `[HITINFO]` dump. The menu line is
+`[ESPMenuLocal] SBSAccessibility hosting registered context=... level=2100`.
+
+**Root cause:** the device was still running fix23e (or older). The missing
+fix23g/fix23h diagnostics prove the binary predates them, so the silent and
+menu observations do not test the current code.
+
+**Independent finding:** even in the current code the hosting level was
+`UIWindowLevelAlert + 100` = 2100, not the donor's `kHUDLevel` 10000010. A
+2100-level window sits below the game/SpringBoard HUD, so the menu stays
+inside the app even when `SBSAccessibility` registration succeeds.
+
+**Fix:** fix23i sets the window and hosting level to 10000010. Silent writes
+now try the donor `processor_set_tasks` task port first (mach_vm_write
+resolves COW/shadow objects) and fall back to kernel-rw; the log prints
+`via=taskport|krw`.
+
+**Status:** FIXED-UNVERIFIED (needs a fix23i device log).
+
+**Lesson:** before diagnosing a device log, grep for the newest diagnostic
+strings. A log without them is not evidence about the new build.
