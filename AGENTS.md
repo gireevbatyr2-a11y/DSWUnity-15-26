@@ -328,6 +328,16 @@ skip the dummy `thread_set_exception_ports(…, 0, …)` clear while the
 shared-actions transplant is live (zeroing a shared array blanks the
 target's EXC_GUARD slot and turns the next inject into an unhandled crash).
 
+## 2026-12-06 23:00 iOS 18.6.2 zone overflow during sandbox patch (fix21)
+
+BUG-029: a 16-slot sandbox `extension_set` loop wrote a 32-byte class-node
+block at `ext_set+0x68`; on 18.6 the set is a 128-byte nine-bucket object, so
+the write crossed the element end and panicked in
+`zone_element_bounds_check`. Fix: probe 9 vs 16 buckets at runtime, require
+0x20-aligned class nodes with a valid `com.apple.*` class-name pointer, and
+use `kwrite_zone_field` to align every interior 32-byte store and
+read-modify-write it. Never assume a fixed bucket count from another kernelcache.
+
 ## 2026-12-06 17:17 menu init off-main-thread (fix20)
 
 BUG-027: the local menu "failed -1" on 16.6 — `espMenuButtonTapped`

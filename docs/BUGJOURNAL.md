@@ -327,3 +327,39 @@ then (the provider teardown already releases its map on stop).
 **Lesson:** read JetsamEvents for `largestProcess` first — a jetsam report
 listing the *game* is not an app bug, and treating every attached .ips as a
 regression wastes a fix cycle.
+
+### BUG-029 — iOS 18.6.2 `data.kalloc.128` zone overflow panic during activation (fix20 build, 23:00 panic, 2026-12-06) — FIXED-UNVERIFIED (fix21)
+
+**Manifest:** iPhone15,3 / 18.6.2 (`xnu-11417.140.69~16`, `22G100`) panics
+while the sandbox-extension patch runs:
+`zone bound checks: buffer 0xffffffe94cac1a68 of length 32 overflows object
+0xffffffe94cac1a00 of size 128 in zone [data.kalloc.128] @zalloc.c:1322`.
+
+**Evidence:** symbolicated panic (kernelcache + blacktop/symbolicator):
+`zone_element_bounds_check_panic` ← `zone_element_bounds_check` ←
+`mach_syscall`/socket path. The address is object+0x68 and the write length
+is exactly the 32 bytes used by the ICMP6 socket KRW primitive. The
+`extension_set` patch loop iterated 16 slots; slot 13 is `+0x68`, so the
+32-byte store crossed the 128-byte element end.
+
+**Root cause:** `EXT_SET_SLOTS` was hardcoded to 16, but the 18.6
+`extension_set` is a 128-byte object with nine type buckets. Slots 9–15 are
+lock/metadata fields, not class nodes; treating one as a node and writing a
+0x20 class-node block at `ext_set+0x68` trips the new bounds check. The
+bucket fill/copy loops had the same problem because `kwrite64` always emits
+a 32-byte store.
+
+**Fix (fix21):** `kwrite_zone_field` rounds interior writes down to a
+32-byte block and read-modify-writes it, so short/unaligned writes cannot
+cross a zone boundary. Sandbox slots are probed at runtime (9 unless slots
+9–15 contain a real `com.apple.*` class node); class nodes are required to
+be 0x20-aligned with a valid class-name pointer; bucket/field writes use the
+zone-safe primitive. This keeps 16-slot builds working and makes the 18.6
+nine-slot layout safe.
+
+**Status:** FIXED-UNVERIFIED — needs a device run on 18.6.2.
+
+**Lesson:** never assume a fixed hash-table width from one kernelcache; and
+never issue a 32-byte socket store at a struct offset that is not known to
+fit inside the containing zone element. Probe the object and write through a
+zone-safe read-modify-write.

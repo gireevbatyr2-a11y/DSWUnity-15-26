@@ -65,11 +65,12 @@ struct extension_class_node {
 };
 
 struct extension_set {
-    // 16 hash slots, not 9 — per FilzaJailedDS (IDA across 6 kernelcaches).
-    // The old 9-bucket layout (reversed on 18.3) missed extensions living in
-    // buckets 9-15, which is one reason the 16.6 patch found nothing.
-    struct extension_class_node *type_buckets[16];  // +0x00~0x7F
-    struct extension_sc_node    *sc_buckets[16];    // +0x80~0xFF
+    // Layout varies: 18.6 uses nine type buckets in a 128-byte object, while
+    // some 16.x/18.3 builds expose sixteen. Only offsets 0x00-0x40 (the first
+    // nine buckets) are safe to touch unconditionally; the patcher probes
+    // slots 9-15 and uses them only when they contain a real class node.
+    struct extension_class_node *type_buckets[16];  // +0x00~0x7F (max)
+    struct extension_sc_node    *sc_buckets[16];    // +0x80~0xFF (16-slot only)
     uint64_t                handle_counter;    // +0x100 (atomic)
     struct lck_rw                ext_lock;          // +0x108
     uint64_t                set_metadata_1;    // +0x110

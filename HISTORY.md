@@ -1045,3 +1045,12 @@ largest process); no panic, no app kill of Cofi, nothing to fix in Cofi.
 Test expectation (iPhone 12 / 16.6): first tap of the hamburger logs
 `hopping to main queue` → `window built` → `rows built` → `running — trigger
 + panel visible` and the menu appears immediately.
+
+## 2026-12-06 23:00 iOS 18.6.2 zone overflow during sandbox patch (fix21)
+
+BUG-029: a 16-slot sandbox `extension_set` loop wrote a 32-byte class-node
+block at `ext_set+0x68`; on 18.6 the set is a 128-byte nine-bucket object, so
+the write crossed the element end and panicked in
+`zone_element_bounds_check`. Fixed by probing 9 vs 16 buckets at runtime,
+validating class nodes, and using `kwrite_zone_field` for interior 32-byte
+stores so they are aligned and read-modify-written. See `docs/BUGJOURNAL.md` BUG-029.
