@@ -214,3 +214,17 @@ device, so 16.x ran 15.x thread offsets (t_tro/ctid/kstackptr/ast/machine).
 Hard rule: one `;`-terminated assignment per line in offsets.m; after any
 band edit grep-verify every `off_* =` in the touched band — a line-opening
 `//` comment swallows everything after it.
+fix15 (2026-12-06 14:03/14:06 runs): two independent device bugs decoded.
+1) Overlay channel dead on 16.x: init_remote_call's thread loop reset to the
+same first thread on every failure (retry_first_thread re-reads the queue
+HEAD), so the walk never got past an idle/continuation thread whose
+kstackptr is legitimately 0. Rule: on any per-thread failure advance to
+task.threads.next (16.x head = task+0x58, circular list) — never "retry" the
+same thread; walk cap now RC_THREAD_WALK_MAX_TRIES 32.
+2) App-delete panic "Invalid/destroyed mutex @lock_mtx.c:161" (bug_type 210):
+the control socket's corrupted icmp6_filter pointer points into the rw pcb;
+on process death free() of that interior pointer corrupts the socket zone and
+the next zone op panics. kexploit_terminal_cleanup must park BOTH filters
+(rw + control, filter pointer + checksum) before closing fds. Deliverable:
+Settings → "Safe Shutdown" (parks + exit(0)); SIGKILL from SpringBoard delete
+has no callback, so users must tap Safe Shutdown before deleting.
