@@ -65,3 +65,15 @@ layout), start here — each entry says **what it was used for**.
 - **Never trust a guessed offset** — verify against a real kernelcache via `tools/kcverify/` before shipping, or annotate as FIXED-UNVERIFIED in the journal.
 - **One `;`-terminated assignment per line in `offsets.m`** — `//` runs swallow everything after them (BUG-018/BUG-020 class).
 - **Log every hop**: provider/attach/activation code must `log_user` each resolution step — invisible failures cost a whole device round-trip to diagnose (fix12 lesson).
+
+- `Tranduc1124/Minhduchehe` — FF external with a **separate `-hud` process**
+  (`HUDApp.mm`: `HUDMainApplication`, `BKSHIDEventRegisterEventCallback`,
+  `AXEventRepresentation`, `TSEventFetcher` re-inject) and `DSMemory.m`
+  (DarkSword `vm_map_remote_page`). Silent: HitObjectInfo 0xDC8/0xDD0,
+  origin +0x4C, direction +0x40 normalized, 2 writes/iter, no camera.
+- `dungleioshax-droid/DarkLQ` commit `2e936e4f` — SpringBoard remote
+  `WKWebView` overlay (`RemoteWebViewOverlay.m`) + local WebSocket server:
+  full-screen ESP webview `interactive:NO`, menu webview `interactive:YES`
+  hidden until opened, small FAB webview. Lesson: remove blocking
+  `scrollView` work from the main thread and lay the window out before
+  attaching the overlay.

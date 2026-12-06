@@ -545,3 +545,26 @@ resolves COW/shadow objects) and fall back to kernel-rw; the log prints
 
 **Lesson:** before diagnosing a device log, grep for the newest diagnostic
 strings. A log without them is not evidence about the new build.
+
+## BUG-036 — silent writes the wrong HitInfo / unnormalized ray (2026-12-07)
+
+**Manifest:** `[SILENT] write ... cur=(0.67,-0.04,0.74) ok=1` — the game's
+`+0x40` is a **unit** vector and changes every frame, while our write is an
+unnormalized `aim - start` and `writes` reaches 57k in 40 s with `fire=1`
+always.
+
+**Evidence:** Minhduchehe `esp.mm` silent (FF): `kHitObjectInfo` 0xDC8 /
+`kHitObjectInfoAlt` 0xDD0, origin `+0x4C`, direction `+0x40`, **normalized**,
+2 writes per iteration, primary only. The Good donor uses 0xE50/0xE58; the
+log resolves 0xE50, which may be the camera HitInfo, not the fire ray.
+
+**Fix:** fix23j probes 0xDC8/0xDD0/0xE50/0xE58, picks the first with a live
+`+0x4C` origin, normalizes the direction before writing, and drops the burst
+to 4/2 (32 spam polluted non-fire paths).
+
+**Status:** FIXED-UNVERIFIED (needs a fix23j device log).
+
+**Lesson:** `cur == dir` only proves the page is shared. Check that the
+written value is a **unit** ray and that the chosen pointer has a live
+game-filled origin; the camera HitInfo and the fire HitInfo are different
+objects with the same field layout.
