@@ -776,3 +776,54 @@ The 13:39 chain log proved fix13's decode model correct: `raw=0xfffffff0447a2f26
 - Plus: lara A13+/16.x thread overrides now apply (t_tro 0x358, ctid 0x428, kstackptr 0xE8, ast 0x118, machine 0x330) — the A12 bridge guard was skipping every device ≥A13, including iPhone 12 (A14), so 16.x was running 15.x thread offsets.
 
 **Hard rule:** never fold assignment lines into trailing comments in offsets.m — if a block edit rewrites a line, keep one `;`-terminated assignment per line and re-verify with a grep for each `off_* =` in the touched band (a comment that starts a line kills everything after it until the comment ends).
+
+## 21. fix15 (2026-12-06 14:03/14:06 runs): aimbot OK, no rendering, and the app-delete panic decoded
+
+Run evidence: `chain-20261206-140314-f914847157eb.log` (fix14 build, iPhone 12
+/ 16.6, same boot as the 14:06 panic). Kernel r/w acquired, kernelcache copied
+direct, sandbox reported already-escaped, FreeFire resolved pid 322 → proc
+0xffffffdf149d2ff0 → task 0xffffffdf149d3720 → vm_map 0xffffffdcfcecb280;
+AIM wrote ~300 writes per 4 s with lock=yes. Two problems remained:
+
+1. **Rendering dead on 16.6.** The SpringBoard overlay channel never came up:
+   `set_exception_port_on_thread` spun "Failed to get valid kstack (0)" 10×
+   per thread, every retried thread was the SAME thread (0xffffffe0e31adb38),
+   then "Exception injection failed. Aborting." → "SpringBoard channel failed"
+   → "running local overlay only". With Cofi backgrounded (game foreground)
+   the local HUD never shows, hence "aimbot works, nothing renders".
+   Root cause: the outer thread loop calls `retry_first_thread` on failure,
+   which just re-reads the queue HEAD — the same first thread every time —
+   and the loop's walk cap (`retryCount < 3`) aborts after 3 identical tries.
+   On 16.x a task's FIRST queue entry is frequently a continuation/idle
+   thread whose kstackptr is legitimately 0; the loop must keep walking
+   `task.threads.next` (circular list, head = task+0x58) past dead entries.
+   fix15: added `triedThreadCount` + `RC_THREAD_WALK_MAX_TRIES 32`; every
+   failure path (port install / guard inject / weird task) now advances
+   `currThread` to `next` (or re-reads the 16.x head when `next` is empty)
+   instead of resetting to the same thread. Valid-thread safety cap (5)
+   unchanged, so injected-thread-count semantics stay as-is.
+
+2. **Kernel panic on app deletion** (both 13:56 with the old build and 14:06
+   with fix14 — `panic(cpu 1 caller …): Invalid/destroyed mutex
+   0xffffffe4442d2588 / 0xffffffe0e2250068 @lock_mtx.c:161`, bug_type 210,
+   seconds after a long-press → "Delete App" on Cofi). Mechanism: the
+   DarkSword socket primitive lives in the CONTROL socket's corrupted
+   icmp6_filter pointer (it points into the rw pcb's filter storage). On
+   process death the kernel closes both pcbs; `in_pcbfree` →
+   `free(control_filter)` frees a pointer to the *interior* of another live
+   pcb's zone element. That zfree corrupts the zone's freelist/locks, and the
+   next socket-zone operation that touches that element (installd cleaning up
+   the app container's sockets right after the kill) detonates as
+   Invalid/destroyed mutex. Both panic mutexes sit inside kheap GEN zones —
+   consistent with socket/inpcb zone damage, not with any mitigation.
+
+   fix15 teardown: `kexploit_terminal_cleanup` now also writes the CONTROL
+   socket's original `icmp6_filter` pointer + checksum back
+   (`early_kwrite32bytes(controlSocketPcb + icmp6filt, {origFilter,
+   origCksum})`) after parking the RW pcb, then clears the snapshot. With
+   BOTH filters parked, closing the sockets is byte-identical to a socket
+   that never went through the exploit. Delivered as an explicit
+   **Settings → "Safe Shutdown"** action (power.circle, orange) that parks
+   and exits; `applicationWillTerminate` also runs the cleanup. SIGKILL
+   (SpringBoard delete) gives no callback, so the flow is: open Cofi →
+   Safe Shutdown → then delete. Documented on the row subtitle.
