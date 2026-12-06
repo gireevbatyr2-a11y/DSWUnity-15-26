@@ -159,19 +159,12 @@ originals for 17+).
 | fix16 — `releases/Cofi-2026-12-06-fix16.ipa` (CI run 47645588072) | arm64 `EA3F4995-4068-3B09-8078-63F66D64C4A9` / arm64e `F6A7219F-A62B-3B06-A717-99A55FCECF37` — 20G75 T8101 KC-verified profile (§22); bug journal `docs/BUGJOURNAL.md`; kcverify pipeline `tools/kcverify/` |
 | fix17 — `releases/Cofi-2026-12-06-fix17.ipa` (CI run 47649471830) | arm64 `5A82E64B-0A47-3BF8-A453-B54CB0BFC751` / arm64e `253A3BE6-6964-3CC1-A22B-9C4EABA8430D` — superseded by fix18: rc16 verify fixed (port-object reference + nativestrip PAC comparator, BUG-023/§23); no shared-array zeroing |
 | fix18 — `releases/Cofi-2026-12-06-fix18.ipa` (CI run 47654078760) | arm64 `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e `28BE2504-D28D-3E05-857E-72C6BFFF8C6C` — menu kill-switch (local menu on 15/16, BUG-024/025/§24) + vm-walk hardening |
-| fix19 — `releases/Cofi-2026-12-06-fix19.ipa` (CI run 47658971932) | arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` / arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD` — **current**: menu gate routes `<17` to the local menu (BUG-026/§25) + `[ENV]` banner + offset-band dump in every tester log |
+| fix19 — `releases/Cofi-2026-12-06-fix19.ipa` (CI run 47658971932) | arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` / arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD` — menu gate routes `<17` to the local menu (BUG-026/§25) + `[ENV]` banner + offset-band dump in every tester log |
+| fix20 — `releases/Cofi-2026-12-06-fix20.ipa` (CI run 47660888692) | arm64 `65DE0012-26F8-3DD4-9D61-F84D69DF445F` / arm64e `F0B4807F-027F-3FEA-9788-E3D03186FAE1` — **current**: local-menu main-thread hop (BUG-027/§26) + contact scrub + docs/RESOURCES.md registry |
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-06):** fix19 built and staged — menu-gate routing fix +
-  self-describing tester logs (§25, BUG-026), CI run 47658971932,
-  `releases/Cofi-2026-12-06-fix19.ipa` (arm64 `C5CEBB5C-5C7A-34FB-A2CE-43F74F35666C` /
-  arm64e `D71163F7-B338-3417-AFDF-81CBCBC582CD`). Awaiting device retest of the
-  fix19 IPA (hamburger must open the local menu on 16.6 with the SB channel down);
-  the previous device-proven state is fix18 (run 47654078760,
-  `releases/Cofi-2026-12-06-fix18.ipa`, arm64
-  `DF71C1AB-8D33-3D49-B09C-D47450DC6558` / arm64e
-  `28BE2504-D28D-3E05-857E-72C6BFFF8C6C`).
+- **Current stop (2026-12-06):** fix20 built and staged — local-menu main-thread hop (BUG-027/§26), contact scrub, docs/RESOURCES.md registry; CI run 47660888692, `releases/Cofi-2026-12-06-fix20.ipa` (arm64 `65DE0012-26F8-3DD4-9D61-F84D69DF445F` / arm64e `F0B4807F-027F-3FEA-9788-E3D03186FAE1`). Awaiting device retest: the hamburger must open the LOCAL menu on 16.6 on first tap (`hopping to main queue` → `running` in the log). Jetsam 298 events in the 17:19/17:40 logs are informational (BUG-028). The previous device-proven state is fix19 (run 47658971932, `releases/Cofi-2026-12-06-fix19.ipa`).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -984,3 +977,71 @@ logs, exception call stack).
 Test expectation (iPhone 12 / 16.6): tapping the hamburger opens the local
 menu instantly; if anything fails, the chain log names the exact failing
 step and every `[ENV]` line needed to reproduce on the same band.
+
+## 26. fix20 — local menu main-thread hop + contact scrub + RESOURCES registry (2026-12-06, after the 17:17 "failed -1" report)
+
+**Root cause (BUG-027, see `docs/BUGJOURNAL.md`):** the menu button handler
+runs its work on a background QoS queue (correct for the 17+ SB-hosted path),
+but the fix18 LOCAL menu built its `UIWindow` on that background thread —
+UIKit threw `Call must be made on main thread`, the try/catch caught it and
+`esp_menu_overlay_initialize_in_session` returned -1. fix19's routing was
+right; the work just wasn't on the main thread.
+
+**Fix:** `esp_menu_local_initialize` / `esp_menu_local_stop` now hop to the
+main queue with `dispatch_sync` when called off-main (before the state
+checks, so the caller's return code stays accurate). The button handler
+keeps its background dispatch.
+
+**Also in fix20:**
+- All `duydzne` / `t.me` contact fields blanked (README, HANDOFF,
+  Settings Telegram row + quick-action removed, ESP support-card URL/handle
+  constants emptied with a card guard) — the maintainer adds their own
+  contacts later.
+- `docs/RESOURCES.md` added: the full donor/resource registry (every repo,
+  tool, kernel source and knowledge library this project relies on), so any
+  future agent can find the primary material without archaeology.
+
+**Note on the 17:19/17:40 jetsam events (BUG-028):** bug_type 298
+"JetsamEvent" reports are the system's memory-pressure bookkeeping —
+`FreeFire` is simply the largest process on the device. They are NOT panics
+and NOT a Cofi failure; no action required (see BUG-028, status OPEN/
+informational).
+
+Test expectation (iPhone 12 / 16.6): fix20 IPA — tapping the hamburger
+opens the LOCAL menu on the first tap; log should read
+`hopping to main queue` → `window built` → `rows built` → `running`.
+
+## 26. fix20 — local-menu main-thread hop + contact scrub + RESOURCES registry (2026-12-06, after the 17:17 "failed -1" report)
+
+**Manifest:** fix19 on 16.6 — ESP rendered, tapping the hamburger logged
+`routing: LOCAL menu (iOS <17)` → `init EXCEPTION: Call must be made on main
+thread` → `initialize returned -1`; no menu, no panic (BUG-027).
+
+**Root cause:** `espMenuButtonTapped` runs init on a global QoS queue
+(correct for the 17+ SB-hosted path); the fix18 LOCAL path built its
+`UIWindow` in that block. UIKit requires the main thread; fix19's try/catch
+only caught the exception instead of fixing the thread.
+
+**Fix (fix20):**
+- `ESP/ESPMenuLocal.m` — `esp_menu_local_initialize` and
+  `esp_menu_local_stop` now `dispatch_sync` onto the main queue when called
+  off-main (`[NSThread isMainThread]` hop before the state machine), so the
+  caller's return code stays accurate and every caller is safe.
+- Contact/developer scrub: `DSSupportURL`/`DSSupportHandle` blanked with a
+  guarded `openURL` (no contact configured → no-op), the Settings Telegram
+  info row and "Telegram Contact" quick action removed, README/HANDOFF
+  contact lines deleted. The maintainer adds their own contacts later.
+- `docs/RESOURCES.md` added — the full donor/links registry (exploit donors,
+  offset sources, kernel sources, tools, related projects) so any future
+  agent has every reference in one file.
+
+**Files:** `ESP/ESPMenuLocal.m`, `ESPInstallerViewController.m`,
+`SettingsViewController.m`, `README.md`, `HANDOFF.md`, `docs/RESOURCES.md`.
+
+**Jetsam note (BUG-028):** the 17:19/17:40 `JetsamEvent` (bug_type 298)
+reports are informational memory-pressure snapshots (FreeFire is simply the
+largest process); no panic, no app kill of Cofi, nothing to fix in Cofi.
+
+Test expectation (iPhone 12 / 16.6): first tap of the hamburger logs
+`hopping to main queue` → `window built` → `rows built` → `running — trigger
++ panel visible` and the menu appears immediately.

@@ -251,7 +251,7 @@ When a fallback path exists, gates written for the primary path will
 silently disable the fallback — test the fallback with its precondition
 purposefully false.
 
-### BUG-027 — local menu init EXCEPTION "Call must be made on main thread" (fix19 build, 17:17 chain log, 2026-12-06) — FIXED-UNVERIFIED (fix20)
+### BUG-027 — local menu "failed -1": UIKit init off the main thread (fix19 build, 17:17 chain log, 2026-12-06) — FIXED-UNVERIFIED (fix20, staged as `releases/Cofi-2026-12-06-fix20.ipa`)
 
 **Manifest:** ESP displayed fine, tapping the menu button logged
 `routing: LOCAL menu (iOS <17)` then
@@ -282,26 +282,13 @@ create UI must be thread-safe at the *entry* (hop inside), not rely on
 callers choosing the right queue. A QoS background queue is right for
 kernel work and wrong for window construction.
 
-### BUG-027 — local menu "failed -1": UIKit init off the main thread (fix19 build, 17:17 chain log, 2026-12-06) — FIXED (fix20)
-
-**Manifest:** ESP renders fine; tapping the menu button logs
-`[MENU] button tapped … routing: LOCAL menu (iOS <17)` →
-`[ESPMenuLocal] initializing …` → `init EXCEPTION: Call must be made on
-main thread (… UIKitCore … esp_menu_local_initialize +300 …
-__46-[SettingsViewController espMenuButtonTapped:]_block_invoke …
-libdispatch … _pthread_wqthread +228)` → `[MENU] initialize returned -1`,
-no menu ever appears. No panic, no reboot.
-
-**Evidence:** the exception call stack shows the init ran on a
+**Evidence (detail):** the exception call stack shows the init ran on a
 `_pthread_wqthread` (background dispatch queue), and UIKitCore threw an
 NSInternalInconsistencyException when `esp_menu_local_build_window` touched
-UIWindow off-main; our fix19 try/catch caught it and returned -1.
-
-**Root cause:** `espMenuButtonTapped` runs the init inside
-`dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, …))` —
-correct for the 17+ SB-hosted path (its UI is later pushed to main by the
-overlay code), but the fix18 LOCAL path built its window directly in that
-block.
+UIWindow off-main; the fix19 try/catch caught it and returned -1:
+`esp_menu_local_initialize +300` ←
+`__46-[SettingsViewController espMenuButtonTapped:]_block_invoke` ←
+`libdispatch … _pthread_wqthread +228`.
 
 **Fix (fix20):** `esp_menu_local_initialize` and `esp_menu_local_stop` now
 hop to the main queue with `dispatch_sync` when called off-main, so the
@@ -314,3 +301,29 @@ thread that mutates state).
 callers dispatch for their own reasons (SB channel, timeouts), and a local
 UI helper cannot assume which queue it lands on. Gate UI-touching functions
 with an `[NSThread isMainThread]` hop, not with caller discipline.
+
+### BUG-028 — jetsam kills FreeFire during ESP sessions (bug_type 298 events, 17:19/17:40, 2026-12-06) — OPEN (inherent to the target device's memory pressure)
+
+**Manifest:** periodic JetsamEvent .ips reports with
+`largestProcess : "FreeFire"`. Not a Cofi crash — the JetsamEvent lists
+*all* processes on the device; Cofi's own footprint stays small and the
+chain log shows the ESP session running normally across the same window.
+
+**Evidence:** JetsamEvent-2026-12-06-171957 (iPhone13,2 / 20G75):
+FreeFire is `largestProcess` by rpages; Cofi sits far down the list.
+The 17:17–17:19 chain log shows `packet=OK` ticks throughout.
+
+**Root cause:** the game itself is the memory hog on a 4 GB device; iOS
+kills processes under pressure and reports them. Our provider mapping
+(shmem pages created via kernel r/w) is per-page and released on shutdown —
+it does not pin game memory.
+
+**Fix (fix20):** none needed — documented so nobody "fixes" the wrong side.
+If a tester reports a jetsam event with `largestProcess = Cofi`, revisit
+then (the provider teardown already releases its map on stop).
+
+**Status:** OPEN (accepted; not actionable on our side).
+
+**Lesson:** read JetsamEvents for `largestProcess` first — a jetsam report
+listing the *game* is not an app bug, and treating every attached .ips as a
+regression wastes a fix cycle.
