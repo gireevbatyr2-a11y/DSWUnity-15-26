@@ -7,7 +7,8 @@
 #import "../LogTextView.h"
 extern "C" {
 #import "../kexploit/krw.h"
-#import "../kexploit/kutils.h"
+bool cofi_taskport_ready(void);
+bool cofi_taskport_write(uint64_t addr, const void *buf, unsigned long len);
 }
 
 #include <cmath>
