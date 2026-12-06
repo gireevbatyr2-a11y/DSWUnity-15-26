@@ -147,7 +147,10 @@ originals for 17+).
 | fix4 — `releases/Cofi-2026-12-05-fix4.ipa` (CI run 47528194069) | `70360900-E01F-0000-0000-000000000000` | current: PAC-stripped cred/label bootstrap, universal cred scan (§11) |
 | fix5 — `releases/Cofi-2026-12-05-fix5.ipa` (CI run 47530476026) | `00360900-E01F-0000-0000-000000000000` | current: kernel-panic fix — exact 15/16 VA window (vm_param.h), copy_validate-accurate is_kaddr_valid (§12) |
 | fix6 — `releases/Cofi-2026-12-05-fix6.ipa` (CI run 47624162483) | `10370900-E01F-0000-0000-000000000000` | live-policy-slot sandbox probe, 16-slot ext_set, empirical open() verify (§12) |
-| fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) |
+| fix7 — `releases/Cofi-2026-12-05-fix7.ipa` (CI run 47625591388) | arm64 `CBC5E0D2-9473-3642-AB8B-308C1FAB9758` / arm64e `4F0535DE-EDED-3610-AFDA-367B0325279D` | current: iOS16 dedicated sandbox escape, real extension + container-meta transplant, path rewrite to '/', 18 buckets, ext-table walk (§13) || fix8 — `releases/Cofi-2026-12-05-fix8.ipa` (CI run 47628071391) | (not recorded) | SB channel non-fatal pre-17, overlay proceeds local (§14) |
+| fix9 — `releases/Cofi-2026-12-05-fix9.ipa` (CI run 47630391455) | `00360900-E01F-0000-0000-000000000000` | pre-17 ipc kalloc-array decode + TS entitlements; superseded by fix11 |
+| fix10 — `releases/Cofi-2026-12-06-fix10.ipa` (CI run 47631664971) | (not recorded) | IOKit user-client exception entitlements (IOSurfaceRoot/AGX) |
+| fix11 — `releases/Cofi-2026-12-05-fix11.ipa` (CI run 47633753882) | `00440900-E01F-0000-0000-000000000000` | 15/16 VA floor restored 0xFFFFFFDC00000000; ipc decode re-gated (§17) |
 
 ## 8. Where we stopped
 
@@ -689,3 +692,38 @@ fix11 changes:
 Hard rule (supersedes the fix9 window note): on 15/16 the kernel floor is
 **0xFFFFFFDC00000000** — never lower it. Any decoded/derived pointer below
 that floor is a decode failure (log + reject), not "heap below kernel".
+## 18. fix12 (2026-12-06 12:45 run): FreeFire was running — Step 4 failed invisibly
+
+The 12:45 log showed a full clean chain (kernel r/w, sandbox escaped,
+kernelcache copied, XPF resolved) and then Step 4 failed with the generic
+"is FreeFire running?" — although the game WAS running. Root cause of the
+silence: `DarkSwordMemoryProvider.m` never imported `LogTextView.h`, so its
+plain `printf` calls never reached the chain log (the printf macro only
+tees when the TU imports that header; `log_write` is also verbose-gated).
+The provider could have failed at the sysctl, at the kernel walk, at
+`proc_task` or at `vm_map` — the log could not say which.
+
+fix12 changes:
+1. Provider imports `LogTextView.h`; every resolution hop is now logged via
+   `log_user` (always teed, not verbose-gated): sysctl errno, matched
+   pid+comm, `proc_find`/`proc_find_by_name` results, `proc_task`, vm_map.
+2. On no-match the provider dumps up to 40 process comm names from the
+   sysctl list into the chain log — the next run shows the game's real
+   p_comm on this install (name mismatch was the leading suspect: Free Fire
+   bundles name their executables differently — FreeFire / FreeFireMAX /
+   GarenaFreeFire / regional variants).
+3. Matching is deliberately loose: exact -> case-insensitive -> substring
+   both ways (p_comm is truncated to 16 chars).
+4. The resolution loop retries 3x with 400ms pauses before giving up.
+5. `kutils` ipc diagnostics (pre-17 only): when the decoded is_table is
+   rejected, the lookup now probes read-only alternative reconstructions
+   (PAC-stripped raw, xnu-8796 kalloc-array decode, VM-encoding low-36
+   probe) and accepts one only if the entry it yields reads back as a valid
+   kernel pointer; otherwise all candidates are logged.
+
+Note: the user authorized using PAC/PPL-bypass machinery from
+`gireevbatyr2-a11y/Dopamine-roothide` (main) if needed. Nothing in the
+12:45 failure needs it — DarkSword is data-only and the failure was process
+resolution, not a mitigation. The rule stays: no PAC/PPL bypasses in the
+kernel-RW path unless a specific device-proven blocker demands one.
+

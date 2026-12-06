@@ -187,3 +187,11 @@ exploit aborted at Step 1. Donor: lara `Config/lara.entitlements`. The
 entitlements file now carries the IOKit exception list; surface creation also
 retries 3×. If it still fails after a fresh install, reboot the phone (leaked
 PurpleGfxMem surfaces from crashed runs can exhaust the pool).
+fix12 (2026-12-06 12:45 run): provider Step 4 failed invisibly — the provider
+file did not import LogTextView.h, so none of its printf reached the chain
+log. Now every resolution hop (sysctl errno, matched pid/comm, proc_find,
+proc_find_by_name, proc_task, vm_map) is log_user'd, no sysctl match dumps
+up to 40 process names, matching is exact→case-insensitive→substring both
+ways, and the resolution retries 3×. If a future log says "no sysctl match",
+read the dumped names — the game's real p_comm is right there; do not
+hardcode guesses, extend the candidate list from the log.

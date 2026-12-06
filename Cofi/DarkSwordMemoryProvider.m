@@ -11,33 +11,69 @@ extern bool cofi_aim_write_armed;
 #import <mach/mach.h>
 #import <mach-o/loader.h>
 #import <sys/sysctl.h>
-#import <math.h>
-// Resolve a process PID from userspace by exact executable-name match.
+#import <math.h>#import <errno.h>
+#import <string.h>
+#import <strings.h>#import "LogTextView.h"
+#import <errno.h>
+#import <strings.h>
+#import "LogTextView.h"
+
+// Resolve a process PID from userspace by executable-name match.
 // Works on every iOS version without any kernel struct offsets.
+// Matching is deliberately loose: p_comm is truncated to 16 chars and game
+// bundles name their executables differently (FreeFire / FreeFireMAX /
+// GarenaFreeFire...), so exact -> case-insensitive -> substring both ways.
+static int g_last_sysctl_errno;
 static pid_t cofi_pid_for_name_userspace(const char *name)
 {
     if (!name || !name[0]) return -1;
     size_t length = 0;
-    if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, NULL, &length, NULL, 0) != 0)
-        return -1;
-    size_t count = length / sizeof(struct kinfo_proc);
-    if (count == 0) return -1;
-    struct kinfo_proc *procs = malloc(length);
-    if (!procs) return -1;
-    if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, procs, &length, NULL, 0) != 0) {
-        free(procs);
-        return -1;
-    }
-    pid_t found = -1;
-    for (size_t i = 0; i < count; i++) {
-        const char *comm = procs[i].kp_proc.p_comm;
-        if (comm[0] && strcmp(comm, name) == 0) {
-            found = procs[i].kp_proc.p_pid;
-            break;
+    // The proc list can grow between the size probe and the copy — retry a
+    // few times with a grown buffer instead of failing on ENOMEM.
+    for (int attempt = 0; attempt < 3; attempt++) {
+        g_last_sysctl_errno = 0;
+        if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, NULL, &length, NULL, 0) != 0) {
+            g_last_sysctl_errno = errno;
+            return -1;
         }
+        length += 8 * sizeof(struct kinfo_proc);
+        struct kinfo_proc *procs = malloc(length);
+        if (!procs) return -1;
+        if (sysctl((int[]){CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}, 4, procs, &length, NULL, 0) == 0) {
+            size_t count = length / sizeof(struct kinfo_proc);
+            pid_t found = -1;
+            for (size_t i = 0; i < count && found < 0; i++) {
+                const char *comm = procs[i].kp_proc.p_comm;
+                if (!comm[0]) continue;
+                if (strcmp(comm, name) == 0 ||
+                    strcasecmp(comm, name) == 0 ||
+                    (strstr(comm, name) != NULL) ||
+                    (strstr(name, comm) != NULL)) {
+                    found = procs[i].kp_proc.p_pid;
+                    log_user("[provider] sysctl match: pid=%d comm='%s'\n", found, comm);
+                }
+            }
+            if (found < 0) {
+                // Dump the visible process names so the chain log shows what
+                // the game is actually called on this install.
+                size_t shown = 0;
+                NSMutableString *names = [NSMutableString string];
+                for (size_t i = 0; i < count && shown < 40; i++) {
+                    const char *comm = procs[i].kp_proc.p_comm;
+                    if (!comm[0]) continue;
+                    [names appendFormat:@"%s ", comm];
+                    shown++;
+                }
+                log_user("[provider] no sysctl match for '%s' — %zu procs, names: %@\n",
+                         name, count, names);
+            }
+            free(procs);
+            return found;
+        }
+        g_last_sysctl_errno = errno;
+        free(procs);
     }
-    free(procs);
-    return found;
+    return -1;
 }
 
 extern kern_return_t mach_vm_deallocate(task_t task, mach_vm_address_t addr, mach_vm_size_t size);
@@ -78,33 +114,48 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
     // Primary: resolve the PID in userspace (sysctl kern.proc) and attach by
     // PID. proc.p_name offsets are not cross-verified on iOS 15.x, so the
-    // kernel-side name walk is only a fallback.
-    pid_t targetPid = cofi_pid_for_name_userspace([_targetProcessName UTF8String]);
-    if (targetPid > 0) {
-        _procAddress = proc_find(targetPid);
+    // kernel-side name walk is only a fallback. Every hop logs into the chain
+    // log (log_user) — the 12:45 run failed invisibly because this file's
+    // printf calls never reached the log.
+    const char *targetName = [_targetProcessName UTF8String];
+    for (int attempt = 1; attempt <= 3 && !_procAddress; attempt++) {
+        if (attempt > 1) usleep(400 * 1000);
+
+        pid_t targetPid = cofi_pid_for_name_userspace(targetName);
+        if (targetPid > 0) {
+            _procAddress = proc_find(targetPid);
+            log_user("[provider] pid=%d -> proc=%#llx\n", targetPid, _procAddress);
+        } else {
+            log_user("[provider] userspace pid lookup failed (errno=%d)\n", g_last_sysctl_errno);
+        }
+
+        if (!_procAddress || _procAddress == (uint64_t)-1) {
+            _procAddress = proc_find_by_name(targetName);
+            log_user("[provider] kernel name walk -> proc=%#llx\n", _procAddress);
+        }
     }
+
     if (!_procAddress || _procAddress == (uint64_t)-1) {
-        _procAddress = proc_find_by_name([_targetProcessName UTF8String]);
-    }
-    if (!_procAddress || _procAddress == (uint64_t)-1) {
-        printf("[DarkSwordMemoryProvider] process not found: %s\n", [_targetProcessName UTF8String]);
+        log_user("[DarkSwordMemoryProvider] process not found: %s\n", targetName);
         return self;
     }
 
     _taskAddress = proc_task(_procAddress);
+    log_user("[provider] proc_task -> %#llx\n", _taskAddress);
     if (!_taskAddress || !is_kaddr_valid(_taskAddress)) {
-        printf("[DarkSwordMemoryProvider] invalid task for %s\n", [_targetProcessName UTF8String]);
+        log_user("[DarkSwordMemoryProvider] invalid task for %s\n", targetName);
         return self;
     }
 
     _vmMapAddress = kread_ptr(_taskAddress + off_task_map);
     if (!_vmMapAddress || !is_kaddr_valid(_vmMapAddress)) {
-        printf("[DarkSwordMemoryProvider] invalid vm_map for %s\n", [_targetProcessName UTF8String]);
+        log_user("[DarkSwordMemoryProvider] invalid vm_map for %s (task=%#llx map=%#llx)\n",
+                 targetName, _taskAddress, _vmMapAddress);
         return self;
     }
 
-    printf("[DarkSwordMemoryProvider] initialized: proc=0x%llx task=0x%llx vmMap=0x%llx\n",
-           _procAddress, _taskAddress, _vmMapAddress);
+    log_user("[DarkSwordMemoryProvider] initialized: proc=0x%llx task=0x%llx vmMap=0x%llx\n",
+             _procAddress, _taskAddress, _vmMapAddress);
     _ready = YES;
     return self;
 }
