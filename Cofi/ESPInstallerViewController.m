@@ -473,7 +473,13 @@ static void DSAttachPulse(UIView *view) {
 
     log_user("[ESP] Step 3: Opening SpringBoard channel...\n");
 
-    int ret = init_remote_call_with_first_exception_timeout("SpringBoard", false, 10000);
+    // On pre-17 the synthetic call thread is what later faults at LR=0x401
+    // and SIGBUSes SpringBoard once its exception port is gone. Run the
+    // channel on the hijacked original thread instead: no synthetic thread,
+    // no 0x401 return path.
+    int ret = gBlackSwordIOSBelow17
+        ? init_remote_call_original_thread_only_with_first_exception_timeout("SpringBoard", false, 10000)
+        : init_remote_call_with_first_exception_timeout("SpringBoard", false, 10000);
     if (ret != 0) {
         RemoteCallInitFailure failure = remote_call_last_init_failure();
         log_user("[ESP] SpringBoard channel failed: %s\n",

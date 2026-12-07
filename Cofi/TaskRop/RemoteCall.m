@@ -1189,6 +1189,47 @@ uint64_t do_remote_call_temp_internal(int timeout, const char *name,
     return retValue;
 }
 
+uint64_t do_remote_call_temp_addr_internal(int timeout, uint64_t pcAddr, const char *name,
+    uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
+    uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
+{
+    int floorTimeout = g_RC_stableExceptionTimeoutFloorMS > 0 ? g_RC_stableExceptionTimeoutFloorMS : 10000;
+    int newTimeout = (floorTimeout > timeout) ? floorTimeout : timeout;
+    if (!pcAddr) {
+        printf("[%s:%d] NULL function pointer: %s\n", __FUNCTION__, __LINE__, name ?: "(addr-call)");
+        g_RC_success = false;
+        return 0;
+    }
+    ExceptionMessage exc;
+    if (!wait_exception(g_RC_firstExceptionPort, &exc, newTimeout, false)) {
+        printf("[%s:%d] Don't receive first exception on original thread\n", __FUNCTION__, __LINE__);
+        g_RC_success = false;
+        return 0;
+    }
+    exc.threadState.__x[0] = x0;
+    exc.threadState.__x[1] = x1;
+    exc.threadState.__x[2] = x2;
+    exc.threadState.__x[3] = x3;
+    exc.threadState.__x[4] = x4;
+    exc.threadState.__x[5] = x5;
+    exc.threadState.__x[6] = x6;
+    exc.threadState.__x[7] = x7;
+    sign_state(g_RC_trojanThreadAddr, &exc.threadState, pcAddr, FAKE_LR_TROJAN_CREATOR);
+    reply_with_state(&exc, &exc.threadState);
+    if (timeout < 0) return 0;
+    ExceptionMessage exc2;
+    if (!wait_exception(g_RC_firstExceptionPort, &exc2, newTimeout, false)) {
+        printf("[%s:%d] Don't receive second exception on original thread\n", __FUNCTION__, __LINE__);
+        g_RC_success = false;
+        return 0;
+    }
+    uint64_t retValue = exc2.threadState.__x[0];
+    reply_with_state(&exc2, &exc2.threadState);
+    if (remote_call_should_log_result(name, false))
+        printf("[%s:%d] %s func's retValue = 0x%llx(%llu)\n", __FUNCTION__, __LINE__, name ?: "(addr-call)", retValue, retValue);
+    return retValue;
+}
+
 uint64_t do_remote_call_stable(int timeout, const char *name,
     uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
     uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
@@ -1248,7 +1289,8 @@ uint64_t do_remote_call_stable_addr_internal(int timeout, uint64_t pcAddr, const
     }
 
     if (!g_RC_creatingExtraThread)
-        return 0;
+        return do_remote_call_temp_addr_internal(timeout, pcAddr, name,
+                                                 x0, x1, x2, x3, x4, x5, x6, x7);
 
     if (!pcAddr) {
         printf("[%s:%d] NULL function pointer: %s\n", __FUNCTION__, __LINE__, name ?: "(addr-call)");
