@@ -233,15 +233,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 58, 0, 0);
     [self buildRows];
 
-    if (_underlyingSection == 1) {
-        UIImage *menuIcon = [UIImage systemImageNamed:@"slider.horizontal.3"];
-        self.espMenuButtonItem = [[UIBarButtonItem alloc]
-                                  initWithImage:menuIcon
-                                          style:UIBarButtonItemStylePlain
-                                         target:self
-                                         action:@selector(espMenuButtonTapped:)];
-        self.navigationItem.rightBarButtonItem = self.espMenuButtonItem;
-    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -381,20 +372,13 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
     ];
 
-    NSArray *menuSection = @[
-        SettingsRow(@"slider.horizontal.3", UIColor.systemTealColor, @"Open ESP Menu",
-                    @"Opens the floating in-game menu (same toggles as this page).",
-                    nil, SettingsRowKindAction, nil),
-    ];
-
-    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits", @"ESP Menu"];
-    _sectionRows = @[drawSection, espSection, aimSection, exploitSection, menuSection];
+    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits"];
+    _sectionRows = @[drawSection, espSection, aimSection, exploitSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 30 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
-        @"The same menu is available from the top-right navigation bar button."
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
     ];
 }
 

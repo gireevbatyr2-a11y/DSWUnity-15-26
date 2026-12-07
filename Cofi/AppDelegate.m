@@ -7,6 +7,7 @@
 #import "SettingsViewController.h"
 #import "DSKeepAlive.h"
 #import "LogTextView.h"
+#import "ESP/ESPDrawOverlay.h"
 #import <signal.h>
 #import <sys/utsname.h>
 
@@ -90,6 +91,7 @@
 
 - (void)applicationWillTerminate:(UIApplication *)application {
     [[NSNotificationCenter defaultCenter] postNotificationName:@"ESPStopRequested" object:nil];
+    esp_draw_overlay_unregister_springboard();
     settings_best_effort_termination_cleanup("applicationWillTerminate");
 }
 

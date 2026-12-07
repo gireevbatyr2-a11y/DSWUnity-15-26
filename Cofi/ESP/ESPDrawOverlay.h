@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, ESPDrawOverlayState) {
 ESPDrawOverlayState esp_draw_overlay_state(void);
 int esp_draw_overlay_initialize_in_session(void);
 void esp_draw_overlay_stop_in_session(void);
+void esp_draw_overlay_unregister_springboard(void);
 void esp_draw_overlay_update_packet(const ESPDrawPacket *packet);
 /** No-op; retained for ABI. Drawing is driven by esp_draw_overlay_update_packet. */
 void esp_draw_overlay_tick(void);

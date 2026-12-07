@@ -7,8 +7,6 @@
 #import "../LogTextView.h"
 extern "C" {
 #import "../kexploit/krw.h"
-bool cofi_taskport_ready(void);
-bool cofi_taskport_write(uint64_t addr, const void *buf, unsigned long len);
 }
 
 #include <cmath>
@@ -147,7 +145,7 @@ static void SilentDumpHitInfo(uint64_t info, uint64_t localPawn) {
     if (!isValidPtr(info)) return;
 
     uint8_t buf[0x100] = {};
-    kreadbuf(info, buf, sizeof(buf));
+    _read(info, buf, sizeof(buf));
     for (int off = 0; off < 0x100; off += 0x10) {
         uint32_t w[4] = {};
         float f[4] = {};
@@ -158,7 +156,7 @@ static void SilentDumpHitInfo(uint64_t info, uint64_t localPawn) {
     }
     if (isValidPtr(localPawn)) {
         float aimQ[4] = {};
-        kreadbuf(localPawn + GameOffsets::PlayerAimRotation, aimQ, sizeof(aimQ));
+        _read(localPawn + GameOffsets::PlayerAimRotation, aimQ, sizeof(aimQ));
         printf("[HITINFO] player aimQ=(%.3f,%.3f,%.3f,%.3f)\n",
                aimQ[0], aimQ[1], aimQ[2], aimQ[3]);
     }
@@ -179,18 +177,10 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir) {
             return;
         }
     }
-    bool ok = false;
+    // Kernel-rw only. No task port, no mach_vm_write, no task_for_pid.
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
     const char *via = "krw";
-    if (cofi_taskport_ready()) {
-        ok = cofi_taskport_write(aimingInfo + GameOffsets::HitInfoRayDirection,
-                                 &dir, sizeof(dir));
-        via = ok ? "taskport" : "krw";
-    }
-    if (!ok) {
-        ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                aimingInfo + GameOffsets::HitInfoRayDirection, dir);
-        via = "krw";
-    }
     if (ok) {
         gSilentWrites.fetch_add(1, std::memory_order_relaxed);
     } else {

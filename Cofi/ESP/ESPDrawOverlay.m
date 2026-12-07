@@ -70,6 +70,9 @@ typedef struct {
     BOOL hasLockedLandscapeAngle;
 } ESPOverlayContext;
 
+static uint64_t gOverlayHostInst = 0;
+static uint32_t gOverlayContextId = 0;
+
 static ESPOverlayContext gOverlay = {
     .drawState = ESPDrawOverlayStateIdle,
     .screenWidth = 852.0,
@@ -522,6 +525,8 @@ int esp_draw_overlay_initialize_in_session(void) {
             }
 
             log_user("[ESPOverlay] contextId=%u hostCls=0x%llx hostInst=0x%llx\n", contextId, hostCls, hostInst);
+            gOverlayHostInst = hostInst;
+            gOverlayContextId = contextId;
             if (hostInst) {
                 remote_writeStr(trojan, "registerWindowWithContextID:atLevel:");
                 uint64_t selRegister = do_remote_call_stable(200, "sel_registerName", trojan, 0, 0, 0, 0, 0, 0, 0);
@@ -713,7 +718,30 @@ int esp_draw_overlay_initialize_in_session(void) {
     return 0;
 }
 
+void esp_draw_overlay_unregister_springboard(void) {
+    if (!gOverlayHostInst || !gOverlayContextId) return;
+    if (!remote_call_has_local_state() || !remote_call_current_success()) {
+        gOverlayHostInst = 0;
+        gOverlayContextId = 0;
+        return;
+    }
+    uint64_t trojan = remote_call_trojan_mem();
+    if (trojan) {
+        remote_writeStr(trojan, "unregisterWindowWithContextID:");
+        uint64_t sel = do_remote_call_stable(200, "sel_registerName", trojan, 0, 0, 0, 0, 0, 0, 0);
+        if (sel) {
+            do_remote_call_stable(200, "objc_msgSend", gOverlayHostInst, sel,
+                                  (uint64_t)gOverlayContextId, 0, 0, 0, 0);
+            log_user("[ESPOverlay] unregistered context %u from SpringBoard\n", gOverlayContextId);
+        }
+    }
+    gOverlayHostInst = 0;
+    gOverlayContextId = 0;
+    destroy_remote_call();
+}
+
 void esp_draw_overlay_stop_in_session(void) {
+    esp_draw_overlay_unregister_springboard();
     gDrawState = ESPDrawOverlayStateStopping;
     ++gOrientationUpdateGeneration;
     void (^destroyBlock)(void) = ^{
