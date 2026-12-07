@@ -7,6 +7,7 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 #import <os/lock.h>
 
 #pragma mark - HUDMainWindow Subclass
@@ -520,6 +521,27 @@ int esp_draw_overlay_initialize_in_session(void) {
     }
 
     if (contextId > 0) {
+        // Donor-proven hosting path (valorant-tipa / smobaKFD HUD): the class
+        // lives in SpringBoardServices and is callable from our own process,
+        // so the overlay does not need the SpringBoard EXC_GUARD hijack.
+        Class directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
+        if (!directHostCls) {
+            void *sbServices = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
+            if (sbServices) directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
+        }
+        if (directHostCls) {
+            id hostInst = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("alloc")), sel_registerName("init"));
+            if (hostInst) {
+                ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(
+                    hostInst, sel_registerName("registerWindowWithContextID:atLevel:"),
+                    contextId, 10000010.0);
+                log_user("[ESPOverlay] registered context %u directly via SpringBoardServices\n", contextId);
+                gOverlayContextId = contextId;
+                gDrawState = ESPDrawOverlayStateRunning;
+                return 0;
+            }
+        }
+        log_user("[ESPOverlay] direct host unavailable, falling back to remote call\n");
         uint64_t trojan = remote_call_trojan_mem();
         if (trojan) {
             remote_writeStr(trojan, "SBSAccessibilityWindowHostingController");

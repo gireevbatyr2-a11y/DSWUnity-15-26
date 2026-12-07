@@ -356,17 +356,15 @@ static void DSAttachPulse(UIView *view) {
     // the 15/16 attach is the direct kernel-r/w port path and the provider
     // never touches the channel; the 18.4+-era dummy-thread hijack simply is
     // not proven on 16.x yet, so log, continue, and register SB opportunistically)
-    // The SpringBoard channel is what hosts the overlay above Free Fire on
-    // pre-17; without it the local HUDMainWindow is only visible while Cofi is
-    // foreground. Keep it non-fatal so a failed hijack still leaves the
-    // direct kernel-r/w attach working.
-    [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) {
-        if (gBlackSwordIOSBelow17) {
-            log_user("[ESP] SpringBoard channel unavailable on pre-17 — local overlay only\n");
-        } else {
-            return NO;
-        }
+    // Pre-17 hosts the overlay with a direct
+    // SBSAccessibilityWindowHostingController call from our own process
+    // (donor-proven), so the EXC_GUARD SpringBoard hijack is not needed and
+    // must not run: its synthetic thread is what SIGBUSed SpringBoard.
+    if (gBlackSwordIOSBelow17) {
+        log_user("[ESP] Step 3 skipped on pre-17 (direct SB hosting)\n");
+    } else {
+        [self updateStep:ESPStepSpringBoardChannel];
+        if (![self ensureSpringBoardChannel]) return NO;
     }
 
     // Step 4: Memory provider
