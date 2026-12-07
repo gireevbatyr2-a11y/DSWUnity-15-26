@@ -1,0 +1,486 @@
+// Direct port of the Good donor's sources/silent.mm (95yd5qz4fb-gif/-exte).
+// Unnormalized RayDirection, 4-iteration lead, PhysX + bone velocity fuse,
+// primary LastAimInfo (0xE50) only, 45-degree anti-flag, worker thread.
+#import "MemoryUtils.h"
+#import "GameOffsets.h"
+#import "GameLogic.h"
+#import "UnityMath.h"
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <mutex>
+#include <thread>
+#include <pthread/qos.h>
+
+void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
+                       bool firing, uint64_t match);
+void SilentAimDonorReset(void);
+
+namespace donor_silent {
+
+static constexpr float  kBulletSpeed  = 700.0f;
+static constexpr float  kHitLag       = 0.020f;
+static constexpr float  kMaxLeadTime  = 0.200f;
+static constexpr float  kMinLeadTime  = 0.000f;
+static constexpr float  kMaxVelXZ     = 15.0f;
+static constexpr float  kMaxVelY      = 10.0f;
+static constexpr float  kYBias        = 0.03f;
+static constexpr float  kGravity      = 0.0f;
+static constexpr uint64_t kGraceMs        = 60;
+static constexpr uint64_t kFireWindowMs   = 200;
+static constexpr uint64_t kPreFireBoostMs = 60;
+static constexpr uint64_t kLosGraceMs     = 350;
+static constexpr uint64_t kHeartbeatMs    = 200;
+static constexpr int      kFireRateSamples = 8;
+static constexpr float    kHeadCenterOffset = 0.03f;
+static constexpr float    kFuseBoneWeight = 0.5f;
+static constexpr float    kBoneVelEmaAlpha = 0.55f;
+static constexpr float    kBoneVelMaxDiff = 8.0f;
+static constexpr bool     kNormalizeDir  = false;
+static constexpr bool     kWriteScatter  = false;
+static constexpr bool     kWriteAltAimInfo = false;
+
+static inline uint64_t NowMs() {
+    using namespace std::chrono;
+    return (uint64_t)duration_cast<milliseconds>(
+        steady_clock::now().time_since_epoch()).count();
+}
+static inline bool validPtr(uint64_t p) {
+    return p >= 0x100000000ULL && p <= 0x0000FFFFFFFFFFFFULL;
+}
+static inline bool validVec(const Vector3& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
+           !(v.x == 0.f && v.y == 0.f && v.z == 0.f);
+}
+static inline bool looksLikeWorldPos(const Vector3 &p) {
+    if (p.x == 0.f && p.y == 0.f && p.z == 0.f) return false;
+    if (isnan(p.x) || isnan(p.y) || isnan(p.z)) return false;
+    if (fabsf(p.x) > 20000.f || fabsf(p.y) > 20000.f || fabsf(p.z) > 20000.f) return false;
+    return true;
+}
+static inline float Length3(const Vector3& v) {
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+}
+
+static std::mutex g_lock;
+static std::atomic<bool> g_hasData{false};
+static std::atomic<bool> g_started{false};
+static std::atomic<uint64_t> g_lastActivityMs{0};
+static std::atomic<uint64_t> g_matchGen{0};
+static std::atomic<uint64_t> g_firingUntilMs{0};
+static std::atomic<uint64_t> g_aimPtr{0};
+
+struct Snapshot {
+    Vector3 rawPos{};
+    Vector3 vel{};
+    Vector3 localVel{};
+    float bulletSpeed = kBulletSpeed;
+    uint64_t timeMs = 0;
+    uint64_t localPawn = 0;
+    uint64_t enemy = 0;
+    int posMode = 0;
+};
+static Snapshot g_snap;
+static uint64_t g_lastMatch = 0;
+
+struct FireRateTracker {
+    uint64_t lastFrontMs = 0;
+    uint64_t intervalsMs[kFireRateSamples] = {};
+    int count = 0;
+    int head = 0;
+    bool wasOn = false;
+};
+static FireRateTracker g_fr;
+
+static inline uint64_t FireWindowEstimate(bool nowFiring) {
+    if (nowFiring && !g_fr.wasOn) {
+        uint64_t now = NowMs();
+        if (g_fr.lastFrontMs != 0) {
+            uint64_t dt = now - g_fr.lastFrontMs;
+            if (dt >= 20 && dt <= 1000) {
+                g_fr.intervalsMs[g_fr.head] = dt;
+                g_fr.head = (g_fr.head + 1) % kFireRateSamples;
+                if (g_fr.count < kFireRateSamples) g_fr.count++;
+            }
+        }
+        g_fr.lastFrontMs = now;
+    }
+    g_fr.wasOn = nowFiring;
+    if (g_fr.count < 3) return kFireWindowMs;
+    uint64_t sum = 0;
+    for (int i = 0; i < g_fr.count; i++) sum += g_fr.intervalsMs[i];
+    uint64_t avg = sum / (uint64_t)g_fr.count;
+    uint64_t est = avg + avg / 2;
+    if (est < kFireWindowMs) est = kFireWindowMs;
+    return est;
+}
+
+static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
+    if (!validPtr(pawn)) return false;
+    uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
+    if (!validPtr(cct)) return false;
+    Vector3 v = ReadAddr<Vector3>(cct + GameOffsets::PhysicalCCTVelocity);
+    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) return false;
+    if (fabsf(v.x) > 100.f || fabsf(v.y) > 100.f || fabsf(v.z) > 100.f) return false;
+    out = v;
+    return true;
+}
+static inline bool IsLocalFiring(uint64_t localPawn) {
+    if (!validPtr(localPawn)) return false;
+    return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+}
+static inline bool IsPreparingAttack(uint64_t localPawn) {
+    if (!validPtr(localPawn)) return false;
+    return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack) != 0;
+}
+
+struct BoneTracker {
+    uint64_t pawn = 0;
+    Vector3 lastPos{}, prevPos{}, vel{};
+    double lastTime = 0.0, prevTime = 0.0;
+    bool hasLast = false, hasPrev = false;
+};
+static BoneTracker g_boneTrack;
+
+static inline Vector3 UpdateBoneVelocity(uint64_t pawn, const Vector3& headPos) {
+    double now = CFAbsoluteTimeGetCurrent();
+    if (g_boneTrack.pawn != pawn) {
+        g_boneTrack = BoneTracker{};
+        g_boneTrack.pawn = pawn;
+        g_boneTrack.lastPos = headPos;
+        g_boneTrack.lastTime = now;
+        g_boneTrack.hasLast = true;
+        return {};
+    }
+    g_boneTrack.prevPos = g_boneTrack.lastPos;
+    g_boneTrack.prevTime = g_boneTrack.lastTime;
+    g_boneTrack.lastPos = headPos;
+    g_boneTrack.lastTime = now;
+    if (!g_boneTrack.hasPrev) { g_boneTrack.hasPrev = true; return {}; }
+    double dt = g_boneTrack.lastTime - g_boneTrack.prevTime;
+    if (dt < 0.002 || dt > 0.100) return g_boneTrack.vel;
+    Vector3 inst = {
+        (float)((g_boneTrack.lastPos.x - g_boneTrack.prevPos.x) / dt),
+        (float)((g_boneTrack.lastPos.y - g_boneTrack.prevPos.y) / dt),
+        (float)((g_boneTrack.lastPos.z - g_boneTrack.prevPos.z) / dt)
+    };
+    if (!std::isfinite(inst.x) || !std::isfinite(inst.y) || !std::isfinite(inst.z))
+        return g_boneTrack.vel;
+    const float a = kBoneVelEmaAlpha;
+    g_boneTrack.vel.x = g_boneTrack.vel.x * (1.f - a) + inst.x * a;
+    g_boneTrack.vel.y = g_boneTrack.vel.y * (1.f - a) + inst.y * a;
+    g_boneTrack.vel.z = g_boneTrack.vel.z * (1.f - a) + inst.z * a;
+    float vXZ = sqrtf(g_boneTrack.vel.x * g_boneTrack.vel.x +
+                      g_boneTrack.vel.z * g_boneTrack.vel.z);
+    if (vXZ > kMaxVelXZ) {
+        float inv = kMaxVelXZ / vXZ;
+        g_boneTrack.vel.x *= inv;
+        g_boneTrack.vel.z *= inv;
+    }
+    if (fabsf(g_boneTrack.vel.y) > kMaxVelY)
+        g_boneTrack.vel.y = (g_boneTrack.vel.y > 0 ? 1.f : -1.f) * kMaxVelY;
+    return g_boneTrack.vel;
+}
+
+static inline Vector3 FuseVelocity(const Vector3& physX, const Vector3& boneVel) {
+    float bLen = Length3(boneVel);
+    if (bLen < 0.3f) return physX;
+    Vector3 diff = { boneVel.x - physX.x, boneVel.y - physX.y, boneVel.z - physX.z };
+    if (Length3(diff) > kBoneVelMaxDiff) return physX;
+    const float w = kFuseBoneWeight, iw = 1.0f - w;
+    return { physX.x * iw + boneVel.x * w,
+             physX.y * iw + boneVel.y * w,
+             physX.z * iw + boneVel.z * w };
+}
+
+static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
+    if (!validPtr(pawn)) return {};
+    uint64_t bodyPart = ReadAddr<uint64_t>(pawn + boneOffset);
+    if (!validPtr(bodyPart)) return {};
+    uint64_t node = ReadAddr<uint64_t>(bodyPart + GameOffsets::TransformNodeTransform);
+    if (!validPtr(node)) return {};
+    return getPositionExt(node);
+}
+static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
+    if (kHeadCenterOffset <= 0.001f) return head;
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (!validVec(chest)) { Vector3 h = head; h.y += kHeadCenterOffset; return h; }
+    Vector3 d = { head.x - chest.x, head.y - chest.y, head.z - chest.z };
+    float m = Length3(d);
+    if (m < 0.05f) { Vector3 h = head; h.y += kHeadCenterOffset; return h; }
+    float k = kHeadCenterOffset / m;
+    return { head.x + d.x * k, head.y + d.y * k, head.z + d.z * k };
+}
+static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
+    if (!validPtr(pawn)) return {};
+    if (posMode < 0) posMode = 0;
+    if (posMode > 2) posMode = 2;
+    if (posMode == 0) {
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (!validVec(head)) return {};
+        return HeadHitboxCenter(pawn, head);
+    }
+    if (posMode == 1) {
+        Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
+        if (validVec(neck)) return neck;
+        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+        if (validVec(chest)) return chest;
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (validVec(head)) { head.y -= 0.12f; return head; }
+        return {};
+    }
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (validVec(chest)) return chest;
+    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
+    if (validVec(hip)) return hip;
+    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+    if (validVec(head)) { head.y -= 0.32f; return head; }
+    return {};
+}
+
+static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
+                                  const Vector3& targetVel, const Vector3& localVel,
+                                  float bulletSpeed) {
+    static thread_local Vector3 s_lastOrigin = {};
+    if (!validPtr(aimingInfo) || !validVec(targetPos)) return false;
+    Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+    if (!validVec(start)) {
+        if (!validVec(s_lastOrigin)) return false;
+        start = s_lastOrigin;
+    } else {
+        s_lastOrigin = start;
+    }
+    Vector3 origin = start, aim = targetPos;
+    for (int i = 0; i < 4; i++) {
+        Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
+        float dist = Length3(d);
+        float t = (bulletSpeed > 1.0f) ? (dist / bulletSpeed + kHitLag) : kHitLag;
+        if (t < kMinLeadTime) t = kMinLeadTime;
+        if (t > kMaxLeadTime) t = kMaxLeadTime;
+        origin.x = start.x + localVel.x * t;
+        origin.y = start.y + localVel.y * t;
+        origin.z = start.z + localVel.z * t;
+        aim.x = targetPos.x + targetVel.x * t;
+        aim.y = targetPos.y + targetVel.y * t + kYBias;
+        aim.z = targetPos.z + targetVel.z * t;
+        if (kGravity > 0.01f) aim.y += 0.5f * kGravity * t * t;
+    }
+    Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
+    float m = Length3(dir);
+    if (m <= 1e-4f) return false;
+    {
+        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+        float cm = Length3(cur);
+        if (cm > 1e-4f) {
+            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
+            if (cosA < 0.70710678f) return false;
+        }
+    }
+    if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Aim,
+                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    if (kWriteScatter)
+        WriteAddr<float>(RemoteWriteDomain::Aim,
+                         aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
+    return ok;
+}
+
+static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
+                             const Vector3& targetVel, const Vector3& localVel,
+                             float bulletSpeed) {
+    if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
+    int wrote = 0;
+    uint64_t cached = g_aimPtr.load(std::memory_order_acquire);
+    if (validPtr(cached) && WriteSilentDir(cached, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+    if (validPtr(info)) {
+        g_aimPtr.store(info, std::memory_order_release);
+        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    }
+    if (kWriteAltAimInfo) {
+        uint64_t alt = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+        if (validPtr(alt) && WriteSilentDir(alt, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    }
+    return wrote;
+}
+
+static void Worker() {
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    const uint64_t localGen = g_matchGen.load(std::memory_order_acquire);
+    while (true) {
+        if (g_matchGen.load(std::memory_order_acquire) != localGen) {
+            g_started.store(false, std::memory_order_release);
+            g_firingUntilMs.store(0, std::memory_order_release);
+            return;
+        }
+        if (!g_hasData.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+            continue;
+        }
+        if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kHeartbeatMs) {
+            g_hasData.store(false, std::memory_order_release);
+            continue;
+        }
+        Snapshot snap;
+        { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; }
+        if (!validPtr(snap.localPawn) || !validVec(snap.rawPos)) {
+            std::this_thread::yield();
+            continue;
+        }
+        auto refresh = [&]() { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; };
+        auto extrapolate = [&](Vector3& out) {
+            uint64_t now = NowMs();
+            float dt = (now > snap.timeMs) ? (float)(now - snap.timeMs) / 1000.0f : 0.0f;
+            if (dt > 0.20f) dt = 0.20f;
+            out.x = snap.rawPos.x + snap.vel.x * dt;
+            out.y = snap.rawPos.y + snap.vel.y * dt;
+            out.z = snap.rawPos.z + snap.vel.z * dt;
+        };
+        const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (fireWindow) {
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) refresh();
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+                if (i >= 16 && NowMs() >= g_firingUntilMs.load(std::memory_order_acquire))
+                    break;
+            }
+        } else {
+            Vector3 cur;
+            extrapolate(cur);
+            for (int i = 0; i < 4; i++)
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            std::this_thread::yield();
+        }
+    }
+}
+
+} // namespace donor_silent
+
+void SilentAimDonorReset(void) {
+    using namespace donor_silent;
+    g_hasData.store(false, std::memory_order_release);
+    g_firingUntilMs.store(0, std::memory_order_release);
+    g_matchGen.fetch_add(1, std::memory_order_acq_rel);
+    std::lock_guard<std::mutex> lk(g_lock);
+    g_snap = Snapshot{};
+    g_aimPtr.store(0, std::memory_order_release);
+    g_lastMatch = 0;
+    g_fr = FireRateTracker{};
+    g_boneTrack = BoneTracker{};
+    g_started.store(false, std::memory_order_release);
+}
+
+void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
+                       bool firing, uint64_t match) {
+    using namespace donor_silent;
+    if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
+        SilentAimDonorReset();
+        return;
+    }
+    if (match != g_lastMatch) {
+        SilentAimDonorReset();
+        g_lastMatch = match;
+        g_matchGen.fetch_add(1, std::memory_order_acq_rel);
+        return;
+    }
+    bool targetOk = true;
+    if (IsPlayerKnockedDown(target)) targetOk = false;
+    Vector3 rawBone{};
+    if (targetOk) {
+        rawBone = ResolveAimBone(target, posMode);
+        if (!validVec(rawBone) || !looksLikeWorldPos(rawBone)) targetOk = false;
+    }
+    static std::atomic<uint64_t> s_lastVisibleMs{0};
+    const uint64_t nowForLos = NowMs();
+    bool visible = IsPlayerAvatarRendered(target) ||
+                   validVec(BonePos(target, GameOffsets::PlayerHeadNode));
+    if (targetOk && visible) {
+        s_lastVisibleMs.store(nowForLos, std::memory_order_release);
+    } else if (targetOk &&
+               nowForLos - s_lastVisibleMs.load(std::memory_order_acquire) > kLosGraceMs) {
+        targetOk = false;
+    }
+    if (!targetOk) {
+        if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kGraceMs)
+            g_hasData.store(false, std::memory_order_release);
+        return;
+    }
+    Vector3 physVel{};
+    if (!GetWorldVelocity(target, physVel)) {
+        physVel = {};
+    } else {
+        float vXZ = sqrtf(physVel.x * physVel.x + physVel.z * physVel.z);
+        if (vXZ > kMaxVelXZ) {
+            float inv = kMaxVelXZ / vXZ;
+            physVel.x *= inv;
+            physVel.z *= inv;
+        }
+        if (fabsf(physVel.y) > kMaxVelY)
+            physVel.y = (physVel.y > 0 ? 1.f : -1.f) * kMaxVelY;
+    }
+    Vector3 rawHead = BonePos(target, GameOffsets::PlayerHeadNode);
+    Vector3 boneVel{};
+    if (validVec(rawHead)) boneVel = UpdateBoneVelocity(target, rawHead);
+    Vector3 vel = FuseVelocity(physVel, boneVel);
+    Vector3 localVel{};
+    if (!GetWorldVelocity(localPawn, localVel)) localVel = {};
+    uint64_t nowMs = NowMs();
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        g_snap.rawPos = rawBone;
+        g_snap.vel = vel;
+        g_snap.localVel = localVel;
+        g_snap.bulletSpeed = kBulletSpeed;
+        g_snap.timeMs = nowMs;
+        g_snap.localPawn = localPawn;
+        g_snap.enemy = target;
+        g_snap.posMode = posMode;
+    }
+    {
+        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+        if (!validPtr(info))
+            info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+        if (validPtr(info)) g_aimPtr.store(info, std::memory_order_release);
+    }
+    g_lastActivityMs.store(nowMs, std::memory_order_release);
+    g_hasData.store(true, std::memory_order_release);
+    bool rawFiring = IsLocalFiring(localPawn);
+    bool preFiring = IsPreparingAttack(localPawn);
+    bool firingNow = firing || rawFiring || preFiring;
+    uint64_t windowMs = FireWindowEstimate(rawFiring);
+    if (preFiring) windowMs += kPreFireBoostMs;
+    if (firingNow) {
+        uint64_t until = nowMs + windowMs;
+        uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
+        if (until > cur) g_firingUntilMs.store(until, std::memory_order_release);
+    }
+    if (!g_started.exchange(true, std::memory_order_acq_rel))
+        std::thread(Worker).detach();
+    const int bursts = firingNow ? 32 : 4;
+    for (int burst = 0; burst < bursts; burst++) {
+        if ((burst & 3) == 0) {
+            Vector3 liveBone = ResolveAimBone(target, posMode);
+            if (validVec(liveBone) && looksLikeWorldPos(liveBone)) {
+                Vector3 liveVel{};
+                if (!GetWorldVelocity(target, liveVel)) liveVel = vel;
+                Vector3 liveLocalVel{};
+                if (!GetWorldVelocity(localPawn, liveLocalVel)) liveLocalVel = localVel;
+                {
+                    std::lock_guard<std::mutex> lk(g_lock);
+                    g_snap.rawPos = liveBone;
+                    g_snap.vel = liveVel;
+                    g_snap.localVel = liveLocalVel;
+                    g_snap.timeMs = NowMs();
+                }
+                rawBone = liveBone;
+                vel = liveVel;
+                localVel = liveLocalVel;
+            }
+        }
+        ForceWrite(localPawn, rawBone, vel, localVel, kBulletSpeed);
+    }
+}
