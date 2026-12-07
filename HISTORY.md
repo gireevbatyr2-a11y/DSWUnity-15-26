@@ -1211,3 +1211,67 @@ three remaining silent-aim hypotheses:
 | fix23u — `releases/BlackSword-2026-12-07-fix23u.ipa` (CI run 47781296262) | arm64 `CD7D7622-6412-3B4F-B3C3-651ACB990C44` / arm64e `B716F4BB-E002-3D4A-8CC7-107E6A131D67` — **current**: silent armed on Feature domain, ESP draws again, extmod zeroing deleted |
 | fix23v — `releases/BlackSword-2026-12-07-fix23v.ipa` (CI run 47790800694) | arm64 `32EA0D19-65E6-3CDE-9265-278ED685087B` / arm64e `7976E4C1-68C4-37F7-A0B8-02326CCF5A16` — **current**: silent writes 0xE50 only, ESP reuses last projection |
 | fix23w — `releases/BlackSword-2026-12-07-fix23w.ipa` (CI run 47796790719) | arm64 `D4A72D1D-2AC8-3E58-8852-5C1A39F2F096` / arm64e `6E08B937-48D9-3368-9858-C00036E8EDA6` — **current**: SB hosting restored for pre-17 overlay, 45-degree anti-flag confirmed |
+
+## 28. 2026-12-07 — BUG-057: extmod ground truth, bundle verification, control protocol
+
+The maintainer asked why detection persisted with extmod zeroed and whether
+another mechanism was needed. Three things landed:
+
+1. **The extmod model was wrong from the start.** `vm_extmod_statistics`
+   (xnu-8019 `osfmk/mach/vm_statistics.h`, `osfmk/kern/extmod_statistics.c`)
+   has six counters — task_for_pid ×2, thread_creation ×2, thread_set_state
+   ×2 (target and caller). The `vm_read_count` / `vm_write_count` /
+   `vm_region_count` / `remap_count` rows in `docs/IOS_DETECTION.md` do not
+   exist in the kernel header. So even the fix23i task-port write fallback
+   would never have bumped Free Fire's counters, the game's counters were
+   always zero under every BlackSword build, and fix23m–fix23t zeroed
+   zeros. fix23u's deletion stands; the counter table was corrected in
+   place with a dated note.
+2. **The uploaded `FreeFire.app` was verified independently** and matches
+   BUG-056: `.troll-fools` marker in `CydiaSubstrate.framework`,
+   `RESET GUEST FFTH.dylib` (`@FAKHERDDIN5`, `GarenaMSDKBind`→
+   `ResetGuest`), and a patched `DataDomeSDK` that adds an
+   `LC_LOAD_WEAK_DYLIB` for that dylib and carries a TrollStore 2 embedded
+   certificate; the bundle is re-signed. `UnityFramework` itself (208 MB,
+   Sep 7) is the original App Store build. The maintainer clarified that
+   device tests (18.6.2 22G100 / 18.3.1 22D72) ran on a clean App Store
+   client, so BUG-056's conclusion explains the bundle, not necessarily the
+   test sessions — the control run (fresh device+account, ESP-only first,
+   then silent) is the deciding experiment (BUG-057).
+3. **Detection surface, ranked** (what can still see the tool on a clean
+   client): server-side enforcement of earlier flags (ban waves), the
+   behavioral signature of silent-aim geometry, and environment
+   enumeration (`nsftr`/`P_PLATFORM_BINARY` in the process list,
+   `Ds.blacksword.esp` in installed-app listings). The game's client-side
+   stack was mapped from the binary: ffantihack + Tss RUDP reports,
+   EMULATORCHECK proto, DataDomeSDK, AppsFlyer isJailBroken flags, App
+   Attest (`DCAppAttestService`), Cydia path probes,
+   `GGP_getFFSecurityInfo`. None of it can observe kernel-rw reads.
+
+## 29. 2026-12-07 — fix24: divergence-at-rest kill + early stealth rename
+
+Decoded from the 13:21 device log and the BUG-058 disasm pass:
+
+1. **fix24a — early p_comm rename.** Free Fire runs BEFORE BlackSword in the
+   real test flow (FF pid 5315 < BlackSword pid 5326), so the game could
+   sample sysctl KERN_PROC_ALL and see the brand name during the exploit
+   chain. The rename now happens the moment kernel write exists
+   (kexploit_opa334, right after KRW acquisition), with the provider rename
+   at Step 4 as the second net. Guarded: if proc_self's anchor chain is not
+   ready that early, the call is a no-op and the provider still covers it.
+2. **fix24b — silent-aim restore window.** The writer thread no longer
+   writes outside the fire window. On the firing 1→0 transition it writes
+   back the captured pre-burst game values (primary aim-info slot) and logs
+   `[SILENT] restore targets=N ok=M`. The donor ray exists only inside a
+   burst; at rest the field always carries the game's own value.
+3. **Evidence landed in the journal:** extmod stays [0,0,0,0,0,0] under
+   125k+ kernel-rw writes (BUG-057 confirmed on-device); p_flag 0x4004004 is
+   identical for the tool and Free Fire (P_PLATFORM_BINARY is not a signal);
+   the game's native binary has no process-enumeration imports — the
+   sysctl/dyld strings all belong to telemetry SDKs (Firebase/GDTC, Unity
+   plc, AppsFlyer JB-path list).
+4. **Donors 33e/mizze-kernel-mk211 and 33e/ffvn-kernel-tipa audited** (see
+   docs/RESOURCES.md): in-game-injection anti-detect layers, kernel CSPatch
+   stub never implemented — nothing transfers to the external kernel-rw
+   architecture beyond confirmation that dyld-image enumeration is the thing
+   their (and any) injected dylib must hide from.

@@ -77,3 +77,14 @@ layout), start here — each entry says **what it was used for**.
   hidden until opened, small FAB webview. Lesson: remove blocking
   `scrollView` work from the main thread and lay the window out before
   attaching the overlay.
+
+- `https://github.com/okphong582-png/33e/tree/codex/mizze-kernel-mk211` —
+  "Mizze" FF toolbox (TrollStore IPA, in-game injection). Audited 2026-12-07
+  for BUG-058: AntiDetectEngine.mm layers 8–17 (FS/vm/dladdr/hash/NSURLSession
+  hooks) only apply to injected dylibs; Layer12 kernel CS patch is a stub;
+  masquerade names CoreSpeechKit/libsubsystem/iOSViet. Confirmed the game-side
+  dyld-image enumeration threat model; no code adopted (external kernel-rw).
+- `https://github.com/okphong582-png/33e/tree/codex/ffvn-kernel-tipa` —
+  lara-based FF VN kernel TIPA (same DarkSword exploit family as ours;
+  offsets/profiles: kernel-profile.json, ffvn-profile-parity.json). Audited
+  2026-12-07; no new offsets needed for our bands; kept as donor reference.

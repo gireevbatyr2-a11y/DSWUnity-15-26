@@ -1058,3 +1058,156 @@ ray was written.
 **Lesson:** "detect" first needs a source. Enumerate the actual install
 (bundle markers, Frameworks dir, signature state) before adding more stealth
 layers to the tool — the leak was next to the game, not in our process.
+
+## BUG-057 — extmod model was wrong from the start; clean-client control protocol (2026-12-07)
+
+**Manifest:** the maintainer reported that extmod zeroing never stopped the
+detection and asked whether a different stealth mechanism was needed. The
+tested devices were iOS 18.6.2 22G100 (iPhone 14 Pro Max) and iOS 18.3.1
+22D72 (iPhone 12). The maintainer clarified that the device tests ran on a
+**clean App Store client**; the uploaded `FreeFire.app` was just the bundle
+that happened to be on hand ("ignore the extra dylib and Cydia framework").
+
+**Correction to BUG-056:** the modded-bundle evidence still stands for the
+uploaded `FreeFire.app` (re-verified independently below), but it no longer
+explains the tester's own sessions if those truly ran on a separate clean
+install. Both facts are kept; the clean-client question needs the control
+run at the end of this entry.
+
+**Independent verification of the uploaded bundle (1.132.1 /
+`com.dts.freefireth`):**
+- `Frameworks/CydiaSubstrate.framework/.troll-fools` marker present.
+- `Frameworks/RESET GUEST FFTH.dylib` (arm64 Mach-O; author string
+  `@FAKHERDDIN5.dylib`; strings `GarenaMSDKBind`, `ResetGuest`,
+  `Reset Guest Done`).
+- `Frameworks/DataDomeSDK.framework/DataDomeSDK` is a patched copy of the
+  original (335,027 B vs 319,696 B `DataDomeSDK.troll-fools.bak`): it gained
+  an `LC_LOAD_WEAK_DYLIB` (0x80000018) load command pointing at
+  `@rpath/RESET GUEST FFTH.dylib` (so the guest-reset dylib is force-loaded
+  into the game through DataDomeSDK), and it carries an embedded
+  **"TrollStore 2 iPhone Certification Authority"** signature. The whole
+  bundle is re-signed (`CodeResources` dated 2026-11-18).
+- `UnityFramework` itself is the original Sep 7 build (208,648,544 B) — the
+  game code is untouched; only `Frameworks/` and the signature are modded.
+
+**Extmod model correction (why zeroing was always a no-op):**
+`vm_extmod_statistics` (xnu-8019 `osfmk/mach/vm_statistics.h` +
+`osfmk/kern/extmod_statistics.c`, same struct up to xnu-12377) has **exactly
+six** counters: `task_for_pid_count`, `task_for_pid_caller_count`,
+`thread_creation_count`, `thread_creation_caller_count`,
+`thread_set_state_count`, `thread_set_state_caller_count`. There are **no**
+`vm_read_count`, `vm_write_count`, `vm_region_count` or `remap_count`
+fields — the table in `docs/IOS_DETECTION.md` that motivated the zeroing
+workstream invented them (corrected there with a dated note).
+Consequences:
+- `mach_vm_read` / `mach_vm_write` on a task port (the fix23i fallback)
+  never bumps the target's counters.
+- No BlackSword build ever performed `task_for_pid` / `thread_create` /
+  `thread_set_state` **on the game task**, so Free Fire's six counters were
+  zero the entire time; fix23m–fix23t "zeroed" zeros. (The SpringBoard
+  EXC_GUARD hijack bumps SpringBoard's counters, not the game's — and
+  SpringBoard is not the anti-cheat's subject.)
+- Counters are monotonic: a decrease is itself tamper evidence. fix23u's
+  removal of zeroing is correct and must stay.
+
+**What can still see the tool on a clean client (ranked):**
+1. Server-side enforcement of earlier flags. Guest accounts/devices that
+   previously ran the TrollFools mod (or the guest-reset dylib) are already
+   flagged; Garena enforces in waves. A clean client on a flagged
+   account/device still gets kicked — that is enforcement of an old flag,
+   not a new detection.
+2. Behavioral: the server sees the shot geometry silent aim produces
+   (accuracy, flick angles, headshot rate). No client-side stealth applies;
+   keep the 45° anti-flag and small corrections.
+3. Environment enumeration: `sysctl(KERN_PROC_ALL)` shows `nsftr` with
+   `P_PLATFORM_BINARY`; installed-app enumeration can list
+   `Ds.blacksword.esp` / "BlackSword". Known-weak but real.
+   The game's client-side stack (confirmed in `UnityFramework` strings +
+   `global-metadata.dat`): `ffantihack` / `AntihackSDKManager` with the Tss
+   integration (`C2S_RUDP_SendFFANTIHACKInfo_Req` reports),
+   `Proto_EMULATORCHECK_NTF` / `ErrCode_EMULATORCHECKFAILED`, DataDomeSDK,
+   AppsFlyer `isJailBroken` / `isDebuggerAttached` flags,
+   `DCAppAttestService` (App Attest), classic Cydia/Substrate path probes,
+   and `GGP_getFFSecurityInfo`. All of these inspect the game's own
+   process; none can observe kernel-rw reads.
+
+**Fix (control protocol — run before any new stealth work):**
+1. A device that never had the TrollFools Free Fire mod, with a fresh App
+   Store install and a **fresh guest account**.
+2. Session A: fix23w with ESP only (silent OFF). Session B: silent ON.
+3. Record which session triggers the kick. Session A clean ⇒ the vector is
+   in the write/behavior domain; Session A flagged ⇒ environment
+   enumeration or a prior account flag — repeat with a second fresh account
+   before concluding.
+4. Do not re-add extmod zeroing; do not spend more work on counter stealth.
+
+**Status:** OPEN (awaiting the control run).
+
+**Lesson:** the extmod table that drove a ten-release workstream was never
+checked against the kernel header it describes. A detection argument must
+name the exact struct in the kernel source before any engineering starts.
+
+## BUG-058 — divergence-at-rest from idle silent writes + the early p_comm window (2026-12-07)
+
+**Manifest:** the 13:21 device log (iPhone 12 / 16.6 20G75) shows `[SILENT]
+donor target=… writes=125k+ fails=13k fire=1` — and idle rows with `fire=0`
+still writing 4/iter. The writer thread was bending the shot ray even between
+fire windows, permanently fighting the game's own per-frame ray update.
+
+**Evidence:**
+- FeatureController `SilentWorker` pre-fix24: idle limit 4 writes per loop at
+  `kSilentBurstIdleSleepUs=1000` — the ray field carried the donor direction
+  at rest. Any integrity snapshot comparing HitInfoRayDirection against the
+  player view rotation sees a mismatch even when nobody is shooting.
+- The same log: FreeFire pid 5315 < BlackSword pid 5326 — the game was
+  ALREADY RUNNING when BlackSword launched. During the multi-second exploit
+  chain the brand name "BlackSword" was enumerable via sysctl KERN_PROC_ALL
+  until the provider renamed it at Step 4.
+
+**Extmod final confirmation:** 3 minutes of ESP + 125k+ silent kernel-rw
+writes, `FreeFire counters=[0,0,0,0,0,0]` at every sample. The six-counter
+model (BUG-057) holds on-device; nothing to zero, ever.
+
+**p_flag correction (dated note against BUG-057/HISTORY item 3):** the device
+log prints `p_flag=0x4004004` for BOTH self and FreeFire. P_PLATFORM_BINARY
+(0x4000000) is set on every App Store app — it is NOT an anomaly and cannot
+differentiate the tool. `P_TTED` (0x4000) also matches. sysctl-visible kernel
+state of the tool matches a normal app exactly once the p_comm rename lands.
+
+**Binary evidence (UnityFramework 1.132.1, disasm + symbol scan):** the game
+binary's native import surface has NO process-enumeration imports at all (no
+sysctl / sysctlbyname / proc_list* / task_info / dyld_get_image imports
+resolve from its symbol table); every sysctl-key string in it belongs to
+telemetry (Firebase GDTC `_GDTCORDeviceModel`, Unity plc crash writer,
+FIRCLSHost*) and every jailbreak path string to AppsFlyer's classic
+isJailBroken list (Cydia/MxTube/RockApp/SBSettings//var/stash/Veency/sshd —
+paths that do not exist on a TrollStore device, so the flag reads false).
+Process enumeration therefore lives in the obfuscated il2cpp game code
+(ffantihack namespace) or server-side — never in the native code we can map.
+
+**Donor audit (33e mizze-kernel-mk211 / ffvn-kernel-tipa):** both are
+in-game-injection toolboxes (lara/DarkSword family). Their AntiDetectEngine
+layers 8–17 hook readdir/stat/vm_region/dladdr/CC_SHA*/NSURLSession — all
+only meaningful when a dylib is INSIDE the game. Their kernel "CSPatch" is a
+stub (`find_proc_csflags_addr` returns 0 — never implemented). Transferable
+facts only: (a) the game can enumerate its own dyld images (managed strings
+dyld_get_image* in metadata) — on a clean client there is nothing foreign to
+see; (b) masquerade framework names (CoreSpeechKit/libsubsystem/iOSViet) are
+cosmetic. Nothing in them applies to our external kernel-rw architecture.
+
+**Fix (fix24):**
+1. fix24a — `kutils_set_proc_name(proc_self(), "nsftr")` at the first moment
+   kernel write exists (kexploit_opa334 right after "[OK] Kernel memory r/w
+   acquired"), not at provider init. Closes the pre-provider name window.
+2. fix24b — divergence-at-rest kill: SilentWorker writes ONLY inside the fire
+   window (64-write bursts); on the 1→0 firing transition the captured
+   pre-burst game values are written back (`[SILENT] restore targets=N ok=M`).
+   The donor direction now exists only inside a burst.
+
+**Status:** fix24a/fix24b FIXED-UNVERIFIED (needs device run). BUG-057 control
+protocol (fresh device + fresh guest, ESP-only first, then silent) remains the
+deciding experiment — OPEN.
+
+**Lesson:** a stealth tool must not fight the game's own steady-state writes:
+any field we mutate at rest is a standing integrity mismatch. Divergence is
+only tolerable inside the action window that produces the behavior we want.

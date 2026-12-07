@@ -169,6 +169,29 @@ static void SilentDumpHitInfo(uint64_t info, uint64_t localPawn) {
     }
 }
 
+// fix24b: divergence-at-rest kill. The ray field must carry the game's own
+// value between fire windows; our direction may exist only inside a burst.
+std::atomic<bool> gSilentWasFiring{false};
+std::atomic<bool> gSilentCaptureOrig{false};
+std::mutex gSilentRestoreLock;
+struct SilentRestoreSlot { uint64_t addr; Vector3 dir; };
+static SilentRestoreSlot gSilentRestoreSlots[4];
+static int gSilentRestoreCount = 0;
+
+static int SilentRestoreField(int *okOut) {
+    std::lock_guard<std::mutex> lock(gSilentRestoreLock);
+    int n = gSilentRestoreCount, ok = 0;
+    for (int i = 0; i < n; i++) {
+        if (!isValidPtr(gSilentRestoreSlots[i].addr)) continue;
+        if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                               gSilentRestoreSlots[i].addr + GameOffsets::HitInfoRayDirection,
+                               gSilentRestoreSlots[i].dir)) ok++;
+    }
+    gSilentRestoreCount = 0;
+    if (okOut) *okOut = ok;
+    return n;
+}
+
 void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
     if (!isValidPtr(aimingInfo)) return;
     // Donor anti-flag: never bend the shot more than 45 degrees away from
@@ -182,6 +205,16 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
         if (cosA < 0.70710678f) {
             gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
             return;
+        }
+    }
+    // fix24b: capture the game's own value as the restore target. The first
+    // write of a burst replaces the field with our direction; everything we
+    // replaced is written back once the burst ends, so the divergence exists
+    // only inside the fire window.
+    if (!gSilentCaptureOrig.exchange(true)) {
+        std::lock_guard<std::mutex> rlock(gSilentRestoreLock);
+        if (gSilentRestoreCount < 4) {
+            gSilentRestoreSlots[gSilentRestoreCount++] = {aimingInfo, current};
         }
     }
     // Kernel-rw only. No task port, no mach_vm_write, no task_for_pid.
@@ -284,7 +317,22 @@ void SilentWorker(void) {
         }
 
         bool firing = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
-        uint64_t limit = firing ? 64 : 4;
+        // fix24b: no donor writes outside the fire window. Between bursts the
+        // field must carry the game's own ray; a permanent divergence against
+        // the player view rotation is exactly what an integrity snapshot sees.
+        if (!firing) {
+            if (gSilentWasFiring.exchange(false)) {
+                int ok = 0;
+                int n = SilentRestoreField(&ok);
+                gSilentCaptureOrig.store(false, std::memory_order_relaxed);
+                log_user("[SILENT] restore targets=%d ok=%d\n", n, ok);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            continue;
+        }
+        if (!gSilentWasFiring.exchange(true))
+            gSilentCaptureOrig.store(false, std::memory_order_relaxed);
+        const uint64_t limit = 64;
         for (uint64_t i = 0; i < limit; i++) {
             if (generation != gSilentGeneration.load(std::memory_order_relaxed)) break;
             // Recompute per write: a 90 ms fire burst with a stale direction
@@ -295,12 +343,8 @@ void SilentWorker(void) {
             SilentForceWrite(dir);
         }
 
-        if (firing) {
-            gSilentFireBursts.fetch_add(1, std::memory_order_relaxed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(kSilentBurstFireSleepMs));
-        } else {
-            std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
-        }
+        gSilentFireBursts.fetch_add(1, std::memory_order_relaxed);
+        std::this_thread::sleep_for(std::chrono::milliseconds(kSilentBurstFireSleepMs));
     }
 
     gSilentStarted.store(false, std::memory_order_release);

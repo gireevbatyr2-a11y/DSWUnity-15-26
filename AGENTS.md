@@ -447,3 +447,50 @@ question is whether the game consumes `HitInfo+0x40` or the player's
   `interactive:NO`, menu webview `interactive:YES` hidden until opened, small
   FAB webview. It also removed a blocking `scrollView` call from the main
   thread and lays out the window before attaching the overlay.
+
+## 2026-12-07 BUG-057 — extmod ground truth + the clean-client rule
+
+`vm_extmod_statistics` has exactly six counters (`task_for_pid`,
+`task_for_pid_caller`, `thread_creation`, `thread_creation_caller`,
+`thread_set_state`, `thread_set_state_caller` — xnu-8019
+`osfmk/mach/vm_statistics.h` + `osfmk/kern/extmod_statistics.c`). There are
+no vm_read/vm_write/vm_region/remap counters; cross-task `mach_vm_read` /
+`mach_vm_write` never bump them. `TASK_EXTMOD_INFO` zeroing is deleted
+(fix23u) and must never return: the counters are monotonic, a decrease is
+itself tamper evidence, and under the kernel-rw-only transport the game's
+counters are always zero anyway. A detection argument must be checked
+against the exact kernel header/struct before any stealth engineering
+starts — the IOS_DETECTION.md table that drove fix23m–fix23t was wrong
+(corrected 2026-12-07).
+
+The `FreeFire.app` bundle uploaded for analysis (1.132.1) is a **TrollFools
+mod**: `CydiaSubstrate.framework` + `.troll-fools` marker,
+`RESET GUEST FFTH.dylib` (`@FAKHERDDIN5`, `GarenaMSDKBind`→`ResetGuest`),
+and a patched `DataDomeSDK` (LC_LOAD_WEAK_DYLIB → `RESET GUEST FFTH.dylib`,
+embedded "TrollStore 2 iPhone Certification Authority" signature, original
+kept as `.troll-fools.bak`). It is NOT a clean-client reference. Any
+detection test must use a fresh App Store install + fresh guest account on
+a device that never had the TrollFools mod, ESP-only first (BUG-057 control
+protocol). The game's own client-side stack (from UnityFramework +
+global-metadata.dat): ffantihack/AntihackSDKManager + Tss reports over
+RUDP, EMULATORCHECK proto, DataDomeSDK, AppsFlyer isJailBroken flags,
+DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
+
+## 2026-12-07 fix24 — divergence-at-rest rule + early rename
+
+- **Silent aim writes only inside the fire window.** On the firing 1→0
+  transition the worker writes back the captured pre-burst game values and
+  logs `[SILENT] restore targets=N ok=M`. Never reintroduce idle writes: a
+  field we mutate at rest is a standing integrity mismatch against the
+  player's view rotation.
+- **Rename p_comm at the first moment kernel write exists**
+  (kexploit_opa334, right after "[OK] Kernel memory r/w acquired"), not at
+  provider init — Free Fire may already be running while the exploit chain
+  spends seconds establishing r/w (device log: FF pid 5315 < BlackSword pid
+  5326). The provider rename stays as the second net.
+- `p_flag 0x4004004` (P_LP64|P_TTED|P_PLATFORM_BINARY) is IDENTICAL for the
+  tool and Free Fire — P_PLATFORM_BINARY is normal for App Store apps and is
+  not a signal. Don't engineer against it.
+- Donor repos 33e/mizze-kernel-mk211 + 33e/ffvn-kernel-tipa are
+  in-game-injection anti-detect layers (see docs/RESOURCES.md); nothing in
+  them applies to our external kernel-rw transport. Don't port their hooks.

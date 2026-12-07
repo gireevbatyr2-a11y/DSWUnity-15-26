@@ -7,16 +7,22 @@ needs an entitlement, and how BlackSword responds.
 ## 1. Extmod statistics (the main one)
 
 `task_info(mach_task_self(), TASK_EXTMOD_INFO, ...)` returns six counters for
-the **calling task**:
+the **calling task** (ground truth: xnu-8019 `osfmk/mach/vm_statistics.h`
+and `osfmk/kern/extmod_statistics.c`; same struct up to xnu-12377):
 
 | counter | incremented by |
 |---|---|
 | `task_for_pid_count` | `task_for_pid()` against this task |
 | `task_for_pid_caller_count` | `task_for_pid()` called **by** this task |
 | `thread_creation_count` | `thread_create_*` targeting this task |
+| `thread_creation_caller_count` | `thread_create_*` called **by** this task |
 | `thread_set_state_count` | `thread_set_state` on this task |
-| `vm_read_count` | `vm_read` / `vm_read_overwrite` on this task |
-| `vm_write_count` | `vm_write` / `mach_vm_write` on this task |
+| `thread_set_state_caller_count` | `thread_set_state` called **by** this task |
+
+There are **no** `vm_read_count`, `vm_write_count`, `vm_region_count` or
+`remap_count` fields. Cross-task `mach_vm_read` / `mach_vm_write` /
+`mach_vm_region` / `mach_vm_remap` through a task port do **not** increment
+any extmod counter (BUG-057).
 
 The game can call this on itself at any time and see a nonzero counter even
 if the port was closed afterwards. `task_info` needs no entitlement for the
@@ -34,11 +40,10 @@ chain and around the attach; the target and self tasks are zeroed. Log:
 - `processor_set_tasks()` — needs `processor_set_tasks` privilege; returns
   task ports without bumping `task_for_pid` counters, but still creates a
   send right. **Removed from BlackSword (kr=4 on 16.6).**
-- `mach_vm_read_overwrite` / `mach_vm_write` on another task — needs the task
-  port; bumps `vm_read_count` / `vm_write_count`.
-- `mach_vm_region` on another task — bumps `vm_region_count`.
-- `mach_vm_remap` — bumps `remap_count`.
-- `task_info(TASK_BASIC_INFO)` / `TASK_DYLD_INFO` — counts as `task_info`.
+- `mach_vm_read_overwrite` / `mach_vm_write` / `mach_vm_region` /
+  `mach_vm_remap` on another task — needs the task port; **none of these
+  bump any extmod counter** (the struct has no VM-op fields). Their
+  detection value is zero under `TASK_EXTMOD_INFO`.
 
 BlackSword reads and writes through **kernel r/w only** (the DarkSword
 provider: `proc->task->vm_map` → `vm_map_remote_page`), so none of these
@@ -108,11 +113,11 @@ not a system daemon.
 
 | Surface | Mitigation |
 |---|---|
-| `extmod_statistics` | zero target + self before/after activation and around attach |
+| `extmod_statistics` | never incremented in the first place (no task port, no thread ops on the game); zeroing deleted in fix23u |
 | `p_comm` | renamed to `nsftr` |
 | `task_for_pid` counters | never called |
 | `processor_set_tasks` | removed |
-| `vm_read`/`vm_write` counters | never called on the game task |
+| `vm_read`/`vm_write` counters | **do not exist** — see §1/BUG-057 |
 | helper process | no spawn/fork |
 | SpringBoard overlay | unregister context + destroy RemoteCall on stop/terminate |
 | `P_PLATFORM_BINARY` | **not hidden** — ldid platform signing is visible |
@@ -122,3 +127,18 @@ The last two rows are the honest limit: kernel r/w is invisible to the
 **user-space** detection list, but a kernel-level anti-cheat (or a server-side
 consistency check) can still see modified pages and the platform flag. There
 is no user-space API that lets the game observe our kernel writes.
+
+## Correction log
+
+- **2026-12-07 (BUG-057):** the original §1 table listed `vm_read_count` /
+  `vm_write_count` (and §2 `vm_region_count` / `remap_count`) which do not
+  exist in `vm_extmod_statistics`. The struct (xnu-8019
+  `osfmk/mach/vm_statistics.h`, `osfmk/kern/extmod_statistics.c`; unchanged
+  through xnu-12377) has exactly six counters: `task_for_pid_count`,
+  `task_for_pid_caller_count`, `thread_creation_count`,
+  `thread_creation_caller_count`, `thread_set_state_count`,
+  `thread_set_state_caller_count`. Cross-task `mach_vm_read` /
+  `mach_vm_write` / `mach_vm_region` / `mach_vm_remap` never bump any extmod
+  counter, so even a task-port transport would have been invisible to
+  `TASK_EXTMOD_INFO`; the kernel-rw-only transport stays as the primary
+  design regardless (no task port at all is strictly better).
