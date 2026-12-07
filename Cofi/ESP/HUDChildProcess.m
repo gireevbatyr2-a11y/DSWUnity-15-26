@@ -16,7 +16,22 @@ int posix_spawnattr_set_persona_np(const posix_spawnattr_t *attr, uid_t persona,
 int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *attr, uid_t uid);
 int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *attr, gid_t gid);
 
+#pragma pack(push, 4)
+typedef struct {
+    uint32_t magic;
+    uint32_t childPid;
+    uint32_t contextId;
+    uint32_t frames;
+    uint64_t lastFrameMs;
+    uint32_t state;      // 0 = not started, 1 = overlay up, 2 = drawing
+} HUDSharedHeader;
+#pragma pack(pop)
+
+#define HUD_SHARED_MAGIC 0x48554431u /* "HUD1" */
+#define HUD_SHARED_BYTES (sizeof(HUDSharedHeader) + sizeof(ESPDrawPacket))
+
 static int gShmFd = -1;
+static HUDSharedHeader *gShmHeader = NULL;
 static ESPDrawPacket *gShmPacket = NULL;
 static pid_t gHudPid = 0;
 
@@ -33,14 +48,19 @@ static BOOL blacks_hud_map(void)
     NSString *path = blacks_hud_shm_path();
     gShmFd = open(path.fileSystemRepresentation, O_CREAT | O_RDWR, 0600);
     if (gShmFd < 0) return NO;
-    if (ftruncate(gShmFd, sizeof(ESPDrawPacket)) != 0) {
+    if (ftruncate(gShmFd, HUD_SHARED_BYTES) != 0) {
         close(gShmFd); gShmFd = -1; return NO;
     }
-    void *p = mmap(NULL, sizeof(ESPDrawPacket), PROT_READ | PROT_WRITE, MAP_SHARED, gShmFd, 0);
+    void *p = mmap(NULL, HUD_SHARED_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, gShmFd, 0);
     if (p == MAP_FAILED) {
         close(gShmFd); gShmFd = -1; return NO;
     }
-    gShmPacket = (ESPDrawPacket *)p;
+    gShmHeader = (HUDSharedHeader *)p;
+    gShmPacket = (ESPDrawPacket *)((char *)p + sizeof(HUDSharedHeader));
+    if (gShmHeader->magic != HUD_SHARED_MAGIC) {
+        memset(gShmHeader, 0, sizeof(*gShmHeader));
+        gShmHeader->magic = HUD_SHARED_MAGIC;
+    }
     return YES;
 }
 
@@ -96,14 +116,28 @@ void blacks_hud_publish(const ESPDrawPacket *packet)
     memcpy(gShmPacket, packet, sizeof(ESPDrawPacket));
 }
 
+void blacks_hud_log_status(void)
+{
+    static uint64_t sLastLogMs = 0;
+    if (!gShmHeader) return;
+    uint64_t now = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (now - sLastLogMs < 3000) return;
+    sLastLogMs = now;
+    log_user("[HUDChild] pid=%u state=%u ctx=%u frames=%u age=%llums\n",
+             gShmHeader->childPid, gShmHeader->state, gShmHeader->contextId,
+             gShmHeader->frames,
+             gShmHeader->lastFrameMs ? (unsigned long long)(now - gShmHeader->lastFrameMs) : 0ULL);
+}
+
 void blacks_hud_stop(void)
 {
     if (gHudPid > 0) {
         kill(gHudPid, SIGTERM);
         gHudPid = 0;
     }
-    if (gShmPacket) {
-        munmap(gShmPacket, sizeof(ESPDrawPacket));
+    if (gShmHeader) {
+        munmap(gShmHeader, HUD_SHARED_BYTES);
+        gShmHeader = NULL;
         gShmPacket = NULL;
     }
     if (gShmFd >= 0) { close(gShmFd); gShmFd = -1; }
@@ -121,7 +155,8 @@ void blacks_hud_stop(void)
 {
     (void)application; (void)launchOptions;
     log_user("[HUDChild] launched, overlay init\n");
-    esp_draw_overlay_initialize_in_session();
+    int rc = esp_draw_overlay_initialize_in_session();
+    log_user("[HUDChild] overlay init rc=%d ctx=%u\n", rc, esp_draw_overlay_context_id());
 
     if (!blacks_hud_map()) {
         log_user("[HUDChild] shared packet map failed\n");
@@ -131,11 +166,18 @@ void blacks_hud_stop(void)
     self.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
     dispatch_source_set_timer(self.timer, dispatch_time(DISPATCH_TIME_NOW, 0),
                               (uint64_t)(NSEC_PER_SEC / 30), (uint64_t)(NSEC_PER_MSEC * 2));
+    gShmHeader->childPid = (uint32_t)getpid();
+    gShmHeader->contextId = esp_draw_overlay_context_id();
+    gShmHeader->state = 1;
     dispatch_source_set_event_handler(self.timer, ^{
         ESPDrawPacket pkt;
         memcpy(&pkt, gShmPacket, sizeof(pkt));
-        if (pkt.magic == ESP_DRAW_MAGIC)
+        if (pkt.magic == ESP_DRAW_MAGIC) {
             esp_draw_overlay_update_packet(&pkt);
+            gShmHeader->frames++;
+            gShmHeader->state = 2;
+            gShmHeader->lastFrameMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+        }
     });
     dispatch_resume(self.timer);
     return YES;

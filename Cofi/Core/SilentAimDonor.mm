@@ -218,27 +218,39 @@ static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
 static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (!validPtr(pawn)) return {};
     if (posMode < 0) posMode = 0;
-    if (posMode > 2) posMode = 2;
-    if (posMode == 0) {
-        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-        if (!validVec(head)) return {};
-        return HeadHitboxCenter(pawn, head);
+    if (posMode > 3) posMode = 3;
+
+    // Derive every aim point from the two nodes that are proven on all builds
+    // (head and hip) instead of per-mode node offsets that differ between game
+    // builds. Mode 0 = head hitbox, 1 = upper chest, 2 = mid chest, 3 = hip.
+    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
+    bool hasHead = validVec(head) && looksLikeWorldPos(head);
+    bool hasHip = validVec(hip) && looksLikeWorldPos(hip);
+
+    if (posMode == 0 && hasHead) return HeadHitboxCenter(pawn, head);
+
+    if (hasHead && hasHip) {
+        float t = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.50f);
+        return Vector3{head.x + (hip.x - head.x) * t,
+                       head.y + (hip.y - head.y) * t,
+                       head.z + (hip.z - head.z) * t};
     }
+    if (hasHead) {
+        float drop = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.55f);
+        return Vector3{head.x, head.y - drop, head.z};
+    }
+
+    // Last resort: per-mode node offsets (older builds).
     if (posMode == 1) {
         Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
         if (validVec(neck)) return neck;
         Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
         if (validVec(chest)) return chest;
-        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-        if (validVec(head)) { head.y -= 0.12f; return head; }
-        return {};
+    } else {
+        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+        if (validVec(chest)) return chest;
     }
-    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
-    if (validVec(chest)) return chest;
-    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
-    if (validVec(hip)) return hip;
-    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-    if (validVec(head)) { head.y -= 0.32f; return head; }
     return {};
 }
 
@@ -353,7 +365,7 @@ static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
     }
     bool switched = (g_infoOffset != offsets[chosen]);
     g_infoOffset = offsets[chosen];
-    if (switched || now - g_lastProbeLogMs > 15000) {
+    if (now - g_lastProbeLogMs > (switched ? 5000 : 15000)) {
         g_lastProbeLogMs = now;
         log_user("[SILENT] info off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f)%s\n",
                  (unsigned long long)g_infoOffset, (unsigned long long)info[chosen],

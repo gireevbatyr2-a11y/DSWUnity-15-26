@@ -633,6 +633,7 @@ static void DSAttachPulse(UIView *view) {
         }
         esp_draw_overlay_update_packet(&packet);
         blacks_hud_publish(&packet);
+        blacks_hud_log_status();
     } else {
         _consecutivePacketFailures++;
         // Keep the last good snapshot through transient read failures. Clear only

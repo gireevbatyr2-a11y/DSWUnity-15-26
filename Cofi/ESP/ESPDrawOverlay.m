@@ -342,6 +342,10 @@ static uint64_t double_to_bits(double v) {
 
 #pragma mark - Public Getters
 
+unsigned int esp_draw_overlay_context_id(void) {
+    return gOverlayContextId;
+}
+
 ESPDrawOverlayState esp_draw_overlay_state(void) {
     return gDrawState;
 }
