@@ -20,6 +20,9 @@
 - (void)reset;
 
 /// Last roster size seen by buildDrawPacket (0 while waiting for a match).
+#ifdef __cplusplus
+extern "C"
+#endif
 int esp_last_roster_enemy_count(void);
 
 @end
