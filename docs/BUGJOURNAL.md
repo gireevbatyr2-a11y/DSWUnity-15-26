@@ -1108,3 +1108,33 @@ read/draw loop and is never suspended as an app.
 
 **Lesson:** SB hosting only keeps the window on screen; the pixels come from
 our process, so our process must stay alive.
+
+## BUG-061 — overlay layer dies with the app; silent slot went stale (2026-12-07 20:46)
+
+**Manifest:** `chain-20261207-204635.log`: hosting registered
+(`registered context 4231600981`), still nothing above the game;
+`[SILENT] donor ... start=(0,0,0) writes=0 fails=32`, then
+`writes=68` frozen while `fails` grew to 3936.
+
+**Root causes:**
+1. The hosted layer renders from our own process; backgrounding the app
+   suspends it even with the audio keep-alive, so the layer freezes/greys.
+2. `0xE50` no longer receives live `start`/ray updates on this game build —
+   the engine moved to the alt slot, and the hardcoded primary produced a
+   frozen start, so every write failed validation.
+
+**Fix (fix25):**
+- A spawned child process (`--hud-child`, `posix_spawn` with persona 99,
+  `POSIX_SPAWN_SETPGROUP`) owns the window and the draw loop; it is not an
+  app managed by SpringBoard, so it keeps running while Free Fire is
+  foreground. Packets travel over a shared `mmap` file (`BLACKS_HUD_SHM`),
+  published by the parent every tick. The child has no scene, so it uses
+  `makeKeyAndVisible` (donor path).
+- `ResolveAimInfo` probes `0xE50` and `0xE58` every tick and picks the slot
+  whose start vector is live, logging the chosen offset.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a hosted window is only a surface — the pixels need a process
+that iOS never suspends; and "which slot is live" is a per-build property,
+not a constant.
