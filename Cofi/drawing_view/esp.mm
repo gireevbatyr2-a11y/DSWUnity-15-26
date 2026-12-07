@@ -274,9 +274,15 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     // to the visibility-bypassed pass so ESP/aim keep a roster; the silent
     // path below reuses the same snapshot.
     if (snapshot.enemyCount == 0 && snapshot.players.count == 0) {
-        ESPFrameSnapshot *raw = [_collector collectFrame:overlaySize
-                                        ignoreVisibility:YES];
-        if (raw.isValid && raw.enemyCount > 0) snapshot = raw;
+        static ESPFrameSnapshot *sRaw = nil;
+        static int sRawCooldown = 0;
+        if (sRawCooldown <= 0) {
+            sRaw = [_collector collectFrame:overlaySize ignoreVisibility:YES];
+            sRawCooldown = 6;
+        } else {
+            sRawCooldown--;
+        }
+        if (sRaw.isValid && sRaw.enemyCount > 0) snapshot = sRaw;
     }
     gEspLastRosterEnemies = snapshot.enemyCount;
     {

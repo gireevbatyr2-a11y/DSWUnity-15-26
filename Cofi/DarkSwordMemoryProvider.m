@@ -95,7 +95,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     // Counters must be clean before the first read/write of the session.
     cofi_extmod_watch_task(_taskAddress);
     if (cofi_extmod_zero_for_task(_taskAddress)) {
-        log_user("[extmod] FreeFire counters zeroed before first read\n");
+        log_user("[extmod] FreeFire counters watched before first read\n");
     }
     uint64_t selfTask = task_self();
     if (selfTask && selfTask != _taskAddress) cofi_extmod_zero_for_task(selfTask);
@@ -458,7 +458,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     if (++writeCalls == 1 || (writeCalls % 64) == 0) {
         if (cofi_extmod_zero_for_task(_taskAddress)) {
             if (writeCalls == 1) {
-                printf("[DarkSwordMemoryProvider] extmod counters zeroed for task 0x%llx\n",
+                printf("[DarkSwordMemoryProvider] extmod counters checked for task 0x%llx\n",
                        _taskAddress);
             }
         }

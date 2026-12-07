@@ -188,23 +188,6 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
     } else {
         gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
     }
-    // The aim object carries a mirrored HitInfo block at +0xA0. On 20G75 the
-    // second block is the one the shot consumes; the first is the visual
-    // mirror. Write both, forcing the mirror past the 45-degree donor gate
-    // (its pre-write direction is the player's real view, not our target).
-    if (!force) {
-        constexpr uint64_t kHitInfoStride = 0xA0;
-        uint64_t mirror = aimingInfo + kHitInfoStride;
-        Vector3 primaryStart = ReadAddr<Vector3>(
-            aimingInfo + GameOffsets::HitInfoStartPosition);
-        Vector3 mirrorStart = ReadAddr<Vector3>(
-            mirror + GameOffsets::HitInfoStartPosition);
-        if (isValidPtr(mirror) &&
-            Vector3::Distance(primaryStart, mirrorStart) < 5.0f) {
-            SilentWriteDir(mirror, dir, true);
-        }
-    }
-
     static std::atomic<uint64_t> lastLogMs{0};
     uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count());

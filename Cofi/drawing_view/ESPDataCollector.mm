@@ -172,12 +172,16 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
 }
 
 - (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize ignoreVisibility:(BOOL)ignoreVisibility {
-    // The silent pass must not teach the drawing pass that a hidden player is
-    // visible, so the per-entity track cache is restored afterwards.
+    // Only the bypass pass needs its track state rolled back; copying the
+    // whole cache on the normal path cost ~50 KB per frame and showed up as
+    // ESP stutter.
+    if (!ignoreVisibility) {
+        return [self collectFrameInternal:overlaySize ignoreVisibility:NO];
+    }
     ESPEntityTrack saved[kEntityTrackCapacity];
     for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) saved[i] = _entityTracks[i];
     ESPFrameSnapshot *result = [self collectFrameInternal:overlaySize
-                                        ignoreVisibility:ignoreVisibility];
+                                        ignoreVisibility:YES];
     for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) _entityTracks[i] = saved[i];
     return result;
 }
