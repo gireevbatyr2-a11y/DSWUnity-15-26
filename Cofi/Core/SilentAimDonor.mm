@@ -205,6 +205,68 @@ static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
     if (!validPtr(node)) return {};
     return getPositionExt(node);
 }
+// Player (COW.GamePlay.Player) exposes 20 consecutive ITransformNode slots at
+// 0x698..0x730 (verified against the OB55 dump). The mapping of slot to body
+// part differs between builds, so locate head/hip/feet geometrically: the
+// highest node is the head, the lowest is the feet, and the hip is the node
+// closest to the midpoint. Cached per pawn for 300 ms.
+struct PlayerSkeleton {
+    uint64_t pawn;
+    uint64_t stampMs;
+    Vector3 head;
+    Vector3 hip;
+    Vector3 feet;
+    bool ok;
+};
+static PlayerSkeleton g_skeleton = {};
+
+static inline bool ResolvePlayerSkeleton(uint64_t pawn, Vector3 *head,
+                                         Vector3 *hip, Vector3 *feet) {
+    uint64_t now = NowMs();
+    if (g_skeleton.pawn == pawn && g_skeleton.ok && now - g_skeleton.stampMs < 300) {
+        if (head) *head = g_skeleton.head;
+        if (hip) *hip = g_skeleton.hip;
+        if (feet) *feet = g_skeleton.feet;
+        return true;
+    }
+    constexpr uint64_t kFirstNode = 0x698;
+    constexpr uint64_t kLastNode = 0x730;
+    Vector3 bestHigh = {}, bestLow = {};
+    bool hasHigh = false, hasLow = false;
+    Vector3 pts[20];
+    int count = 0;
+    for (uint64_t off = kFirstNode; off <= kLastNode && count < 20; off += 8) {
+        Vector3 p = BonePos(pawn, off);
+        if (!validVec(p) || !looksLikeWorldPos(p)) continue;
+        pts[count++] = p;
+        if (!hasHigh || p.y > bestHigh.y) { bestHigh = p; hasHigh = true; }
+        if (!hasLow || p.y < bestLow.y) { bestLow = p; hasLow = true; }
+    }
+    if (count < 4 || !hasHigh || !hasLow || bestHigh.y - bestLow.y < 0.5f) {
+        g_skeleton.pawn = pawn;
+        g_skeleton.stampMs = now;
+        g_skeleton.ok = false;
+        return false;
+    }
+    float target = bestHigh.y - (bestHigh.y - bestLow.y) * 0.5f;
+    Vector3 bestHip = pts[0];
+    float bestDist = fabsf(pts[0].y - target);
+    for (int i = 1; i < count; i++) {
+        float d = fabsf(pts[i].y - target);
+        if (d < bestDist) { bestDist = d; bestHip = pts[i]; }
+    }
+    g_skeleton.pawn = pawn;
+    g_skeleton.stampMs = now;
+    g_skeleton.head = bestHigh;
+    g_skeleton.hip = bestHip;
+    g_skeleton.feet = bestLow;
+    g_skeleton.ok = true;
+    if (head) *head = bestHigh;
+    if (hip) *hip = bestHip;
+    if (feet) *feet = bestLow;
+    return true;
+}
+
 static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
     if (kHeadCenterOffset <= 0.001f) return head;
     Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
@@ -220,38 +282,25 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (posMode < 0) posMode = 0;
     if (posMode > 3) posMode = 3;
 
-    // Derive every aim point from the two nodes that are proven on all builds
-    // (head and hip) instead of per-mode node offsets that differ between game
-    // builds. Mode 0 = head hitbox, 1 = upper chest, 2 = mid chest, 3 = hip.
-    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
-    bool hasHead = validVec(head) && looksLikeWorldPos(head);
-    bool hasHip = validVec(hip) && looksLikeWorldPos(hip);
-
-    if (posMode == 0 && hasHead) return HeadHitboxCenter(pawn, head);
-
-    if (hasHead && hasHip) {
-        float t = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.50f);
-        return Vector3{head.x + (hip.x - head.x) * t,
-                       head.y + (hip.y - head.y) * t,
-                       head.z + (hip.z - head.z) * t};
+    // Aim points are built from the geometric skeleton (dump-verified node
+    // block), not from per-build node indices. Mode 0 = head, 1 = upper chest,
+    // 2 = mid chest, 3 = hip.
+    Vector3 head = {}, hip = {}, feet = {};
+    bool haveSkeleton = ResolvePlayerSkeleton(pawn, &head, &hip, &feet);
+    if (!haveSkeleton) {
+        Vector3 h = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (!validVec(h) || !looksLikeWorldPos(h)) return {};
+        head = h;
+        hip = BonePos(pawn, GameOffsets::PlayerChestNode);
+        if (!validVec(hip) || !looksLikeWorldPos(hip)) {
+            hip = Vector3{head.x, head.y - 0.5f, head.z};
+        }
     }
-    if (hasHead) {
-        float drop = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.55f);
-        return Vector3{head.x, head.y - drop, head.z};
-    }
-
-    // Last resort: per-mode node offsets (older builds).
-    if (posMode == 1) {
-        Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
-        if (validVec(neck)) return neck;
-        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
-        if (validVec(chest)) return chest;
-    } else {
-        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
-        if (validVec(chest)) return chest;
-    }
-    return {};
+    if (posMode == 0) return HeadHitboxCenter(pawn, head);
+    float t = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.50f);
+    return Vector3{head.x + (hip.x - head.x) * t,
+                   head.y + (hip.y - head.y) * t,
+                   head.z + (hip.z - head.z) * t};
 }
 
 // Failure attribution for the periodic [SILENT] line: which check drops the
