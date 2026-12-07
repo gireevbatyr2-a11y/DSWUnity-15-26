@@ -1272,3 +1272,33 @@ shared file. Overlay still visible only inside the app.
 - Keep-alive logs whether its silent audio track is playing.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-067 — no window over the game, ESP projection never locked (2026-12-08 00:29)
+
+**Manifest:** `chain-20261208-002916.log`:
+`[ESP] projection FAIL … samples=11 match=5455075328` with 18 players, and the
+overlay still only visible inside the app.
+
+**Root causes:**
+1. The HUD child was started with a plain `UIApplicationMain`. The donor
+   (`sources/HUDMainApplication.mm`) subclasses `UIApplication` and installs
+   the private event run-loop sources plus a `UIEventFetcher`; without that the
+   process is not a full application to the window server, so its window is
+   never composited over other apps. Our `SBSAccessibilityWindowHostingController`
+   registration succeeded but produced nothing.
+2. The projection matrix lives in the Camera's **internal camera data**
+   (`Camera + 0x10`, matrix at `+0x80`, projection at `+0xC0` —
+   `esp/drawing_view/offset.h`). Our scan started at the Camera object, so the
+   matrix was never inside the scanned window; every sample failed and the
+   ESP/aimbot had no projection at all.
+
+**Fix (fix32):**
+- `HUDApplication` (UIApplication subclass, event fetcher + run-loop sources)
+  runs the child; window level back to the donor's 10000010.
+- The camera scan base is `*(camera + 0x10)` when that pointer is valid.
+- The child writes the parent pid into the shared header and relaunches
+  `com.blacksword.esp` via `LSApplicationWorkspace` when the parent disappears
+  (`SBSLaunchApplicationWithIdentifier` no longer exists in
+  SpringBoardServices — undefined symbol at link time).
+
+**Status:** FIXED-UNVERIFIED.
