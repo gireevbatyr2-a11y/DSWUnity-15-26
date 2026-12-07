@@ -1274,4 +1274,15 @@ Decoded from the 13:21 device log and the BUG-058 disasm pass:
    docs/RESOURCES.md): in-game-injection anti-detect layers, kernel CSPatch
    stub never implemented — nothing transfers to the external kernel-rw
    architecture beyond confirmation that dyld-image enumeration is the thing
+   their (and any) injected dylib must hide from.4. **Donors 33e/mizze-kernel-mk211 and 33e/ffvn-kernel-tipa audited** (see
+   docs/RESOURCES.md): in-game-injection anti-detect layers, kernel CSPatch
+   stub never implemented — nothing transfers to the external kernel-rw
+   architecture beyond confirmation that dyld-image enumeration is the thing
    their (and any) injected dylib must hide from.
+5. **fix24c — behavioral layers ported from the 33e AntiDetectEngine
+   (Layer15/16), the only parts that apply externally.** Every burst gets
+   Gaussian angular noise (σ≈0.28–0.46°, Box–Muller) so no two shots carry
+   identical geometry, and the writer honors random suppression windows
+   (15–40 s idle, every 2–5 min, 30 % chance) so server-side statistics see
+   the natural pauses a human produces. Both are silent-path only; the log
+   line is unchanged except bursts simply do not happen in a window.
