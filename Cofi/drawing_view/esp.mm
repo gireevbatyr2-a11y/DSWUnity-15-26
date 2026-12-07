@@ -17,6 +17,7 @@ static const NSInteger kProjectedTrackCapacity = ESP_MAX_DRAW_PLAYERS * 2;
 static const uint64_t kProjectedBoxGraceFrames = 2;
 
 static int gEspLastRosterEnemies = 0;
+uint64_t gEspCurrentMatch = 0;
 
 int esp_last_roster_enemy_count(void) { return gEspLastRosterEnemies; }
 
@@ -273,18 +274,12 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     // strict gate can reject the whole roster even in a live match. Fall back
     // to the visibility-bypassed pass so ESP/aim keep a roster; the silent
     // path below reuses the same snapshot.
-    if (snapshot.enemyCount == 0 && snapshot.players.count == 0) {
-        static ESPFrameSnapshot *sRaw = nil;
-        static int sRawCooldown = 0;
-        if (sRawCooldown <= 0) {
-            sRaw = [_collector collectFrame:overlaySize ignoreVisibility:YES];
-            sRawCooldown = 6;
-        } else {
-            sRawCooldown--;
-        }
-        if (sRaw.isValid && sRaw.enemyCount > 0) snapshot = sRaw;
-    }
+    // The raw-visibility fallback was removed: it doubled the collection
+    // cost on every frame where the strict roster was momentarily empty and
+    // that showed up as ESP stutter. The strict roster is authoritative in
+    // match; the lobby does not need ESP.
     gEspLastRosterEnemies = snapshot.enemyCount;
+    gEspCurrentMatch = snapshot.match;
     {
         static uint64_t sRosterLogMs = 0;
         uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);

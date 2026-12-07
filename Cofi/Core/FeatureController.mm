@@ -22,6 +22,11 @@ extern "C" void cofi_extmod_log_watch(void);
 
 extern uint64_t ModuleBase;
 
+void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
+                       bool firing, uint64_t match);
+void SilentAimDonorReset(void);
+extern uint64_t gEspCurrentMatch;
+
 namespace {
 
 struct FeatureState {
@@ -468,240 +473,14 @@ void TickHighCamera(uint64_t localPawn) {
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!gPrefs.silentAim) {
-        SilentStop();
+        SilentAimDonorReset();
         return;
     }
-
-    const uint64_t now = SilentNowMs();
-    bool targetOk = isValidPtr(localPawn) && isValidPtr(targetPawn);
-    const bool knocked = targetOk && IsPlayerKnockedDown(targetPawn);
-    const bool rendered = targetOk && IsPlayerAvatarRendered(targetPawn);
-    if (knocked) targetOk = false;
-    if (targetOk && !rendered) {
-        if (gSilentLastVisibleMs == 0 ||
-            now - gSilentLastVisibleMs > kSilentVisibleGraceMs) {
-            targetOk = false;
-        }
-    } else if (targetOk) {
-        gSilentLastVisibleMs = now;
-    }
-
-    if (!targetOk) {
-        if (gSilentHasData.load(std::memory_order_relaxed) &&
-            gSilentLastTargetMs != 0 &&
-            now - gSilentLastTargetMs < kSilentTargetGraceMs) {
-            gSilentLastActivityMs.store(now, std::memory_order_relaxed);
-            return;
-        }
-        static uint64_t sSkipLogMs = 0;
-        if (now - sSkipLogMs > 3000) {
-            sSkipLogMs = now;
-            log_user("[SILENT] skip: local=0x%llx target=0x%llx knocked=%d rendered=%d\n",
-                     (unsigned long long)localPawn, (unsigned long long)targetPawn,
-                     knocked ? 1 : 0, rendered ? 1 : 0);
-        }
-        gSilentHasData.store(false, std::memory_order_relaxed);
-        gSilentLastTargetMs = 0;
-        return;
-    }
-
-    gSilentLastTargetMs = now;
-    gSilentLastActivityMs.store(now, std::memory_order_relaxed);
-
-    if (gSilentLastGeneration != localPawn) {
-        gSilentLastGeneration = localPawn;
-        gSilentGeneration.fetch_add(1, std::memory_order_relaxed);
-        gSilentHasData.store(false, std::memory_order_relaxed);
-    }
-    gSilentLocalPawn.store(localPawn, std::memory_order_relaxed);
-    SilentStartIfNeeded();
-
-    // Minhduchehe uses HitObjectInfo 0xDC8/0xDD0; the Good donor uses
-    // 0xE50/0xE58. The game's fire ray is the one with a live +0x4C origin.
-    static const uint64_t kAimInfoCandidates[] = {
-        GameOffsets::PlayerHitObjectInfo,
-        GameOffsets::PlayerHitObjectInfoAlt,
-        GameOffsets::PlayerLastAimInfo,
-        GameOffsets::PlayerLastAimInfoAlt,
-    };
-    uint64_t info = 0;
-    uint64_t infoOff = 0;
-    for (uint64_t off : kAimInfoCandidates) {
-        uint64_t cand = ReadAddr<uint64_t>(localPawn + off);
-        if (!isValidPtr(cand)) continue;
-        Vector3 origin = ReadAddr<Vector3>(cand + GameOffsets::HitInfoStartPosition);
-        bool originOk = isfinite(origin.x) && isfinite(origin.y) && isfinite(origin.z) &&
-                        !(origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f);
-        if (!info) { info = cand; infoOff = off; }
-        if (originOk) { info = cand; infoOff = off; break; }
-    }
-    if (!isValidPtr(info)) {
-        static uint64_t sNoInfoLogMs = 0;
-        if (now - sNoInfoLogMs > 3000) {
-            sNoInfoLogMs = now;
-            log_user("[SILENT] no aiming info (localPawn=0x%llx)\n",
-                     (unsigned long long)localPawn);
-        }
-        return;
-    }
-    if (gSilentAimPtr.load(std::memory_order_relaxed) != info) {
-        gSilentAimPtr.store(info, std::memory_order_relaxed);
-        if (!gSilentAimPtrLogged) {
-            gSilentAimPtrLogged = true;
-            log_user("[SILENT] aiming info resolved: 0x%llx\n",
-                     (unsigned long long)info);
-        }
-    }
-
-    SilentDumpHitInfo(info, localPawn);
-
-    uint64_t headTransform = getHead(targetPawn);
-    Vector3 head = isValidPtr(headTransform)
-        ? getPositionExt(headTransform) : Vector3::zero();
-    if (!isfinite(head.x) || !isfinite(head.y) || !isfinite(head.z) ||
-        (head.x == 0.0f && head.y == 0.0f && head.z == 0.0f)) {
-        return;
-    }
-
-    Vector3 target = head;
-    if (gPrefs.aimPos == 0) {
-        uint64_t chestTransform = getBone(targetPawn, (int)GameOffsets::PlayerChestNode);
-        Vector3 chest = isValidPtr(chestTransform)
-            ? getPositionExt(chestTransform) : Vector3::zero();
-        Vector3 axis = head - chest;
-        float axisLen = Vector3::Magnitude(axis);
-        if (isfinite(axisLen) && axisLen > 0.05f) {
-            target = head + axis * (0.03f / axisLen);
-        } else {
-            target.y += 0.03f;
-        }
-    } else if (gPrefs.aimPos == 1) {
-        uint64_t neckTransform = getBone(targetPawn, (int)GameOffsets::PlayerNeckNode);
-        Vector3 neck = isValidPtr(neckTransform)
-            ? getPositionExt(neckTransform) : Vector3::zero();
-        target = (isfinite(neck.x) && isfinite(neck.y) && isfinite(neck.z) &&
-                  !(neck.x == 0.0f && neck.y == 0.0f && neck.z == 0.0f))
-            ? neck : Vector3(head.x, head.y - 0.12f, head.z);
-    } else {
-        uint64_t chestTransform = getBone(targetPawn, (int)GameOffsets::PlayerChestNode);
-        Vector3 chest = isValidPtr(chestTransform)
-            ? getPositionExt(chestTransform) : Vector3::zero();
-        target = (isfinite(chest.x) && isfinite(chest.y) && isfinite(chest.z) &&
-                  !(chest.x == 0.0f && chest.y == 0.0f && chest.z == 0.0f))
-            ? chest : Vector3(head.x, head.y - 0.32f, head.z);
-    }
-
-    Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-    if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z)) {
-        uint64_t myHead = getHead(localPawn);
-        start = isValidPtr(myHead) ? getPositionExt(myHead) : Vector3::zero();
-    }
-    if (!isfinite(start.x) || !isfinite(start.y) || !isfinite(start.z) ||
-        (start.x == 0.0f && start.y == 0.0f && start.z == 0.0f)) {
-        return;
-    }
-
-    Vector3 targetVel = Vector3::zero();
-    uint64_t targetCct = ReadAddr<uint64_t>(targetPawn + GameOffsets::PlayerPhysicalCCT);
-    if (isValidPtr(targetCct)) {
-        targetVel = ReadAddr<Vector3>(targetCct + GameOffsets::PhysicalCCTVelocity);
-        if (!isfinite(targetVel.x) || !isfinite(targetVel.y) || !isfinite(targetVel.z)) {
-            targetVel = Vector3::zero();
-        }
-    }
-
-    Vector3 localVel = Vector3::zero();
-    uint64_t localCct = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerPhysicalCCT);
-    if (isValidPtr(localCct)) {
-        localVel = ReadAddr<Vector3>(localCct + GameOffsets::PhysicalCCTVelocity);
-        if (!isfinite(localVel.x) || !isfinite(localVel.y) || !isfinite(localVel.z)) {
-            localVel = Vector3::zero();
-        }
-    }
-
-    // Track the target bone's own velocity. The writer extrapolates from the
-    // last snapshot, so a target that keeps moving between snapshots is still
-    // aimed at its current position. A teleport (speed above the fuse) drops
-    // the snapshot instead of writing a garbage direction.
-    static uint64_t sBonePawn = 0;
-    static uint64_t sBoneLastMs = 0;
-    static Vector3 sBoneLast = Vector3::zero();
-    static Vector3 sBoneVel = Vector3::zero();
-    if (sBonePawn != targetPawn) {
-        sBonePawn = targetPawn;
-        sBoneLastMs = 0;
-        sBoneLast = Vector3::zero();
-        sBoneVel = Vector3::zero();
-    }
-    Vector3 boneVel = sBoneVel;
-    if (sBoneLastMs != 0 && now > sBoneLastMs) {
-        float dt = (float)(now - sBoneLastMs) / 1000.0f;
-        if (dt > 0.001f && dt < 0.5f) {
-            Vector3 inst = (target - sBoneLast) / dt;
-            float speed = Vector3::Magnitude(inst);
-            if (isfinite(speed) && speed <= kSilentMaxBoneSpeed) {
-                sBoneVel = sBoneVel * 0.65f + inst * 0.35f;
-                boneVel = sBoneVel;
-            } else {
-                sBoneVel = Vector3::zero();
-                boneVel = Vector3::zero();
-            }
-        }
-    }
-    sBoneLast = target;
-    sBoneLastMs = now;
-
-    // Donor fuses PhysX and per-bone velocity 50/50; the fused vector drives
-    // both sub-frame prediction and bullet lead. Using them separately
-    // double-counted movement and made moving targets miss.
-    Vector3 fusedVel = targetVel * 0.5f + boneVel * 0.5f;
-    float fusedSpeed = Vector3::Magnitude(fusedVel);
-    if (fusedSpeed > 15.0f) fusedVel = fusedVel * (15.0f / fusedSpeed);
-
-    SilentSnapshot snap;
-    snap.startPos = start;
-    snap.rawPos = target;
-    snap.targetVel = fusedVel;
-    snap.localVel = localVel;
-    snap.boneVel = fusedVel;
-    snap.bulletSpeed = kSilentBulletSpeed;
-    snap.timeMs = now;
-    snap.posMode = gPrefs.aimPos;
-    {
-        std::lock_guard<std::mutex> lock(gSilentLock);
-        gSilentSnap = snap;
-    }
-    gSilentHasData.store(true, std::memory_order_release);
-
-    uint8_t firingNow = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring);
-    uint8_t preparing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack);
-    if (firingNow != 0 || preparing != 0)
-        gSilentFiringUntilMs.store(now + kSilentFireWindowMs, std::memory_order_relaxed);
-    const bool inFireWindow = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
-
-    Vector3 dir = SilentAimVelocity(snap, target);
-    float dirLen = Vector3::Magnitude(dir);
-    if (dirLen > 1e-4f) {
-        // Donor writes the unnormalized ray: the engine uses the vector length
-        // for the spread cone, and normalizing it made every shot scatter.
-        int burst = inFireWindow ? 4 : 2;
-        for (int i = 0; i < burst; i++) SilentWriteDir(info, dir);
-    }
-
-    if (now - gSilentLastLogMs >= 2000) {
-        gSilentLastLogMs = now;
-        log_user("[SILENT] target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) aim=(%.2f,%.2f,%.2f) "
-                 "vel=(%.2f,%.2f,%.2f) bone=(%.2f,%.2f,%.2f) writes=%llu fail=%llu "
-                 "bursts=%llu fire=%d prep=%d\n",
-                 (unsigned long long)targetPawn, gPrefs.aimPos,
-                 start.x, start.y, start.z, target.x, target.y, target.z,
-                 targetVel.x, targetVel.y, targetVel.z,
-                 boneVel.x, boneVel.y, boneVel.z,
-                 (unsigned long long)gSilentWrites.load(std::memory_order_relaxed),
-                 (unsigned long long)gSilentWriteFails.load(std::memory_order_relaxed),
-                 (unsigned long long)gSilentFireBursts.load(std::memory_order_relaxed),
-                 inFireWindow ? 1 : 0, preparing != 0 ? 1 : 0);
-    }
+    if (!isValidPtr(localPawn)) return;
+    bool firing = ReadAddr<uint8_t>(
+        localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
+                      gEspCurrentMatch);
 }
 
 } // namespace
