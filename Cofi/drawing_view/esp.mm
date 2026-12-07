@@ -411,26 +411,9 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     packet->aimTargetPoint = aim.targetPoint;
 
     uint32_t drawCount = 0;
-    const BOOL hideUnloaded = [NSUserDefaults.standardUserDefaults
-        objectForKey:@"renew.espHideUnloaded"]
-        ? [NSUserDefaults.standardUserDefaults boolForKey:@"renew.espHideUnloaded"]
-        : YES;
     for (NSInteger i = 0; i < playerCount && drawCount < ESP_MAX_DRAW_PLAYERS; i++) {
         ESPPlayerData *p = snapshot.players[i];
         if (p.pawn == 0 || p.isKnocked) continue;
-        // Ghosts have valid root/head but no streamed UMA skeleton. Gate on
-        // bone availability instead of UmaAvatar.IsVisible: a real, visible
-        // enemy can report IsVisible=0 while its bones are perfectly valid
-        // (the same false negative that made silent skip that target).
-        BOOL hasBones = NO;
-        if (p.umaBoneData.length == sizeof(Vector3) * 21 &&
-            p.umaBoneValid.length == 21) {
-            const uint8_t *mask = (const uint8_t *)p.umaBoneValid.bytes;
-            for (int b = 0; b < 21; b++) {
-                if (mask[b]) { hasBones = YES; break; }
-            }
-        }
-        if (hideUnloaded && !hasBones) continue;
 
         Vector3 w2sHead = WorldToScreen(p.headWorld, matrix, matrixLayout,
                                         screenWidth, screenHeight);

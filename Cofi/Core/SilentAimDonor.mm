@@ -281,10 +281,10 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
-    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Aim,
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
     if (kWriteScatter)
-        WriteAddr<float>(RemoteWriteDomain::Aim,
+        WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
     return ok;
 }
