@@ -87,6 +87,10 @@ extern uint64_t ModuleBase;
 @property (nonatomic, assign) BOOL collectSkeleton;
 @property (nonatomic, assign) BOOL collectUMA;
 - (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize;
+// Silent-aim fallback: same roster, but the model/PVS visibility gate is
+// bypassed so a target behind cover still gets a hit-info ray. Never used for
+// drawing — the ESP keeps its strict visibility filter.
+- (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize ignoreVisibility:(BOOL)ignoreVisibility;
 @end
 
 #endif

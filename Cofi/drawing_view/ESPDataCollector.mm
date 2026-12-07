@@ -152,6 +152,11 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
 @end
 
 
+@interface ESPDataCollector ()
+- (ESPFrameSnapshot *)collectFrameInternal:(CGSize)overlaySize
+                          ignoreVisibility:(BOOL)ignoreVisibility;
+@end
+
 @implementation ESPDataCollector {
     int _invalidMatchFrames;
     uint64_t _frameIndex;
@@ -159,9 +164,26 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
     // Fixed storage keeps the collector independent from the host C++
     // hash-table runtime when cross-compiling the iOS target on Termux.
     ESPEntityTrack _entityTracks[kEntityTrackCapacity];
+    BOOL _ignoreVisibility;
 }
 
 - (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize {
+    return [self collectFrame:overlaySize ignoreVisibility:NO];
+}
+
+- (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize ignoreVisibility:(BOOL)ignoreVisibility {
+    // The silent pass must not teach the drawing pass that a hidden player is
+    // visible, so the per-entity track cache is restored afterwards.
+    ESPEntityTrack saved[kEntityTrackCapacity];
+    for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) saved[i] = _entityTracks[i];
+    ESPFrameSnapshot *result = [self collectFrameInternal:overlaySize
+                                        ignoreVisibility:ignoreVisibility];
+    for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) _entityTracks[i] = saved[i];
+    return result;
+}
+
+- (ESPFrameSnapshot *)collectFrameInternal:(CGSize)overlaySize ignoreVisibility:(BOOL)ignoreVisibility {
+    _ignoreVisibility = ignoreVisibility;
     @autoreleasepool {
         if (++_frameIndex == 0) {
             for (NSUInteger i = 0; i < kEntityTrackCapacity; i++) {
@@ -441,7 +463,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
 
         if (visibilityReadable) {
             track->visibilityUnreadableFrames = 0;
-            if (!modelVisible) {
+            if (!modelVisible && !_ignoreVisibility) {
                 visibilityRejectedCount++;
                 if (!hasVisibilitySample) {
                     visibilitySampleValue = visibilityValue;
@@ -458,6 +480,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                     continue;
                 }
             } else {
+                if (!modelVisible) modelVisible = true;
                 track->visibleFrames = IncrementSaturated(track->visibleFrames);
                 track->hiddenFrames = 0;
                 int requiredVisibleFrames = isAirborne ? 1 : 2;
@@ -470,8 +493,9 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             track->visibilityUnreadableFrames = IncrementSaturated(
                 track->visibilityUnreadableFrames);
             int unreadableGraceLimit = isAirborne ? 6 : kVisibilityUnreadableGraceFrames;
-            if (track->stableFrames == 0 ||
-                track->visibilityUnreadableFrames > unreadableGraceLimit) {
+            if (!_ignoreVisibility &&
+                (track->stableFrames == 0 ||
+                 track->visibilityUnreadableFrames > unreadableGraceLimit)) {
                 InvalidateTrackSpatialState(track);
                 continue;
             }

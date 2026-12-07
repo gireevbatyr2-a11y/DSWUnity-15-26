@@ -5,6 +5,7 @@
 #import "../Core/MemoryUtils.h"
 #import "../Core/AimAssistEngine.h"
 #import "../Core/FeatureController.h"
+#import "../LogTextView.h"
 
 #include <cmath>
 #include <cstring>
@@ -222,6 +223,27 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     FeatureReset();
 }
 
+
+// Silent fallback: closest live enemy from a roster pass that bypassed the
+// model/PVS gate. No projection required — the hit-info rewrite only needs a
+// pawn and its head.
+static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
+    if (!snapshot || snapshot.players.count == 0) return 0;
+    uint64_t best = 0;
+    float bestDist = FLT_MAX;
+    for (ESPPlayerData *p in snapshot.players) {
+        if (!isValidPtr(p.pawn) || p.pawn == snapshot.localPlayer) continue;
+        if (p.currentHP <= 0 && !p.isKnocked) continue;
+        Vector3 h = p.headWorld;
+        if (!isfinite(h.x) || !isfinite(h.y) || !isfinite(h.z)) continue;
+        if (h.x == 0.0f && h.y == 0.0f && h.z == 0.0f) continue;
+        float d = p.distance;
+        if (!isfinite(d) || d <= 0.0f) d = Vector3::Magnitude(h - snapshot.localPosition);
+        if (d < bestDist) { bestDist = d; best = p.pawn; }
+    }
+    return best;
+}
+
 - (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight {
@@ -243,13 +265,31 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;
+    {
+        static uint64_t sRosterLogMs = 0;
+        uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+        if (nowMs - sRosterLogMs > 2000) {
+            sRosterLogMs = nowMs;
+            log_user("[ESP] roster enemies=%d players=%lu status=%s\n",
+                     snapshot.enemyCount, (unsigned long)snapshot.players.count,
+                     snapshot.statusMessage ? snapshot.statusMessage.UTF8String : "-");
+        }
+    }
     if (snapshot.enemyCount == 0 || snapshot.players.count == 0) {
         // Keep the FOV circle visible while in match even with no tracked
         // enemies — the aim pass needs a projection, but the circle itself
         // only depends on the preference mirror.
         [_aimEngine syncPreferences];
         packet->count = 0;
-        FeatureTick(snapshot.localPlayer, 0);
+        uint64_t silentFallback = 0;
+        if (FeatureSilentAimEnabled()) {
+            // Re-collect without the model/PVS gate so silent still has a
+            // target behind cover; drawing keeps the strict snapshot.
+            ESPFrameSnapshot *raw = [_collector collectFrame:overlaySize
+                                            ignoreVisibility:YES];
+            silentFallback = SelectSilentTargetRaw(raw);
+        }
+        FeatureTick(snapshot.localPlayer, silentFallback);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
         packet->fovRadius = [_aimEngine fovRadius];
         packet->aimHasTarget = 0;
@@ -279,11 +319,13 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
                               &projection)) {
-        FeatureTick(snapshot.localPlayer, 0);
+        uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
+        FeatureTick(snapshot.localPlayer, raw);
         return NO;
     }
     if (!isfinite(projection.score) || projection.score < 0.0f) {
-        FeatureTick(snapshot.localPlayer, 0);
+        uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
+        FeatureTick(snapshot.localPlayer, raw);
         return NO;
     }
 
