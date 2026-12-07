@@ -1047,3 +1047,42 @@ thread is created, so the 0x401 return path no longer exists.
 
 **Lesson:** a synthetic thread whose completion signal is a deliberate fault
 must never outlive its exception port.
+
+## BUG-058 — overlay never rendered; app touches lagged (2026-12-07 19:47)
+
+**Manifest:** `chain-20261207-194741.log`: `[ESPOverlay] setup ... uiview=1`
+with no `contextId=` line, `packet=FAIL count=0` on every tick, and the user
+reported laggy/unresponsive touches right after launch.
+
+**Root cause (two independent bugs):**
+1. The overlay `HUDMainWindow` was created without a `UIWindowScene`, so on
+   iOS 13+ it never rendered and `_contextId` stayed 0. The whole
+   `if (contextId > 0)` SpringBoard-host block was skipped silently — nothing
+   could ever be drawn, even inside Cofi.
+2. The silent-aim donor worker used `std::this_thread::yield()` in a tight
+   loop while idle, burning a full core for the whole session and starving
+   the main thread (touch/scroll lag).
+
+**Fix (fix23y):** attach the active `UIWindowScene`, `layoutIfNeeded`, log
+`scene`/`contextId`; worker now sleeps 2 ms while idle and exits after 1.5 s
+without data, idle writes run once per millisecond.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-059 — pre-17 overlay hosting without the SpringBoard hijack (fix23z)
+
+Donor evidence: `arenakfd/valorant-tipa` and `suifeng1220/smobaKFD-tipa`
+(15/16 KFD TIPAs) host the HUD by calling
+`[SBSAccessibilityWindowHostingController registerWindowWithContextID:atLevel:]`
+**from their own process** — the class lives in `SpringBoardServices` and is
+callable by an app; no SpringBoard code execution is involved.
+
+**Fix (fix23z):** on pre-17, Step 3 is skipped entirely (no EXC_GUARD hijack,
+no synthetic thread, no 0x401 SIGBUS) and the overlay registers directly after
+attaching to the active scene. The remote-call path remains only as a fallback
+when the direct class cannot be loaded.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** before building kernel-side overlay hosting, check whether the
+private framework exposes a client-side registrar — the donors show it does.
