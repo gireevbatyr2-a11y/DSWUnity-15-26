@@ -290,17 +290,46 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
 }
 
 static uint64_t g_infoOffset = 0;
+static Vector3 g_lastStartProbe = {};
+static uint64_t g_lastProbeLogMs = 0;
+
+static inline float VecLen(const Vector3& v) {
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+}
+
+// The primary slot is 0xE50; 0xE58 is the alt. Which one the engine updates
+// depends on the game build, so pick the one whose start vector is live
+// (changed since the previous poll) instead of hardcoding.
 static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
-    // Donor uses the primary LastAimInfo slot only (0xE50). The Alt slot is
-    // never written (kWriteAltAimInfo=false), so probing it would send part
-    // of the bursts to an object the engine does not consume.
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-    if (!g_infoOffset) {
-        g_infoOffset = GameOffsets::PlayerLastAimInfo;
-        log_user("[SILENT] info off=0x%llx ptr=0x%llx\n",
-                 (unsigned long long)g_infoOffset, (unsigned long long)info);
+    const uint64_t offsets[2] = { GameOffsets::PlayerLastAimInfo,
+                                  GameOffsets::PlayerLastAimInfoAlt };
+    uint64_t best = 0;
+    uint64_t bestOff = 0;
+    Vector3 bestStart = {};
+    bool bestLive = false;
+    for (int i = 0; i < 2; i++) {
+        uint64_t info = ReadAddr<uint64_t>(localPawn + offsets[i]);
+        if (!validPtr(info)) continue;
+        Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+        bool stValid = validVec(st) && VecLen(st) > 1.0f;
+        bool live = stValid && VecLen(g_lastStartProbe) > 1.0f &&
+                    (fabsf(st.x - g_lastStartProbe.x) + fabsf(st.y - g_lastStartProbe.y) +
+                     fabsf(st.z - g_lastStartProbe.z)) > 0.01f;
+        if (!best || (live && !bestLive) || (live == bestLive && stValid && !VecLen(bestStart))) {
+            best = info; bestOff = offsets[i]; bestStart = st; bestLive = live;
+        }
     }
-    return info;
+    if (!best) return 0;
+    if (VecLen(bestStart) > 1.0f) g_lastStartProbe = bestStart;
+    uint64_t now = NowMs();
+    if (g_infoOffset != bestOff || now - g_lastProbeLogMs > 5000) {
+        g_infoOffset = bestOff;
+        g_lastProbeLogMs = now;
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f) live=%d\n",
+                 (unsigned long long)bestOff, (unsigned long long)best,
+                 bestStart.x, bestStart.y, bestStart.z, bestLive ? 1 : 0);
+    }
+    return best;
 }
 
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,

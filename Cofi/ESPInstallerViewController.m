@@ -9,6 +9,7 @@
 
 #import "ESPInstallerViewController.h"
 #import "DSKeepAlive.h"
+#import "ESP/HUDChildProcess.h"
 #import "SettingsViewController.h"
 #import "LogTextView.h"
 #import "drawing_view/esp.h"
@@ -299,7 +300,8 @@ static void DSAttachPulse(UIView *view) {
 - (void)toggleESP {
     if (_currentStep > ESPStepIdle && _currentStep < ESPStepComplete) return;
     if (_espActive) {
-        [self stopESP];
+        blacks_hud_stop();
+    [self stopESP];
     } else {
         [self setESPEnabledAndRun:YES];
     }
@@ -335,6 +337,8 @@ static void DSAttachPulse(UIView *view) {
                 // runs; with the app suspended the layer freezes. Audio
                 // keep-alive holds the process in the background.
                 ds_keepalive_apply_enabled(YES);
+                if (!blacks_hud_spawn())
+                    log_user("[ESP] HUD child process not started\n");
                 log_user("[ESP] Activation complete (keep-alive on)\n");
                 [self startRosterRefreshLoop];
             } else {
@@ -628,6 +632,7 @@ static void DSAttachPulse(UIView *view) {
             _consecutiveEmptyRosters = 0;
         }
         esp_draw_overlay_update_packet(&packet);
+        blacks_hud_publish(&packet);
     } else {
         _consecutivePacketFailures++;
         // Keep the last good snapshot through transient read failures. Clear only
@@ -635,6 +640,7 @@ static void DSAttachPulse(UIView *view) {
         if (_consecutivePacketFailures >= 5) {
             ESPDrawPacket emptyPacket = {0};
             esp_draw_overlay_update_packet(&emptyPacket);
+            blacks_hud_publish(&emptyPacket);
             _consecutivePacketFailures = 0;
         }
     }

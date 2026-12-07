@@ -484,8 +484,14 @@ int esp_draw_overlay_initialize_in_session(void) {
             gAimLineLayer.actions = @{ @"path": [NSNull null], @"hidden": [NSNull null] };
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
-            gOverlayWindow.hidden = NO;
-            [gOverlayWindow layoutIfNeeded];
+            if (activeScene) {
+                gOverlayWindow.hidden = NO;
+                [gOverlayWindow layoutIfNeeded];
+            } else {
+                // Spawned HUD child has no scene: the legacy key-window path
+                // still assigns a window-server context.
+                [gOverlayWindow makeKeyAndVisible];
+            }
 
             log_user("[ESPOverlay] setup scene=%d contextId=%u interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
                      activeScene ? 1 : 0,
