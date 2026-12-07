@@ -1005,3 +1005,56 @@ corrupt SpringBoard; the proper fix is the lara 16.x RemoteCall port).
 
 **Lesson:** "packet built" is not "pixels drawn" — check who hosts the
 overlay before touching the collector.
+
+## BUG-056 — detection persisted with extmod zeroed: the tested client itself is a TrollFools mod (2026-12-07)
+
+**Manifest:** the tester reported Free Fire still detects/kicks the session
+even with extmod counters zeroed (fix23k–fix23u), asking whether another
+stealth mechanism is needed.
+
+**Evidence (user-provided `FreeFire.app`, version 1.132.1 /
+`com.dts.freefireth`):** the installed client is **not** the unmodified App
+Store build. Inside `FreeFire.app/Frameworks/`:
+- `CydiaSubstrate.framework` with a `.troll-fools` marker file (TrollFools
+  injection);
+- `RESET GUEST FFTH.dylib` (author string `@FAKHERDDIN5`) — a UI mod whose
+  button calls `GarenaMSDKBind` → `ResetGuest` (guest-reset ban-evasion; a
+  known, publicly acknowledged exploit);
+- `DataDomeSDK.framework/DataDomeSDK` (335,027 B, Dec 7) replaced; the
+  original build sits next to it as `DataDomeSDK.troll-fools.bak`
+  (319,696 B, Sep 7);
+- the bundle is re-signed with ldid (TrollFools), so the Apple code signature
+  is broken.
+
+Injected dylibs load **into the game process**, so the game can enumerate them
+trivially with `_dyld_image_count()` / `_dyld_get_image_name()` (both symbols
+are present in the UnityFramework binary) and see `CydiaSubstrate` + the FFTH
+mod, plus fail its own `SecStaticCode` validity check. Free Fire's client-side
+anti-cheat was located in the IL2CPP metadata (`global-metadata.dat`):
+`ffantihack.AntihackSDKManager`, `OneSDKTss.cs` (a "Tss"-family security SDK:
+`TssSdt*` data types), `NeedffantihackEmulatorCheck`, and server messages
+`Proto_EMULATORCHECK_NTF`, `EmulatorCheckPlayersNtf`,
+`ErrCode_EMULATORCHECKFAILED`. Web research (public ban-wave/detection
+write-ups) confirms the model: hybrid client integrity + server-side
+behavioural/statistical analysis + ban waves; client scans for modified
+binaries, injected libraries and hook signatures.
+
+**Root cause:** extmod was never the leak under the current transport
+(kernel-rw, no task port → the game's own counters never move; the fix23u
+removal of zeroing is correct and must stay). The detection surface is the
+modified game client itself — injected substrate + guest-reset dylib + broken
+signature + replaced DataDomeSDK — plus server-side behavioural analysis of
+silent-aim angles that no client-side stealth can influence.
+
+**Fix:** test on an **unmodified App Store Free Fire client** (the external
+approach injects nothing into the game — that is the entire point of
+BlackSword). Do not re-add extmod zeroing (a counter decrease is itself
+anomalous). For behaviour, keep the 45° anti-flag (fix23b) and prefer small
+corrections; the server sees the resulting hit geometry regardless of how the
+ray was written.
+
+**Status:** FIXED-UNVERIFIED (needs a control run on the clean client).
+
+**Lesson:** "detect" first needs a source. Enumerate the actual install
+(bundle markers, Frameworks dir, signature state) before adding more stealth
+layers to the tool — the leak was next to the game, not in our process.
