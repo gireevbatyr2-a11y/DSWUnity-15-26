@@ -1246,3 +1246,29 @@ geometric: highest node = head, lowest = feet, hip = node closest to the
 midpoint (300 ms cache). Modes: head / 12% / 32% / 50%.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-066 — percentage aim points, double slot writes, two HUD children (2026-12-07 22:41)
+
+**Manifest:** `chain-20261207-224156.log`:
+`[HUDChild] pid=7158 … frames=25224` next to `[HUDChild] spawned pid=7246` —
+the child from the *previous* run was still alive and both wrote the same
+shared file. Overlay still visible only inside the app.
+
+**Root causes:**
+1. Aim points were geometric percentages (head→hip lerp). The donor
+   (`-exte sources/silent.mm`, `esp/drawing_view/offset.h`) uses real OB55
+   node offsets: head 0x6A0, neck 0x6A8, chest 0x6B0 — and its `kHipNode` is
+   the same 0x6A8, so a head→hip lerp collapses to ~10 cm.
+2. `ForceWrite` wrote the primary *and* the cached/alt aim-info object, so the
+   engine could consume a stale one.
+3. Stale HUD children accumulated across runs.
+
+**Fix (fix31):**
+- Donor-exact `ResolveAimBone` (head / neck / chest, mode 3 clamped to chest).
+- Exactly one aim-info object written per tick.
+- Stale child killed from the shared header pid before spawning.
+- Parent is the registrar again at `UIWindowLevelNormal + 1`; the child only
+  renders locally.
+- Keep-alive logs whether its silent audio track is playing.
+
+**Status:** FIXED-UNVERIFIED.
