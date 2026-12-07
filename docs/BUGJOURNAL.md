@@ -1086,3 +1086,25 @@ when the direct class cannot be loaded.
 
 **Lesson:** before building kernel-side overlay hosting, check whether the
 private framework exposes a client-side registrar — the donors show it does.
+
+## BUG-060 — overlay visible only inside BlackSword (2026-12-07 20:09)
+
+**Manifest:** `chain-20261207-200944.log`: direct hosting succeeded
+(`registered context 3505371659 directly via SpringBoardServices`), but the
+overlay showed only inside the app, never above Free Fire.
+
+**Root cause:** the hosted layer belongs to BlackSword's own render context.
+As soon as iOS backgrounds the app it is suspended, the scene disconnects and
+the layer stops updating — the registration itself is fine.
+
+**Fix (fix24):** activation turns the existing audio keep-alive on
+(`UIBackgroundModes` already declares `audio`), so the process keeps running
+in the background and the layer keeps updating.
+
+**Status:** FIXED-UNVERIFIED. If the scene still disconnects while
+backgrounded, the donor architecture is required: a `posix_spawn`ed HUD
+child process (valorant-tipa `开启或关闭HUD`) that owns the window and the
+read/draw loop and is never suspended as an app.
+
+**Lesson:** SB hosting only keeps the window on screen; the pixels come from
+our process, so our process must stay alive.
