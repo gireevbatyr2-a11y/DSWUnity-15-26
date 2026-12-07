@@ -986,3 +986,22 @@ match and reuse it instead of dropping the packet.
 
 **Lesson:** a transient projection miss must degrade to a stale projection,
 not to an empty overlay.
+
+## BUG-055 — ESP packet had players but nothing was on screen (2026-12-07 12:39)
+
+**Manifest:** `chain-20261207-123928.log`: `packet=OK count=4` with roster 4,
+`[ESPOverlay] SpringBoard channel unavailable — running local overlay only`.
+
+**Root cause:** fix23t skipped Step 3 on pre-17. Without the SpringBoard
+channel the overlay is a local `HUDMainWindow` inside Cofi, which cannot
+appear above Free Fire. The packet was built correctly; it was simply not
+hosted in the game's process space.
+
+**Fix (fix23w):** Step 3 runs again on pre-17 and stays non-fatal: a failed
+hijack keeps the direct kernel-r/w attach, a successful one hosts the overlay.
+
+**Status:** FIXED-UNVERIFIED (also re-opens BUG-049: the hijack can still
+corrupt SpringBoard; the proper fix is the lara 16.x RemoteCall port).
+
+**Lesson:** "packet built" is not "pixels drawn" — check who hosts the
+overlay before touching the collector.
