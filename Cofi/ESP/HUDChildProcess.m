@@ -3,6 +3,7 @@
 #import "../LogTextView.h"
 
 #import <spawn.h>
+#import <mach-o/dyld.h>
 #import <sys/mman.h>
 #import <sys/stat.h>
 #import <fcntl.h>
