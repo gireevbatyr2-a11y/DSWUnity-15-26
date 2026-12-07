@@ -82,7 +82,9 @@ void esp_draw_overlay_disable_direct_host(void) { gOverlayDisableDirectHost = YE
 // Donor level (valorant-tipa HUD): one step above normal, which is what
 // SBSAccessibilityWindowHostingController expects for app-hosted overlays.
 static inline CGFloat esp_overlay_host_level(void) {
-    return UIWindowLevelNormal + 1.0;
+    // Donor HUD (HUDMainApplicationDelegate.mm) uses 10000010 and relies on the
+    // HUD process being a full application instead of an explicit registrar.
+    return 10000010.0;
 }
 
 static ESPOverlayContext gOverlay = {

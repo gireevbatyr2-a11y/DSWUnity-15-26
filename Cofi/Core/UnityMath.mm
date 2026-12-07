@@ -435,8 +435,18 @@ bool FindCameraProjection(uint64_t cameraMain,
         return false;
     }
 
+    // Donor path (esp/drawing_view/offset.h): Camera -> +0x10 internal camera
+    // data, view matrix at +0x80, projection at +0xC0. When that inner object
+    // exists the matrix lives there, not in the Camera object itself.
+    uint64_t cameraData = 0;
+    uint64_t scanBase = nativeCamera;
+    if (_read(nativeCamera + 0x10, &cameraData, sizeof(cameraData)) &&
+        isValidPtr(cameraData)) {
+        scanBase = cameraData;
+    }
+
     uint8_t cameraBytes[kCameraScanSize] = {};
-    if (!_read(nativeCamera, cameraBytes, sizeof(cameraBytes))) {
+    if (!_read(scanBase, cameraBytes, sizeof(cameraBytes))) {
         chosenCameraFailFrames++;
         return false;
     }

@@ -24,6 +24,7 @@ typedef struct {
     uint32_t frames;
     uint64_t lastFrameMs;
     uint32_t state;      // 0 = not started, 1 = overlay up, 2 = drawing
+    uint32_t parentPid;
 } HUDSharedHeader;
 #pragma pack(pop)
 
@@ -111,6 +112,7 @@ BOOL blacks_hud_spawn(void)
         log_user("[HUDChild] posix_spawn failed err=%d\n", err);
         return NO;
     }
+    gShmHeader->parentPid = (uint32_t)getpid();
     log_user("[HUDChild] spawned pid=%d shm=%s\n", gHudPid, blacks_hud_shm_path().UTF8String);
     return YES;
 }
@@ -187,6 +189,19 @@ void blacks_hud_stop(void)
             gShmHeader->state = 2;
             gShmHeader->lastFrameMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
         }
+        // Keep the tweak alive: if the parent app dies (swiped away, jetsam),
+        // relaunch it. The HUD process runs as a full application and outlives
+        // the parent, so this is the only way to recover without the user.
+        static uint64_t sLastReviveMs = 0;
+        uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+        uint32_t parentPid = gShmHeader->parentPid;
+        if (parentPid > 1 && nowMs - sLastReviveMs > 5000 &&
+            kill((pid_t)parentPid, 0) != 0) {
+            sLastReviveMs = nowMs;
+            log_user("[HUDChild] parent %u is gone, relaunching\n", parentPid);
+            extern int SBSLaunchApplicationWithIdentifier(CFStringRef, Boolean);
+            SBSLaunchApplicationWithIdentifier(CFSTR("com.blacksword.esp"), false);
+        }
     });
     dispatch_resume(self.timer);
     return YES;
@@ -194,8 +209,45 @@ void blacks_hud_stop(void)
 
 @end
 
+// The donor HUD (sources/HUDMainApplication.mm) is a UIApplication subclass
+// that installs the private event run-loop sources and a UIEventFetcher. A
+// process started this way is a full application from the window server's
+// point of view, which is what lets its window composite over other apps.
+@interface HUDApplication : UIApplication
+@end
+
+@implementation HUDApplication
+
+- (instancetype)init
+{
+    if ((self = [super init])) {
+        @try {
+            id dispatcher = [self valueForKey:@"eventDispatcher"];
+            if (dispatcher &&
+                [dispatcher respondsToSelector:NSSelectorFromString(@"_installEventRunLoopSources:")]) {
+                [(id)dispatcher performSelector:NSSelectorFromString(@"_installEventRunLoopSources:")
+                                     withObject:(__bridge id)CFRunLoopGetMain()];
+                id fetcher = [[objc_getClass("UIEventFetcher") alloc] init];
+                [dispatcher setValue:fetcher forKey:@"eventFetcher"];
+                if ([fetcher respondsToSelector:NSSelectorFromString(@"setEventFetcherSink:")]) {
+                    [(id)fetcher performSelector:NSSelectorFromString(@"setEventFetcherSink:")
+                                      withObject:dispatcher];
+                } else {
+                    [fetcher setValue:dispatcher forKey:@"eventFetcherSink"];
+                }
+                [self setValue:fetcher forKey:@"eventFetcher"];
+            }
+        } @catch (NSException *e) {
+            log_user("[HUDChild] event fetcher install failed: %s\n", e.reason.UTF8String);
+        }
+    }
+    return self;
+}
+
+@end
+
 int blacks_hud_child_main(int argc, char *argv[])
 {
-    (void)argc; (void)argv;
-    return UIApplicationMain(argc, argv, nil, NSStringFromClass([HUDChildAppDelegate class]));
+    return UIApplicationMain(argc, argv, @"HUDApplication",
+                             NSStringFromClass([HUDChildAppDelegate class]));
 }
