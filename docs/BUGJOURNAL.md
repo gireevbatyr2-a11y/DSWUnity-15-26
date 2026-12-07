@@ -786,3 +786,43 @@ the counters stay zero naturally. Zeroing is now **disabled by default**
 (`gExtmodZeroEnabled = false` in `kutils.m`); the log prints
 `[extmod] FreeFire before=[...] after=[...] (zeroing disabled)` every 2 s.
 Re-enable only if a legacy task-port path is reintroduced.
+
+## BUG-045 — silent normalized RayDirection; donor writes it unnormalized (2026-12-07 10:18)
+
+**Manifest:** `chain-20261207-101819.log`. `[SILENT] write ... dir=(-0.48,-0.03,0.88)`
+— unit length, while `cur` was `(4.97,-2.37,16.76)` and the computed aim
+vector was `(-82.74,-3.00,60.88)`. Shots scattered.
+
+**Root cause:** `FeatureTick` normalized the silent direction before writing.
+The donor `sources/silent.mm` explicitly keeps `kNormalizeDir=false`: the
+engine uses the vector **length** for the spread cone, so a unit vector
+changes the ballistics. It also keeps `kWriteAltAimInfo=false`, while we were
+writing the auxiliary aim-info object too.
+
+**Fix (fix23q):** removed the normalization and the alt aim-info write.
+Silent now writes the unnormalized vector to the primary `LastAimInfo` only,
+matching the donor.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** port the donor's write semantics, not just its offsets.
+
+## BUG-046 — UmaAvatar.IsVisible false for a real visible enemy (2026-12-07 10:18)
+
+**Manifest:** same log. `[SILENT] skip ... rendered=0` for a target the user
+could see and damage, and that enemy was the only one drawn without a
+skeleton.
+
+**Root cause:** `IsPlayerAvatarRendered` reads `UmaAvatar.IsVisible (0x101)`,
+which returned false for that enemy. The ghost filter and the silent LOS
+guard both trusted it, so the enemy lost its skeleton and silent refused to
+aim at it.
+
+**Fix (fix23q):** both gates now accept a valid UMA skeleton
+(`umaBoneData`/`umaBoneValid` with at least one valid bone). Ghosts have no
+bones; a streamed enemy has them even when `IsVisible` reads false.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** `IsVisible` is a per-frame render flag, not a "model is loaded"
+flag. Bone availability is the stable signal.
