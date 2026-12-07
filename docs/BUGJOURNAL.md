@@ -1005,3 +1005,45 @@ corrupt SpringBoard; the proper fix is the lara 16.x RemoteCall port).
 
 **Lesson:** "packet built" is not "pixels drawn" — check who hosts the
 overlay before touching the collector.
+
+## BUG-056 — detection source is the tested client, not the tool (imported 2026-12-07 from `dump/ob55-20261207`)
+
+The dump branch audited the installed `FreeFire.app` (1.132.1): it is a
+TrollFools-modified build — `CydiaSubstrate.framework` with a `.troll-fools`
+marker, `RESET GUEST FFTH.dylib` (guest-reset ban evasion), a replaced
+`DataDomeSDK` (original kept as `.troll-fools.bak`), and an ldid re-sign that
+breaks the Apple signature. Injected dylibs are enumerable from inside the
+game process (`_dyld_image_count`), and the client's own integrity check sees
+them. IL2CPP metadata carries `ffantihack.AntihackSDKManager`, `OneSDKTss`
+(`TssSdt*`), emulator-check messages, DataDome, AppsFlyer `isJailBroken`,
+`DCAppAttestService`, `GGP_getFFSecurityInfo`.
+
+**Conclusion:** extmod was never the leak (kernel-rw keeps the counters at
+zero; zeroing was correctly removed in fix23u). Detection = modified client +
+server-side behavioural analysis. Test on an unmodified App Store client.
+Keep the 45-degree anti-flag for the behavioural side.
+
+**Status:** reference / FIXED-UNVERIFIED on a clean client.
+
+## BUG-057 — SpringBoard SIGBUS at PC 0x401 every few minutes (2026-12-07 19:13/19:15)
+
+**Manifest:** `SpringBoard-2026-12-07-191350.ips` and `...191542.ips`:
+bug_type 309, EXC_BAD_ACCESS SIGBUS, PC `0x401` in an unknown image, thread
+started via `thread_start`, `byProc: exc handler`. Both crashes came 3–4
+minutes after `[RemoteCall] Synthetic call thread live`.
+
+**Root cause:** `FAKE_LR_TROJAN = 0x401` is the return address used for calls
+on the synthetic SpringBoard thread. The thread faults at 0x401 to signal
+completion; once its exception port is gone (channel abandoned / port
+recycled), the same fault reaches the system handler and SpringBoard dies.
+
+**Fix (fix23x):** on pre-17 the channel is created with
+`init_remote_call_original_thread_only_with_first_exception_timeout`, and
+`do_remote_call_stable_addr_internal` falls back to a new
+`do_remote_call_temp_addr_internal` on the first exception port. No synthetic
+thread is created, so the 0x401 return path no longer exists.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a synthetic thread whose completion signal is a deliberate fault
+must never outlive its exception port.
