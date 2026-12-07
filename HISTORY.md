@@ -190,7 +190,7 @@ originals for 17+).
 
 ## 8. Where we stopped
 
-- **Current stop (2026-12-07):** fix23r built and staged — `releases/BlackSword-2026-12-07-fix23r.ipa` (CI run 47773887455; arm64 `D7DEDF49-843C-39F7-9B2C-D0A0EF4B82A3` / arm64e `02DB0947-3C0A-3749-88CF-8DF94932F0BC`). fix23i raises the menu hosting level to 10000010 (donor `kHUDLevel`) so SpringBoard draws it above the game, adds a donor `processor_set_tasks` task-port write fallback for silent aim (the kernel-rw vm_map remap can write a COW shadow while the game PTE still points at the backing object), and adds a Network Diagnostics row. The over-game menu still needs the donor HUD-process port if `SBSAccessibilityWindowHostingController` is denied. The fix21 18.6.2 sandbox test remains open; Jetsam 298 events are informational (BUG-028).
+- **Current stop (2026-12-07):** fix23t built and staged — `releases/BlackSword-2026-12-07-fix23t.ipa` (CI run 47775905949; arm64 `9E25B5C4-9277-3849-905F-7AE4E41045E4` / arm64e `81CEC279-7772-3231-83D3-31E7116019F6`). fix23i raises the menu hosting level to 10000010 (donor `kHUDLevel`) so SpringBoard draws it above the game, adds a donor `processor_set_tasks` task-port write fallback for silent aim (the kernel-rw vm_map remap can write a COW shadow while the game PTE still points at the backing object), and adds a Network Diagnostics row. The over-game menu still needs the donor HUD-process port if `SBSAccessibilityWindowHostingController` is denied. The fix21 18.6.2 sandbox test remains open; Jetsam 298 events are informational (BUG-028).
 - fix2 was superseded by fix3 (below) before the device could be retested.
 - fix3 changes the 15/16 architecture itself — see §10. On 16.6 the expected
   flow is now: exploit → sandbox patch via socket-cred → kernelcache copied
@@ -1207,3 +1207,4 @@ three remaining silent-aim hypotheses:
    `HitInfo+0x40` before the shot, so the field is not the live shot ray;
 3. `ok=1` and `cur` tracks `dir` — the write lands; the remaining problem is
    the fire-window/offset, not the transport.
+| fix23t — `releases/BlackSword-2026-12-07-fix23t.ipa` (CI run 47775905949) | arm64 `9E25B5C4-9277-3849-905F-7AE4E41045E4` / arm64e `81CEC279-7772-3231-83D3-31E7116019F6` — **current**: aim-info offset probe, SB hijack skipped on pre-17 |

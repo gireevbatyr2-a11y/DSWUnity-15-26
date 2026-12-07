@@ -868,3 +868,42 @@ is authoritative in match; the lobby does not need ESP.
 
 **Lesson:** a fallback that duplicates the whole pipeline is a latency
 multiplier; prefer a cheaper signal or none.
+
+## BUG-049 — SpringBoard SIGBUS at 0x401 after EXC_GUARD hijack on 16.6 (2026-12-07 10:51)
+
+**Manifest:** `SpringBoard-2026-12-07-105147.ips`, bug_type 309, EXC_BAD_ACCESS
+SIGBUS, faulting PC 0x401 in an unknown image (`base 0, size 0`), `byProc: exc
+handler`. The chain log shows `[RemoteCall] EXC_GUARD injected on 2 thread(s)`
+on SpringBoard 80 seconds earlier.
+
+**Root cause:** Step 3 (the 18.4+-era dummy-thread EXC_GUARD hijack) was still
+executed on iOS 16.6 where the provider never uses the channel. A corrupted
+thread state jumps to a bogus PC (0x401).
+
+**Fix (fix23t):** Step 3 is skipped entirely on `gBlackSwordIOSBelow17`; the
+direct kernel-r/w attach path does not need it.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** "non-fatal" is not enough — an unneeded kernel hijack must not run
+at all on versions where it is unproven.
+
+## BUG-050 — donor silent wrote nothing: 0xE50 is not this build's offset (2026-12-07 10:50)
+
+**Manifest:** `chain-20261207-105023.log`: every
+`[SILENT] donor ... writes=0 fails=NNN` — `ForceWrite` had no target object.
+
+**Root cause:** the donor's `kLastAimInfoOffset = 0xE50` comes from its own
+FreeFire build. On this 20G75 build both `0xE50` and `0xE58` read as invalid,
+so `g_aimPtr` stayed 0 and the write was skipped.
+
+**Fix (fix23t):** `ResolveAimInfo` probes the four known candidates
+(`HitObjectInfo 0xDC8`, `HitObjectInfoAlt 0xDD0`, `LastAimInfo 0xE50`,
+`LastAimInfoAlt 0xE58`), picks the first with a live `+0x4C` start, caches it,
+and logs `[SILENT] info resolved off=... ptr=...`. The donor write logic is
+untouched.
+
+**Status:** FIXED-UNVERIFIED (offset identity will be confirmed by the next log).
+
+**Lesson:** donor offsets are build-specific; resolve empirically and log the
+chosen offset.
