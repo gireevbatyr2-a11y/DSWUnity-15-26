@@ -1138,3 +1138,34 @@ our process, so our process must stay alive.
 **Lesson:** a hosted window is only a surface — the pixels need a process
 that iOS never suspends; and "which slot is live" is a per-build property,
 not a constant.
+
+## BUG-062 — 100 MB chain log, watchdog kill, HUD child never spawned (2026-12-07 21:07)
+
+**Manifest:** `BlackSword-2026-12-07-210746.ips` bug_type 509, code 2343432205:
+`scene-update watchdog transgression … exhausted real (wall clock) time
+allowance of 10.00 seconds`, 34% CPU. `chain-20261207-211125.log`:
+`[ESP] HUD child process not started`, `[ESP] tick=2 packet=FAIL`,
+`[ESPOverlay] registered context …` but nothing drawn.
+
+**Root causes:**
+1. `log_write_raw_internal` did an `fflush` per line under a global mutex.
+   A busy session (silent worker + ESP tick) grew the file to ~100 MB and the
+   synchronous I/O on the caller thread (including main) starved the scene
+   update until the watchdog killed the app.
+2. `blacks_hud_spawn` used `if (!_NSGetExecutablePath(exe, &len)) return NO;`
+   but `_NSGetExecutablePath` returns 0 on success, so the spawn always
+   bailed out silently — no HUD child, hence no overlay over the game.
+3. ESP packet building failed on every tick (`packet=FAIL`) — the camera
+   projection resolver returns NO, so no boxes are drawn even locally.
+
+**Fix (fix26):**
+- Log: collapse repeated raw lines (`(previous line repeated N times)`),
+  `fflush` every 64 lines, hard cap 8 MB per session file (file closes and
+  the in-app buffer keeps working).
+- HUD child: correct the `_NSGetExecutablePath` check.
+- Diagnostics: `[ESP] projection FAIL camera=… alt=… local=… rot=… hasRot=…
+  samples=… match=…` every 2 s, and `[SILENT] … why(start=… gate=… write=…)`
+  so one device run identifies which check drops the writes per mode.
+
+**Status:** FIXED-UNVERIFIED (log cap + child spawn); projection root cause
+needs the new diagnostic line from a device run.
