@@ -1198,3 +1198,24 @@ needs the new diagnostic line from a device run.
 
 **Lesson:** entitlements decide hosting as much as code does; and never
 compare two independent sources against one shared "last value".
+
+## BUG-064 — silent log still flipping; aim modes tied to per-build nodes (2026-12-07 22:01)
+
+**Manifest:** `chain-20261207-220131.log` (198 KB): 1621 of 2248 lines were
+`[SILENT] info off=… (switched)` — the slot ping-ponged because only one slot
+is live per frame while the hysteresis window was 300 ms.
+
+**Fix (fix28):**
+- Slot log throttled to one line per 5 s even when the choice changes, so the
+  file stays small while the hysteresis is being tuned.
+- Aim points no longer depend on per-mode node offsets (`PlayerNeckNode`,
+  `PlayerChestNode` differ between game builds): mode 0 = head hitbox,
+  1 = head→hip 12%, 2 = 32%, 3 = 50%. Node reads remain only as a fallback
+  when head/hip are unavailable.
+
+**Also (fix28):** the shared HUD file now carries a header
+(pid / state / contextId / frames / last frame age) and the parent logs it
+every 3 s (`[HUDChild] pid=… state=… ctx=… frames=…`), so a device run shows
+whether the child actually draws and with which window context.
+
+**Status:** FIXED-UNVERIFIED.
