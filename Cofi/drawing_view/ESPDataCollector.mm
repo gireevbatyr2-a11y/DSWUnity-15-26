@@ -332,6 +332,8 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
     uint8_t visibilitySampleInitial = 0;
     int32_t visibilitySampleMode = -1;
     BOOL hasVisibilitySample = NO;
+    int dHash = 0, dPawn = 0, dClass = 0, dTeam = 0, dId = 0, dDup = 0;
+    int dLifecycle = 0, dKnock = 0, dAvatar = 0;
     // Scan the complete dictionary backing array. Valid entries can sit beyond
     // slot 119 after deletions/collisions even when Dictionary.Count <= 120.
     int totalSlots = static_cast<int>(entryCapacity);
@@ -342,23 +344,25 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         if (!TryReadAddr(entryAddress, &entry)) continue;
 
         // 1. Skip deleted / empty dictionary buckets (.NET Dictionary hashCode < 0)
-        if (entry.hashCode < 0) continue;
+        if (entry.hashCode < 0) { dHash++; continue; }
 
         uint64_t pawn = entry.value;
         if (!isValidPtr(pawn) || pawn == localPlayer) {
+            dPawn++;
             continue;
         }
 
         // Validate player class and ID
-        if (ReadAddr<uint64_t>(pawn) != localPlayerClass) continue;
+        if (ReadAddr<uint64_t>(pawn) != localPlayerClass) { dClass++; continue; }
         COW_GamePlay_PlayerID_o playerID = ReadPlayerID(pawn);
-        if (PlayerIDIsTeamMate(localPlayerID, playerID)) continue;
+        if (PlayerIDIsTeamMate(localPlayerID, playerID)) { dTeam++; continue; }
         uint64_t stablePlayerId =
             (static_cast<uint64_t>(playerID.m_Value) << 32) | playerID.m_ID;
         if (playerID.m_ShortID != entry.key ||
             (playerID.m_Value == 0 && playerID.m_ID == 0) ||
             ContainsAddress(seenPawns, seenPawnCount, pawn) ||
             ContainsAddress(seenPlayerIds, seenPlayerIdCount, stablePlayerId)) {
+            dId++;
             continue;
         }
         if (seenPawnCount >= kMaxTrackedPlayers ||
@@ -381,12 +385,14 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         uint8_t entityChunk[0x60] = {0};
         if (!_read(pawn + GameOffsets::EntityIsRecycle, entityChunk, sizeof(entityChunk))) {
             *track = ESPEntityTrack();
+            dLifecycle++;
             continue;
         }
         uint8_t recycleState = entityChunk[0];
         uint8_t deadState = entityChunk[GameOffsets::PlayerIsDead - GameOffsets::EntityIsRecycle];
         if (recycleState != 0 || deadState != 0) {
             *track = ESPEntityTrack();
+            dLifecycle++;
             continue;
         }
         uint64_t preloadedRootTransform = 0;
@@ -403,6 +409,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         track->hasKnockedState = true;
         if (track->isKnocked) {
             InvalidateTrackSpatialState(track);
+            dKnock++;
             continue;
         }
 
@@ -418,6 +425,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         uint8_t vehicleState = playerStateChunk[GameOffsets::PlayerIsInVehicle - GameOffsets::PlayerIsClientBot];
 
         if (avatarInit == 0) {
+            dAvatar++;
             track->avatarMissFrames = IncrementSaturated(
                 track->avatarMissFrames);
             if (track->stableFrames == 0 ||
@@ -829,7 +837,10 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 visibilitySampleInitial,
                 visibilitySampleMode];
         } else {
-            snapshot.statusMessage = GX_SECURE_NS("Waiting for player positions");
+            snapshot.statusMessage = [NSString stringWithFormat:
+                GX_SECURE_NS("Waiting for player positions [D n=%d cap=%d h=%d p=%d c=%d t=%d i=%d lc=%d kn=%d av=%d]"),
+                countValue, (int)entryCapacity,
+                dHash, dPawn, dClass, dTeam, dId, dLifecycle, dKnock, dAvatar];
         }
         snapshot.isValid = YES; // Pointer chain valid, just no enemies
         return snapshot;
