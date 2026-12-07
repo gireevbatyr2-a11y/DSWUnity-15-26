@@ -607,3 +607,38 @@ in a `thread_start` thread (the RemoteCall synthetic thread).
 provider. A user-space pointer passed to `kreadbuf` is an instant `0x1`
 crash. And a hosted SpringBoard layer must be unregistered before the app
 dies, or SpringBoard follows it down.
+
+## BUG-038 — silent never fires: no target, empty ESP roster (2026-12-07 03:34)
+
+**Manifest:** `chain-20261207-033408.log`. `[SILENT] preference ON` at
+03:34:15, but every silent tick logged `[SILENT] skip: local=0x133e0f000
+target=0x0 knocked=0 rendered=0`. The ESP itself logged `tick=1..150
+packet=OK count=0`, then `tick=1650 packet=FAIL count=0 failures=3`. No
+`[SILENT] aiming info resolved`, no `[SILENT] write`.
+
+**Root cause:** silent target selection lived **after** the ESP projection
+pass. `buildDrawPacket` early-returns with `FeatureTick(localPlayer, 0)` when
+`snapshot.enemyCount == 0` or when `FindCameraProjection` fails. Both
+happened (empty roster + FAIL), so `FeatureTick` always received `target=0`
+and its first guard (`targetPawn == 0` → skip) fired. Silent was enabled the
+whole time; it simply never got a pawn.
+
+**Fix (fix23l):**
+- `ESPDataCollector` gained `collectFrame:ignoreVisibility:` — a roster pass
+  that bypasses the model/PVS gate. Its entity-track cache is saved and
+  restored so the drawing pass never learns that a hidden player is visible.
+- When silent is on and the visible roster is empty, `buildDrawPacket` runs
+  the raw pass and `SelectSilentTargetRaw` picks the closest live enemy by
+  distance. Projection failure uses the same raw target.
+- Roster diagnostics every 2 s: `[ESP] roster enemies=%d players=%lu
+  status=...` — the collector's `statusMessage` (`VIS A50 R/U ...`) now
+  appears in the chain log.
+- extmod `before/after` lines print only when a counter was nonzero or every
+  200 calls; the previous 20-line/s flood buried the silent lines.
+
+**Status:** FIXED-UNVERIFIED (needs a **match** run; the 03:34 log looks like
+the lobby — zero enemies and a failed camera projection).
+
+**Lesson:** a silent-aim path must never depend on the ESP draw/projection
+pipeline. Target selection needs its own roster path and must survive an empty
+visible roster.
