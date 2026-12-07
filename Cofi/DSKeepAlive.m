@@ -224,6 +224,8 @@ void ds_keepalive_apply_enabled(BOOL enabled)
 
         gKeepAliveRunning = YES;
         ds_keepalive_install_observers_once();
+        log_user("[KEEPALIVE] silent audio playing=%d (background tweak stays alive)\n",
+                 gKeepAlivePlayer.isPlaying ? 1 : 0);
     }
 }
 

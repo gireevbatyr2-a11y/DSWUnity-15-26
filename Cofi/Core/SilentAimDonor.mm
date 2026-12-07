@@ -205,68 +205,6 @@ static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
     if (!validPtr(node)) return {};
     return getPositionExt(node);
 }
-// Player (COW.GamePlay.Player) exposes 20 consecutive ITransformNode slots at
-// 0x698..0x730 (verified against the OB55 dump). The mapping of slot to body
-// part differs between builds, so locate head/hip/feet geometrically: the
-// highest node is the head, the lowest is the feet, and the hip is the node
-// closest to the midpoint. Cached per pawn for 300 ms.
-struct PlayerSkeleton {
-    uint64_t pawn;
-    uint64_t stampMs;
-    Vector3 head;
-    Vector3 hip;
-    Vector3 feet;
-    bool ok;
-};
-static PlayerSkeleton g_skeleton = {};
-
-static inline bool ResolvePlayerSkeleton(uint64_t pawn, Vector3 *head,
-                                         Vector3 *hip, Vector3 *feet) {
-    uint64_t now = NowMs();
-    if (g_skeleton.pawn == pawn && g_skeleton.ok && now - g_skeleton.stampMs < 300) {
-        if (head) *head = g_skeleton.head;
-        if (hip) *hip = g_skeleton.hip;
-        if (feet) *feet = g_skeleton.feet;
-        return true;
-    }
-    constexpr uint64_t kFirstNode = 0x698;
-    constexpr uint64_t kLastNode = 0x730;
-    Vector3 bestHigh = {}, bestLow = {};
-    bool hasHigh = false, hasLow = false;
-    Vector3 pts[20];
-    int count = 0;
-    for (uint64_t off = kFirstNode; off <= kLastNode && count < 20; off += 8) {
-        Vector3 p = BonePos(pawn, off);
-        if (!validVec(p) || !looksLikeWorldPos(p)) continue;
-        pts[count++] = p;
-        if (!hasHigh || p.y > bestHigh.y) { bestHigh = p; hasHigh = true; }
-        if (!hasLow || p.y < bestLow.y) { bestLow = p; hasLow = true; }
-    }
-    if (count < 4 || !hasHigh || !hasLow || bestHigh.y - bestLow.y < 0.5f) {
-        g_skeleton.pawn = pawn;
-        g_skeleton.stampMs = now;
-        g_skeleton.ok = false;
-        return false;
-    }
-    float target = bestHigh.y - (bestHigh.y - bestLow.y) * 0.5f;
-    Vector3 bestHip = pts[0];
-    float bestDist = fabsf(pts[0].y - target);
-    for (int i = 1; i < count; i++) {
-        float d = fabsf(pts[i].y - target);
-        if (d < bestDist) { bestDist = d; bestHip = pts[i]; }
-    }
-    g_skeleton.pawn = pawn;
-    g_skeleton.stampMs = now;
-    g_skeleton.head = bestHigh;
-    g_skeleton.hip = bestHip;
-    g_skeleton.feet = bestLow;
-    g_skeleton.ok = true;
-    if (head) *head = bestHigh;
-    if (hip) *hip = bestHip;
-    if (feet) *feet = bestLow;
-    return true;
-}
-
 static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
     if (kHeadCenterOffset <= 0.001f) return head;
     Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
@@ -277,30 +215,34 @@ static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
     float k = kHeadCenterOffset / m;
     return { head.x + d.x * k, head.y + d.y * k, head.z + d.z * k };
 }
+// Bone offsets are the donor's OB55 values (sources/silent.mm +
+// esp/drawing_view/offset.h): head 0x6A0, neck 0x6A8, chest 0x6B0, hip 0x6A8.
+// Mode 0 = head hitbox, 1 = neck, 2/3 = chest.
 static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (!validPtr(pawn)) return {};
     if (posMode < 0) posMode = 0;
-    if (posMode > 3) posMode = 3;
-
-    // Aim points are built from the geometric skeleton (dump-verified node
-    // block), not from per-build node indices. Mode 0 = head, 1 = upper chest,
-    // 2 = mid chest, 3 = hip.
-    Vector3 head = {}, hip = {}, feet = {};
-    bool haveSkeleton = ResolvePlayerSkeleton(pawn, &head, &hip, &feet);
-    if (!haveSkeleton) {
-        Vector3 h = BonePos(pawn, GameOffsets::PlayerHeadNode);
-        if (!validVec(h) || !looksLikeWorldPos(h)) return {};
-        head = h;
-        hip = BonePos(pawn, GameOffsets::PlayerChestNode);
-        if (!validVec(hip) || !looksLikeWorldPos(hip)) {
-            hip = Vector3{head.x, head.y - 0.5f, head.z};
-        }
+    if (posMode > 2) posMode = 2;
+    if (posMode == 0) {
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (!validVec(head)) return {};
+        return HeadHitboxCenter(pawn, head);
     }
-    if (posMode == 0) return HeadHitboxCenter(pawn, head);
-    float t = (posMode == 1) ? 0.12f : (posMode == 2 ? 0.32f : 0.50f);
-    return Vector3{head.x + (hip.x - head.x) * t,
-                   head.y + (hip.y - head.y) * t,
-                   head.z + (hip.z - head.z) * t};
+    if (posMode == 1) {
+        Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
+        if (validVec(neck)) return neck;
+        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+        if (validVec(chest)) return chest;
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (validVec(head)) { head.y -= 0.12f; return head; }
+        return {};
+    }
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (validVec(chest)) return chest;
+    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
+    if (validVec(hip)) return hip;
+    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+    if (validVec(head)) { head.y -= 0.32f; return head; }
+    return {};
 }
 
 // Failure attribution for the periodic [SILENT] line: which check drops the
@@ -428,19 +370,13 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    int wrote = 0;
-    uint64_t cached = g_aimPtr.load(std::memory_order_acquire);
-    if (validPtr(cached) && WriteSilentDir(cached, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    // Donor behaviour: write exactly one aim-info object. Writing both the
+    // primary and the alternate slot makes the engine pick a stale one.
     uint64_t info = ResolveAimInfo(localPawn);
-    if (validPtr(info)) {
-        g_aimPtr.store(info, std::memory_order_release);
-        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
-    }
-    if (kWriteAltAimInfo) {
-        uint64_t alt = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
-        if (validPtr(alt) && WriteSilentDir(alt, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
-    }
-    return wrote;
+    if (!validPtr(info)) info = g_aimPtr.load(std::memory_order_acquire);
+    if (!validPtr(info)) return 0;
+    g_aimPtr.store(info, std::memory_order_release);
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {

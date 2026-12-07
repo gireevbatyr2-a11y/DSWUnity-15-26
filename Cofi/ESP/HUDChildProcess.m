@@ -57,6 +57,11 @@ static BOOL blacks_hud_map(void)
     }
     gShmHeader = (HUDSharedHeader *)p;
     gShmPacket = (ESPDrawPacket *)((char *)p + sizeof(HUDSharedHeader));
+    if (gShmHeader->magic == HUD_SHARED_MAGIC && gShmHeader->childPid > 1 &&
+        gShmHeader->childPid != (uint32_t)getpid() && kill((pid_t)gShmHeader->childPid, 0) == 0) {
+        log_user("[HUDChild] killing stale child pid=%u\n", gShmHeader->childPid);
+        kill((pid_t)gShmHeader->childPid, SIGKILL);
+    }
     if (gShmHeader->magic != HUD_SHARED_MAGIC) {
         memset(gShmHeader, 0, sizeof(*gShmHeader));
         gShmHeader->magic = HUD_SHARED_MAGIC;
@@ -106,7 +111,6 @@ BOOL blacks_hud_spawn(void)
         log_user("[HUDChild] posix_spawn failed err=%d\n", err);
         return NO;
     }
-    esp_draw_overlay_disable_direct_host();
     log_user("[HUDChild] spawned pid=%d shm=%s\n", gHudPid, blacks_hud_shm_path().UTF8String);
     return YES;
 }
@@ -155,7 +159,10 @@ void blacks_hud_stop(void)
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
     (void)application; (void)launchOptions;
+    // The parent is a real SpringBoard application and is the registrar; the
+    // child only renders into its own window.
     esp_draw_overlay_set_hud_child_mode(YES);
+    esp_draw_overlay_disable_direct_host();
     log_user("[HUDChild] launched, overlay init\n");
     int rc = esp_draw_overlay_initialize_in_session();
     log_user("[HUDChild] overlay init rc=%d ctx=%u\n", rc, esp_draw_overlay_context_id());

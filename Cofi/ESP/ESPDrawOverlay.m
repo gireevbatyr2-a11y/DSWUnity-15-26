@@ -79,8 +79,10 @@ static BOOL gOverlayDisableDirectHost = NO;
 
 void esp_draw_overlay_set_hud_child_mode(BOOL childMode) { gOverlayHudChildMode = childMode; }
 void esp_draw_overlay_disable_direct_host(void) { gOverlayDisableDirectHost = YES; }
+// Donor level (valorant-tipa HUD): one step above normal, which is what
+// SBSAccessibilityWindowHostingController expects for app-hosted overlays.
 static inline CGFloat esp_overlay_host_level(void) {
-    return gOverlayHudChildMode ? (UIWindowLevelNormal + 1.0) : 10000010.0;
+    return UIWindowLevelNormal + 1.0;
 }
 
 static ESPOverlayContext gOverlay = {
