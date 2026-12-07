@@ -949,3 +949,40 @@ it. It is now deleted: `cofi_extmod_zero_for_task` is read-only and only logs
 the counters. Counters stay zero naturally because the write path is kernel
 r/w (no task port, no vm_read/vm_write). A decrease would be visible to the
 game as tampering.
+
+## BUG-053 — silent redirected only a fraction of bullets (2026-12-07 12:17)
+
+**Manifest:** `chain-20261207-121727.log`: `writes` climbed (3776, 7488) but
+the user saw only a small share of bullets redirect.
+
+**Root cause:** the offset probe returned `0xE58` (Alt) whenever that slot had
+a live start, so part of every burst went to an object the engine never reads
+for the shot. The donor writes the primary `0xE50` only
+(`kWriteAltAimInfo=false`). The fire loop also broke out after 16 iterations
+once the window estimate had passed.
+
+**Fix (fix23v):** `ResolveAimInfo` returns `localPawn + 0xE50` only, logs it
+once, and never probes Alt; the early break is removed so the full 64-write
+burst runs.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** probing "any slot with a live start" is not the donor's behaviour;
+a wrong slot silently eats part of every burst.
+
+## BUG-054 — ESP and FOV vanished after a projection miss (2026-12-07 12:17)
+
+**Manifest:** `chain-20261207-121727.log`: `packet=OK count=2` early, then
+`packet=FAIL` on every tick from 12:17:47; overlay cleared.
+
+**Root cause:** `FindCameraProjection` failed (camera source change / spectate)
+and `buildDrawPacket` returned NO. After five consecutive failures the worker
+pushed an empty packet, which hides both boxes and the FOV circle.
+
+**Fix (fix23v):** keep the last good projection for up to 3 s in the same
+match and reuse it instead of dropping the packet.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a transient projection miss must degrade to a stale projection,
+not to an empty overlay.
