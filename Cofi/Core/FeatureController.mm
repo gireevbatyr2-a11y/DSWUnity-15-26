@@ -7,6 +7,7 @@
 #import "../LogTextView.h"
 extern "C" {
 #import "../kexploit/krw.h"
+#import "../kexploit/kutils.h"
 }
 
 #include <cmath>
