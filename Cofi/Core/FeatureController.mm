@@ -293,6 +293,57 @@ bool SilentComputeDir(uint64_t now, Vector3 *out) {
     *out = dir;
     return true;
 }
+// fix24c: donor behavioral layers (33e AntiDetectEngine, Layer15/16): the
+// server can only see shot geometry, so humanize it. Gaussian angular noise
+// makes every burst unique, and random suppression windows create natural
+// pauses a human produces and a macro does not.
+static float SilentGaussian(float stddev) {
+    static bool hasSpare = false;
+    static float spare = 0.f;
+    if (hasSpare) {
+        hasSpare = false;
+        return spare * stddev;
+    }
+    float u, v, s;
+    do {
+        u = ((float)arc4random() / (float)UINT32_MAX) * 2.f - 1.f;
+        v = ((float)arc4random() / (float)UINT32_MAX) * 2.f - 1.f;
+        s = u * u + v * v;
+    } while (s >= 1.f || s == 0.f);
+    float mul = sqrtf(-2.f * logf(s) / s);
+    spare = v * mul;
+    hasSpare = true;
+    return u * mul * stddev;
+}
+
+static Vector3 SilentApplyNoise(Vector3 dir) {
+    float mag = Vector3::Magnitude(dir);
+    if (mag <= 1e-4f) return dir;
+    Vector3 n = dir / mag;
+    Vector3 up = (fabsf(n.y) > 0.9f) ? Vector3(1, 0, 0) : Vector3(0, 1, 0);
+    Vector3 t1 = Vector3::Cross(n, up);
+    float t1m = Vector3::Magnitude(t1);
+    if (t1m <= 1e-4f) return dir;
+    t1 = t1 / t1m;
+    Vector3 t2 = Vector3::Cross(n, t1);
+    Vector3 out = n + t1 * SilentGaussian(0.008f) + t2 * SilentGaussian(0.006f);
+    float om = Vector3::Magnitude(out);
+    return (om > 1e-4f) ? out / om * mag : dir;
+}
+
+std::atomic<uint64_t> gSilentSuppressUntilMs{0};
+std::atomic<uint64_t> gSilentSuppressCheckMs{0};
+static bool SilentSuppressedNow(uint64_t now) {
+    uint64_t next = gSilentSuppressCheckMs.load(std::memory_order_relaxed);
+    if (now >= next) {
+        uint64_t gap = (uint64_t)(arc4random_uniform(180000) + 120000);
+        uint64_t dur = (uint64_t)(arc4random_uniform(25000) + 15000);
+        gSilentSuppressCheckMs.store(now + gap, std::memory_order_relaxed);
+        if (arc4random_uniform(10) < 3)
+            gSilentSuppressUntilMs.store(now + dur, std::memory_order_relaxed);
+    }
+    return now < gSilentSuppressUntilMs.load(std::memory_order_relaxed);
+}
 
 void SilentWorker(void) {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -308,6 +359,9 @@ void SilentWorker(void) {
         if (!gSilentHasData.load(std::memory_order_relaxed)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
+        }        if (SilentSuppressedNow(now)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            continue;
         }
 
         Vector3 dir;
@@ -315,6 +369,7 @@ void SilentWorker(void) {
             std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
             continue;
         }
+        dir = SilentApplyNoise(dir);
 
         bool firing = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
         // fix24b: no donor writes outside the fire window. Between bursts the
