@@ -738,3 +738,51 @@ rendered-LOS logic.
 
 **Lesson:** PVS visibility and UMA streaming are different signals; drawing
 needs the streamed-avatar gate.
+
+## BUG-043 — silent died completely after the +0xA0 mirror write (2026-12-07 09:50)
+
+**Manifest:** user report after fix23o: silent no longer moves even visually.
+
+**Root cause:** `SilentForceWrite` already writes the second block through
+`PlayerLastAimInfo`/`PlayerLastAimInfoAlt` (`0x14d1f0be0` = base + 0xA0 in the
+09:48 log). fix23o added a second forced write to the same block; the double
+write per burst clobbered the real ray and the game reset the aim state.
+
+**Fix (fix23p):** removed the mirror write entirely. Silent returns to the
+fix23n behaviour: one write per resolved pointer, `ok=1 via=krw`.
+
+**Status:** FIXED-UNVERIFIED (silent still needs the separate-object work —
+see BUG-041).
+
+**Lesson:** the log already showed both pointers being written; adding a
+"mirror" without checking the resolved pointer set was redundant and harmful.
+
+## BUG-044 — ESP stutter after fix23l (2026-12-07 09:50)
+
+**Manifest:** user report: ESP became much worse/stuttery after the
+visibility-bypass work.
+
+**Root cause:** `collectFrame:ignoreVisibility:` copied the entire
+`_entityTracks` array (kEntityTrackCapacity entries, tens of KB) onto the
+stack and back **on every collect**, including the normal drawing pass. That
+ran twice per frame once the raw fallback was added.
+
+**Fix (fix23p):** the copy happens only for the bypass pass; the normal path
+calls `collectFrameInternal:` directly. The raw fallback is throttled to every
+6th frame and reuses the last raw snapshot.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a defensive save/restore on a hot path is a latency bug; scope it
+to the pass that mutates state.
+
+## Extmod zeroing and detection (2026-12-07)
+
+`TASK_EXTMOD_INFO` counters are monotonic. A game that samples them at
+startup and later sees a **decrease** has direct evidence of tampering, even
+if the absolute values are zero. Zeroing was needed when we used
+`task_for_pid`/`vm_read`/`vm_write`; those paths are gone (kernel-rw only), so
+the counters stay zero naturally. Zeroing is now **disabled by default**
+(`gExtmodZeroEnabled = false` in `kutils.m`); the log prints
+`[extmod] FreeFire before=[...] after=[...] (zeroing disabled)` every 2 s.
+Re-enable only if a legacy task-port path is reintroduced.
