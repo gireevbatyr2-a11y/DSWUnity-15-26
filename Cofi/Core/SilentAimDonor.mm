@@ -289,6 +289,37 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     return ok;
 }
 
+static uint64_t g_infoOffset = 0;
+static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
+    static const uint64_t kCandidates[] = {
+        GameOffsets::PlayerHitObjectInfo,
+        GameOffsets::PlayerHitObjectInfoAlt,
+        GameOffsets::PlayerLastAimInfo,
+        GameOffsets::PlayerLastAimInfoAlt,
+    };
+    uint64_t fallback = 0;
+    uint64_t fallbackOff = 0;
+    for (uint64_t off : kCandidates) {
+        uint64_t cand = ReadAddr<uint64_t>(localPawn + off);
+        if (!validPtr(cand)) continue;
+        Vector3 origin = ReadAddr<Vector3>(cand + GameOffsets::HitInfoStartPosition);
+        bool originOk = std::isfinite(origin.x) && std::isfinite(origin.y) &&
+                        std::isfinite(origin.z) &&
+                        !(origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f);
+        if (!fallback) { fallback = cand; fallbackOff = off; }
+        if (originOk) {
+            if (g_infoOffset != off) {
+                g_infoOffset = off;
+                log_user("[SILENT] info resolved off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f)\n",
+                         (unsigned long long)off, (unsigned long long)cand,
+                         origin.x, origin.y, origin.z);
+            }
+            return cand;
+        }
+    }
+    return fallback;
+}
+
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
@@ -296,7 +327,7 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     int wrote = 0;
     uint64_t cached = g_aimPtr.load(std::memory_order_acquire);
     if (validPtr(cached) && WriteSilentDir(cached, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+    uint64_t info = ResolveAimInfo(localPawn);
     if (validPtr(info)) {
         g_aimPtr.store(info, std::memory_order_release);
         if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
@@ -444,9 +475,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         g_snap.posMode = posMode;
     }
     {
-        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-        if (!validPtr(info))
-            info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
+        uint64_t info = ResolveAimInfo(localPawn);
         if (validPtr(info)) g_aimPtr.store(info, std::memory_order_release);
     }
     g_lastActivityMs.store(nowMs, std::memory_order_release);

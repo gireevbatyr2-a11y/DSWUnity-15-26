@@ -356,13 +356,14 @@ static void DSAttachPulse(UIView *view) {
     // the 15/16 attach is the direct kernel-r/w port path and the provider
     // never touches the channel; the 18.4+-era dummy-thread hijack simply is
     // not proven on 16.x yet, so log, continue, and register SB opportunistically)
-    [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) {
-        if (gBlackSwordIOSBelow17) {
-            log_user("[ESP] SpringBoard channel unavailable on pre-17 — continuing (direct attach path)\n");
-        } else {
-            return NO;
-        }
+    if (gBlackSwordIOSBelow17) {
+        // The 18.4+-era dummy-thread EXC_GUARD hijack is not proven on 15/16
+        // and corrupts SpringBoard (SIGBUS at a bogus PC). The provider
+        // attaches through kernel r/w directly and never uses the channel.
+        log_user("[ESP] Step 3 skipped on pre-17 (direct attach path)\n");
+    } else {
+        [self updateStep:ESPStepSpringBoardChannel];
+        if (![self ensureSpringBoardChannel]) return NO;
     }
 
     // Step 4: Memory provider
