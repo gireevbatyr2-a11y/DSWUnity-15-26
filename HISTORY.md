@@ -1210,7 +1210,7 @@ three remaining silent-aim hypotheses:
 | fix23t — `releases/BlackSword-2026-12-07-fix23t.ipa` (CI run 47775905949) | arm64 `9E25B5C4-9277-3849-905F-7AE4E41045E4` / arm64e `81CEC279-7772-3231-83D3-31E7116019F6` — **current**: aim-info offset probe, SB hijack skipped on pre-17 |
 | fix23u — `releases/BlackSword-2026-12-07-fix23u.ipa` (CI run 47781296262) | arm64 `CD7D7622-6412-3B4F-B3C3-651ACB990C44` / arm64e `B716F4BB-E002-3D4A-8CC7-107E6A131D67` — **current**: silent armed on Feature domain, ESP draws again, extmod zeroing deleted |
 | fix23v — `releases/BlackSword-2026-12-07-fix23v.ipa` (CI run 47790800694) | arm64 `32EA0D19-65E6-3CDE-9265-278ED685087B` / arm64e `7976E4C1-68C4-37F7-A0B8-02326CCF5A16` — **current**: silent writes 0xE50 only, ESP reuses last projection |
-| fix23w — `releases/BlackSword-2026-12-07-fix23w.ipa` (CI run 47796790719) | arm64 `D4A72D1D-2AC8-3E58-8852-5C1A39F2F096` / arm64e `6E08B937-48D9-3368-9858-C00036E8EDA6` — **current**: SB hosting restored for pre-17 overlay, 45-degree anti-flag confirmed |
+| fix23w — `releases/BlackSword-2026-12-07-fix23w.ipa` (CI run 47796790719) | arm64 `D4A72D1D-2AC8-3E58-8852-5C1A39F2F096` / arm64e `6E08B937-48D9-3368-9858-C00036E8EDA6` — **current**: SB hosting restored for pre-17 overlay, 45-degree anti-flag confirmed || fix24 — `releases/BlackSword-2026-12-07-fix24.ipa` (CI run 47857460326) | arm64 `66D1E91F-C5A5-3FA4-98F9-CE6336C87333` / arm64e `310D1E48-FBD2-395C-9678-BF271D10CAAF` — **current**: divergence-at-rest kill, early p_comm rename at krw-ready, Gaussian aim noise + suppression windows (fix24c) |
 
 ## 28. 2026-12-07 — BUG-057: extmod ground truth, bundle verification, control protocol
 
