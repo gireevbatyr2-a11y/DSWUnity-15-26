@@ -7,7 +7,8 @@
 #import "../LogTextView.h"
 extern "C" {
 #import "../kexploit/krw.h"
-#import "../kexploit/kutils.h"
+
+extern "C" void cofi_extmod_log_watch(void);
 }
 
 #include <cmath>
