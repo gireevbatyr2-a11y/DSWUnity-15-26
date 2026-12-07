@@ -18,7 +18,6 @@
 @end
 
 @implementation HUDMainWindow
-+ (BOOL)_isSystemWindow { return YES; }
 - (BOOL)_isWindowServerHostingManaged { return NO; }
 - (BOOL)_isSecure { return YES; }
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
@@ -73,6 +72,16 @@ typedef struct {
 
 static uint64_t gOverlayHostInst = 0;
 static uint32_t gOverlayContextId = 0;
+// The donor HUD process hosts its window at UIWindowLevelNormal + 1 and is the
+// only registrar; the parent keeps its local window but must not compete.
+static BOOL gOverlayHudChildMode = NO;
+static BOOL gOverlayDisableDirectHost = NO;
+
+void esp_draw_overlay_set_hud_child_mode(BOOL childMode) { gOverlayHudChildMode = childMode; }
+void esp_draw_overlay_disable_direct_host(void) { gOverlayDisableDirectHost = YES; }
+static inline CGFloat esp_overlay_host_level(void) {
+    return gOverlayHudChildMode ? (UIWindowLevelNormal + 1.0) : 10000010.0;
+}
 
 static ESPOverlayContext gOverlay = {
     .drawState = ESPDrawOverlayStateIdle,
@@ -401,7 +410,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             if (activeScene) gOverlayWindow.windowScene = activeScene;
             gOverlayWindow.backgroundColor = [UIColor clearColor];
             gOverlayWindow.userInteractionEnabled = NO;
-            gOverlayWindow.windowLevel = 10000010.0;
+            gOverlayWindow.windowLevel = esp_overlay_host_level();
             gOverlayWindow.transform = CGAffineTransformIdentity;
             gOverlayWindow.layer.masksToBounds = NO;
 
@@ -534,6 +543,7 @@ int esp_draw_overlay_initialize_in_session(void) {
         // Donor-proven hosting path (valorant-tipa / smobaKFD HUD): the class
         // lives in SpringBoardServices and is callable from our own process,
         // so the overlay does not need the SpringBoard EXC_GUARD hijack.
+        if (gOverlayDisableDirectHost) return 0;
         Class directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
         if (!directHostCls) {
             void *sbServices = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
@@ -544,7 +554,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             if (hostInst) {
                 ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(
                     hostInst, sel_registerName("registerWindowWithContextID:atLevel:"),
-                    contextId, 10000010.0);
+                    contextId, (double)esp_overlay_host_level());
                 log_user("[ESPOverlay] registered context %u directly via SpringBoardServices\n", contextId);
                 gOverlayContextId = contextId;
                 gDrawState = ESPDrawOverlayStateRunning;
@@ -604,7 +614,7 @@ int esp_draw_overlay_initialize_in_session(void) {
                     do_remote_call_stable(200, "objc_msgSend", inv, selSetSelector, selRegister, 0, 0, 0, 0, 0);
 
                     uint32_t cid = contextId;
-                    double lvl = 10000010.0;
+                    double lvl = (double)esp_overlay_host_level();
                     uint64_t argsBuffer = trojan + 256;
                     remote_write(argsBuffer, &cid, sizeof(uint32_t));
                     remote_write(argsBuffer + 8, &lvl, sizeof(double));
@@ -621,7 +631,7 @@ int esp_draw_overlay_initialize_in_session(void) {
                     log_user("[ESPOverlay] Registered context %u in SpringBoard via NSInvocation\n", contextId);
                 } else if (selRegister) {
                     do_remote_call_stable(200, "objc_msgSend", hostInst, selRegister,
-                        (uint64_t)contextId, double_to_bits(10000010.0), 0, 0, 0, 0);
+                        (uint64_t)contextId, double_to_bits((double)esp_overlay_host_level()), 0, 0, 0, 0);
                     log_user("[ESPOverlay] Registered context %u in SpringBoard (direct)\n", contextId);
                 }
             } else if (!hostCls) {
