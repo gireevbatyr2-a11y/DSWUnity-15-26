@@ -200,8 +200,14 @@ void blacks_hud_stop(void)
             kill((pid_t)parentPid, 0) != 0) {
             sLastReviveMs = nowMs;
             log_user("[HUDChild] parent %u is gone, relaunching\n", parentPid);
-            extern int SBSLaunchApplicationWithIdentifier(CFStringRef, Boolean);
-            SBSLaunchApplicationWithIdentifier(CFSTR("com.blacksword.esp"), false);
+            // SBSLaunchApplicationWithIdentifier is gone from modern
+            // SpringBoardServices; LaunchServices still opens the bundle.
+            id workspace = [NSClassFromString(@"LSApplicationWorkspace")
+                            performSelector:NSSelectorFromString(@"defaultWorkspace")];
+            if ([workspace respondsToSelector:NSSelectorFromString(@"openApplicationWithBundleID:")]) {
+                [(id)workspace performSelector:NSSelectorFromString(@"openApplicationWithBundleID:")
+                                    withObject:@"com.blacksword.esp"];
+            }
         }
     });
     dispatch_resume(self.timer);
