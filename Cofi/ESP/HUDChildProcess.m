@@ -9,6 +9,7 @@
 #import <fcntl.h>
 #import <unistd.h>
 #import <signal.h>
+#import <objc/runtime.h>
 #import <UIKit/UIKit.h>
 
 extern char **environ;
