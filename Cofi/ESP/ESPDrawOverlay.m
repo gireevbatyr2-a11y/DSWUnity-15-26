@@ -381,7 +381,19 @@ int esp_draw_overlay_initialize_in_session(void) {
 
     void (^setupBlock)(void) = ^{
         if (!gOverlayWindow) {
+            // iOS 13+ windows without a UIWindowScene never render, so
+            // _contextId stays 0 and the SpringBoard host registration is
+            // skipped (nothing appears even inside Cofi).
+            UIWindowScene *activeScene = nil;
+            for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]] &&
+                    sc.activationState == UISceneActivationStateForegroundActive) {
+                    activeScene = (UIWindowScene *)sc;
+                    break;
+                }
+            }
             gOverlayWindow = [[HUDMainWindow alloc] initWithFrame:CGRectMake(0, 0, portraitW, portraitH)];
+            if (activeScene) gOverlayWindow.windowScene = activeScene;
             gOverlayWindow.backgroundColor = [UIColor clearColor];
             gOverlayWindow.userInteractionEnabled = NO;
             gOverlayWindow.windowLevel = 10000010.0;
@@ -472,8 +484,11 @@ int esp_draw_overlay_initialize_in_session(void) {
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
             gOverlayWindow.hidden = NO;
+            [gOverlayWindow layoutIfNeeded];
 
-            log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
+            log_user("[ESPOverlay] setup scene=%d contextId=%u interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
+                     activeScene ? 1 : 0,
+                     (unsigned)([gOverlayWindow respondsToSelector:@selector(_contextId)] ? [gOverlayWindow _contextId] : 0),
                      (long)interfaceOrient, (long)deviceOrient, initialAngle,
                      screenBounds.size.width, screenBounds.size.height,
                      portraitW, portraitH, landscapeW, landscapeH);

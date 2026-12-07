@@ -332,7 +332,14 @@ static void Worker() {
             return;
         }
         if (!g_hasData.load(std::memory_order_acquire)) {
-            std::this_thread::yield();
+            // Never spin: an idle worker used to burn a full core and made
+            // every touch in the app lag.
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            uint64_t last = g_lastActivityMs.load(std::memory_order_acquire);
+            if (last != 0 && NowMs() - last > 1500) {
+                g_started.store(false, std::memory_order_release);
+                return;
+            }
             continue;
         }
         if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kHeartbeatMs) {
@@ -342,7 +349,7 @@ static void Worker() {
         Snapshot snap;
         { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; }
         if (!validPtr(snap.localPawn) || !validVec(snap.rawPos)) {
-            std::this_thread::yield();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
         auto refresh = [&]() { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; };
@@ -366,9 +373,8 @@ static void Worker() {
         } else {
             Vector3 cur;
             extrapolate(cur);
-            for (int i = 0; i < 4; i++)
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::yield();
+            ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 }
