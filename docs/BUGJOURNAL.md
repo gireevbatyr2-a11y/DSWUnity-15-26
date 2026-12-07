@@ -907,3 +907,45 @@ untouched.
 
 **Lesson:** donor offsets are build-specific; resolve empirically and log the
 chosen offset.
+
+## BUG-051 — silent wrote nothing: Aim write domain never armed (2026-12-07 11:26)
+
+**Manifest:** `chain-20261207-112615.log`: `[SILENT] info resolved off=0xe50
+ptr=0x14992f280` (offset was right) but `writes=0 fails=1952`.
+
+**Root cause:** the donor port wrote through `RemoteWriteDomain::Aim`.
+`FeatureSyncPreferences` only arms the `Feature` domain, so every write
+returned false.
+
+**Fix (fix23u):** donor silent writes through `RemoteWriteDomain::Feature`,
+which is armed whenever any write feature (including silent) is enabled.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a write domain that is never armed looks exactly like a wrong
+offset — log the write return, not only the resolved pointer.
+
+## BUG-052 — ghost gate hid the whole ESP when skeleton collection was off (2026-12-07 11:26)
+
+**Manifest:** `chain-20261207-112615.log`: roster 3–9 players, `packet=OK
+count=0` on every tick; no boxes and no FOV.
+
+**Root cause:** the fix23q ghost filter required `umaBoneData`, but the
+collector only fills it when `collectUMA` (skeleton) is enabled. With
+skeleton off every player failed the gate.
+
+**Fix (fix23u):** removed the loaded/ghost gate from the draw loop; ESP draws
+the strict roster again.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a filter that depends on an optional collector output must be
+disabled when that output is off.
+
+## Extmod zeroing removed (2026-12-07)
+
+The original DSWUnity Z drop has no `TASK_EXTMOD_INFO` zeroing; fix23k added
+it. It is now deleted: `cofi_extmod_zero_for_task` is read-only and only logs
+the counters. Counters stay zero naturally because the write path is kernel
+r/w (no task port, no vm_read/vm_write). A decrease would be visible to the
+game as tampering.
