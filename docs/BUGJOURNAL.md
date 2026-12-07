@@ -695,3 +695,46 @@ line is `log_user`), and `FeatureTick` prints
 
 **Lesson:** a status message must name the gate that rejected the entry, not
 just "waiting".
+
+## BUG-041 — silent writes land but shots miss: wrong HitInfo block (2026-12-07 09:48)
+
+**Manifest:** `chain-20261207-094822.log`. Silent resolved a target and wrote:
+`[SILENT] write info=0x14d1f0b40 dir=(-0.65,0.10,-0.75) cur=(-0.64,0.17,-0.75)
+ok=1 via=krw` — the value changed, but hits missed.
+
+**Root cause:** the `[HITINFO]` dump shows the aim object contains **two**
+HitInfo blocks 0xA0 apart. The block at +0x00 (where we wrote) is the visual
+mirror; the block at +0xA0 holds the player's real ray
+`(-0.99,0.14,-0.08)` and is what the shot consumes. We only rewrote the
+mirror.
+
+**Fix (fix23o):** `SilentWriteDir` now writes the mirrored block at
+`aimingInfo+0xA0` too, validated by matching start positions (<5 m). The
+mirror write bypasses the 45-degree donor gate — its pre-write direction is
+the player's real view, so the gate would reject every target behind the
+camera.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** when a dump shows a repeated struct, treat the repeat as a
+candidate consumer, not padding.
+
+## BUG-042 — ghost ESP for unstreamed UMA actors (2026-12-07 09:48)
+
+**Manifest:** same log, `count=4` with boxes floating in the air for actors
+the game had not streamed a UMA model for.
+
+**Root cause:** the strict model/PVS gate was bypassed by the fix23m raw
+fallback, and `TryGetPlayerModelVisibility` also returns visible for actors
+whose avatar is not loaded. Root/head transforms stay valid, so the boxes
+project into the air.
+
+**Fix (fix23o):** the draw loop requires `IsPlayerAvatarRendered(pawn)` (the
+proven `AvatarManager(0x770) -> UmaAvatar(0x138) -> IsVisible(0x101)` chain)
+unless `renew.espHideUnloaded` is turned off. Aim/silent keep their own
+rendered-LOS logic.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** PVS visibility and UMA streaming are different signals; drawing
+needs the streamed-avatar gate.
