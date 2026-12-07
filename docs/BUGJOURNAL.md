@@ -1219,3 +1219,30 @@ every 3 s (`[HUDChild] pid=… state=… ctx=… frames=…`), so a device run s
 whether the child actually draws and with which window context.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-065 — child drew but nothing appeared; per-mode aim nodes wrong (2026-12-07 22:25)
+
+**Manifest:** `chain-20261207-222523.log`:
+`[HUDChild] pid=7158 state=2 ctx=62262199 frames=548 age=3ms` — the HUD child
+was alive and drawing frames, yet nothing showed over the game.
+
+**Root cause:** two deviations from the donor (valorant-tipa HUD):
+1. the donor registers its window at `UIWindowLevelNormal + 1`; we registered
+   at `10000010`;
+2. the parent registered its own window too, competing for the surface.
+
+**Fix (fix29):** the child hosts at level normal+1 and is the only registrar on
+pre-17; the parent keeps its local window for in-app display. The
+`_isSystemWindow` override was removed (donor does not override it).
+
+**Fix (fix30) — aim points from the dump:** OB55 `dump.cs` confirms
+`COW.GamePlay.Player` holds `CGKJLKPMGDJ` at 0xE50/0xE58 (+
+`LastAimingInfoFromWeaponAdjusted` 0xE60), and `CGKJLKPMGDJ` is
+`Vector3@0x40, Vector3@0x4C, int@0x58, float@0x5C` — exactly the offsets we
+write. `Player` also exposes 20 consecutive `ITransformNode` slots at
+0x698..0x730. Since the slot→body-part mapping varies per build (our
+`PlayerHipNode` even aliased `PlayerNeckNode` at 0x6A8), aim points are now
+geometric: highest node = head, lowest = feet, hip = node closest to the
+midpoint (300 ms cache). Modes: head / 12% / 32% / 50%.
+
+**Status:** FIXED-UNVERIFIED.
