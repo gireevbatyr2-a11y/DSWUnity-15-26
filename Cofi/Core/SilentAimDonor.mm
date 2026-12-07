@@ -5,6 +5,7 @@
 #import "GameOffsets.h"
 #import "GameLogic.h"
 #import "UnityMath.h"
+#import "../LogTextView.h"
 
 #include <atomic>
 #include <chrono>
@@ -70,6 +71,8 @@ static std::atomic<uint64_t> g_lastActivityMs{0};
 static std::atomic<uint64_t> g_matchGen{0};
 static std::atomic<uint64_t> g_firingUntilMs{0};
 static std::atomic<uint64_t> g_aimPtr{0};
+static std::atomic<uint64_t> g_writes{0};
+static std::atomic<uint64_t> g_fails{0};
 
 struct Snapshot {
     Vector3 rawPos{};
@@ -481,6 +484,24 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                 localVel = liveLocalVel;
             }
         }
-        ForceWrite(localPawn, rawBone, vel, localVel, kBulletSpeed);
+        int w = ForceWrite(localPawn, rawBone, vel, localVel, kBulletSpeed);
+        g_writes.fetch_add(w, std::memory_order_relaxed);
+        if (w == 0) g_fails.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    static uint64_t sLogMs = 0;
+    if (nowMs - sLogMs >= 2000) {
+        sLogMs = nowMs;
+        Vector3 start = ReadAddr<Vector3>(g_aimPtr.load(std::memory_order_relaxed) +
+                                          GameOffsets::HitInfoStartPosition);
+        log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
+                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d\n",
+                 (unsigned long long)target, posMode,
+                 start.x, start.y, start.z,
+                 rawBone.x, rawBone.y, rawBone.z,
+                 vel.x, vel.y, vel.z,
+                 (unsigned long long)g_writes.load(std::memory_order_relaxed),
+                 (unsigned long long)g_fails.load(std::memory_order_relaxed),
+                 firingNow ? 1 : 0);
     }
 }
