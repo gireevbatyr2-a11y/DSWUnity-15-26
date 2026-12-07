@@ -8,6 +8,7 @@
 //
 
 #import "ESPInstallerViewController.h"
+#import "DSKeepAlive.h"
 #import "SettingsViewController.h"
 #import "LogTextView.h"
 #import "drawing_view/esp.h"
@@ -330,7 +331,11 @@ static void DSAttachPulse(UIView *view) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (ok) {
                 self->_currentStep = ESPStepComplete;
-                log_user("[ESP] Activation complete\n");
+                // The hosted overlay only keeps updating while this process
+                // runs; with the app suspended the layer freezes. Audio
+                // keep-alive holds the process in the background.
+                ds_keepalive_apply_enabled(YES);
+                log_user("[ESP] Activation complete (keep-alive on)\n");
                 [self startRosterRefreshLoop];
             } else {
                 self->_currentStep = ESPStepFailed;
