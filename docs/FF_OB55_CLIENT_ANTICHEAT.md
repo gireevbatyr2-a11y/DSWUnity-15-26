@@ -136,3 +136,26 @@ Can observe:
 - Control-protocol results (BUG-057 still OPEN).
 - Whether the tested devices (iPhone 12 / 18.3.1, 14 PM / 18.6.2) ever ran
   the TrollFools FF client — decides if §4.5 pre-empts everything.
+
+## Donor audit addendum (2026-12-07, BlackSword fix24)
+
+Audited the two donor branches the maintainer supplied
+(33e/mizze-kernel-mk211, 33e/ffvn-kernel-tipa — same code family):
+
+- Both are **in-game injection** architectures: the kernel TIPA obtains r/w,
+  injects a dylib into `com.dts.freefireth`, and the dylib hides itself from
+  the game's own scanners (fishhook'd `readdir/stat/access/open/dladdr/
+  vm_region` + CC hash spoof + LC_LOAD_DYLIB table spoof + `P_TRACED` clear
+  on the game). `AntiDetectEngine.mm` Layer12 `find_proc_csflags_addr()`
+  returns 0 — the kernel csflags patch is a stub that was never implemented.
+- Everything that does transfer to BlackSword's external architecture is
+  behavioral and landed as fix24c: Gaussian angular noise on burst writes
+  (σ≈0.46° yaw / 0.34° pitch) and random 15–40 s suppression windows every
+  2–5 min. Their scan-freeze heuristic (≥4 sysctls in 200 ms → freeze hooks)
+  cannot see BlackSword from inside the game and was not ported.
+- Their Layer-1..7 confirm the surface named above: dyld image-list masking
+  is needed only when you inject into the game. BlackSword is not in the
+  game's process; a clean client has nothing for these probes to find.
+
+Code: BlackSword `fix24` (release `BlackSword-2026-12-07-fix24.ipa`,
+CI run 47857460326) on branch `fix/universal-ios17-26-sandbox-20261206`.
