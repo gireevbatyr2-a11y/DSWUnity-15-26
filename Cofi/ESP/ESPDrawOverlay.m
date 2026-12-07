@@ -731,7 +731,7 @@ void esp_draw_overlay_unregister_springboard(void) {
         uint64_t sel = do_remote_call_stable(200, "sel_registerName", trojan, 0, 0, 0, 0, 0, 0, 0);
         if (sel) {
             do_remote_call_stable(200, "objc_msgSend", gOverlayHostInst, sel,
-                                  (uint64_t)gOverlayContextId, 0, 0, 0, 0);
+                                  (uint64_t)gOverlayContextId, 0, 0, 0, 0, 0);
             log_user("[ESPOverlay] unregistered context %u from SpringBoard\n", gOverlayContextId);
         }
     }
