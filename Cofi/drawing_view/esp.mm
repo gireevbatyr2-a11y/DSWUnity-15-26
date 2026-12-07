@@ -408,9 +408,18 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     packet->aimTargetPoint = aim.targetPoint;
 
     uint32_t drawCount = 0;
+    const BOOL hideUnloaded = [NSUserDefaults.standardUserDefaults
+        objectForKey:@"renew.espHideUnloaded"]
+        ? [NSUserDefaults.standardUserDefaults boolForKey:@"renew.espHideUnloaded"]
+        : YES;
     for (NSInteger i = 0; i < playerCount && drawCount < ESP_MAX_DRAW_PLAYERS; i++) {
         ESPPlayerData *p = snapshot.players[i];
         if (p.pawn == 0 || p.isKnocked) continue;
+        // Actors the game has not streamed a UMA avatar for still have valid
+        // root/head transforms, so they render as floating ghost boxes. The
+        // strict PVS field no longer filters them on 20G75; the avatar-visible
+        // chain is the proven gate.
+        if (hideUnloaded && !IsPlayerAvatarRendered(p.pawn)) continue;
 
         Vector3 w2sHead = WorldToScreen(p.headWorld, matrix, matrixLayout,
                                         screenWidth, screenHeight);
