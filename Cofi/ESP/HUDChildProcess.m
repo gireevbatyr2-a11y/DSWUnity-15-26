@@ -8,6 +8,7 @@
 #import <sys/stat.h>
 #import <fcntl.h>
 #import <unistd.h>
+#import <signal.h>
 #import <UIKit/UIKit.h>
 
 extern char **environ;
@@ -53,7 +54,7 @@ BOOL blacks_hud_spawn(void)
     uint32_t len = 0;
     _NSGetExecutablePath(NULL, &len);
     char *exe = calloc(1, len);
-    if (!_NSGetExecutablePath(exe, &len)) { free(exe); return NO; }
+    if (_NSGetExecutablePath(exe, &len) != 0) { free(exe); return NO; }
 
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);

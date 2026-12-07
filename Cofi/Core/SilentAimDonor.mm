@@ -242,14 +242,25 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     return {};
 }
 
+// Failure attribution for the periodic [SILENT] line: which check drops the
+// write tells us whether the mode/offset pair is wrong (start), the anti-flag
+// cone rejects it (gate), or the kernel write itself fails (write).
+static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
+
 static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
                                   float bulletSpeed) {
     static thread_local Vector3 s_lastOrigin = {};
-    if (!validPtr(aimingInfo) || !validVec(targetPos)) return false;
+    if (!validPtr(aimingInfo) || !validVec(targetPos)) {
+        g_failStart.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
     if (!validVec(start)) {
-        if (!validVec(s_lastOrigin)) return false;
+        if (!validVec(s_lastOrigin)) {
+            g_failStart.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
         start = s_lastOrigin;
     } else {
         s_lastOrigin = start;
@@ -277,7 +288,10 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         float cm = Length3(cur);
         if (cm > 1e-4f) {
             float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) return false;
+            if (cosA < 0.70710678f) {
+                g_failGate.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
@@ -286,6 +300,7 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
+    if (!ok) g_failWrite.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
 
@@ -540,13 +555,17 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         Vector3 start = ReadAddr<Vector3>(g_aimPtr.load(std::memory_order_relaxed) +
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
-                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d\n",
+                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
+                 "why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, posMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
                  vel.x, vel.y, vel.z,
                  (unsigned long long)g_writes.load(std::memory_order_relaxed),
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
-                 firingNow ? 1 : 0);
+                 firingNow ? 1 : 0,
+                 g_failStart.load(std::memory_order_relaxed),
+                 g_failGate.load(std::memory_order_relaxed),
+                 g_failWrite.load(std::memory_order_relaxed));
     }
 }
