@@ -319,7 +319,11 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                                        GameOffsets::CameraControllerManagerAltCamera);
     }
 
+    static CameraProjection sLastProjection = {};
+    static uint64_t sLastProjectionMs = 0;
+    static uint64_t sLastProjectionMatch = 0;
     CameraProjection projection = {};
+    uint64_t nowProjMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
     if (!FindCameraProjection(snapshot.camera, altCamera,
                               snapshot.localPosition,
                               snapshot.viewRotation,
@@ -328,9 +332,18 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
                               &projection)) {
-        uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
-        FeatureTick(snapshot.localPlayer, raw);
-        return NO;
+        if (sLastProjectionMs != 0 && sLastProjectionMatch == snapshot.match &&
+            nowProjMs - sLastProjectionMs < 3000) {
+            projection = sLastProjection;
+        } else {
+            uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
+            FeatureTick(snapshot.localPlayer, raw);
+            return NO;
+        }
+    } else {
+        sLastProjection = projection;
+        sLastProjectionMs = nowProjMs;
+        sLastProjectionMatch = snapshot.match;
     }
     if (!isfinite(projection.score) || projection.score < 0.0f) {
         uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;

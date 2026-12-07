@@ -291,33 +291,16 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
 
 static uint64_t g_infoOffset = 0;
 static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
-    static const uint64_t kCandidates[] = {
-        GameOffsets::PlayerHitObjectInfo,
-        GameOffsets::PlayerHitObjectInfoAlt,
-        GameOffsets::PlayerLastAimInfo,
-        GameOffsets::PlayerLastAimInfoAlt,
-    };
-    uint64_t fallback = 0;
-    uint64_t fallbackOff = 0;
-    for (uint64_t off : kCandidates) {
-        uint64_t cand = ReadAddr<uint64_t>(localPawn + off);
-        if (!validPtr(cand)) continue;
-        Vector3 origin = ReadAddr<Vector3>(cand + GameOffsets::HitInfoStartPosition);
-        bool originOk = std::isfinite(origin.x) && std::isfinite(origin.y) &&
-                        std::isfinite(origin.z) &&
-                        !(origin.x == 0.0f && origin.y == 0.0f && origin.z == 0.0f);
-        if (!fallback) { fallback = cand; fallbackOff = off; }
-        if (originOk) {
-            if (g_infoOffset != off) {
-                g_infoOffset = off;
-                log_user("[SILENT] info resolved off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f)\n",
-                         (unsigned long long)off, (unsigned long long)cand,
-                         origin.x, origin.y, origin.z);
-            }
-            return cand;
-        }
+    // Donor uses the primary LastAimInfo slot only (0xE50). The Alt slot is
+    // never written (kWriteAltAimInfo=false), so probing it would send part
+    // of the bursts to an object the engine does not consume.
+    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
+    if (!g_infoOffset) {
+        g_infoOffset = GameOffsets::PlayerLastAimInfo;
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx\n",
+                 (unsigned long long)g_infoOffset, (unsigned long long)info);
     }
-    return fallback;
+    return info;
 }
 
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
@@ -379,8 +362,6 @@ static void Worker() {
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-                if (i >= 16 && NowMs() >= g_firingUntilMs.load(std::memory_order_acquire))
-                    break;
             }
         } else {
             Vector3 cur;
