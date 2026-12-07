@@ -568,3 +568,42 @@ to 4/2 (32 spam polluted non-fire paths).
 written value is a **unit** ray and that the chosen pointer has a live
 game-filled origin; the camera HitInfo and the fire HitInfo are different
 objects with the same field layout.
+
+## BUG-037 — brief respring after opening FreeFire (2026-12-07 03:12)
+
+**Manifest:** two quick resprings right after the external app starts and
+FreeFire opens. `.ips`: `BlackSword-031136` / `-031215` = `EXC_BAD_ACCESS`
+at `0x1` in `early_kread` ← `kreadbuf` ← `FeatureTick`; `BlackSword-031211`
+= `SIGBUS` instruction abort in `cofi_extmod_resolve` (spawned child);
+`SpringBoard-031215` = `EXC_BAD_ACCESS SIGBUS` `PC alignment` at `0x401`
+in a `thread_start` thread (the RemoteCall synthetic thread).
+
+**Root cause chain:**
+1. `SilentDumpHitInfo` called `kreadbuf(info, ...)` with `info` = a **game
+   (user-space) pointer** `0x147dbcd20`. `kreadbuf` expects a kernel VA;
+   `early_kread` saw an invalid kaddr and executed its intentional
+   `*(int*)1 = 0`. That is the `0x1` crash, and it happened on the first
+   silent tick.
+2. `cofi_extmod_bump_self` spawned a helper (`/usr/bin/true` or `fork`) to
+   populate the self counters. The child (pid 3367) resumed our activation
+   path and died with an instruction abort at `0x104fe4a44`.
+3. When the app died, SpringBoard still hosted its `CALayerHost` context and
+   the RemoteCall synthetic thread. The dangling host/thread crashed
+   SpringBoard (`PC alignment 0x401`), which is the visible respring.
+
+**Fix (fix23k):**
+- `SilentDumpHitInfo` uses the provider `_read()` (game VA), never `kreadbuf`.
+- the extmod spawn bump is removed (band offset `0x438` is used; counters are
+  already zero);
+- `esp_draw_overlay_unregister_springboard()` calls
+  `unregisterWindowWithContextID:` and `destroy_remote_call()` on stop and
+  `applicationWillTerminate`;
+- the `processor_set_tasks` / `mach_vm_write` fallback is removed — kernel-rw
+  only, as required.
+
+**Status:** FIXED-UNVERIFIED (needs a fix23k run with no `.ips`).
+
+**Lesson:** `kreadbuf` is a **kernel** read; game pointers must go through the
+provider. A user-space pointer passed to `kreadbuf` is an instant `0x1`
+crash. And a hosted SpringBoard layer must be unregistered before the app
+dies, or SpringBoard follows it down.
