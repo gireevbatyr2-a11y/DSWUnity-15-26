@@ -826,3 +826,45 @@ bones; a streamed enemy has them even when `IsVisible` reads false.
 
 **Lesson:** `IsVisible` is a per-frame render flag, not a "model is loaded"
 flag. Bone availability is the stable signal.
+
+## BUG-047 — silent never matched the donor: wrong object, wrong semantics (2026-12-07 10:30)
+
+**Manifest:** repeated user reports that silent did nothing; every log showed
+`ok=1 via=krw` writes, yet no hits.
+
+**Root cause chain:**
+1. `TickSilentAim` probed four aim-info candidates and preferred
+   `HitObjectInfo` (0xDC8) whenever it had a live origin. The donor writes
+   `LastAimInfo` (0xE50) only.
+2. The direction was normalized before the write; the donor keeps
+   `kNormalizeDir=false` because the engine uses the vector length for the
+   spread cone.
+3. We wrote the auxiliary aim-info object; the donor keeps
+   `kWriteAltAimInfo=false`.
+4. No PhysX velocity was read, so moving targets had zero lead.
+
+**Fix (fix23r):** the Good donor's `sources/silent.mm` was ported as-is into
+`Cofi/Core/SilentAimDonor.mm` (`SilentAimDonorRun`/`SilentAimDonorReset`).
+`TickSilentAim` now only calls it. The port keeps: unnormalized ray,
+4-iteration lead with PhysX + bone velocity fuse, primary LastAimInfo only,
+45-degree anti-flag, 64-write fire window, worker thread, match generation.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** port the donor implementation, not an interpretation of it.
+
+## BUG-048 — raw-roster fallback doubled collection cost (2026-12-07 10:30)
+
+**Manifest:** ESP stutter after fix23m.
+
+**Root cause:** when the strict roster was momentarily empty the fallback ran
+a full second collection pass (dictionary walk, bones, reads) every 6 frames
+on top of the normal pass.
+
+**Fix (fix23r):** removed the raw-roster fallback entirely. The strict roster
+is authoritative in match; the lobby does not need ESP.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a fallback that duplicates the whole pipeline is a latency
+multiplier; prefer a cheaper signal or none.
