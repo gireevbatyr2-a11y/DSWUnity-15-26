@@ -216,14 +216,6 @@ void SilentForceWrite(Vector3 dir) {
         SilentWriteDir(fresh, dir);
     }
 
-    // Some OB55 builds keep the shot-consuming object in the auxiliary slot.
-    // Writing both slots is harmless (the donor's kWriteAltAimInfo experiment)
-    // and covers the case where the primary slot is only a visual mirror.
-    uint64_t alt = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
-    if (isValidPtr(alt) && alt != aimingInfo && alt != fresh) {
-        SilentWriteDir(alt, dir);
-    }
-
     static std::atomic<uint64_t> lastAimQLogMs{0};
     uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -690,9 +682,8 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     Vector3 dir = SilentAimVelocity(snap, target);
     float dirLen = Vector3::Magnitude(dir);
     if (dirLen > 1e-4f) {
-        // Minhduchehe writes a normalized direction; the game reuses +0x40 as a
-        // unit ray. Two writes per tick is enough (32 polluted non-fire paths).
-        dir.x /= dirLen; dir.y /= dirLen; dir.z /= dirLen;
+        // Donor writes the unnormalized ray: the engine uses the vector length
+        // for the spread cone, and normalizing it made every shot scatter.
         int burst = inFireWindow ? 4 : 2;
         for (int i = 0; i < burst; i++) SilentWriteDir(info, dir);
     }

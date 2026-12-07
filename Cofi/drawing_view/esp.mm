@@ -398,7 +398,9 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         static double sLosLastVisibleMs = 0.0;
         if (silentTarget != 0) {
             double nowMs = CFAbsoluteTimeGetCurrent() * 1000.0;
-            if (IsPlayerAvatarRendered(silentTarget)) {
+            BOOL targetLoaded = IsPlayerAvatarRendered(silentTarget) ||
+                (silentData && silentData.umaBoneData.length > 0);
+            if (targetLoaded) {
                 sLosTarget = silentTarget;
                 sLosLastVisibleMs = nowMs;
             } else if (silentTarget == sLosTarget &&
@@ -421,11 +423,19 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     for (NSInteger i = 0; i < playerCount && drawCount < ESP_MAX_DRAW_PLAYERS; i++) {
         ESPPlayerData *p = snapshot.players[i];
         if (p.pawn == 0 || p.isKnocked) continue;
-        // Actors the game has not streamed a UMA avatar for still have valid
-        // root/head transforms, so they render as floating ghost boxes. The
-        // strict PVS field no longer filters them on 20G75; the avatar-visible
-        // chain is the proven gate.
-        if (hideUnloaded && !IsPlayerAvatarRendered(p.pawn)) continue;
+        // Ghosts have valid root/head but no streamed UMA skeleton. Gate on
+        // bone availability instead of UmaAvatar.IsVisible: a real, visible
+        // enemy can report IsVisible=0 while its bones are perfectly valid
+        // (the same false negative that made silent skip that target).
+        BOOL hasBones = NO;
+        if (p.umaBoneData.length == sizeof(Vector3) * 21 &&
+            p.umaBoneValid.length == 21) {
+            const uint8_t *mask = (const uint8_t *)p.umaBoneValid.bytes;
+            for (int b = 0; b < 21; b++) {
+                if (mask[b]) { hasBones = YES; break; }
+            }
+        }
+        if (hideUnloaded && !hasBones) continue;
 
         Vector3 w2sHead = WorldToScreen(p.headWorld, matrix, matrixLayout,
                                         screenWidth, screenHeight);
