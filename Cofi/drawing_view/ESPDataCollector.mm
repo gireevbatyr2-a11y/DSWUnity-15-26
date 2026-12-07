@@ -484,7 +484,9 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 track->visibleFrames = IncrementSaturated(track->visibleFrames);
                 track->hiddenFrames = 0;
                 int requiredVisibleFrames = isAirborne ? 1 : 2;
-                if (track->stableFrames == 0 && track->visibleFrames < requiredVisibleFrames) {
+                if (!_ignoreVisibility &&
+                    track->stableFrames == 0 &&
+                    track->visibleFrames < requiredVisibleFrames) {
                     continue;
                 }
             }

@@ -16,6 +16,10 @@
 static const NSInteger kProjectedTrackCapacity = ESP_MAX_DRAW_PLAYERS * 2;
 static const uint64_t kProjectedBoxGraceFrames = 2;
 
+static int gEspLastRosterEnemies = 0;
+
+int esp_last_roster_enemy_count(void) { return gEspLastRosterEnemies; }
+
 typedef struct {
     uint64_t pawn;
     CGRect box;
@@ -265,6 +269,16 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;
+    // 20G75 reports the model/PVS field as 0xFFFFFFFB for every actor, so the
+    // strict gate can reject the whole roster even in a live match. Fall back
+    // to the visibility-bypassed pass so ESP/aim keep a roster; the silent
+    // path below reuses the same snapshot.
+    if (snapshot.enemyCount == 0 && snapshot.players.count == 0) {
+        ESPFrameSnapshot *raw = [_collector collectFrame:overlaySize
+                                        ignoreVisibility:YES];
+        if (raw.isValid && raw.enemyCount > 0) snapshot = raw;
+    }
+    gEspLastRosterEnemies = snapshot.enemyCount;
     {
         static uint64_t sRosterLogMs = 0;
         uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
@@ -281,14 +295,8 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         // only depends on the preference mirror.
         [_aimEngine syncPreferences];
         packet->count = 0;
-        uint64_t silentFallback = 0;
-        if (FeatureSilentAimEnabled()) {
-            // Re-collect without the model/PVS gate so silent still has a
-            // target behind cover; drawing keeps the strict snapshot.
-            ESPFrameSnapshot *raw = [_collector collectFrame:overlaySize
-                                            ignoreVisibility:YES];
-            silentFallback = SelectSilentTargetRaw(raw);
-        }
+        uint64_t silentFallback = FeatureSilentAimEnabled()
+            ? SelectSilentTargetRaw(snapshot) : 0;
         FeatureTick(snapshot.localPlayer, silentFallback);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
         packet->fovRadius = [_aimEngine fovRadius];

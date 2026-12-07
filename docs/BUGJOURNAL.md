@@ -642,3 +642,32 @@ the lobby — zero enemies and a failed camera projection).
 **Lesson:** a silent-aim path must never depend on the ESP draw/projection
 pipeline. Target selection needs its own roster path and must survive an empty
 visible roster.
+
+## BUG-039 — ESP/aim dead on 20G75: every actor rejected by model/PVS (2026-12-07 03:46)
+
+**Manifest:** `chain-20261207-034631.log`. `[ESP] roster enemies=0 players=0
+status=Waiting for player positions [VIS A50 R5/U0 V0xFFFFFFFB I1 M0]` for the
+whole session; `count=0` on every tick. Speed/teleport/backjump worked.
+
+**Root cause:** the collector's model/PVS gate read `0xFFFFFFFB` for every
+actor and rejected all 5 (the lobby roster). The strict gate is correct for
+drawing, but on 20G75 the field is not a reliable visibility bit — the same
+value appears for visible and hidden actors. With the whole roster rejected,
+ESP and aim had nothing to draw/steer, while the local-player features
+(speed/teleport) do not need the roster and kept working.
+
+**Fix (fix23m):**
+- If the strict pass yields zero players, `buildDrawPacket` re-runs the
+  collector with `ignoreVisibility:YES` and uses that snapshot for ESP and
+  aim. The track cache is saved/restored, so the strict pass is unchanged.
+- The raw admission gate no longer requires two visible frames when
+  `ignoreVisibility` is set (the restore would otherwise reset the counter
+  every frame and admit nobody).
+- Stream tile shows `Waiting` instead of `Retrying` while the roster is empty.
+
+**Status:** FIXED-UNVERIFIED (needs a **match** run — the 03:46 log is the
+lobby, 5 actors).
+
+**Lesson:** never let a single model/PVS field decide the whole roster on a
+build where that field is unverified. Fall back to a visibility-bypassed
+roster for the features that do not draw.

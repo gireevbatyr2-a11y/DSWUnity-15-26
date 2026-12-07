@@ -785,6 +785,7 @@ static void DSAttachPulse(UIView *view) {
         default: // Packet stream
             if ([self ds_isActivating]) { status = @"Syncing"; color = UIAccent(); }
             else if (_espActive && _consecutivePacketFailures == 0) { status = @"Live"; color = DSLiveColor(); }
+            else if (_espActive && esp_last_roster_enemy_count() == 0) { status = @"Waiting"; color = DSWarnColor(); }
             else if (_espActive) { status = @"Retrying"; color = DSWarnColor(); }
             else { status = @"Idle"; color = UIColor.secondaryLabelColor; }
             break;
