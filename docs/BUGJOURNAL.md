@@ -1169,3 +1169,32 @@ allowance of 10.00 seconds`, 34% CPU. `chain-20261207-211125.log`:
 
 **Status:** FIXED-UNVERIFIED (log cap + child spawn); projection root cause
 needs the new diagnostic line from a device run.
+
+## BUG-063 — 93k log lines in 22 s; HUD child EPERM; no hosting entitlement (2026-12-07 21:34)
+
+**Manifest:** `chain-20261207-213422.log` (8.4 MB, cap working): 93,117 of
+93,265 lines were `[SILENT] info off=…`; `[HUDChild] posix_spawn failed err=1`
+(EPERM); `[ESP] projection FAIL camera=0x144bfaa20 alt=0x0 … samples=1`.
+
+**Root causes:**
+1. `ResolveAimInfo` compared both slots against one `g_lastStartProbe`. Each
+   call stored the chosen slot's start, so the other slot always looked
+   "changed" and the choice flipped every tick, logging on every flip.
+2. `posix_spawn` of our own binary returns EPERM: the app was signed without
+   `com.apple.private.security.no-sandbox` / `persona-mgmt`.
+3. The window was registered but not hosted over other apps: the registrar
+   needs `com.apple.springboard.accessibility-window-hosting`
+   (donor `valorant-tipa 权限/Entitlements.plist`).
+
+**Fix (fix27):**
+- Per-slot start tracking + 300 ms hysteresis; log only on switch or every
+  15 s. Session log cap lowered to 2 MB.
+- Entitlements now carry the donor set: accessibility-window-hosting,
+  no-sandbox, persona-mgmt, QuartzCore.displayable-context, backboard.client,
+  memorystatus.
+- `posix_spawn` retries: plain → persona 99 → persona 99 + root uid/gid.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** entitlements decide hosting as much as code does; and never
+compare two independent sources against one shared "last value".
