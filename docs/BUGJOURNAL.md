@@ -671,3 +671,27 @@ lobby, 5 actors).
 **Lesson:** never let a single model/PVS field decide the whole roster on a
 build where that field is unverified. Fall back to a visibility-bypassed
 roster for the features that do not draw.
+
+## BUG-040 — zero dictionary entries on 20G75 (2026-12-07 09:24)
+
+**Manifest:** `chain-20261207-092418.log`. Every roster line was
+`status=Waiting for player positions` **without** the `[VIS ...]` tag, i.e.
+`visibilityRejectedCount == 0` and `visibilityUnknownCount == 0`: the
+dictionary loop never reached the visibility block for a single entry.
+`local=0x14a58d000`, module base and match object were valid.
+
+**Root cause (open):** either the match dictionary is empty (`n=0`, lobby or
+still loading) or every entry is dropped earlier — hash, pawn, class, team,
+short-id or lifecycle gate. The old status did not say which.
+
+**Fix (fix23n):** the status now carries the full gate census:
+`[D n=<count> cap=<capacity> h=<hash> p=<pawn> c=<class> t=<team> i=<id>
+lc=<lifecycle> kn=<knock> av=<avatar>]`. Also fixed the provider init zero
+(the fix23m anchor matched a `printf` that the file does not contain — the
+line is `log_user`), and `FeatureTick` prints
+`[extmod] FreeFire counters=[...]` every 2 s even with no writes.
+
+**Status:** OPEN — needs the fix23n `[D ...]` line from a **match**.
+
+**Lesson:** a status message must name the gate that rejected the entry, not
+just "waiting".
