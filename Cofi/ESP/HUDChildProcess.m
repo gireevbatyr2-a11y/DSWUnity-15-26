@@ -13,6 +13,8 @@
 
 extern char **environ;
 int posix_spawnattr_set_persona_np(const posix_spawnattr_t *attr, uid_t persona, uint32_t flags);
+int posix_spawnattr_set_persona_uid_np(const posix_spawnattr_t *attr, uid_t uid);
+int posix_spawnattr_set_persona_gid_np(const posix_spawnattr_t *attr, gid_t gid);
 
 static int gShmFd = -1;
 static ESPDrawPacket *gShmPacket = NULL;
@@ -56,15 +58,28 @@ BOOL blacks_hud_spawn(void)
     char *exe = calloc(1, len);
     if (_NSGetExecutablePath(exe, &len) != 0) { free(exe); return NO; }
 
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    posix_spawnattr_set_persona_np(&attr, 99, 1);
-    posix_spawnattr_setpgroup(&attr, 0);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-
     const char *argv[] = { exe, "--hud-child", NULL };
-    int err = posix_spawn(&gHudPid, exe, NULL, &attr, (char *const *)argv, environ);
-    posix_spawnattr_destroy(&attr);
+    int err = -1;
+
+    // Persona 99 + root uid/gid is the donor recipe; a plain spawn is the
+    // fallback when persona attributes are rejected (EPERM).
+    for (int attempt = 0; attempt < 3 && err != 0; attempt++) {
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+        posix_spawnattr_setpgroup(&attr, 0);
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+        if (attempt == 1) {
+            posix_spawnattr_set_persona_np(&attr, 99, 1);
+        } else if (attempt == 2) {
+            posix_spawnattr_set_persona_np(&attr, 99, 1);
+            posix_spawnattr_set_persona_uid_np(&attr, 0);
+            posix_spawnattr_set_persona_gid_np(&attr, 0);
+        }
+        err = posix_spawn(&gHudPid, exe, NULL, &attr, (char *const *)argv, environ);
+        posix_spawnattr_destroy(&attr);
+        if (err == 0) log_user("[HUDChild] spawn attempt %d ok\n", attempt);
+        else log_user("[HUDChild] spawn attempt %d err=%d\n", attempt, err);
+    }
     free(exe);
     if (err != 0) {
         gHudPid = 0;

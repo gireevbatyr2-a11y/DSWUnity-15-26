@@ -65,7 +65,7 @@ static int log_skip_timestamp = 0;
 // Repeat collapsing + size cap: a busy ESP session used to grow the session
 // file to ~100 MB, and the per-line fflush on the caller's thread starved the
 // main thread until the scene-update watchdog killed the app.
-#define LOG_FILE_MAX_BYTES (8L * 1024L * 1024L)
+#define LOG_FILE_MAX_BYTES (2L * 1024L * 1024L)
 static char log_last_raw[LOG_LINE_SIZE];
 static int log_repeat_count = 0;
 static long log_file_bytes = 0;

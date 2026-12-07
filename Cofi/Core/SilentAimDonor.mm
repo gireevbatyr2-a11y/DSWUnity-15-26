@@ -305,46 +305,62 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
 }
 
 static uint64_t g_infoOffset = 0;
-static Vector3 g_lastStartProbe = {};
+static Vector3 g_slotStart[2] = {};
+static uint64_t g_slotChangeMs[2] = {0, 0};
 static uint64_t g_lastProbeLogMs = 0;
 
 static inline float VecLen(const Vector3& v) {
     return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
-// The primary slot is 0xE50; 0xE58 is the alt. Which one the engine updates
-// depends on the game build, so pick the one whose start vector is live
-// (changed since the previous poll) instead of hardcoding.
+// Both aim-info slots (0xE50 primary, 0xE58 alt) are live objects on most
+// builds; which one the engine consumes depends on the game build and on the
+// aim mode. Track each slot's start vector separately and keep the slot that
+// changed most recently, with hysteresis so the choice does not flip per tick.
 static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
     const uint64_t offsets[2] = { GameOffsets::PlayerLastAimInfo,
                                   GameOffsets::PlayerLastAimInfoAlt };
-    uint64_t best = 0;
-    uint64_t bestOff = 0;
-    Vector3 bestStart = {};
-    bool bestLive = false;
+    uint64_t now = NowMs();
+    uint64_t info[2] = {0, 0};
+    bool usable[2] = {false, false};
+    Vector3 startOf[2] = {};
     for (int i = 0; i < 2; i++) {
-        uint64_t info = ReadAddr<uint64_t>(localPawn + offsets[i]);
-        if (!validPtr(info)) continue;
-        Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-        bool stValid = validVec(st) && VecLen(st) > 1.0f;
-        bool live = stValid && VecLen(g_lastStartProbe) > 1.0f &&
-                    (fabsf(st.x - g_lastStartProbe.x) + fabsf(st.y - g_lastStartProbe.y) +
-                     fabsf(st.z - g_lastStartProbe.z)) > 0.01f;
-        if (!best || (live && !bestLive) || (live == bestLive && stValid && !VecLen(bestStart))) {
-            best = info; bestOff = offsets[i]; bestStart = st; bestLive = live;
+        info[i] = ReadAddr<uint64_t>(localPawn + offsets[i]);
+        if (!validPtr(info[i])) continue;
+        Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        usable[i] = true;
+        startOf[i] = st;
+        float d = fabsf(st.x - g_slotStart[i].x) + fabsf(st.y - g_slotStart[i].y) +
+                  fabsf(st.z - g_slotStart[i].z);
+        if (d > 0.01f) {
+            g_slotStart[i] = st;
+            g_slotChangeMs[i] = now;
         }
     }
-    if (!best) return 0;
-    if (VecLen(bestStart) > 1.0f) g_lastStartProbe = bestStart;
-    uint64_t now = NowMs();
-    if (g_infoOffset != bestOff || now - g_lastProbeLogMs > 5000) {
-        g_infoOffset = bestOff;
-        g_lastProbeLogMs = now;
-        log_user("[SILENT] info off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f) live=%d\n",
-                 (unsigned long long)bestOff, (unsigned long long)best,
-                 bestStart.x, bestStart.y, bestStart.z, bestLive ? 1 : 0);
+    int chosen = (g_infoOffset == offsets[1]) ? 1 : 0;
+    if (!usable[chosen] && usable[1 - chosen]) chosen = 1 - chosen;
+    else if (usable[1 - chosen] && now - g_slotChangeMs[chosen] > 300 &&
+             now - g_slotChangeMs[1 - chosen] <= 300) chosen = 1 - chosen;
+
+    if (!usable[chosen]) {
+        if (g_infoOffset != 0 && now - g_lastProbeLogMs > 15000) {
+            g_lastProbeLogMs = now;
+            log_user("[SILENT] no usable aim-info slot (0x%llx/0x%llx)\n",
+                     (unsigned long long)offsets[0], (unsigned long long)offsets[1]);
+        }
+        return 0;
     }
-    return best;
+    bool switched = (g_infoOffset != offsets[chosen]);
+    g_infoOffset = offsets[chosen];
+    if (switched || now - g_lastProbeLogMs > 15000) {
+        g_lastProbeLogMs = now;
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f)%s\n",
+                 (unsigned long long)g_infoOffset, (unsigned long long)info[chosen],
+                 startOf[chosen].x, startOf[chosen].y, startOf[chosen].z,
+                 switched ? " (switched)" : "");
+    }
+    return info[chosen];
 }
 
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
