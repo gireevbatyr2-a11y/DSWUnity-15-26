@@ -95,3 +95,12 @@ silent aim distorts. fix41 caps them at 80% / 30% per trigger pull.
 * Hide the external process: the game cannot enumerate other apps on iOS, and a
   data-only kernel exploit leaves no syscall trace in the game's own process.
   The remaining exposure is statistical, not forensic.
+
+## 2026-12-08 — extmod counters removed
+
+The `vm_extmod_statistics` watch/zero machinery is gone (`cofi_extmod_resolve`,
+`cofi_extmod_zero_for_task`, `cofi_extmod_watch_task`, `cofi_extmod_log_watch`
+and every call site). Zeroing a monotonic counter is itself a tamper signal, and
+the watch was one kernel read plus a log line per tick on the UI thread. Since
+the external never takes a task port and never calls `vm_read`/`vm_write`, the
+counters stay at zero by construction, so there is nothing left to manage.
