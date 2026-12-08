@@ -180,6 +180,16 @@ void blacks_hud_stop(void)
     if (gShmFd >= 0) { close(gShmFd); gShmFd = -1; }
 }
 
+static void hud_child_diag(const char *fmt, ...) {
+    FILE *f = fopen("/var/tmp/blacks_hud_child.log", "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fclose(f);
+}
+
 #pragma mark - Child
 
 @interface HUDChildAppDelegate : UIResponder <UIApplicationDelegate>
@@ -226,12 +236,15 @@ void blacks_hud_stop(void)
         log_user("[HUDChild] event fetcher failed: %s\n", e.reason.UTF8String);
     }
     esp_draw_overlay_set_hud_child_mode(YES);
-    esp_draw_overlay_disable_direct_host();
     log_user("[HUDChild] launched, overlay init\n");
     int rc = esp_draw_overlay_initialize_in_session();
     log_user("[HUDChild] overlay init rc=%d ctx=%u app=%d\n", rc,
              esp_draw_overlay_context_id(),
              [UIApplication sharedApplication].applicationState);
+    hud_child_diag("overlay rc=%d ctx=%u scenes=%lu state=%d\n", rc,
+                   esp_draw_overlay_context_id(),
+                   (unsigned long)[UIApplication sharedApplication].connectedScenes.count,
+                   (int)[UIApplication sharedApplication].applicationState);
     dispatch_queue_t q = dispatch_queue_create("blacks.hud.child", DISPATCH_QUEUE_SERIAL);
     self.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
     dispatch_source_set_timer(self.timer, dispatch_time(DISPATCH_TIME_NOW, 0),
@@ -315,6 +328,14 @@ void blacks_hud_stop(void)
 
 int blacks_hud_child_main(int argc, char *argv[])
 {
+    // Diagnostics that survive a failed log attach: the child runs as another
+    // user, so the parent's Documents file may be unreachable.
+    FILE *diag = fopen("/var/tmp/blacks_hud_child.log", "a");
+    if (diag) {
+        fprintf(diag, "child start pid=%d ppid=%d shm=%s\n", getpid(), getppid(),
+                getenv("BLACKS_HUD_SHM") ? getenv("BLACKS_HUD_SHM") : "(unset)");
+        fclose(diag);
+    }
     return UIApplicationMain(argc, argv, nil,
                              NSStringFromClass([HUDChildAppDelegate class]));
 }

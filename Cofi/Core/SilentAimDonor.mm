@@ -384,10 +384,24 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    // Donor behaviour: write exactly one aim-info object. Writing both the
-    // primary and the alternate slot makes the engine pick a stale one.
-    uint64_t info = ResolveAimInfo(localPawn);
-    if (!validPtr(info)) info = g_aimPtr.load(std::memory_order_acquire);
+    // The aim-info objects come from an ObjectPool, so a cached pointer can be
+    // recycled for another weapon or player. Re-read the pointer from the slot
+    // that was chosen last time and only fall back to a full probe when that
+    // slot went away.
+    static int sSlot = -1;
+    uint64_t info = 0;
+    if (sSlot >= 0 && sSlot < GameOffsets::PlayerAimInfoSlotCount)
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[sSlot]);
+    if (!validPtr(info)) {
+        info = ResolveAimInfo(localPawn);
+        sSlot = -1;
+        for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+            if (ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]) == info) {
+                sSlot = i;
+                break;
+            }
+        }
+    }
     if (!validPtr(info)) return 0;
     g_aimPtr.store(info, std::memory_order_release);
     return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
