@@ -559,3 +559,14 @@ a tamper signal.
   panics the kernel a minute later with a zone mismatch (BUG-086).
 - Build artifacts are `<name>.ipa` plus `<name>.zip`, where the zip holds
   `<name>/<name>.ipa`. `IPA_NAME` selects both.
+
+## 2026-12-08 fix31 rule (slice subtype decides the program)
+
+- The arm64e slice must carry `cpusubtype 0x80000002`
+  (ARM64E | CPU_SUBTYPE_PTRAUTH_ABI_VERSION_1) in **both** the fat arch entry
+  and the inner Mach-O header. `ld64.lld` 11 writes plain `2`; dyld then runs
+  the arm64 slice, `__arm64e__` is undefined, `__xpaci` becomes identity and
+  every PAC'd kernel pointer is rejected (BUG-087). `scripts/fix-arm64e-subtype.py`
+  stamps it after lipo; `verify-ipa.py` enforces it.
+- Any build-system change that alters the toolchain must be diffed against an
+  Xcode-built IPA at the fat-header level, not just at the symbol level.

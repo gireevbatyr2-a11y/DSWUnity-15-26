@@ -1548,3 +1548,47 @@ that the filters could not be parked so the next log says why a panic followed.
 **Lesson:** a failure path is not "done" when it returns an error — if the
 exploit has already written to kernel memory, the abort must undo that write.
 Check every `return -1` that sits after the first corruption.
+
+## BUG-087 — exploit stopped working after the build moved to Linux (arm64 slice ran instead of arm64e)
+
+**Manifest:** the iOS 15/16 chain gets kernel r/w, then dies at
+`[-] proto walk produced a non-kernel pointer` → `Kernel exploit failed: -1`.
+The same code from the Xcode-built IPA worked on the same phone.
+
+**Evidence:** the same read, two builds:
+
+```
+macOS build (fix23w): pr_input=0xfffffff014ed28bc   -> kernel_base 0xfffffff013dcc000
+Linux build (fix29/30): pr_input=0x5bf768f014d628bc -> rejected
+                        pr_input=0x23fb56f014ed28bc -> rejected
+```
+
+`0x5bf768f014d628bc` is `0xfffffff014d628bc` with a 24-bit PAC signature in
+bits [63:40]: the read is correct, the strip is missing. `kx_xpaci` strips via
+`__xpaci`, and `kexploit_opa334.m` compiles that as `#define __xpaci(x) x`
+when `__arm64e__` is undefined.
+
+Why it was undefined: the fat headers.
+
+```
+fix23w  app: arm64e slice cpusubtype 0x80000002 (PTRAUTH_ABI_VERSION_1)
+fix30   app: arm64e slice cpusubtype 0x00000002
+```
+
+`ld64.lld` 11 (theos toolchain) writes plain 2 and even warns "object file
+/tmp/... was built with an incompatible arm64e ABI compiler". Without the ABI
+flag dyld refuses the arm64e slice and runs the arm64 one, so `__arm64e__` is
+undefined, `__xpaci` becomes identity, and every PAC'd kernel pointer is
+rejected. Xcode's ld64 stamps 0x80000002, which is why the macOS build worked.
+
+**Fix (fix31):** `scripts/fix-arm64e-subtype.py` stamps 0x80000002 in the fat
+arch entry *and* the inner Mach-O header right after lipo (before ldid signs,
+since the header is signed). `verify-ipa.py` fails the build when an arm64e
+slice lacks the flag.
+
+**Status:** FIXED-UNVERIFIED (needs a device run).
+
+**Lesson:** the fat header decides which slice runs. A slice with cpusubtype 2
+instead of 0x80000002 is a silently different program — `__arm64e__` code
+disappears and nothing else warns you. Compare slice subtypes against an
+Xcode-built IPA whenever behaviour changes after a build-system change.

@@ -1324,6 +1324,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix28 — `releases/BlackSword-2026-12-08-fix28.ipa` (CI run 48160040899) | arm64 `5F0EA4E8-F11C-3332-8E04-5D18024EDFEC` / arm64e `6F4F1A40-52C6-303F-82B4-1F5D9EEC3B81` — **current**: Linux build is the default path (arm64+arm64e in ~40 s, IPA verified in CI) |
 | fix29 — `releases/BlackSword-2026-12-08-fix29.ipa` (CI run 48161429170) | arm64 `85E85CB6-05A3-38F2-BB09-9C09FF53D8E5` / arm64e `824DBCF6-9803-3F6A-9CC8-3552E3C4AFB8` — **current**: silent aim corrects every shot again (fix26 dice removed) |
 | fix30 — `releases/BlackSword-2026-12-08-fix30.ipa` (+ `.zip`) (CI run 48166322041) | arm64 `E4684F6E-264E-3276-AE0B-BF5A051F2628` / arm64e `C767EFBA-3BBE-3A5A-9AC9-6685C9015A52` — **current**: app icon restored in the bundle, exploit abort parks the icmp6 filters (no more post-failure panic), artifacts carry the IPA and a zip of the folder holding it |
+| fix31 — `releases/BlackSword-2026-12-08-fix31.ipa` (+ `.zip`) (CI run 48168447496) | arm64 `E4684F6E-264E-3276-AE0B-BF5A051F2628` / arm64e `C767EFBA-3BBE-3A5A-9AC9-6685C9015A52` — **current**: arm64e slice carries CPU_SUBTYPE_PTRAUTH_ABI_VERSION_1 again, so the app really runs its arm64e code and `__xpaci` strips kernel pointers (BUG-087) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
