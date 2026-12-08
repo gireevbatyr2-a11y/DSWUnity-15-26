@@ -1476,3 +1476,75 @@ from a cold cache.
 
 **Lesson:** a build nobody verifies is not a build. The verification script is
 the contract; run it locally before pushing, not only in CI.
+
+## BUG-085 — no app icon on the home screen (fix29 build)
+
+**Manifest:** the app installs and runs, but iOS draws a blank icon.
+
+**Evidence:** the Linux bundle contained `Assets.car` only. The macOS bundle
+(fix23w) contains, besides `Assets.car`, `AppIcon60x60@2x.png`,
+`AppIcon76x76@2x~ipad.png`, `BlackSword-Classic@2x/@3x.png`, two preview PNGs
+and `PkgInfo`; its Info.plist has
+
+```
+CFBundleIcons.CFBundlePrimaryIcon = { CFBundleIconFiles = [AppIcon60x60];
+                                      CFBundleIconName  = AppIcon }
+```
+
+The source `Cofi/Info.plist` never had `CFBundlePrimaryIcon` (actool injects it
+on macOS), and nothing copied the loose PNGs, so `CFBundleIconFiles` pointed at
+files that did not exist.
+
+**Fix (fix30):** `CFBundlePrimaryIcon` added for iPhone and iPad in the source
+plist; `scripts/linux-build.sh` copies the icon PNGs under the names actool
+uses, plus the Classic alternate, the previews and `PkgInfo`; `verify-ipa.py`
+now fails when the primary icon key is missing or names a file the bundle does
+not contain.
+
+**Status:** FIXED-UNVERIFIED (needs a device install).
+
+**Lesson:** `Assets.car` is not the icon. The icon the springboard draws is a
+loose PNG named by `CFBundleIconFiles`, and the asset catalog is only the
+source actool reads at build time.
+
+## BUG-086 — kernel panic a minute after "Kernel exploit failed"
+
+**Manifest:** launch on 16.6 (20G75) → exploit fails → about a minute later the
+device panics; bug_type 210.
+
+**Evidence:** `panic-full-2026-12-09-001648.000.ips`:
+
+```
+panic(cpu 2 caller 0xfffffff015253950): 0xffffffdf02c3c550 not in the expected
+zone data.kalloc.32[33], but found in kalloc.type3.1024[288] @zalloc.c:790
+```
+
+and `chain-20261209-001550.log`:
+
+```
+[+] target corrupted: 0xffffffdf02c3c550
+[-] proto walk produced a non-kernel pointer
+[WARN] Kernel base discovery failed on iOS 15/16 proto walk.
+[ESP] Kernel exploit failed: -1
+```
+
+Same address, 58 seconds apart.
+
+**Root cause:** the exploit corrupts both sockets' `icmp6_filter` pointers to
+aim into the rw pcb (a `kalloc.type3.1024` object). `kexploit_terminal_cleanup`
+knows how to park them (fix15), but the proto-walk abort `return -1`-ed without
+calling it. The process then kept two fds whose kernel-side filter pointer
+belonged to another zone; when the app died the kernel freed that pointer
+through `data.kalloc.32` and the zone allocator panicked. Nothing to do with
+PPL/PAC — this is our own dangling pointer.
+
+**Fix (fix30):** `kexploit_abort_restore()` is called on every abort after the
+corruption (no early r/w, proto walk, base search). It parks both filters via
+`kexploit_terminal_cleanup()` when r/w still works and, when it does not, logs
+that the filters could not be parked so the next log says why a panic followed.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a failure path is not "done" when it returns an error — if the
+exploit has already written to kernel memory, the abort must undo that write.
+Check every `return -1` that sits after the first corruption.

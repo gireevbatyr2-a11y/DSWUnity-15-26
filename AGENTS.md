@@ -546,3 +546,16 @@ FreeFire's `vm_extmod_statistics` every 2 s; device logs show
 task port, `vm_read` or `vm_write` is ever taken. A counter that only ever
 reads zero is stronger evidence than a counter we reset — a decrease is itself
 a tamper signal.
+
+## 2026-12-08 fix30 rules (icon + abort hygiene)
+
+- The app icon lives in two places: `Assets.car` (the catalog) and loose PNGs
+  named by `Info.plist`'s `CFBundleIcons/CFBundlePrimaryIcon/CFBundleIconFiles`
+  (`AppIcon60x60@2x.png`, `AppIcon76x76@2x~ipad.png`). A bundle with only
+  `Assets.car` shows a blank icon (BUG-085). `scripts/linux-build.sh` copies
+  both; `verify-ipa.py` fails without them.
+- Any `return -1` after the icmp6_filter corruption must call
+  `kexploit_abort_restore()` first. Leaving the corrupted pointers live is what
+  panics the kernel a minute later with a zone mismatch (BUG-086).
+- Build artifacts are `<name>.ipa` plus `<name>.zip`, where the zip holds
+  `<name>/<name>.ipa`. `IPA_NAME` selects both.
