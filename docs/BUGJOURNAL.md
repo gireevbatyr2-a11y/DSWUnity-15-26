@@ -1373,3 +1373,28 @@ and fires only on `ESRCH`; every sibling process named `BlackSword` is killed
 at spawn.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-071 — child runs but its window has no context; silent writes into a recycled pool object (2026-12-08 09:29)
+
+**Manifest:** `chain-20261208-092940.log`:
+`[HUDChild] pid=9365 state=2 ctx=0 frames=156846` (child healthy, drawing
+packets, but `ctx=0`), no second `[ESPOverlay] setup` line from the child, and
+`[SILENT] donor … start=(0.00,0.00,0.00)` with writes climbing while nothing
+bends in game.
+
+**Root causes:**
+1. The child was started with `esp_draw_overlay_disable_direct_host()`, so the
+   window it created was never registered with SpringBoard — the window server
+   gave it no context (`ctx=0`) and nothing could composite over the game.
+2. `ForceWrite` trusted a cached `g_aimPtr`. `CGKJLKPMGDJ` derives from
+   `ObjectPoolCallbackBase`, so a released object is handed to another weapon
+   or player and the cache points at unrelated state.
+3. The child's own log never reached the chain file (its user cannot write the
+   parent's Documents file), which is why the overlay failures were invisible.
+
+**Fix (fix36):** the child registers its own window with
+`SBSAccessibilityWindowHostingController`; `ForceWrite` re-reads the pointer
+from the chosen Player slot on every call; the child appends
+`/var/tmp/blacks_hud_child.log` with its init result and scene count.
+
+**Status:** FIXED-UNVERIFIED.
