@@ -1,10 +1,11 @@
-// scripts/xpcshim/xpc/xpc.h — minimal XPC API shim for Linux builds.
+// scripts/xpcshim/xpc.h — XPC declarations for Linux builds.
 //
-// The theos iPhoneOS SDKs ship no XPC headers, but XPF (Cofi/XPF/src/xpf.c)
-// and the app-side patchfinder only use a tiny dictionary surface:
-// create_empty / set_uint64 / apply / get_type / release. This shim backs
-// those with CoreFoundation dictionaries. macOS CI links the real libxpc
-// and never compiles this shim.
+// The theos iPhoneOS SDKs ship no XPC headers or stubs, but XPF
+// (Cofi/XPF/src/xpf.c) and the app-side patchfinder only use a tiny dictionary
+// surface: create_empty / set_uint64 / apply / get_type / release.
+// xpc_shim.m forwards those to the real libxpc through dlopen/dlsym, so the
+// objects are the same ones XPF creates. macOS CI links the real libxpc and
+// never compiles the shim.
 //
 // NOTE: -I scripts/xpcshim must come before the sysroot in the Linux
 // build script so this header shadows nothing on macOS.
@@ -32,6 +33,7 @@ xpc_object_t xpc_dictionary_create_empty(void);
 void xpc_dictionary_set_uint64(xpc_object_t dict, const char *key, uint64_t value);
 void xpc_dictionary_apply(xpc_object_t dict, bool (^applier)(const char *key, xpc_object_t value));
 xpc_type_t xpc_get_type(xpc_object_t object);
+bool xpc_object_is_uint64(xpc_object_t object);
 uint64_t xpc_dictionary_get_uint64(xpc_object_t dict, const char *key);
 uint64_t xpc_uint64_get_value(xpc_object_t object);
 void xpc_release(xpc_object_t object);

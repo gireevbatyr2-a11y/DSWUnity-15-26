@@ -228,7 +228,7 @@ int init_xpf(void) {
         xpc_object_t serializedSystemInfo = xpf_construct_offset_dictionary((const char **)sets);
         if (serializedSystemInfo) {
             xpc_dictionary_apply(serializedSystemInfo, ^bool(const char *key, xpc_object_t value) {
-                if (xpc_get_type(value) == XPC_TYPE_UINT64) {
+                if (xpc_object_is_uint64(value)) {
                     printf("0x%016llx <- %s\n", xpc_uint64_get_value(value), key);
                 }
                 return true;

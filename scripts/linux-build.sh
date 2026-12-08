@@ -89,12 +89,16 @@ for ARCH in "${ARCH_LIST[@]}"; do
     -c "$ROOT/scripts/xpcshim/xpc_shim.m" -o "$OUTDIR/xpc_shim.o"
 
   echo "[ld] $ARCH"
+  # Link like Xcode does: every symbol must resolve at link time. A previous
+  # -undefined dynamic_lookup hid a missing C++ runtime, which only showed up
+  # as a std::terminate on the device (BUG-089).
   "$CLANG" -target "$TR" -isysroot "$SDK" \
     -fobjc-link-runtime -dead_strip \
     -framework Foundation -framework UIKit -framework CoreGraphics \
     -framework CoreFoundation -framework QuartzCore -framework AVFAudio \
-    -framework IOSurface \
-    -Wl,-undefined,dynamic_lookup \
+    -framework IOSurface -framework IOKit \
+    -lc++ -lc++abi \
+    -Wl,-undefined,error \
     "$OUTDIR"/*.o "$XPF_DYLIB" \
     -o "$BUILD/BlackSword.$ARCH" || { echo "FATAL: link failed for $ARCH"; exit 1; }
   SLICES+=("$BUILD/BlackSword.$ARCH")
