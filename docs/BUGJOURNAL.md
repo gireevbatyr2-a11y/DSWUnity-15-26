@@ -1348,3 +1348,28 @@ installs the event fetcher from inside the delegate (best effort, logged); the
 layout/score every 5 s and accepts at half the normal threshold.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-070 — app relaunched itself in a loop, child blind to its own parent (2026-12-08 08:15)
+
+**Manifest:** `chain-20261208-081558.log` (8-second session):
+`[HUDChild] spawned pid=9169` then nothing — no `delegate didFinishLaunching`,
+no `pid=9169 state=…` telemetry. The user reported the app reopening itself
+whenever another app was opened.
+
+**Root causes:**
+1. `blacks_hud_spawn` wrote `parentPid` and `logPath` **after** `posix_spawn`,
+   so the child read an empty header: it could not attach to the chain log (its
+   whole log was invisible) and had no parent pid.
+2. The child's revive check was `kill(parentPid, 0) != 0`. `kill` returns EPERM
+   when the parent belongs to another user (persona 99 spawn), which was read as
+   "parent is gone" — the child then relaunched the app every 5 s, pulling it to
+   the foreground over whatever the user had opened.
+3. Stale children from older builds (pid 8626, six hours old) never die because
+   only the pid recorded in the shared header was killed.
+
+**Fix (fix35):** publish `parentPid`/`logPath` before the spawn; the child no
+longer overwrites `parentPid`; auto-relaunch is opt-in (`blacksAutoRelaunch`)
+and fires only on `ESRCH`; every sibling process named `BlackSword` is killed
+at spawn.
+
+**Status:** FIXED-UNVERIFIED.
