@@ -83,14 +83,14 @@ done
   -framework IOSurface \
   -Wl,-undefined,dynamic_lookup \
   "${ldargs[@]}" \
-  "$ROOT/Cofi/XPF/output/ios/libxpf.dylib" \
+  "$XPF_DYLIB" \
   -o "$APP/BlackSword" || { echo "FATAL: link failed"; exit 1; }
 
 # Bundle
 cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
-cp "$ROOT/Cofi/XPF/output/ios/libxpf.dylib" "$APP/libxpf.dylib"
+cp "$XPF_DYLIB" "$APP/libxpf.dylib"
 ldid -S"$ENTITLE" "$APP/BlackSword"
 ldid -S "$APP/libxpf.dylib"
 
