@@ -37,7 +37,7 @@ inline constexpr uint64_t EntityPRIReceivedFirstTime = 0x68ULL;
 inline constexpr uint64_t PlayerPRIDataPool = 0x70ULL;
 inline constexpr uint64_t PlayerIsDead = 0x7CULL;
 inline constexpr uint64_t PlayerUGCStartFiring = 0x259ULL;
-inline constexpr uint64_t PlayerIsPrepareAttack = 0x7D8ULL; // donor Good: fire-window precursor
+inline constexpr uint64_t PlayerIsPrepareAttack = 0x7D8ULL;
 inline constexpr uint64_t PlayerIsInZeppelin = 0x2ECULL;
 inline constexpr uint64_t PlayerLastStartFireTime = 0x37CULL;
 inline constexpr uint64_t PlayerMainCameraTransform = 0x3E8ULL;
@@ -159,6 +159,8 @@ inline constexpr uint64_t FollowCameraFOVOffset = 0x84ULL;
 // All are probed at runtime; the first one with a live +0x4C origin wins.
 inline constexpr uint64_t PlayerHitObjectInfo = 0xDC8ULL;
 inline constexpr uint64_t PlayerHitObjectInfoAlt = 0xDD0ULL;
+// OB55 dump (COW.GamePlay.Player): CGKJLKPMGDJ at 0xE50 and 0xE58, the
+// follow-up bool LastAimingInfoFromWeaponAdjusted at 0xE60.
 inline constexpr uint64_t PlayerLastAimInfo = 0xE50ULL;
 inline constexpr uint64_t PlayerLastAimInfoAlt = 0xE58ULL;
 // The OB55 dump lists nine CGKJLKPMGDJ fields on Player. Which one is live
@@ -170,6 +172,7 @@ inline constexpr uint64_t PlayerAimInfoSlots[] = {
 };
 inline constexpr int PlayerAimInfoSlotCount =
     (int)(sizeof(PlayerAimInfoSlots) / sizeof(PlayerAimInfoSlots[0]));
+// OB55 dump (CGKJLKPMGDJ): Vector3 @0x40, Vector3 @0x4C, int @0x58, float @0x5C.
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
 inline constexpr uint64_t HitInfoScatter = 0x5CULL;

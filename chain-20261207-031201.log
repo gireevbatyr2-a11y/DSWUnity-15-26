@@ -1,0 +1,184 @@
+# BlackSword chain session 2026-12-07 03:12:01
+[03:12:01.985] [KRW] not ready: missing sockets control=-1 rw=-1
+[03:12:01.986] [ESP] Step 1: Running kernel exploit...
+[03:12:01.986] [offsets] applied 20G75 T8101 KC-verified profile
+[03:12:01.987] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[03:12:01.987] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[03:12:01.987] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[03:12:01.987] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[03:12:01.987] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[03:12:01.987] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[03:12:01.987] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[03:12:01.987] [KRW] No cached state — running fresh exploit chain.
+[03:12:01.987] [+] Running on non-A18/M4 device
+[03:12:01.987] [KRW] Racing TCP socket zone allocator...
+[03:12:01.990] [+] readFd: 5
+[03:12:01.990] [+] writeFd: 6
+[03:12:01.990] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[03:12:01.990] [i] process_marker[0]=BlackSword
+[03:12:01.990] [i] totalSearchMappingPagesNum: 0x10000
+[03:12:01.990] [i] searchMappingSize: 0x8000000
+[03:12:01.990] [i] totalSearchMappingSize: 0x40000000
+[03:12:01.990] [i] searchMappingNum: 0x8
+[03:12:01.991] [+] physicalMappingAddress: 0x111f6c000
+[03:12:01.991] [+] pcObject: 40711
+[03:12:01.991] [+] pcAddress: 0x7eac04000
+[03:12:02.000] [KRW] not ready: missing sockets control=-1 rw=-1
+[03:12:02.023] [KRW] not ready: missing sockets control=-1 rw=-1
+[03:12:02.459] [i] socketPortsCount: 22528
+[03:12:02.459] [i] startPcbId: 1714060
+[03:12:02.459] [i] endPcbId: 1759114
+[03:12:02.459] [i] looking in search mapping: 0
+[03:12:06.043] [+] matched PCB via process marker: BlackSword
+[03:12:06.043] [+] pcbStartOffset: 0
+[03:12:06.043] [+] targetInpGencnt: 0x1ac218
+[03:12:06.043] [+] inpListNextPointer: 0xffffffe87493c400
+[03:12:06.043] [+] icmp6Filter: 0xffffffeb24eb3000
+[03:12:06.043] [KRW] restore snapshot unavailable: rw PCB not in OOB window
+[03:12:06.043] [+] Corrupting icmp6filter pointer...
+[03:12:06.057] [+] target corrupted: 0xffffffe87493c550
+[03:12:06.057] [+] Found control_socket at idx: 19782
+[03:12:06.138] [+] pe_v1: post-acquire cleanup complete
+[03:12:06.138] [+] highestSuccessIdx: 500
+[03:12:06.138] [+] successReadCount: 619
+[03:12:06.151] [OK] Kernel memory r/w acquired.
+[03:12:06.151] [+] controlSocketPcb: 0xffffffe874938000
+[03:12:06.151] [+] proto walk: socket=0xffffffeb22c38a18 proto=0xfffffff01ef73cc0 pr_input=0xfffffff01cbe28bc
+[03:12:06.151] [+] searching for kernel Mach-O header from 0xfffffff01cbe0000...
+[03:12:06.152] [+] candidate Mach-O at 0xfffffff01bba0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[03:12:06.152] [+] candidate Mach-O at 0xfffffff01bae4000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[03:12:06.152] [+] candidate Mach-O at 0xfffffff01badc000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[03:12:06.152] [+] found MH_FILESET header at 0xfffffff01badc000
+[03:12:06.152] [+] kernel_base:  0xfffffff01badc000
+[03:12:06.152] [+] kernel_slide: 0x14ad8000
+[03:12:06.152] [OK] Kernel mapped at 0xfffffff01badc000 (slide +0x14ad8000).
+[03:12:06.152] early_kread64(0xfffffff01badc000) -> 0x100000cfeedfacf
+[03:12:06.152] win??
+[03:12:07.157] [ESP] Kernel r/w established, slide=0x14ad8000
+[03:12:07.227] [kc] direct copy succeeded (sandbox-free)
+[03:12:07.284] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[03:12:07.284] Kernel base: 0xfffffff007004000
+[03:12:07.284] Kernel entry: 0xfffffff007d7c540
+[03:12:07.314] [xpf] allproc offset from base: 0x34ff670
+[03:12:07.323] [xpf] t1sz_boot: 0x19
+[03:12:07.410] 0xfffffff007d7c000 <- kernelSymbol.iorvbar
+[03:12:07.410] 0xfffffff00a4a5288 <- kernelSymbol.cdevsw
+[03:12:07.410] 0xfffffff00a4e5320 <- kernelSymbol.perfmon_devices
+[03:12:07.410] 0xfffffff0078e2818 <- kernelSymbol.pv_head_table
+[03:12:07.410] 0x0000000000000019 <- kernelConstant.T1SZ_BOOT
+[03:12:07.410] 0xfffffff007f42f40 <- kernelSymbol.vn_kqfilter
+[03:12:07.410] 0xfffffff007904a88 <- kernelSymbol.vm_last_phys
+[03:12:07.410] 0xfffffff00a4e4790 <- kernelSymbol.vm_first_phys_ppnum
+[03:12:07.410] 0xfffffff00a4e4788 <- kernelSymbol.vm_page_array_ending_addr
+[03:12:07.410] 0xfffffff0078e2890 <- kernelSymbol.vm_page_array_beginning_addr
+[03:12:07.410] 0xfffffff0079303b8 <- kernelSymbol.gPhysBase
+[03:12:07.410] 0xfffffff007904010 <- kernelSymbol.cpu_ttep
+[03:12:07.410] 0xfffffff007dc9524 <- kernelSymbol.kalloc_data_external
+[03:12:07.410] 0xfffffff007ef4278 <- kernelSymbol.perfmon_dev_open
+[03:12:07.410] 0xfffffff0079176a8 <- kernelSymbol.mach_kobj_count
+[03:12:07.410] 0x0000000000000040 <- kernelStruct.vm_map.pmap
+[03:12:07.410] 0xfffffff0079303c0 <- kernelSymbol.gPhysSize
+[03:12:07.410] 0x0000000000000002 <- kernelConstant.kernel_el
+[03:12:07.410] 0x000000000000022c <- kernelConstant.nsysent
+[03:12:07.410] 0x0000000000000730 <- kernelStruct.proc.struct_size
+[03:12:07.410] 0xfffffff007ed14e4 <- kernelSymbol.pmap_enter_options_addr
+[03:12:07.410] 0xfffffff007904a80 <- kernelSymbol.vm_first_phys
+[03:12:07.410] 0x0000000000000080 <- kernelConstant.mach_trap_count
+[03:12:07.410] 0xfffffff007ed1054 <- kernelSymbol.pmap_remove_options
+[03:12:07.410] 0xfffffff0078e2810 <- kernelSymbol.pp_attr_table
+[03:12:07.410] 0xfffffff007921708 <- kernelSymbol.developer_mode_enabled
+[03:12:07.410] 0x0000000000000300 <- kernelStruct.task.itk_space
+[03:12:07.410] 0x0000000000000004 <- kernelConstant.PT_INDEX_MAX
+[03:12:07.410] 0xfffffff0078e38f0 <- kernelSymbol.ptov_table
+[03:12:07.410] 0xfffffff0079211b0 <- kernelSymbol.trust_cache_rt
+[03:12:07.410] 0x0000007000000000 <- kernelConstant.ARM_TT_L1_INDEX_MASK
+[03:12:07.410] 0xfffffff00a503670 <- kernelSymbol.allproc
+[03:12:07.410] 0xffffff8000000000 <- kernelConstant.pointer_mask
+[03:12:07.410] 0xfffffff00792e570 <- kernelSymbol.gVirtBase
+[03:12:07.410] 0xfffffff007dc9b64 <- kernelSymbol.kfree_data_external
+[03:12:07.410] XPF finished in 0.126484 seconds
+[03:12:07.411] [ESP] Sandbox already escaped
+[03:12:07.411] [ESP] Step 3: Opening SpringBoard channel...
+[03:12:07.411] [RemoteCall] Found SpringBoard in kernel (pid=3338) — preparing EXC_GUARD thread hijack.
+[03:12:07.419] [rc16] helper staged target=0xffffffe78fb91e68 dummy mutex fake=0x10000000 original=0
+[03:12:07.629] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1ad8000
+[03:12:07.734] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fb91e68 tro=0xffffffe73e1d9240 actions=0xffffffea3d73b200 port=0xa0aa52e86f5938b0 expected=0xffffffe86f5938b0 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[03:12:07.734] [rc16] helper cleanup kstack=0 success=1
+[03:12:07.734] [rc16] helper staged target=0xffffffe78fc7db38 dummy mutex fake=0x10000000 original=0
+[03:12:07.943] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1b20000
+[03:12:08.048] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fc7db38 tro=0xffffffe73e1d7a60 actions=0xffffffea3d73b400 port=0x56bd96e86f5938b0 expected=0xffffffe86f5938b0 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[03:12:08.048] [rc16] helper cleanup kstack=0 success=1
+[03:12:08.048] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[03:12:08.117] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[03:12:09.842] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=3338).
+[03:12:09.884] [extmod] bump spawn rc=2 pid=3367 ok=0 stats=[0,0,0,0,0,0]
+[03:12:09.884] [extmod] self-counter bump attempt 1 failed
+[03:12:09.884] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[03:12:09.884] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[03:12:09.884] [extmod] using band offset task+0x438 (self counters zero)
+[03:12:09.884] [extmod] zero task=0xffffffe8740acf18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:09.885] [extmod] zero task=0xffffffe8740acf18 after=[0,0,0,0,0,0]
+[03:12:09.885] [extmod] zeroed task=0xffffffe8740acf18 off=0x438 (band=iOS 16.0-16.7 + 20G75 T8101 profile)
+[03:12:09.885] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:09.885] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:09.885] [ESP] SpringBoard channel open (pid=3338)
+[03:12:09.885] [ESP] Step 4: Initializing DarkSword memory provider...
+[03:12:09.885] [provider] kernel name walk -> proc=0xffffffe8740b47e8
+[03:12:09.885] [provider] proc_task -> 0xffffffe8740b4f18
+[03:12:09.885] [DarkSwordMemoryProvider] initialized: proc=0xffffffe8740b47e8 task=0xffffffe8740b4f18 vmMap=0xffffffe73dfea8c0
+[03:12:09.885] [stealth] self proc=0xffffffe873803d48 pid=3364 name=BlackSword p_flag=0x4004004 task=0xffffffe873804478
+[03:12:09.885] [stealth] target proc=0xffffffe8740b47e8 pid=3320 name=FreeFire p_flag=0x4004004 task=0xffffffe8740b4f18
+[03:12:09.885] [taskport] processor_set_tasks failed kr=4 count=0
+[03:12:09.886] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe873803d48 off=0x579)
+[03:12:09.886] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[03:12:10.267] [ESP] Found moduleBase: 0x112efc000 (unity=0x112efc000, main=0x10482c000)
+[03:12:10.277] [ESPOverlay] setup interface=1 device=1 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[03:12:10.281] [ESPOverlay] contextId=113389990 hostCls=0x2273814d8 hostInst=0x28273dc80
+[03:12:10.287] [ESPOverlay] Registered context 113389990 in SpringBoard via NSInvocation
+[03:12:10.287] [ESP] Memory provider initialized (overlay ready, game data ready)
+[03:12:10.289] [ESP] Activation complete
+[03:12:10.431] [ESP] tick=1 packet=OK count=0 failures=0
+[03:12:10.578] [ESP] tick=2 packet=OK count=0 failures=0
+[03:12:10.698] [ESP] tick=3 packet=FAIL count=0 failures=0
+[03:12:11.206] [SILENT] preference ON
+[03:12:11.220] [extmod] zero task=0xffffffe8740b4f18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:11.220] [extmod] zero task=0xffffffe8740b4f18 after=[0,0,0,0,0,0]
+[03:12:11.220] [DarkSwordMemoryProvider] extmod counters zeroed for task 0xffffffe8740b4f18
+[03:12:11.220] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:11.220] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:11.260] [SILENT] skip: local=0x14f25f000 target=0x0 knocked=0 rendered=0
+[03:12:11.624] [extmod] zero task=0xffffffe8740b4f18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:11.625] [extmod] zero task=0xffffffe8740b4f18 after=[0,0,0,0,0,0]
+[03:12:11.625] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:11.625] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:11.957] [ESP] tick=30 packet=FAIL count=0 failures=2
+[03:12:12.058] [extmod] zero task=0xffffffe8740b4f18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.058] [extmod] zero task=0xffffffe8740b4f18 after=[0,0,0,0,0,0]
+[03:12:12.058] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.058] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:12.458] [extmod] zero task=0xffffffe8740b4f18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.458] [extmod] zero task=0xffffffe8740b4f18 after=[0,0,0,0,0,0]
+[03:12:12.458] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.458] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:12.894] [extmod] zero task=0xffffffe8740b4f18 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.896] [extmod] zero task=0xffffffe8740b4f18 after=[0,0,0,0,0,0]
+[03:12:12.897] [extmod] zero task=0xffffffe873804478 off=0x438 before=[0,0,0,0,0,0]
+[03:12:12.897] [extmod] zero task=0xffffffe873804478 after=[0,0,0,0,0,0]
+[03:12:12.958] [ESP] tick=60 packet=FAIL count=0 failures=2
+[03:12:13.173] [SILENT] aiming info resolved: 0x147dbcd20
+[03:12:13.174] [early_kread:1002] kaddr isn't valid, spinning here. kaddr: 0x147dbcd20
+[03:12:13.174]   #0 0   BlackSword                          0x0000000104fdeb20 early_kread + 148
+[03:12:13.174]   #1 1   BlackSword                          0x0000000104fded4c early_kread64 + 32
+[03:12:13.174]   #2 2   BlackSword                          0x0000000104fe1e10 kreadbuf + 68
+[03:12:13.174]   #3 3   BlackSword                          0x0000000104fca8b0 _Z11FeatureTickyy + 1312
+[03:12:13.174]   #4 4   BlackSword                          0x0000000104fd0194 -[ESPFrameBuilder buildDrawPacket:screenWidth:screenHeight:] + 1744
+[03:12:13.174]   #5 5   BlackSword                          0x0000000104ff8cec -[ESPInstallerViewController rosterTick] + 380
+[03:12:13.174]   #6 6   BlackSword                          0x0000000104ff8b3c __52-[ESPInstallerViewController startRosterRefreshLoop]_block_invoke + 32
+[03:12:13.174]   #7 7   libdispatch.dylib                   0x00000001d7de7eac 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 16044
+[03:12:13.174]   #8 8   libdispatch.dylib                   0x00000001d7deb330 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 29488
+[03:12:13.174]   #9 9   libdispatch.dylib                   0x00000001d7dfe908 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 108808
+[03:12:13.174]   #10 10  libdispatch.dylib                   0x00000001d7def40c 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 46092
+[03:12:13.174]   #11 11  libdispatch.dylib                   0x00000001d7df00a4 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 49316
+[03:12:13.174]   #12 12  libdispatch.dylib                   0x00000001d7dfacdc 5D16936B-4E4C-3276-BA7A-69C9BC760ABA + 93404
+[03:12:13.174]   #13 13  libsystem_pthread.dylib             0x0000000230755ddc _pthread_wqthread + 288
+[03:12:13.174]   #14 14  libsystem_pthread.dylib             0x0000000230755b7c start_wqthread + 8

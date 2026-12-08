@@ -1678,3 +1678,658 @@ slices.
 
 **Lesson:** `dynamic_lookup` turns link-time errors into device-time aborts.
 Never use it to paper over a missing library.
+
+## BUG-056 — detection source is the tested client, not the tool (imported 2026-12-07 from `dump/ob55-20261207`)
+
+The dump branch audited the installed `FreeFire.app` (1.132.1): it is a
+TrollFools-modified build — `CydiaSubstrate.framework` with a `.troll-fools`
+marker, `RESET GUEST FFTH.dylib` (guest-reset ban evasion), a replaced
+`DataDomeSDK` (original kept as `.troll-fools.bak`), and an ldid re-sign that
+breaks the Apple signature. Injected dylibs are enumerable from inside the
+game process (`_dyld_image_count`), and the client's own integrity check sees
+them. IL2CPP metadata carries `ffantihack.AntihackSDKManager`, `OneSDKTss`
+(`TssSdt*`), emulator-check messages, DataDome, AppsFlyer `isJailBroken`,
+`DCAppAttestService`, `GGP_getFFSecurityInfo`.
+
+**Conclusion:** extmod was never the leak (kernel-rw keeps the counters at
+zero; zeroing was correctly removed in fix23u). Detection = modified client +
+server-side behavioural analysis. Test on an unmodified App Store client.
+Keep the 45-degree anti-flag for the behavioural side.
+
+**Status:** reference / FIXED-UNVERIFIED on a clean client.
+
+## BUG-057 — SpringBoard SIGBUS at PC 0x401 every few minutes (2026-12-07 19:13/19:15)
+
+**Manifest:** `SpringBoard-2026-12-07-191350.ips` and `...191542.ips`:
+bug_type 309, EXC_BAD_ACCESS SIGBUS, PC `0x401` in an unknown image, thread
+started via `thread_start`, `byProc: exc handler`. Both crashes came 3–4
+minutes after `[RemoteCall] Synthetic call thread live`.
+
+**Root cause:** `FAKE_LR_TROJAN = 0x401` is the return address used for calls
+on the synthetic SpringBoard thread. The thread faults at 0x401 to signal
+completion; once its exception port is gone (channel abandoned / port
+recycled), the same fault reaches the system handler and SpringBoard dies.
+
+**Fix (fix23x):** on pre-17 the channel is created with
+`init_remote_call_original_thread_only_with_first_exception_timeout`, and
+`do_remote_call_stable_addr_internal` falls back to a new
+`do_remote_call_temp_addr_internal` on the first exception port. No synthetic
+thread is created, so the 0x401 return path no longer exists.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a synthetic thread whose completion signal is a deliberate fault
+must never outlive its exception port.
+
+## BUG-058 — overlay never rendered; app touches lagged (2026-12-07 19:47)
+
+**Manifest:** `chain-20261207-194741.log`: `[ESPOverlay] setup ... uiview=1`
+with no `contextId=` line, `packet=FAIL count=0` on every tick, and the user
+reported laggy/unresponsive touches right after launch.
+
+**Root cause (two independent bugs):**
+1. The overlay `HUDMainWindow` was created without a `UIWindowScene`, so on
+   iOS 13+ it never rendered and `_contextId` stayed 0. The whole
+   `if (contextId > 0)` SpringBoard-host block was skipped silently — nothing
+   could ever be drawn, even inside Cofi.
+2. The silent-aim donor worker used `std::this_thread::yield()` in a tight
+   loop while idle, burning a full core for the whole session and starving
+   the main thread (touch/scroll lag).
+
+**Fix (fix23y):** attach the active `UIWindowScene`, `layoutIfNeeded`, log
+`scene`/`contextId`; worker now sleeps 2 ms while idle and exits after 1.5 s
+without data, idle writes run once per millisecond.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-059 — pre-17 overlay hosting without the SpringBoard hijack (fix23z)
+
+Donor evidence: `arenakfd/valorant-tipa` and `suifeng1220/smobaKFD-tipa`
+(15/16 KFD TIPAs) host the HUD by calling
+`[SBSAccessibilityWindowHostingController registerWindowWithContextID:atLevel:]`
+**from their own process** — the class lives in `SpringBoardServices` and is
+callable by an app; no SpringBoard code execution is involved.
+
+**Fix (fix23z):** on pre-17, Step 3 is skipped entirely (no EXC_GUARD hijack,
+no synthetic thread, no 0x401 SIGBUS) and the overlay registers directly after
+attaching to the active scene. The remote-call path remains only as a fallback
+when the direct class cannot be loaded.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** before building kernel-side overlay hosting, check whether the
+private framework exposes a client-side registrar — the donors show it does.
+
+## BUG-060 — overlay visible only inside BlackSword (2026-12-07 20:09)
+
+**Manifest:** `chain-20261207-200944.log`: direct hosting succeeded
+(`registered context 3505371659 directly via SpringBoardServices`), but the
+overlay showed only inside the app, never above Free Fire.
+
+**Root cause:** the hosted layer belongs to BlackSword's own render context.
+As soon as iOS backgrounds the app it is suspended, the scene disconnects and
+the layer stops updating — the registration itself is fine.
+
+**Fix (fix24):** activation turns the existing audio keep-alive on
+(`UIBackgroundModes` already declares `audio`), so the process keeps running
+in the background and the layer keeps updating.
+
+**Status:** FIXED-UNVERIFIED. If the scene still disconnects while
+backgrounded, the donor architecture is required: a `posix_spawn`ed HUD
+child process (valorant-tipa `开启或关闭HUD`) that owns the window and the
+read/draw loop and is never suspended as an app.
+
+**Lesson:** SB hosting only keeps the window on screen; the pixels come from
+our process, so our process must stay alive.
+
+## BUG-061 — overlay layer dies with the app; silent slot went stale (2026-12-07 20:46)
+
+**Manifest:** `chain-20261207-204635.log`: hosting registered
+(`registered context 4231600981`), still nothing above the game;
+`[SILENT] donor ... start=(0,0,0) writes=0 fails=32`, then
+`writes=68` frozen while `fails` grew to 3936.
+
+**Root causes:**
+1. The hosted layer renders from our own process; backgrounding the app
+   suspends it even with the audio keep-alive, so the layer freezes/greys.
+2. `0xE50` no longer receives live `start`/ray updates on this game build —
+   the engine moved to the alt slot, and the hardcoded primary produced a
+   frozen start, so every write failed validation.
+
+**Fix (fix25):**
+- A spawned child process (`--hud-child`, `posix_spawn` with persona 99,
+  `POSIX_SPAWN_SETPGROUP`) owns the window and the draw loop; it is not an
+  app managed by SpringBoard, so it keeps running while Free Fire is
+  foreground. Packets travel over a shared `mmap` file (`BLACKS_HUD_SHM`),
+  published by the parent every tick. The child has no scene, so it uses
+  `makeKeyAndVisible` (donor path).
+- `ResolveAimInfo` probes `0xE50` and `0xE58` every tick and picks the slot
+  whose start vector is live, logging the chosen offset.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a hosted window is only a surface — the pixels need a process
+that iOS never suspends; and "which slot is live" is a per-build property,
+not a constant.
+
+## BUG-062 — 100 MB chain log, watchdog kill, HUD child never spawned (2026-12-07 21:07)
+
+**Manifest:** `BlackSword-2026-12-07-210746.ips` bug_type 509, code 2343432205:
+`scene-update watchdog transgression … exhausted real (wall clock) time
+allowance of 10.00 seconds`, 34% CPU. `chain-20261207-211125.log`:
+`[ESP] HUD child process not started`, `[ESP] tick=2 packet=FAIL`,
+`[ESPOverlay] registered context …` but nothing drawn.
+
+**Root causes:**
+1. `log_write_raw_internal` did an `fflush` per line under a global mutex.
+   A busy session (silent worker + ESP tick) grew the file to ~100 MB and the
+   synchronous I/O on the caller thread (including main) starved the scene
+   update until the watchdog killed the app.
+2. `blacks_hud_spawn` used `if (!_NSGetExecutablePath(exe, &len)) return NO;`
+   but `_NSGetExecutablePath` returns 0 on success, so the spawn always
+   bailed out silently — no HUD child, hence no overlay over the game.
+3. ESP packet building failed on every tick (`packet=FAIL`) — the camera
+   projection resolver returns NO, so no boxes are drawn even locally.
+
+**Fix (fix26):**
+- Log: collapse repeated raw lines (`(previous line repeated N times)`),
+  `fflush` every 64 lines, hard cap 8 MB per session file (file closes and
+  the in-app buffer keeps working).
+- HUD child: correct the `_NSGetExecutablePath` check.
+- Diagnostics: `[ESP] projection FAIL camera=… alt=… local=… rot=… hasRot=…
+  samples=… match=…` every 2 s, and `[SILENT] … why(start=… gate=… write=…)`
+  so one device run identifies which check drops the writes per mode.
+
+**Status:** FIXED-UNVERIFIED (log cap + child spawn); projection root cause
+needs the new diagnostic line from a device run.
+
+## BUG-063 — 93k log lines in 22 s; HUD child EPERM; no hosting entitlement (2026-12-07 21:34)
+
+**Manifest:** `chain-20261207-213422.log` (8.4 MB, cap working): 93,117 of
+93,265 lines were `[SILENT] info off=…`; `[HUDChild] posix_spawn failed err=1`
+(EPERM); `[ESP] projection FAIL camera=0x144bfaa20 alt=0x0 … samples=1`.
+
+**Root causes:**
+1. `ResolveAimInfo` compared both slots against one `g_lastStartProbe`. Each
+   call stored the chosen slot's start, so the other slot always looked
+   "changed" and the choice flipped every tick, logging on every flip.
+2. `posix_spawn` of our own binary returns EPERM: the app was signed without
+   `com.apple.private.security.no-sandbox` / `persona-mgmt`.
+3. The window was registered but not hosted over other apps: the registrar
+   needs `com.apple.springboard.accessibility-window-hosting`
+   (donor `valorant-tipa 权限/Entitlements.plist`).
+
+**Fix (fix27):**
+- Per-slot start tracking + 300 ms hysteresis; log only on switch or every
+  15 s. Session log cap lowered to 2 MB.
+- Entitlements now carry the donor set: accessibility-window-hosting,
+  no-sandbox, persona-mgmt, QuartzCore.displayable-context, backboard.client,
+  memorystatus.
+- `posix_spawn` retries: plain → persona 99 → persona 99 + root uid/gid.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** entitlements decide hosting as much as code does; and never
+compare two independent sources against one shared "last value".
+
+## BUG-064 — silent log still flipping; aim modes tied to per-build nodes (2026-12-07 22:01)
+
+**Manifest:** `chain-20261207-220131.log` (198 KB): 1621 of 2248 lines were
+`[SILENT] info off=… (switched)` — the slot ping-ponged because only one slot
+is live per frame while the hysteresis window was 300 ms.
+
+**Fix (fix28):**
+- Slot log throttled to one line per 5 s even when the choice changes, so the
+  file stays small while the hysteresis is being tuned.
+- Aim points no longer depend on per-mode node offsets (`PlayerNeckNode`,
+  `PlayerChestNode` differ between game builds): mode 0 = head hitbox,
+  1 = head→hip 12%, 2 = 32%, 3 = 50%. Node reads remain only as a fallback
+  when head/hip are unavailable.
+
+**Also (fix28):** the shared HUD file now carries a header
+(pid / state / contextId / frames / last frame age) and the parent logs it
+every 3 s (`[HUDChild] pid=… state=… ctx=… frames=…`), so a device run shows
+whether the child actually draws and with which window context.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-065 — child drew but nothing appeared; per-mode aim nodes wrong (2026-12-07 22:25)
+
+**Manifest:** `chain-20261207-222523.log`:
+`[HUDChild] pid=7158 state=2 ctx=62262199 frames=548 age=3ms` — the HUD child
+was alive and drawing frames, yet nothing showed over the game.
+
+**Root cause:** two deviations from the donor (valorant-tipa HUD):
+1. the donor registers its window at `UIWindowLevelNormal + 1`; we registered
+   at `10000010`;
+2. the parent registered its own window too, competing for the surface.
+
+**Fix (fix29):** the child hosts at level normal+1 and is the only registrar on
+pre-17; the parent keeps its local window for in-app display. The
+`_isSystemWindow` override was removed (donor does not override it).
+
+**Fix (fix30) — aim points from the dump:** OB55 `dump.cs` confirms
+`COW.GamePlay.Player` holds `CGKJLKPMGDJ` at 0xE50/0xE58 (+
+`LastAimingInfoFromWeaponAdjusted` 0xE60), and `CGKJLKPMGDJ` is
+`Vector3@0x40, Vector3@0x4C, int@0x58, float@0x5C` — exactly the offsets we
+write. `Player` also exposes 20 consecutive `ITransformNode` slots at
+0x698..0x730. Since the slot→body-part mapping varies per build (our
+`PlayerHipNode` even aliased `PlayerNeckNode` at 0x6A8), aim points are now
+geometric: highest node = head, lowest = feet, hip = node closest to the
+midpoint (300 ms cache). Modes: head / 12% / 32% / 50%.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-066 — percentage aim points, double slot writes, two HUD children (2026-12-07 22:41)
+
+**Manifest:** `chain-20261207-224156.log`:
+`[HUDChild] pid=7158 … frames=25224` next to `[HUDChild] spawned pid=7246` —
+the child from the *previous* run was still alive and both wrote the same
+shared file. Overlay still visible only inside the app.
+
+**Root causes:**
+1. Aim points were geometric percentages (head→hip lerp). The donor
+   (`-exte sources/silent.mm`, `esp/drawing_view/offset.h`) uses real OB55
+   node offsets: head 0x6A0, neck 0x6A8, chest 0x6B0 — and its `kHipNode` is
+   the same 0x6A8, so a head→hip lerp collapses to ~10 cm.
+2. `ForceWrite` wrote the primary *and* the cached/alt aim-info object, so the
+   engine could consume a stale one.
+3. Stale HUD children accumulated across runs.
+
+**Fix (fix31):**
+- Donor-exact `ResolveAimBone` (head / neck / chest, mode 3 clamped to chest).
+- Exactly one aim-info object written per tick.
+- Stale child killed from the shared header pid before spawning.
+- Parent is the registrar again at `UIWindowLevelNormal + 1`; the child only
+  renders locally.
+- Keep-alive logs whether its silent audio track is playing.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-067 — no window over the game, ESP projection never locked (2026-12-08 00:29)
+
+**Manifest:** `chain-20261208-002916.log`:
+`[ESP] projection FAIL … samples=11 match=5455075328` with 18 players, and the
+overlay still only visible inside the app.
+
+**Root causes:**
+1. The HUD child was started with a plain `UIApplicationMain`. The donor
+   (`sources/HUDMainApplication.mm`) subclasses `UIApplication` and installs
+   the private event run-loop sources plus a `UIEventFetcher`; without that the
+   process is not a full application to the window server, so its window is
+   never composited over other apps. Our `SBSAccessibilityWindowHostingController`
+   registration succeeded but produced nothing.
+2. The projection matrix lives in the Camera's **internal camera data**
+   (`Camera + 0x10`, matrix at `+0x80`, projection at `+0xC0` —
+   `esp/drawing_view/offset.h`). Our scan started at the Camera object, so the
+   matrix was never inside the scanned window; every sample failed and the
+   ESP/aimbot had no projection at all.
+
+**Fix (fix32):**
+- `HUDApplication` (UIApplication subclass, event fetcher + run-loop sources)
+  runs the child; window level back to the donor's 10000010.
+- The camera scan base is `*(camera + 0x10)` when that pointer is valid.
+- The child writes the parent pid into the shared header and relaunches
+  `com.blacksword.esp` via `LSApplicationWorkspace` when the parent disappears
+  (`SBSLaunchApplicationWithIdentifier` no longer exists in
+  SpringBoardServices — undefined symbol at link time).
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-068 — ranked mode: aim-info slot null, projection never locked (2026-12-08 01:11)
+
+**Manifest:** `chain-20261208-011113.log`:
+`[SILENT] no usable aim-info slot (0xe50/0xe58)` and
+`[SILENT] donor … start=(0.00,0.00,0.00) writes=112666 fails=26650`.
+
+**Root cause:** the OB55 dump lists **nine** `CGKJLKPMGDJ` fields on `Player`
+(0xB10, 0xB20, 0xE50, 0xE58, 0x16C0, 0x1840, 0x1BA0, 0x2338, 0x23F0). The
+0xE50 pair is only live in some modes; ranked drives a different slot, so the
+resolver found nothing and every write went to a null start position.
+The camera matrix was also still never found — the donor computes it as
+`P * V` from the inner camera data (Camera+0x10, view +0x80, proj +0xC0)
+instead of scanning.
+
+**Fix (fix33):** probe all nine aim-info slots and pick the one the game
+touched most recently; build the world-to-screen matrix as `P * V` from the
+donor offsets (scan remains the fallback); the HUD child now attaches to the
+parent's chain log so its own `[ESPOverlay] setup` line is visible.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-069 — HUD child never launched, ranked gate blocked every write (2026-12-08 07:38)
+
+**Manifest:** `chain-20261208-073809.log`:
+`[HUDChild] pid=9031 state=1 ctx=0 frames=152998` frozen for the whole session
+and no `[HUDChild] launched` line; `[SILENT] … writes=10368 fails=4364
+why(start=0 gate=7212049 write=0)`.
+
+**Root causes:**
+1. The `HUDApplication` principal class from fix32 never reached
+   `didFinishLaunchingWithOptions` — the child process existed but never ran the
+   delegate, so no window and no packet pump. The overlay therefore had nothing
+   to composite at all.
+2. The silent 45° guard compared against `RayDirection`, which the game leaves
+   stale between shots in ranked. Every write was rejected by the gate
+   (7.2M rejections vs 10k writes), so silent aim did nothing there.
+3. The donor `P * V` matrix path had no diagnostics, so a rejection was
+   indistinguishable from "not attempted".
+
+**Fix (fix34):** the child launches with a plain `UIApplicationMain` again and
+installs the event fetcher from inside the delegate (best effort, logged); the
+45° gate now runs only while the weapon is firing; the donor matrix path logs
+layout/score every 5 s and accepts at half the normal threshold.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-070 — app relaunched itself in a loop, child blind to its own parent (2026-12-08 08:15)
+
+**Manifest:** `chain-20261208-081558.log` (8-second session):
+`[HUDChild] spawned pid=9169` then nothing — no `delegate didFinishLaunching`,
+no `pid=9169 state=…` telemetry. The user reported the app reopening itself
+whenever another app was opened.
+
+**Root causes:**
+1. `blacks_hud_spawn` wrote `parentPid` and `logPath` **after** `posix_spawn`,
+   so the child read an empty header: it could not attach to the chain log (its
+   whole log was invisible) and had no parent pid.
+2. The child's revive check was `kill(parentPid, 0) != 0`. `kill` returns EPERM
+   when the parent belongs to another user (persona 99 spawn), which was read as
+   "parent is gone" — the child then relaunched the app every 5 s, pulling it to
+   the foreground over whatever the user had opened.
+3. Stale children from older builds (pid 8626, six hours old) never die because
+   only the pid recorded in the shared header was killed.
+
+**Fix (fix35):** publish `parentPid`/`logPath` before the spawn; the child no
+longer overwrites `parentPid`; auto-relaunch is opt-in (`blacksAutoRelaunch`)
+and fires only on `ESRCH`; every sibling process named `BlackSword` is killed
+at spawn.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-071 — child runs but its window has no context; silent writes into a recycled pool object (2026-12-08 09:29)
+
+**Manifest:** `chain-20261208-092940.log`:
+`[HUDChild] pid=9365 state=2 ctx=0 frames=156846` (child healthy, drawing
+packets, but `ctx=0`), no second `[ESPOverlay] setup` line from the child, and
+`[SILENT] donor … start=(0.00,0.00,0.00)` with writes climbing while nothing
+bends in game.
+
+**Root causes:**
+1. The child was started with `esp_draw_overlay_disable_direct_host()`, so the
+   window it created was never registered with SpringBoard — the window server
+   gave it no context (`ctx=0`) and nothing could composite over the game.
+2. `ForceWrite` trusted a cached `g_aimPtr`. `CGKJLKPMGDJ` derives from
+   `ObjectPoolCallbackBase`, so a released object is handed to another weapon
+   or player and the cache points at unrelated state.
+3. The child's own log never reached the chain file (its user cannot write the
+   parent's Documents file), which is why the overlay failures were invisible.
+
+**Fix (fix36):** the child registers its own window with
+`SBSAccessibilityWindowHostingController`; `ForceWrite` re-reads the pointer
+from the chosen Player slot on every call; the child appends
+`/var/tmp/blacks_hud_child.log` with its init result and scene count.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-072 — projection never resolved on this build; ban is a server notification (2026-12-08 09:53)
+
+**Manifest:** `chain-20261208-095305.log`: `[ESP] projection FAIL … samples=1`
+on every tick, `[SILENT] donor … writes=12538`, `blacks_hud_child.log`:
+`overlay rc=0 ctx=3342063800 scenes=0 state=2`. User reports both aimbot and
+silent dead in both modes and a match ban at the second match.
+
+**Root causes:**
+1. `FindCameraProjection` only looked for the composed matrix inside the Camera
+   object (`Camera+0x10` inner data, `+0x80`/`+0xC0`, then a scan). On this
+   build `Camera+0x10` is not a pointer, the `[ESP] direct matrix` line never
+   printed, and every frame ended in FAIL — so nothing had screen coordinates,
+   which is why ESP, aimbot and silent all appeared broken at once.
+2. The LOS gate was `IsPlayerAvatarRendered(target) || head bone resolves`.
+   A head bone resolves through walls, so the gate never gated.
+
+**Fix (fix37/fix38):** the projection is now built from the camera pose
+(`Player.MainCameraTransform` position + `Player.AimRotation` quaternion), with
+the vertical FOV swept once and re-scored every frame — no memory layout
+dependency. The LOS gate reads `Player+0x770 → +0x138 → +0x101` (IsVisible).
+
+**Ban:** `AccountMatchBannedNtf` / `AccountMatchBanInfo` are protobuf
+notifications from the server — the client only renders the verdict, so the
+"second match" ban is server-side statistical scoring, not a client check.
+See `docs/ANTICHEAT.md`.
+
+**Status:** projection FIXED-UNVERIFIED; ban OPEN (server-side).
+
+## BUG-073 — silent wrote while dead/spectating (2026-12-08 10:05)
+
+**Manifest:** user report "banned on the second match, every time".
+`[SILENT] donor … fire=1 writes=12538` kept climbing with the local player
+already dead and spectating.
+
+**Root cause:** `RunSilentAim` had no local-death guard, so every spectator
+frame still corrected a shot that did not exist. Those writes land on an
+aim-info object the server has no matching fire event for.
+
+**Fix (fix39):** bail out when `Player+0x7C` (IsDead) is set.
+
+**Status:** FIXED-UNVERIFIED. The ban itself is a server verdict
+(`AccountMatchBannedNtf`); this removes one source of unmatched corrections.
+
+## BUG-074 — pose matrix scored -FLT_MAX in every configuration (2026-12-08 10:37)
+
+**Manifest:** `chain-20261208-103702.log`:
+`[ESP] pose projection fov=0 hand=0 conj=0 score=-340282346638528859811704183484516925440.00`
+on every sweep — i.e. `-FLT_MAX` for all 60 pose/FOV combinations.
+
+**Root cause:** `IsPerspectiveProjectionMatrix` requires the depth row to be
+almost equal to the w row (Unity's composed matrix, where `m[10] ≈ m[14] ≈ -1`).
+That only holds for the row-vector reading. The pose builder emits a
+column-vector matrix, so the structural test rejected every candidate before
+scoring.
+
+**Fix (fix40):** both readings are scored and the winning layout is carried into
+the projection. The log line now prints `layout=`.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-075 — the overlay is never composited over the game on pre-17 (2026-12-08 11:20)
+
+**Manifest:** `blacks_hud_child.log`:
+`overlay rc=0 ctx=136216187 scenes=0 state=2` while `frames` climb to 170 000+.
+The child renders, the context is valid, and nothing appears over Free Fire.
+`[ESPOverlay] registered context … directly via SpringBoardServices` is logged
+by the parent and has no effect.
+
+**Root cause:** `SBSAccessibilityWindowHostingController
+registerWindowWithContextID:atLevel:` is the AssistiveTouch host. SpringBoard
+validates the calling client before accepting a context and silently drops a
+registration from a TrollStore app that has no hosting entitlement. The call
+returns, the log line prints, nothing is composited. A background process's
+window is never composited either — backboard only walks the foreground app's
+layer tree, which is why the child draws into a void.
+
+**Fix:** none yet — the registration has to run *inside* SpringBoard, which is
+the SpringBoard remote call (lara path). fix43 stops hiding the failure: Step 3
+is attempted on pre-17 and `remote_call_init_failure_description()` is logged,
+so the next device run names the failing hop.
+
+**Status:** OPEN. See `docs/OVERLAY_ROADMAP.md`.
+
+## BUG-076 — pose projection scored -FLT_MAX for every candidate (2026-12-08 11:38)
+
+**Manifest:** `chain-20261208-113839.log`:
+`[ESP] pose projection fov=0 hand=0 conj=0 layout=0 score=-34028234… (best=-34028234…)`
+— all 60 pose/FOV combinations rejected.
+
+**Root cause:** two defects in `BuildSyntheticPV`. (1) The game's aim quaternion
+is not unit length — the live value `(-0.073,0.749,0.082)` has length 0.757, and
+rotating the basis with it scaled the entire view matrix, so the w row had norm
+0.60 instead of 1.0 and `IsPerspectiveProjectionMatrix` rejected it. (2) The
+projection was OpenGL-style (`w = -z`, depth row `≈ -1`), while the engine's own
+composed matrix is DirectX-style (`w = +z`, depth row `≈ +1`); the validator's
+"depth vector and w vector are nearly equal" test only holds for the latter.
+
+**Fix:** normalise the quaternion; build the view basis column-major
+(`V[col*4+row]`); use `P[10]=far/(far-near)`, `P[14]=-far*near/(far-near)`,
+`P[11]=1`. Verified numerically outside the app: centre → (0.5,0.5),
+45° right → (1.0,0.5), 45° up → (0.5,0.0), `|depth| = |w| = 1.000`.
+
+**Status:** FIXED-UNVERIFIED (needs a device run).
+
+**Lesson:** validate the synthetic matrix against a known point before
+shipping it; the structural checks in `IsPerspectiveProjectionMatrix` are a
+proxy, not a proof.
+
+## BUG-077 — whole UI stutters and the app cannot be left while external is on (2026-12-08 11:38)
+
+**Manifest:** scrolling stutters, leaving BlackSword hangs, tab switching is
+fine.
+
+**Root cause:** `SilentAimDonorRun` ran `bursts = 32` synchronous kernel writes
+on the caller's thread (the main/UI thread), and the worker thread ran 64
+writes per 1 ms iteration with `QOS_CLASS_USER_INTERACTIVE`. The kernel R/W
+lock was held almost continuously, so every UIKit touch handler stalled while
+cheap ones (tab switch) still completed.
+
+**Fix:** one write per tick on the caller, one write per millisecond in the
+worker (utility QoS). Also removed the per-tick `[extmod]` kread+printf.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** any kernel R/W done per frame belongs on a throttled background
+thread; the UI thread must never loop over writes.
+
+## BUG-078 — the SpringBoard channel was OPEN and unused (2026-12-08 11:38)
+
+**Manifest:** `[ESP] Step 3 (pre-17): SpringBoard channel OPEN` immediately
+followed by `[ESPOverlay] registered context … directly via SpringBoardServices`
+and no overlay on screen.
+
+**Root cause:** `esp_draw_overlay_register_springboard` tried the in-process
+`SBSAccessibilityWindowHostingController` call first and returned success on
+the ObjC return value, so the working remote-call registration was never
+reached. SpringBoard silently drops the in-process registration (no hosting
+entitlement), which is why nothing was composited.
+
+**Fix:** when the channel is live, jump straight to the remote registration
+inside SpringBoard; the in-process call is now only a fallback.
+
+**Status:** FIXED-UNVERIFIED — this is the first time the overlay can actually
+be registered by a caller SpringBoard accepts.
+
+## BUG-079 — kernel data abort on activation: the traffic tap read an unmapped "mbuf" (2026-12-08 12:23)
+
+**Manifest:** `panic-full-2026-12-08-122331.000.ips`, bug_type 210, right after
+tapping Activate:
+
+```
+Kernel data abort at pc 0xfffffff01cbe35a0  esr 0x96000006
+far: 0xffffffe60019002a   x8: 0xffffffe60019001a
+Zone map: 0xffffffe657b1c000 - 0xffffffec57b1c000
+```
+
+**Evidence:** `far` sits *below* the zone map base, so the address is not part
+of any zone region and is not mapped. `x8` is the copy source, 0x10 below the
+faulting address — a kernel `memcpy` reading `m_data` with a length that ran off
+the end of the mapping.
+
+**Root cause:** `NetTap` (fix45) walked fds 0..511, treated every
+`fileglob->fg_data` as a `socket` and scanned 0x180 bytes of it for
+mbuf-looking pointers. For a regular file that data is a `vnode`, so the scan
+returned garbage that passed `is_kaddr_valid` — which only checks the kernel VA
+*window*, never whether the page is mapped — and `kreadbuf` on it faulted.
+
+**Fix (fix46 + fix47):** the tap is now opt-in (`NetTapEnabled`, off by default,
+Settings → Appearance → "Traffic tap (experimental)"); it accepts only
+`m_type == MT_DATA`; both the mbuf pointer and `m_data` must be 16-byte aligned
+(the faulting pointer ended in `0x1a`); fd range 256, scan window 0x100,
+`m_len` capped at 0x1000.
+
+**Status:** FIXED-UNVERIFIED (activation no longer starts the tap at all).
+
+**Lesson:** `is_kaddr_valid` answers "is this in the kernel window", not "is
+this mapped". Any *new* kernel-pointer chase must assume every candidate it
+invents is unmapped and add its own structural filters (type, alignment,
+length) before the first read.
+
+## BUG-080 — respring 60 s after activation: the SpringBoard hijack never unwound (2026-12-08 13:40)
+
+**Manifest:** `SpringBoard-2026-12-08-134018.ips`, bug_type 409:
+
+```
+WATCHDOG: monitoring timed out for service
+unresponsive dispatch queue(s): com.apple.main-thread
+60 seconds since last successful checkin
+```
+
+Timeline from `chain-20261208-133917.log`: channel opened at 13:39:18
+(`EXC_GUARD injected on 2 thread(s)`), last successful SpringBoard checkin
+13:39:18, watchdog fired 13:40:18.
+
+**Root cause:** the pre-17 probe (fix43) opens the EXC_GUARD remote-call
+channel purely to see whether it works. The hijack stages two SpringBoard
+threads and relies on the target unwinding back through the exception action;
+on 16.6 it does not, and SpringBoard's main thread stays blocked until the
+watchdog resprings.
+
+**Fix (fix48):** pre-17 no longer opens the channel at all — the HUD child
+process renders the overlay, so nothing needs it. Opt-in through
+`SpringBoardChannelPre17` for experiments only.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a channel that is "only probed" still hijacks a system process.
+Never open one without a consumer.
+
+## BUG-081 — BlackSword killed at 86% CPU after 56 s (2026-12-08 13:42)
+
+**Manifest:** `BlackSword.cpu_resource_fatal-2026-12-08-134219.ips`:
+`48 seconds cpu time over 56 seconds (86% cpu average), exceeding limit of 80%`.
+Heaviest stack: `ESPDataCollector collectFrameInternal` →
+`ESPFrameBuilder buildDrawPacket` → `IsPlayerAvatarRendered`.
+
+**Root cause:** `IsPlayerAvatarRendered` performs three kernel reads and is
+called once per player per ESP tick (30 Hz) and again from the aim engine, so
+20 players cost ~1800 kernel reads per second before any other work.
+
+**Fix (fix48):** the result is cached per player for 120 ms (visibility changes
+on a frame timescale), and the default tick rate is 15 Hz instead of 30.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** at 30 Hz a per-player kernel read is a CPU limit violation, not a
+micro-optimisation. Cache anything that is read for every player on every tick.
+
+## BUG-082 — overlay never appears over Free Fire (2026-12-08 18:38)
+
+**Manifest:** `chain-20261208-183820.log`:
+
+```
+[ESP] Step 3 (pre-17): skipped — HUD child renders the overlay
+[ESPOverlay] SpringBoard channel unavailable — running local overlay only
+[ESPOverlay] registered context 3964519435 directly via SpringBoardServices
+[HUDChild] pid=1674 state=2 frames=499667
+```
+
+The child draws 30 fps into its own window, but only the foreground app's
+windows are composited. The child is never foreground, so nothing is visible
+while Free Fire is on screen.
+
+**Root cause:** a window owned by our process is only displayed while our
+process is foreground. Displaying anything over another app requires SpringBoard
+to host the window through `SBSAccessibilityWindowHostingController`. Our
+registration was made on an `alloc`/`init` instance, which has no XPC
+connection, so SpringBoard discarded it without an error.
+
+**Fix (fix49):** use `+sharedInstance` (fallback `alloc`/`init`), add the
+window-hosting entitlements (`com.apple.private.accessibility.window-hosting`,
+`com.apple.private.springboard.window-hosting`, `com.apple.springboard.private`)
+and log the class/instance pointers so the next run proves which path ran.
+
+**Status:** OPEN — needs a device run. If SpringBoard still ignores the
+registration, the only remaining route is the EXC_GUARD channel (BUG-080), and
+that one must first be made to unwind before it can be used.
+
+**Lesson:** the overlay has never been an in-app window problem; it is a
+SpringBoard hosting problem. Never report "overlay ready" from the child's
+frame counter — the child renders into a buffer nobody displays.

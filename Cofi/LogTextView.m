@@ -30,6 +30,26 @@ static pthread_mutex_t log_mutex    = PTHREAD_MUTEX_INITIALIZER;
 static FILE *log_file                = NULL;
 static char  log_file_path_c[1024]   = {0};
 
+const char *log_current_path(void) {
+    return log_file_path_c;
+}
+
+// The HUD child process has its own logging state; attach it to the parent's
+// session file so both processes land in one chain log.
+void log_attach_external_file(const char *path) {
+    if (!path || !*path) return;
+    pthread_mutex_lock(&log_mutex);
+    if (log_file) {
+        fclose(log_file);
+        log_file = NULL;
+    }
+    log_file = fopen(path, "a");
+    if (log_file) {
+        strlcpy(log_file_path_c, path, sizeof(log_file_path_c));
+    }
+    pthread_mutex_unlock(&log_mutex);
+}
+
 void log_init(void) {
     pthread_mutex_lock(&log_mutex);
     log_count = 0;
@@ -62,6 +82,15 @@ static void log_timestamp_prefix(char *out, size_t outLen) {
 
 static int log_skip_timestamp = 0;
 
+// Repeat collapsing + size cap: a busy ESP session used to grow the session
+// file to ~100 MB, and the per-line fflush on the caller's thread starved the
+// main thread until the scene-update watchdog killed the app.
+#define LOG_FILE_MAX_BYTES (2L * 1024L * 1024L)
+static char log_last_raw[LOG_LINE_SIZE];
+static int log_repeat_count = 0;
+static long log_file_bytes = 0;
+static int log_flush_counter = 0;
+
 static void log_write_raw_internal(const char *msg, int skipTimestamp) {
     pthread_mutex_lock(&log_mutex);
 
@@ -90,9 +119,27 @@ static void log_write_raw_internal(const char *msg, int skipTimestamp) {
             log_count++;
             log_dirty = 1;
 
-            if (log_file) {
-                fprintf(log_file, "%s\n", stamped_line);
-                fflush(log_file);
+            if (strcmp(line_buf, log_last_raw) == 0) {
+                log_repeat_count++;
+            } else {
+                if (log_repeat_count > 0 && log_file && log_file_bytes < LOG_FILE_MAX_BYTES) {
+                    log_file_bytes += fprintf(log_file, "    (previous line repeated %d times)\n",
+                                              log_repeat_count);
+                }
+                log_repeat_count = 0;
+                strlcpy(log_last_raw, line_buf, sizeof(log_last_raw));
+                if (log_file && log_file_bytes < LOG_FILE_MAX_BYTES) {
+                    int n = fprintf(log_file, "%s\n", stamped_line);
+                    if (n > 0) log_file_bytes += n;
+                    if ((++log_flush_counter & 63) == 0) fflush(log_file);
+                    if (log_file_bytes >= LOG_FILE_MAX_BYTES) {
+                        fprintf(log_file, "# log cap %ld MB reached, session file closed\n",
+                                (long)(LOG_FILE_MAX_BYTES / (1024 * 1024)));
+                        fflush(log_file);
+                        fclose(log_file);
+                        log_file = NULL;
+                    }
+                }
             }
 
             line_pos  = 0;
@@ -215,6 +262,10 @@ void log_session_begin(void) {
         fclose(log_file);
         log_file = NULL;
     }
+    log_last_raw[0] = '\0';
+    log_repeat_count = 0;
+    log_file_bytes = 0;
+    log_flush_counter = 0;
     strlcpy(log_file_path_c, fileURL.path.fileSystemRepresentation, sizeof(log_file_path_c));
     log_file = fopen(log_file_path_c, "w");
     if (log_file) {

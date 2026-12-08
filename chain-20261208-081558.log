@@ -1,0 +1,136 @@
+# BlackSword chain session 2026-12-08 08:15:58
+[08:15:58.068] [KRW] not ready: missing sockets control=-1 rw=-1
+[08:15:58.068] [ESP] Step 1: Running kernel exploit...
+[08:15:58.069] [offsets] applied 20G75 T8101 KC-verified profile
+[08:15:58.069] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[08:15:58.069] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[08:15:58.069] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[08:15:58.069] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[08:15:58.069] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[08:15:58.069] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[08:15:58.069] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[08:15:58.069] [KRW] No cached state — running fresh exploit chain.
+[08:15:58.070] [+] Running on non-A18/M4 device
+[08:15:58.070] [KRW] Racing TCP socket zone allocator...
+[08:15:58.071] [+] readFd: 5
+[08:15:58.071] [+] writeFd: 6
+[08:15:58.071] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[08:15:58.071] [i] process_marker[0]=BlackSword
+[08:15:58.071] [i] totalSearchMappingPagesNum: 0x10000
+[08:15:58.071] [i] searchMappingSize: 0x8000000
+[08:15:58.071] [i] totalSearchMappingSize: 0x40000000
+[08:15:58.071] [i] searchMappingNum: 0x8
+[08:15:58.072] [+] physicalMappingAddress: 0x10ae90000
+[08:15:58.072] [+] pcObject: 20839
+[08:15:58.072] [+] pcAddress: 0xe8ef28000
+[08:15:58.099] [KRW] not ready: missing sockets control=-1 rw=-1
+    (previous line repeated 1 times)
+[08:15:58.634] [i] socketPortsCount: 22528
+[08:15:58.634] [i] startPcbId: 5231920
+[08:15:58.634] [i] endPcbId: 5276974
+[08:15:58.634] [i] looking in search mapping: 0
+[08:15:59.070] [+] matched PCB via process marker: BlackSword
+[08:15:59.070] [+] pcbStartOffset: 0
+[08:15:59.070] [+] targetInpGencnt: 0x505f4e
+[08:15:59.070] [+] inpListNextPointer: 0xffffffe874f94400
+[08:15:59.070] [+] icmp6Filter: 0xffffffeb24f69660
+[08:15:59.070] [KRW] restore snapshot saved controlFilter=0xffffffeb24f69660 rwFilter=0xffffffeb24f69980
+[08:15:59.070] [+] Corrupting icmp6filter pointer...
+[08:15:59.080] [+] target corrupted: 0xffffffe874f94550
+[08:15:59.080] [+] Found control_socket at idx: 17679
+[08:15:59.165] [+] pe_v1: post-acquire cleanup complete
+[08:15:59.165] [+] highestSuccessIdx: 413
+[08:15:59.165] [+] successReadCount: 30
+[08:15:59.178] [OK] Kernel memory r/w acquired.
+[08:15:59.178] [+] controlSocketPcb: 0xffffffe874f94000
+[08:15:59.178] [+] proto walk: socket=0xffffffeb225c9fa8 proto=0xfffffff01ef73cc0 pr_input=0xfffffff01cbe28bc
+[08:15:59.178] [+] searching for kernel Mach-O header from 0xfffffff01cbe0000...
+[08:15:59.179] [+] candidate Mach-O at 0xfffffff01bba0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[08:15:59.179] [+] candidate Mach-O at 0xfffffff01bae4000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[08:15:59.179] [+] candidate Mach-O at 0xfffffff01badc000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[08:15:59.179] [+] found MH_FILESET header at 0xfffffff01badc000
+[08:15:59.179] [+] kernel_base:  0xfffffff01badc000
+[08:15:59.179] [+] kernel_slide: 0x14ad8000
+[08:15:59.179] [OK] Kernel mapped at 0xfffffff01badc000 (slide +0x14ad8000).
+[08:15:59.179] early_kread64(0xfffffff01badc000) -> 0x100000cfeedfacf
+[08:15:59.179] win??
+[08:16:00.184] [ESP] Kernel r/w established, slide=0x14ad8000
+[08:16:00.263] [kc] direct copy succeeded (sandbox-free)
+[08:16:00.322] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[08:16:00.322] Kernel base: 0xfffffff007004000
+[08:16:00.322] Kernel entry: 0xfffffff007d7c540
+[08:16:00.352] [xpf] allproc offset from base: 0x34ff670
+[08:16:00.360] [xpf] t1sz_boot: 0x19
+[08:16:00.447] 0xfffffff007d7c000 <- kernelSymbol.iorvbar
+[08:16:00.447] 0xfffffff00a4a5288 <- kernelSymbol.cdevsw
+[08:16:00.447] 0xfffffff00a4e5320 <- kernelSymbol.perfmon_devices
+[08:16:00.447] 0xfffffff0078e2818 <- kernelSymbol.pv_head_table
+[08:16:00.447] 0x0000000000000019 <- kernelConstant.T1SZ_BOOT
+[08:16:00.447] 0xfffffff007f42f40 <- kernelSymbol.vn_kqfilter
+[08:16:00.447] 0xfffffff007904a88 <- kernelSymbol.vm_last_phys
+[08:16:00.447] 0xfffffff00a4e4790 <- kernelSymbol.vm_first_phys_ppnum
+[08:16:00.447] 0xfffffff00a4e4788 <- kernelSymbol.vm_page_array_ending_addr
+[08:16:00.447] 0xfffffff0078e2890 <- kernelSymbol.vm_page_array_beginning_addr
+[08:16:00.447] 0xfffffff0079303b8 <- kernelSymbol.gPhysBase
+[08:16:00.447] 0xfffffff007904010 <- kernelSymbol.cpu_ttep
+[08:16:00.447] 0xfffffff007dc9524 <- kernelSymbol.kalloc_data_external
+[08:16:00.447] 0xfffffff007ef4278 <- kernelSymbol.perfmon_dev_open
+[08:16:00.447] 0xfffffff0079176a8 <- kernelSymbol.mach_kobj_count
+[08:16:00.447] 0x0000000000000040 <- kernelStruct.vm_map.pmap
+[08:16:00.447] 0xfffffff0079303c0 <- kernelSymbol.gPhysSize
+[08:16:00.447] 0x0000000000000002 <- kernelConstant.kernel_el
+[08:16:00.447] 0x000000000000022c <- kernelConstant.nsysent
+[08:16:00.447] 0x0000000000000730 <- kernelStruct.proc.struct_size
+[08:16:00.447] 0xfffffff007ed14e4 <- kernelSymbol.pmap_enter_options_addr
+[08:16:00.447] 0xfffffff007904a80 <- kernelSymbol.vm_first_phys
+[08:16:00.447] 0x0000000000000080 <- kernelConstant.mach_trap_count
+[08:16:00.447] 0xfffffff007ed1054 <- kernelSymbol.pmap_remove_options
+[08:16:00.447] 0xfffffff0078e2810 <- kernelSymbol.pp_attr_table
+[08:16:00.447] 0xfffffff007921708 <- kernelSymbol.developer_mode_enabled
+[08:16:00.447] 0x0000000000000300 <- kernelStruct.task.itk_space
+[08:16:00.447] 0x0000000000000004 <- kernelConstant.PT_INDEX_MAX
+[08:16:00.447] 0xfffffff0078e38f0 <- kernelSymbol.ptov_table
+[08:16:00.447] 0xfffffff0079211b0 <- kernelSymbol.trust_cache_rt
+[08:16:00.447] 0x0000007000000000 <- kernelConstant.ARM_TT_L1_INDEX_MASK
+[08:16:00.447] 0xfffffff00a503670 <- kernelSymbol.allproc
+[08:16:00.447] 0xffffff8000000000 <- kernelConstant.pointer_mask
+[08:16:00.447] 0xfffffff00792e570 <- kernelSymbol.gVirtBase
+[08:16:00.447] 0xfffffff007dc9b64 <- kernelSymbol.kfree_data_external
+[08:16:00.447] XPF finished in 0.125711 seconds
+[08:16:00.448] [ESP] Sandbox already escaped
+[08:16:00.448] [ESP] Step 3 skipped on pre-17 (direct SB hosting)
+[08:16:00.448] [ESP] Step 4: Initializing DarkSword memory provider...
+[08:16:00.448] [provider] kernel name walk -> proc=0xffffffe87381d7f8
+[08:16:00.448] [provider] proc_task -> 0xffffffe87381df28
+[08:16:00.448] [DarkSwordMemoryProvider] initialized: proc=0xffffffe87381d7f8 task=0xffffffe87381df28 vmMap=0xffffffe657b265c0
+[08:16:00.448] [stealth] self proc=0xffffffe8737ee298 pid=9168 name=BlackSword p_flag=0x4004004 task=0xffffffe8737ee9c8
+[08:16:00.448] [stealth] target proc=0xffffffe87381d7f8 pid=9118 name=FreeFire p_flag=0x4004004 task=0xffffffe87381df28
+[08:16:00.448] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe8737ee298 off=0x579)
+[08:16:00.448] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[08:16:00.448] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[08:16:00.448] [extmod] using band offset task+0x438 (self counters zero)
+[08:16:00.448] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[08:16:00.448] [extmod] FreeFire counters watched before first read
+[08:16:00.448] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[08:16:00.750] [ESP] Found moduleBase: 0x112efc000 (unity=0x112efc000, main=0x102a80000)
+[08:16:00.750] [ESPOverlay] SpringBoard channel unavailable — running local overlay only
+[08:16:00.778] [ESPOverlay] setup scene=1 contextId=2091990109 interface=1 device=1 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[08:16:00.783] [ESPOverlay] registered context 2091990109 directly via SpringBoardServices
+[08:16:00.783] [ESP] Memory provider initialized (overlay ready, game data ready)
+[08:16:00.785] [HUDChild] killing stale child pid=9031
+[08:16:00.787] [HUDChild] spawn attempt 0 ok
+[08:16:00.787] [HUDChild] spawned pid=9169 shm=/var/tmp/blacks_hud_packet.bin
+[08:16:00.787] [ESP] Activation complete (keep-alive on)
+[08:16:00.791] [ESP] tick=1 packet=FAIL count=0 failures=0
+[08:16:00.821] [ESP] tick=2 packet=FAIL count=0 failures=1
+[08:16:00.855] [ESP] tick=3 packet=FAIL count=0 failures=2
+[08:16:01.755] [ESP] tick=30 packet=FAIL count=0 failures=4
+[08:16:02.755] [ESP] tick=60 packet=FAIL count=0 failures=4
+[08:16:03.755] [ESP] tick=90 packet=FAIL count=0 failures=4
+[08:16:05.789] [ESP] Resolved moduleBase: 0x112efc000
+[08:16:06.389] [ESP] tick=120 packet=FAIL count=0 failures=4
+[08:16:07.389] [ESP] tick=150 packet=FAIL count=0 failures=4
+[08:16:08.389] [ESP] tick=180 packet=FAIL count=0 failures=4
+[08:16:08.951] [ESP] Stopping ESP session...
+[08:16:08.961] [DarkSwordMemoryProvider] shutdown complete
+[08:16:08.961] [ESP] ESP session stopped

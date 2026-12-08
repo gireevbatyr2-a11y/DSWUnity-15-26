@@ -1,0 +1,433 @@
+# BlackSword chain session 2026-12-07 01:06:58
+[01:06:58.057] [KRW] not ready: missing sockets control=-1 rw=-1
+[01:06:58.057] [ESP] Step 1: Running kernel exploit...
+[01:06:58.058] [offsets] applied 20G75 T8101 KC-verified profile
+[01:06:58.058] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[01:06:58.058] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[01:06:58.058] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[01:06:58.058] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[01:06:58.058] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[01:06:58.058] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[01:06:58.058] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[01:06:58.058] [KRW] No cached state — running fresh exploit chain.
+[01:06:58.058] [+] Running on non-A18/M4 device
+[01:06:58.058] [KRW] Racing TCP socket zone allocator...
+[01:06:58.060] [+] readFd: 5
+[01:06:58.060] [+] writeFd: 6
+[01:06:58.060] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[01:06:58.060] [i] process_marker[0]=BlackSword
+[01:06:58.060] [i] totalSearchMappingPagesNum: 0x10000
+[01:06:58.060] [i] searchMappingSize: 0x8000000
+[01:06:58.060] [i] totalSearchMappingSize: 0x40000000
+[01:06:58.060] [i] searchMappingNum: 0x8
+[01:06:58.061] [+] physicalMappingAddress: 0x111ee8000
+[01:06:58.061] [+] pcObject: 35331
+[01:06:58.061] [+] pcAddress: 0x99bb5c000
+[01:06:58.078] [KRW] not ready: missing sockets control=-1 rw=-1
+[01:06:58.103] [KRW] not ready: missing sockets control=-1 rw=-1
+[01:06:58.468] [i] socketPortsCount: 22528
+[01:06:58.469] [i] startPcbId: 1171892
+[01:06:58.469] [i] endPcbId: 1216946
+[01:06:58.469] [i] looking in search mapping: 0
+[01:06:58.849] [+] matched PCB via process marker: BlackSword
+[01:06:58.849] [+] pcbStartOffset: 0
+[01:06:58.849] [+] targetInpGencnt: 0x11e8d6
+[01:06:58.849] [+] inpListNextPointer: 0xffffffe8760ec400
+[01:06:58.849] [+] icmp6Filter: 0xffffffeb24a60340
+[01:06:58.849] [KRW] restore snapshot saved controlFilter=0xffffffeb24a60340 rwFilter=0xffffffeb2532f280
+[01:06:58.849] [+] Corrupting icmp6filter pointer...
+[01:06:58.860] [+] target corrupted: 0xffffffe8760ec550
+[01:06:58.860] [+] Found control_socket at idx: 913
+[01:06:58.943] [+] pe_v1: post-acquire cleanup complete
+[01:06:58.943] [+] highestSuccessIdx: 480
+[01:06:58.943] [+] successReadCount: 48
+[01:06:58.955] [OK] Kernel memory r/w acquired.
+[01:06:58.955] [+] controlSocketPcb: 0xffffffe8760ec000
+[01:06:58.955] [+] proto walk: socket=0xffffffeb21662d58 proto=0xfffffff01ef73cc0 pr_input=0xfffffff01cbe28bc
+[01:06:58.955] [+] searching for kernel Mach-O header from 0xfffffff01cbe0000...
+[01:06:58.956] [+] candidate Mach-O at 0xfffffff01bba0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[01:06:58.956] [+] candidate Mach-O at 0xfffffff01bae4000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[01:06:58.956] [+] candidate Mach-O at 0xfffffff01badc000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[01:06:58.956] [+] found MH_FILESET header at 0xfffffff01badc000
+[01:06:58.956] [+] kernel_base:  0xfffffff01badc000
+[01:06:58.956] [+] kernel_slide: 0x14ad8000
+[01:06:58.956] [OK] Kernel mapped at 0xfffffff01badc000 (slide +0x14ad8000).
+[01:06:58.956] early_kread64(0xfffffff01badc000) -> 0x100000cfeedfacf
+[01:06:58.956] win??
+[01:06:59.962] [ESP] Kernel r/w established, slide=0x14ad8000
+[01:07:00.044] [kc] direct copy succeeded (sandbox-free)
+[01:07:00.103] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[01:07:00.103] Kernel base: 0xfffffff007004000
+[01:07:00.103] Kernel entry: 0xfffffff007d7c540
+[01:07:00.133] [xpf] allproc offset from base: 0x34ff670
+[01:07:00.141] [xpf] t1sz_boot: 0x19
+[01:07:00.228] 0xfffffff007d7c000 <- kernelSymbol.iorvbar
+[01:07:00.228] 0xfffffff00a4a5288 <- kernelSymbol.cdevsw
+[01:07:00.228] 0xfffffff00a4e5320 <- kernelSymbol.perfmon_devices
+[01:07:00.228] 0xfffffff0078e2818 <- kernelSymbol.pv_head_table
+[01:07:00.228] 0x0000000000000019 <- kernelConstant.T1SZ_BOOT
+[01:07:00.228] 0xfffffff007f42f40 <- kernelSymbol.vn_kqfilter
+[01:07:00.228] 0xfffffff007904a88 <- kernelSymbol.vm_last_phys
+[01:07:00.229] 0xfffffff00a4e4790 <- kernelSymbol.vm_first_phys_ppnum
+[01:07:00.229] 0xfffffff00a4e4788 <- kernelSymbol.vm_page_array_ending_addr
+[01:07:00.229] 0xfffffff0078e2890 <- kernelSymbol.vm_page_array_beginning_addr
+[01:07:00.229] 0xfffffff0079303b8 <- kernelSymbol.gPhysBase
+[01:07:00.229] 0xfffffff007904010 <- kernelSymbol.cpu_ttep
+[01:07:00.229] 0xfffffff007dc9524 <- kernelSymbol.kalloc_data_external
+[01:07:00.229] 0xfffffff007ef4278 <- kernelSymbol.perfmon_dev_open
+[01:07:00.229] 0xfffffff0079176a8 <- kernelSymbol.mach_kobj_count
+[01:07:00.229] 0x0000000000000040 <- kernelStruct.vm_map.pmap
+[01:07:00.229] 0xfffffff0079303c0 <- kernelSymbol.gPhysSize
+[01:07:00.229] 0x0000000000000002 <- kernelConstant.kernel_el
+[01:07:00.229] 0x000000000000022c <- kernelConstant.nsysent
+[01:07:00.229] 0x0000000000000730 <- kernelStruct.proc.struct_size
+[01:07:00.229] 0xfffffff007ed14e4 <- kernelSymbol.pmap_enter_options_addr
+[01:07:00.229] 0xfffffff007904a80 <- kernelSymbol.vm_first_phys
+[01:07:00.229] 0x0000000000000080 <- kernelConstant.mach_trap_count
+[01:07:00.229] 0xfffffff007ed1054 <- kernelSymbol.pmap_remove_options
+[01:07:00.229] 0xfffffff0078e2810 <- kernelSymbol.pp_attr_table
+[01:07:00.229] 0xfffffff007921708 <- kernelSymbol.developer_mode_enabled
+[01:07:00.229] 0x0000000000000300 <- kernelStruct.task.itk_space
+[01:07:00.229] 0x0000000000000004 <- kernelConstant.PT_INDEX_MAX
+[01:07:00.229] 0xfffffff0078e38f0 <- kernelSymbol.ptov_table
+[01:07:00.229] 0xfffffff0079211b0 <- kernelSymbol.trust_cache_rt
+[01:07:00.229] 0x0000007000000000 <- kernelConstant.ARM_TT_L1_INDEX_MASK
+[01:07:00.229] 0xfffffff00a503670 <- kernelSymbol.allproc
+[01:07:00.229] 0xffffff8000000000 <- kernelConstant.pointer_mask
+[01:07:00.229] 0xfffffff00792e570 <- kernelSymbol.gVirtBase
+[01:07:00.229] 0xfffffff007dc9b64 <- kernelSymbol.kfree_data_external
+[01:07:00.229] XPF finished in 0.125647 seconds
+[01:07:00.229] [ESP] Sandbox already escaped
+[01:07:00.229] [ESP] Step 3: Opening SpringBoard channel...
+[01:07:00.230] [RemoteCall] Found SpringBoard in kernel (pid=1731) — preparing EXC_GUARD thread hijack.
+[01:07:00.237] [rc16] helper staged target=0xffffffe78f331b38 dummy mutex fake=0x10000000 original=0
+[01:07:00.446] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1880000
+[01:07:00.547] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78f331b38 tro=0xffffffe73e1d9720 actions=0xffffffea3d73a800 port=0x23ff9f68706d0f10 expected=0xffffffe8706d0f10 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[01:07:00.547] [rc16] helper cleanup kstack=0 success=1
+[01:07:00.547] [rc16] helper staged target=0xffffffe78f997cd0 dummy mutex fake=0x10000000 original=0
+[01:07:00.756] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1778000
+[01:07:00.861] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78f997cd0 tro=0xffffffe73e2cc880 actions=0xffffffea3d73a600 port=0x26abc668706d0f10 expected=0xffffffe8706d0f10 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[01:07:00.861] [rc16] helper cleanup kstack=0 success=1
+[01:07:00.861] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[01:07:00.861] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[01:07:02.593] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=1731).
+[01:07:02.636] [extmod] self-counter bump attempt 1 failed
+[01:07:02.636] [extmod] using band offset task+0x438 (self counters zero)
+[01:07:02.636] [extmod] zeroed task=0xffffffe8715eac80 off=0x438 (band=iOS 16.0-16.7 + 20G75 T8101 profile)
+[01:07:02.636] [ESP] SpringBoard channel open (pid=1731)
+[01:07:02.636] [ESP] Step 4: Initializing DarkSword memory provider...
+[01:07:02.637] [provider] kernel name walk -> proc=0xffffffe87380bd48
+[01:07:02.638] [provider] proc_task -> 0xffffffe87380c478
+[01:07:02.638] [DarkSwordMemoryProvider] initialized: proc=0xffffffe87380bd48 task=0xffffffe87380c478 vmMap=0xffffffe73dfe8280
+[01:07:02.638] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[01:07:05.864] [ESP] Found moduleBase: 0x11fefc000 (unity=0x11fefc000, main=0x104fc8000)
+[01:07:05.877] [ESPOverlay] setup interface=1 device=0 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[01:07:05.881] [ESPOverlay] contextId=3425509852 hostCls=0x2273814d8 hostInst=0x28318a940
+[01:07:05.892] [ESPOverlay] Registered context 3425509852 in SpringBoard via NSInvocation
+[01:07:05.892] [ESP] Memory provider initialized (overlay ready, game data ready)
+[01:07:05.893] [ESP] Activation complete
+[01:07:06.029] [ESP] tick=1 packet=OK count=0 failures=0
+[01:07:06.232] [ESP] tick=2 packet=OK count=0 failures=0
+[01:07:06.415] [ESP] tick=3 packet=OK count=0 failures=0
+[01:07:07.329] [ESP] tick=30 packet=OK count=0 failures=0
+[01:07:08.329] [ESP] tick=60 packet=OK count=0 failures=0
+[01:07:09.327] [ESP] tick=90 packet=OK count=0 failures=0
+[01:07:10.328] [ESP] tick=120 packet=OK count=0 failures=0
+[01:07:11.327] [ESP] tick=150 packet=OK count=0 failures=0
+[01:07:12.328] [ESP] tick=180 packet=OK count=0 failures=0
+[01:07:13.317] [ESP] tick=210 packet=OK count=0 failures=0
+[01:07:14.315] [ESP] tick=240 packet=OK count=0 failures=0
+[01:07:15.278] [ESP] tick=270 packet=OK count=0 failures=0
+[01:07:16.278] [ESP] tick=300 packet=OK count=0 failures=0
+[01:07:17.247] [ESP] tick=330 packet=OK count=0 failures=0
+[01:07:18.247] [ESP] tick=360 packet=OK count=0 failures=0
+[01:07:19.236] [ESP] tick=390 packet=OK count=0 failures=0
+[01:07:19.302] [SILENT] preference ON
+[01:07:19.302] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:20.236] [ESP] tick=420 packet=OK count=0 failures=0
+[01:07:20.379] [DarkSwordMemoryProvider] extmod counters zeroed for task 0xffffffe87380c478
+[01:07:21.221] [ESP] tick=450 packet=OK count=0 failures=0
+[01:07:22.194] [ESP] tick=480 packet=OK count=0 failures=0
+[01:07:22.327] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:22.852] [ESP] tick=510 packet=OK count=0 failures=0
+[01:07:23.818] [ESP] tick=540 packet=OK count=0 failures=0
+[01:07:24.788] [ESP] tick=570 packet=OK count=0 failures=0
+[01:07:25.356] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:25.789] [ESP] tick=600 packet=OK count=0 failures=0
+[01:07:26.319] [MENU] button tapped: state=0 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenu] routing: LOCAL menu (iOS <17)
+[01:07:26.319] [ESPMenuLocal] not on main thread — hopping to main queue
+[01:07:26.320] [ESPMenuLocal] initializing (local window mode, no kernel involvement)
+[01:07:26.330] [ESPMenuLocal] window built
+[01:07:26.356] [ESPMenuLocal] rows built
+[01:07:26.356] [ESPMenuLocal] running — trigger + panel visible
+[01:07:26.789] [MENU] initialize returned 0 (local=no)[ESP] tick=630 packet=OK count=0 failures=0
+[01:07:27.789] [ESP] tick=660 packet=OK count=0 failures=0
+[01:07:28.049] [MENU] button tapped: state=2 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenuLocal] stop (state=2)
+[01:07:28.389] [MENU] was running -> stopped[SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:28.822] [ESP] tick=690 packet=OK count=0 failures=0
+[01:07:29.822] [ESP] tick=720 packet=OK count=0 failures=0
+[01:07:30.822] [ESP] tick=750 packet=OK count=0 failures=0
+[01:07:31.392] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:31.825] [ESP] tick=780 packet=OK count=0 failures=0
+[01:07:32.855] [ESP] tick=810 packet=OK count=0 failures=0
+[01:07:33.892] [ESP] tick=840 packet=OK count=0 failures=0
+[01:07:34.430] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:34.888] [ESP] tick=870 packet=OK count=0 failures=0
+[01:07:35.890] [ESP] tick=900 packet=OK count=0 failures=0
+[01:07:36.924] [ESP] tick=930 packet=OK count=0 failures=0
+[01:07:37.458] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:37.924] [ESP] tick=960 packet=OK count=0 failures=0
+[01:07:38.922] [ESP] tick=990 packet=OK count=0 failures=0
+[01:07:39.924] [ESP] tick=1020 packet=OK count=0 failures=0
+[01:07:40.490] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:40.925] [ESP] tick=1050 packet=OK count=0 failures=0
+[01:07:42.058] [ESP] tick=1080 packet=OK count=0 failures=0
+[01:07:43.057] [ESP] tick=1110 packet=OK count=0 failures=0
+[01:07:43.492] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:44.055] [ESP] tick=1140 packet=OK count=0 failures=0
+[01:07:45.055] [ESP] tick=1170 packet=OK count=0 failures=0
+[01:07:46.054] [ESP] tick=1200 packet=OK count=0 failures=0
+[01:07:46.522] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:47.092] [ESP] tick=1230 packet=OK count=0 failures=0
+[01:07:48.154] [ESP] tick=1260 packet=OK count=0 failures=0
+[01:07:49.089] [ESP] tick=1290 packet=OK count=0 failures=0
+[01:07:49.522] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:50.089] [ESP] tick=1320 packet=OK count=0 failures=0
+[01:07:51.092] [ESP] tick=1350 packet=OK count=0 failures=0
+[01:07:52.088] [ESP] tick=1380 packet=OK count=0 failures=0
+[01:07:52.559] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:53.091] [ESP] tick=1410 packet=OK count=0 failures=0
+[01:07:54.089] [ESP] tick=1440 packet=OK count=0 failures=0
+[01:07:55.092] [ESP] tick=1470 packet=OK count=0 failures=0
+[01:07:55.591] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:56.090] [ESP] tick=1500 packet=OK count=0 failures=0
+[01:07:57.089] [ESP] tick=1530 packet=OK count=0 failures=0
+[01:07:58.088] [ESP] tick=1560 packet=OK count=0 failures=0
+[01:07:58.592] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:07:59.092] [ESP] tick=1590 packet=OK count=0 failures=0
+[01:08:00.089] [ESP] tick=1620 packet=OK count=0 failures=0
+[01:08:01.092] [ESP] tick=1650 packet=OK count=0 failures=0
+[01:08:01.625] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:08:02.123] [ESP] tick=1680 packet=OK count=0 failures=0
+[01:08:03.154] [ESP] tick=1710 packet=OK count=0 failures=0
+[01:08:04.155] [ESP] tick=1740 packet=OK count=0 failures=0
+[01:08:04.658] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:08:05.192] [ESP] tick=1770 packet=OK count=0 failures=0
+[01:08:06.223] [ESP] tick=1800 packet=OK count=0 failures=0
+[01:08:07.222] [ESP] tick=1830 packet=OK count=0 failures=0
+[01:08:07.689] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:08:08.222] [ESP] tick=1860 packet=OK count=0 failures=0
+[01:08:09.259] [ESP] tick=1890 packet=OK count=0 failures=0
+[01:08:10.325] [ESP] tick=1920 packet=OK count=0 failures=0
+[01:08:10.691] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:08:11.291] [ESP] tick=1950 packet=OK count=0 failures=0
+[01:08:12.292] [ESP] tick=1980 packet=OK count=0 failures=0
+[01:08:13.327] [ESP] tick=2010 packet=OK count=0 failures=0
+[01:08:13.723] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:08:14.321] [ESP] tick=2040 packet=OK count=0 failures=0
+[01:08:15.166] [SILENT] aiming info resolved: 0x1522cec80
+[01:08:15.213] [SILENT] target=0x1574d1000 pos=0 start=(14.64,10.50,40.86) aim=(-11.69,13.49,82.44) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=4 fail=0 bursts=0 fire=0 prep=0
+[01:08:16.190] [ESP] tick=2070 packet=OK count=4 failures=0
+[01:08:17.158] [SILENT] target=0x157521000 pos=0 start=(12.80,10.50,47.51) aim=(12.80,9.59,84.98) vel=(0.00,0.00,0.00) bone=(0.10,0.57,-0.53) writes=2144 fail=0 bursts=12 fire=1 prep=0
+[01:08:17.192] [ESP] tick=2100 packet=OK count=3 failures=0
+[01:08:18.190] [ESP] tick=2130 packet=OK count=4 failures=0
+[01:08:19.192] [SILENT] target=0x1524b9000 pos=0 start=(7.28,10.50,53.67) aim=(-25.31,9.61,87.04) vel=(0.00,0.00,0.00) bone=(-0.16,0.02,-0.39) writes=5344 fail=128 bursts=34 fire=1 prep=0
+[01:08:19.192] [ESP] tick=2160 packet=OK count=2 failures=0
+[01:08:20.192] [ESP] tick=2190 packet=OK count=2 failures=0
+[01:08:21.193] [SILENT] target=0x1574f8000 pos=0 start=(7.55,10.50,53.91) aim=(14.26,10.46,39.66) vel=(0.00,0.00,0.00) bone=(0.05,0.05,-1.48) writes=8352 fail=384 bursts=55 fire=1 prep=0
+[01:08:21.193] [ESP] tick=2220 packet=OK count=1 failures=0
+[01:08:22.187] [ESP] tick=2250 packet=OK count=1 failures=0
+[01:08:23.188] [ESP] tick=2280 packet=OK count=1 failures=0
+[01:08:23.222] [SILENT] target=0x1574f8000 pos=0 start=(13.58,10.50,45.46) aim=(5.70,11.14,41.03) vel=(0.00,0.00,0.00) bone=(-4.59,-0.85,2.60) writes=11648 fail=384 bursts=76 fire=1 prep=0
+[01:08:24.189] [ESP] tick=2310 packet=OK count=2 failures=0
+[01:08:25.212] [ESP] tick=2340 packet=OK count=4 failures=0
+[01:08:25.223] [SILENT] target=0x1574a2000 pos=0 start=(1.95,10.50,42.29) aim=(-10.54,10.37,57.42) vel=(0.00,0.00,0.00) bone=(-1.12,1.67,-1.09) writes=14753 fail=544 bursts=97 fire=1 prep=0
+[01:08:26.190] [ESP] tick=2370 packet=OK count=6 failures=0
+[01:08:27.192] [ESP] tick=2400 packet=OK count=8 failures=0
+[01:08:27.224] [SILENT] target=0x1574f8000 pos=0 start=(2.53,10.50,41.37) aim=(3.87,10.42,51.85) vel=(0.00,0.00,0.00) bone=(0.71,-0.24,2.89) writes=18017 fail=544 bursts=118 fire=1 prep=0
+[01:08:28.192] [ESP] tick=2430 packet=OK count=5 failures=0
+[01:08:29.190] [ESP] tick=2460 packet=OK count=4 failures=0
+[01:08:29.257] [SILENT] target=0x1575de000 pos=0 start=(1.97,10.50,41.84) aim=(2.51,10.28,45.10) vel=(0.00,0.00,0.00) bone=(-0.78,0.26,-4.42) writes=21313 fail=544 bursts=139 fire=1 prep=0
+[01:08:30.191] [ESP] tick=2490 packet=OK count=4 failures=0
+[01:08:31.193] [ESP] tick=2520 packet=OK count=7 failures=0
+[01:08:31.259] [SILENT] target=0x1575de000 pos=0 start=(0.54,10.50,34.19) aim=(0.32,10.81,40.08) vel=(0.00,0.00,0.00) bone=(-2.94,-1.61,-2.10) writes=23265 fail=1856 bursts=160 fire=1 prep=0
+[01:08:32.193] [ESP] tick=2550 packet=OK count=8 failures=0
+[01:08:33.192] [ESP] tick=2580 packet=OK count=4 failures=0
+[01:08:33.289] [SILENT] target=0x1574a2000 pos=0 start=(1.14,10.50,40.33) aim=(-24.00,10.68,51.84) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=26529 fail=1952 bursts=182 fire=1 prep=0
+[01:08:34.192] [ESP] tick=2610 packet=FAIL count=0 failures=1
+[01:08:35.192] [ESP] tick=2640 packet=FAIL count=0 failures=1
+[01:08:36.192] [ESP] tick=2670 packet=FAIL count=0 failures=1
+[01:08:37.189] [ESP] tick=2700 packet=FAIL count=0 failures=1
+[01:08:38.189] [ESP] tick=2730 packet=FAIL count=0 failures=1
+[01:08:39.189] [ESP] tick=2760 packet=FAIL count=0 failures=1
+[01:08:40.189] [ESP] tick=2790 packet=FAIL count=0 failures=1
+[01:08:41.122] [MENU] button tapped: state=0 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenu] routing: LOCAL menu (iOS <17)
+[01:08:41.122] [ESPMenuLocal] not on main thread — hopping to main queue
+[01:08:41.124] [ESPMenuLocal] initializing (local window mode, no kernel involvement)
+[01:08:41.132] [ESPMenuLocal] window built
+[01:08:41.158] [ESPMenuLocal] rows built
+[01:08:41.158] [ESPMenuLocal] running — trigger + panel visible
+[01:08:41.188] [MENU] initialize returned 0 (local=no)[ESP] tick=2820 packet=FAIL count=0 failures=1
+[01:08:42.189] [ESP] tick=2850 packet=FAIL count=0 failures=1
+[01:08:43.189] [ESP] tick=2880 packet=FAIL count=0 failures=1
+[01:08:44.189] [ESP] tick=2910 packet=FAIL count=0 failures=1
+[01:08:45.189] [ESP] tick=2940 packet=FAIL count=0 failures=1
+[01:08:45.332] [MENU] button tapped: state=2 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenuLocal] stop (state=2)
+[01:08:46.189] [MENU] was running -> stopped[ESP] tick=2970 packet=FAIL count=0 failures=1
+[01:08:47.189] [ESP] tick=3000 packet=FAIL count=0 failures=1
+[01:08:48.054] [MENU] button tapped: state=0 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenu] routing: LOCAL menu (iOS <17)
+[01:08:48.054] [ESPMenuLocal] not on main thread — hopping to main queue
+[01:08:48.055] [ESPMenuLocal] initializing (local window mode, no kernel involvement)
+[01:08:48.057] [ESPMenuLocal] window built
+[01:08:48.087] [ESPMenuLocal] rows built
+[01:08:48.087] [ESPMenuLocal] running — trigger + panel visible
+[01:08:48.189] [MENU] initialize returned 0 (local=no)[ESP] tick=3030 packet=FAIL count=0 failures=1
+[01:08:49.189] [ESP] tick=3060 packet=FAIL count=0 failures=1
+[01:08:50.189] [ESP] tick=3090 packet=FAIL count=0 failures=1
+[01:08:50.372] [MENU] button tapped: state=2 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenuLocal] stop (state=2)
+[01:08:51.124] [MENU] was running -> stopped[MENU] button tapped: state=0 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenu] routing: LOCAL menu (iOS <17)
+[01:08:51.125] [ESPMenuLocal] not on main thread — hopping to main queue
+[01:08:51.125] [ESPMenuLocal] initializing (local window mode, no kernel involvement)
+[01:08:51.131] [ESPMenuLocal] window built
+[01:08:51.162] [ESPMenuLocal] rows built
+[01:08:51.163] [ESPMenuLocal] running — trigger + panel visible
+[01:08:51.189] [MENU] initialize returned 0 (local=no)[ESP] tick=3120 packet=FAIL count=0 failures=1
+[01:08:52.189] [ESP] tick=3150 packet=FAIL count=0 failures=1
+[01:08:52.226] [MENU] button tapped: state=2 localShouldUse=yes sbChannelLocal=yes sbChannelSuccess=yes[ESPMenuLocal] stop (state=2)
+[01:08:53.189] [MENU] was running -> stopped[ESP] tick=3180 packet=FAIL count=0 failures=1
+[01:08:54.188] [ESP] tick=3210 packet=FAIL count=0 failures=1
+[01:08:55.190] [ESP] tick=3240 packet=FAIL count=0 failures=1
+[01:08:56.191] [ESP] tick=3270 packet=FAIL count=0 failures=1
+[01:08:57.192] [ESP] tick=3300 packet=FAIL count=0 failures=1
+[01:08:58.191] [ESP] tick=3330 packet=FAIL count=0 failures=1
+[01:08:59.191] [ESP] tick=3360 packet=FAIL count=0 failures=1
+[01:09:00.189] [ESP] tick=3390 packet=FAIL count=0 failures=1
+[01:09:01.188] [ESP] tick=3420 packet=FAIL count=0 failures=1
+[01:09:02.189] [ESP] tick=3450 packet=FAIL count=0 failures=1
+[01:09:03.171] [ESP] tick=3480 packet=FAIL count=0 failures=1
+[01:09:04.147] [ESP] tick=3510 packet=FAIL count=0 failures=1
+[01:09:05.146] [ESP] tick=3540 packet=FAIL count=0 failures=1
+[01:09:06.124] [ESP] tick=3570 packet=FAIL count=0 failures=1
+[01:09:07.124] [ESP] tick=3600 packet=FAIL count=0 failures=1
+[01:09:08.124] [ESP] tick=3630 packet=FAIL count=0 failures=1
+[01:09:09.123] [ESP] tick=3660 packet=FAIL count=0 failures=1
+[01:09:10.121] [ESP] tick=3690 packet=FAIL count=0 failures=1
+[01:09:11.121] [ESP] tick=3720 packet=FAIL count=0 failures=1
+[01:09:12.121] [ESP] tick=3750 packet=FAIL count=0 failures=1
+[01:09:13.121] [ESP] tick=3780 packet=FAIL count=0 failures=1
+[01:09:14.092] [ESP] tick=3810 packet=FAIL count=0 failures=1
+[01:09:15.093] [ESP] tick=3840 packet=FAIL count=0 failures=1
+[01:09:16.093] [ESP] tick=3870 packet=FAIL count=0 failures=1
+[01:09:17.069] [ESP] tick=3900 packet=FAIL count=0 failures=1
+[01:09:18.070] [ESP] tick=3930 packet=FAIL count=0 failures=1
+[01:09:19.070] [ESP] tick=3960 packet=FAIL count=0 failures=1
+[01:09:20.069] [ESP] tick=3990 packet=FAIL count=0 failures=1
+[01:09:21.069] [ESP] tick=4020 packet=FAIL count=0 failures=1
+[01:09:22.062] [ESP] tick=4050 packet=FAIL count=0 failures=1
+[01:09:23.062] [ESP] tick=4080 packet=FAIL count=0 failures=1
+[01:09:24.065] [ESP] tick=4110 packet=FAIL count=0 failures=1
+[01:09:25.062] [ESP] tick=4140 packet=FAIL count=0 failures=1
+[01:09:26.065] [ESP] tick=4170 packet=FAIL count=0 failures=1
+[01:09:27.063] [ESP] tick=4200 packet=FAIL count=0 failures=1
+[01:09:28.065] [ESP] tick=4230 packet=FAIL count=0 failures=1
+[01:09:28.567] [SILENT] skip: local=0x1522f6000 target=0x0 knocked=0 rendered=0
+[01:09:28.683] [SILENT] target=0x157556000 pos=0 start=(-6.81,9.64,59.63) aim=(-0.81,14.54,75.45) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=30257 fail=2208 bursts=191 fire=1 prep=0
+[01:09:28.916] [AIM] First kernel write OK (0x1522f6e38)
+[01:09:29.400] [ESP] tick=4260 packet=OK count=1 failures=0
+[01:09:30.395] [ESP] tick=4290 packet=OK count=3 failures=0
+[01:09:30.691] [SILENT] target=0x15760f000 pos=0 start=(-10.18,9.63,62.90) aim=(-12.56,9.41,73.05) vel=(0.00,0.00,0.00) bone=(0.08,-0.15,1.79) writes=32955 fail=2720 bursts=211 fire=1 prep=0
+[01:09:30.829] [AIM] writes=345 (+345) fail=0 lock=yes
+[01:09:30.829] [AIM] trigger=3 fire=1 scope=0 target=1
+[01:09:31.398] [ESP] tick=4320 packet=OK count=2 failures=0
+[01:09:32.399] [ESP] tick=4350 packet=OK count=2 failures=0
+[01:09:32.757] [SILENT] target=0x1574d1000 pos=0 start=(-12.08,9.64,68.85) aim=(-29.24,9.47,17.67) vel=(0.00,0.00,0.00) bone=(1.28,0.15,1.06) writes=35697 fail=3328 bursts=233 fire=1 prep=0
+[01:09:33.396] [ESP] tick=4380 packet=FAIL count=0 failures=3
+[01:09:34.397] [ESP] tick=4410 packet=FAIL count=0 failures=3
+[01:09:35.395] [ESP] tick=4440 packet=FAIL count=0 failures=3
+[01:09:35.609] [SILENT] target=0x1575de000 pos=0 start=(-29.43,9.33,19.50) aim=(18.36,10.49,34.16) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=35697 fail=6408 bursts=236 fire=1 prep=0
+[01:09:35.629] [AIM] writes=829 (+484) fail=0 lock=yes
+[01:09:35.629] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:36.429] [ESP] tick=4470 packet=OK count=0 failures=0
+[01:09:37.466] [ESP] tick=4500 packet=OK count=1 failures=0
+[01:09:37.719] [SILENT] target=0x1574d1000 pos=0 start=(-32.67,10.50,52.02) aim=(-25.36,9.15,18.39) vel=(0.00,0.00,0.00) bone=(0.09,-0.07,-0.06) writes=37568 fail=7912 bursts=258 fire=1 prep=0
+[01:09:37.720] [AIM] writes=1009 (+180) fail=0 lock=yes
+[01:09:37.720] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:38.498] [ESP] tick=4530 packet=OK count=1 failures=0
+[01:09:39.532] [ESP] tick=4560 packet=OK count=1 failures=0
+[01:09:39.732] [AIM] writes=1189 (+180) fail=0 lock=yes
+[01:09:39.732] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:39.733] [SILENT] target=0x1574d1000 pos=0 start=(-29.39,10.50,45.09) aim=(-22.58,10.30,18.92) vel=(0.00,0.00,0.00) bone=(-1.15,0.01,-2.10) writes=40849 fail=7912 bursts=279 fire=1 prep=0
+[01:09:40.561] [ESP] tick=4590 packet=OK count=1 failures=0
+[01:09:41.596] [ESP] tick=4620 packet=OK count=1 failures=0
+[01:09:41.763] [SILENT] target=0x1574d1000 pos=0 start=(-25.72,10.50,40.67) aim=(-21.11,9.64,18.12) vel=(0.00,0.00,0.00) bone=(0.01,-0.00,-0.00) writes=44081 fail=7912 bursts=300 fire=1 prep=0
+[01:09:41.794] [AIM] writes=1373 (+184) fail=1 lock=yes
+[01:09:41.795] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:42.628] [ESP] tick=4650 packet=OK count=1 failures=0
+[01:09:43.663] [ESP] tick=4680 packet=OK count=1 failures=0
+[01:09:43.763] [SILENT] target=0x1574d1000 pos=0 start=(-25.72,10.50,40.67) aim=(-21.11,9.64,18.12) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,-0.00) writes=47281 fail=7912 bursts=321 fire=1 prep=0
+[01:09:43.863] [AIM] writes=1553 (+180) fail=1 lock=yes
+[01:09:43.863] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:44.696] [ESP] tick=4710 packet=OK count=1 failures=0
+[01:09:45.389] [ESP] tick=4740 packet=OK count=1 failures=0
+[01:09:45.502] [AIM] writes=1733 (+180) fail=1 lock=yes
+[01:09:45.502] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:45.774] [SILENT] target=0x1574d1000 pos=0 start=(-25.72,10.50,40.67) aim=(-21.11,9.64,18.12) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,-0.00) writes=50993 fail=7912 bursts=342 fire=1 prep=0
+[01:09:46.239] [ESP] tick=4770 packet=OK count=1 failures=0
+[01:09:47.279] [ESP] tick=4800 packet=OK count=1 failures=0
+[01:09:47.454] [AIM] writes=1913 (+180) fail=1 lock=yes
+[01:09:47.454] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:47.788] [SILENT] target=0x1574d1000 pos=0 start=(-25.72,10.50,40.67) aim=(-21.11,9.64,18.12) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,-0.00) writes=54225 fail=7912 bursts=363 fire=1 prep=0
+[01:09:48.322] [ESP] tick=4830 packet=OK count=1 failures=0
+[01:09:49.377] [ESP] tick=4860 packet=OK count=1 failures=0
+[01:09:49.553] [AIM] writes=2093 (+180) fail=1 lock=yes
+[01:09:49.553] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:49.821] [SILENT] target=0x1574d1000 pos=0 start=(-26.51,10.50,34.91) aim=(-16.99,10.38,24.56) vel=(0.00,0.00,0.00) bone=(-0.06,0.55,1.91) writes=57041 fail=8296 bursts=384 fire=1 prep=0
+[01:09:50.324] [ESP] tick=4890 packet=OK count=0 failures=0
+[01:09:51.357] [ESP] tick=4920 packet=OK count=0 failures=0
+[01:09:51.687] [AIM] writes=2275 (+182) fail=1 lock=no
+[01:09:51.687] [AIM] trigger=3 fire=0 scope=0 target=0
+[01:09:51.823] [SILENT] target=0x1574d1000 pos=0 start=(-29.52,10.50,30.71) aim=(-16.97,10.45,25.76) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=57041 fail=11432 bursts=405 fire=1 prep=0
+[01:09:52.390] [ESP] tick=4950 packet=OK count=0 failures=0
+[01:09:53.421] [ESP] tick=4980 packet=OK count=0 failures=0
+[01:09:53.754] [AIM] writes=2455 (+180) fail=1 lock=no
+[01:09:53.754] [AIM] trigger=3 fire=0 scope=0 target=0
+[01:09:53.849] [SILENT] target=0x1574d1000 pos=0 start=(-30.22,10.50,28.31) aim=(-16.97,10.45,25.76) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=57041 fail=14664 bursts=426 fire=1 prep=0
+[01:09:54.449] [ESP] tick=5010 packet=OK count=0 failures=0
+[01:09:55.451] [ESP] tick=5040 packet=OK count=1 failures=0
+[01:09:55.785] [AIM] writes=2637 (+182) fail=1 lock=yes
+[01:09:55.786] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:55.882] [SILENT] target=0x1574d1000 pos=0 start=(-29.56,10.50,27.12) aim=(-16.99,10.49,25.68) vel=(0.00,0.00,0.00) bone=(-0.01,-0.01,-0.01) writes=57585 fail=17448 bursts=448 fire=1 prep=0
+[01:09:56.483] [ESP] tick=5070 packet=OK count=5 failures=0
+[01:09:57.486] [ESP] tick=5100 packet=OK count=5 failures=0
+[01:09:57.783] [AIM] writes=2817 (+180) fail=1 lock=yes
+[01:09:57.783] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:09:57.915] [SILENT] target=0x157556000 pos=0 start=(-24.41,10.50,33.18) aim=(19.19,9.68,65.46) vel=(0.00,0.00,0.00) bone=(0.59,0.33,1.25) writes=60881 fail=17448 bursts=469 fire=1 prep=0
+[01:09:58.482] [ESP] tick=5130 packet=OK count=2 failures=0
+[01:09:59.482] [ESP] tick=5160 packet=OK count=1 failures=0
+[01:09:59.792] [AIM] writes=3145 (+328) fail=1 lock=yes
+[01:09:59.792] [AIM] trigger=3 fire=1 scope=0 target=1
+[01:09:59.983] [SILENT] target=0x1574d1000 pos=0 start=(-18.36,10.51,32.17) aim=(-17.00,10.49,25.67) vel=(0.00,0.00,0.00) bone=(-0.01,0.01,-0.02) writes=64113 fail=17480 bursts=490 fire=1 prep=0
+[01:10:00.516] [ESP] tick=5190 packet=OK count=1 failures=0
+[01:10:01.517] [ESP] tick=5220 packet=OK count=5 failures=0
+[01:10:01.818] [AIM] writes=3569 (+424) fail=1 lock=yes
+[01:10:01.818] [AIM] trigger=3 fire=0 scope=0 target=1
+[01:10:01.985] [SILENT] target=0x1575de000 pos=0 start=(-12.82,10.51,36.28) aim=(14.83,9.66,71.21) vel=(0.00,0.00,0.00) bone=(-1.91,1.37,1.98) writes=67377 fail=17512 bursts=511 fire=1 prep=0
+[01:10:02.519] [ESP] tick=5250 packet=OK count=3 failures=0
+[01:10:03.554] [ESP] tick=5280 packet=OK count=3 failures=0
+[01:10:03.849] [AIM] writes=3893 (+324) fail=1 lock=yes
+[01:10:03.849] [AIM] trigger=3 fire=1 scope=0 target=1
+[01:10:04.024] [SILENT] target=0x1524b9000 pos=0 start=(-11.65,10.51,43.37) aim=(-7.78,13.52,78.05) vel=(0.00,0.00,0.00) bone=(0.16,0.39,-0.02) writes=70641 fail=17512 bursts=532 fire=1 prep=0
+[01:10:04.587] [ESP] tick=5310 packet=OK count=3 failures=0
+[01:10:05.583] [ESP] tick=5340 packet=FAIL count=0 failures=0
+[01:10:06.582] [ESP] tick=5370 packet=FAIL count=0 failures=0
+[01:10:07.582] [ESP] tick=5400 packet=FAIL count=0 failures=0
+[01:10:08.582] [ESP] tick=5430 packet=FAIL count=0 failures=0
+[01:10:09.582] [ESP] tick=5460 packet=FAIL count=0 failures=0
+[01:10:10.581] [ESP] tick=5490 packet=FAIL count=0 failures=0
+[01:10:11.582] [ESP] tick=5520 packet=FAIL count=0 failures=0
+[01:10:12.582] [ESP] tick=5550 packet=FAIL count=0 failures=0
+[01:10:13.582] [ESP] tick=5580 packet=FAIL count=0 failures=0
+[01:10:14.582] [ESP] tick=5610 packet=FAIL count=0 failures=0
+[01:10:15.582] [ESP] tick=5640 packet=FAIL count=0 failures=0
+[01:10:16.582] [ESP] tick=5670 packet=FAIL count=0 failures=0
+[01:10:17.582] [ESP] tick=5700 packet=FAIL count=0 failures=0

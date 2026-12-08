@@ -1,0 +1,854 @@
+# BlackSword chain session 2026-12-07 10:18:19
+[10:18:19.963] [KRW] not ready: missing sockets control=-1 rw=-1
+[10:18:19.963] [ESP] Step 1: Running kernel exploit...
+[10:18:19.964] [offsets] applied 20G75 T8101 KC-verified profile
+[10:18:19.964] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[10:18:19.964] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[10:18:19.964] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[10:18:19.964] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[10:18:19.964] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[10:18:19.964] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[10:18:19.964] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[10:18:19.964] [KRW] No cached state — running fresh exploit chain.
+[10:18:19.965] [+] Running on non-A18/M4 device
+[10:18:19.965] [KRW] Racing TCP socket zone allocator...
+[10:18:19.966] [+] readFd: 5
+[10:18:19.966] [+] writeFd: 6
+[10:18:19.966] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[10:18:19.966] [i] process_marker[0]=BlackSword
+[10:18:19.966] [i] totalSearchMappingPagesNum: 0x10000
+[10:18:19.966] [i] searchMappingSize: 0x8000000
+[10:18:19.966] [i] totalSearchMappingSize: 0x40000000
+[10:18:19.966] [i] searchMappingNum: 0x8
+[10:18:19.967] [+] physicalMappingAddress: 0x11e198000
+[10:18:19.967] [+] pcObject: 42247
+[10:18:19.967] [+] pcAddress: 0xa64600000
+[10:18:19.977] [KRW] not ready: missing sockets control=-1 rw=-1
+[10:18:19.997] [KRW] not ready: missing sockets control=-1 rw=-1
+[10:18:20.531] [i] socketPortsCount: 22528
+[10:18:20.532] [i] startPcbId: 2345380
+[10:18:20.532] [i] endPcbId: 2390434
+[10:18:20.532] [i] looking in search mapping: 0
+[10:18:22.079] [+] matched PCB via process marker: BlackSword
+[10:18:22.079] [+] pcbStartOffset: 0
+[10:18:22.079] [+] targetInpGencnt: 0x240ac6
+[10:18:22.079] [+] inpListNextPointer: 0xffffffe875f5c400
+[10:18:22.079] [+] icmp6Filter: 0xffffffeb25347400
+[10:18:22.079] [KRW] restore snapshot saved controlFilter=0xffffffeb25347400 rwFilter=0xffffffeb253473c0
+[10:18:22.079] [+] Corrupting icmp6filter pointer...
+[10:18:22.095] [+] target corrupted: 0xffffffe875f5c550
+[10:18:22.095] [+] Found control_socket at idx: 8337
+[10:18:22.182] [+] pe_v1: post-acquire cleanup complete
+[10:18:22.183] [+] highestSuccessIdx: 494
+[10:18:22.183] [+] successReadCount: 127
+[10:18:22.195] [OK] Kernel memory r/w acquired.
+[10:18:22.195] [+] controlSocketPcb: 0xffffffe875f5c000
+[10:18:22.195] [+] proto walk: socket=0xffffffeb21811098 proto=0xfffffff01ef73cc0 pr_input=0xfffffff01cbe28bc
+[10:18:22.195] [+] searching for kernel Mach-O header from 0xfffffff01cbe0000...
+[10:18:22.196] [+] candidate Mach-O at 0xfffffff01bba0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[10:18:22.196] [+] candidate Mach-O at 0xfffffff01bae4000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[10:18:22.196] [+] candidate Mach-O at 0xfffffff01badc000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[10:18:22.196] [+] found MH_FILESET header at 0xfffffff01badc000
+[10:18:22.196] [+] kernel_base:  0xfffffff01badc000
+[10:18:22.196] [+] kernel_slide: 0x14ad8000
+[10:18:22.196] [OK] Kernel mapped at 0xfffffff01badc000 (slide +0x14ad8000).
+[10:18:22.196] early_kread64(0xfffffff01badc000) -> 0x100000cfeedfacf
+[10:18:22.196] win??
+[10:18:23.201] [ESP] Kernel r/w established, slide=0x14ad8000
+[10:18:23.283] [kc] direct copy succeeded (sandbox-free)
+[10:18:23.341] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[10:18:23.341] Kernel base: 0xfffffff007004000
+[10:18:23.341] Kernel entry: 0xfffffff007d7c540
+[10:18:23.370] [xpf] allproc offset from base: 0x34ff670
+[10:18:23.379] [xpf] t1sz_boot: 0x19
+[10:18:23.466] 0xfffffff007d7c000 <- kernelSymbol.iorvbar
+[10:18:23.466] 0xfffffff00a4a5288 <- kernelSymbol.cdevsw
+[10:18:23.466] 0xfffffff00a4e5320 <- kernelSymbol.perfmon_devices
+[10:18:23.466] 0xfffffff0078e2818 <- kernelSymbol.pv_head_table
+[10:18:23.466] 0x0000000000000019 <- kernelConstant.T1SZ_BOOT
+[10:18:23.466] 0xfffffff007f42f40 <- kernelSymbol.vn_kqfilter
+[10:18:23.466] 0xfffffff007904a88 <- kernelSymbol.vm_last_phys
+[10:18:23.466] 0xfffffff00a4e4790 <- kernelSymbol.vm_first_phys_ppnum
+[10:18:23.466] 0xfffffff00a4e4788 <- kernelSymbol.vm_page_array_ending_addr
+[10:18:23.466] 0xfffffff0078e2890 <- kernelSymbol.vm_page_array_beginning_addr
+[10:18:23.466] 0xfffffff0079303b8 <- kernelSymbol.gPhysBase
+[10:18:23.466] 0xfffffff007904010 <- kernelSymbol.cpu_ttep
+[10:18:23.466] 0xfffffff007dc9524 <- kernelSymbol.kalloc_data_external
+[10:18:23.466] 0xfffffff007ef4278 <- kernelSymbol.perfmon_dev_open
+[10:18:23.466] 0xfffffff0079176a8 <- kernelSymbol.mach_kobj_count
+[10:18:23.466] 0x0000000000000040 <- kernelStruct.vm_map.pmap
+[10:18:23.466] 0xfffffff0079303c0 <- kernelSymbol.gPhysSize
+[10:18:23.466] 0x0000000000000002 <- kernelConstant.kernel_el
+[10:18:23.466] 0x000000000000022c <- kernelConstant.nsysent
+[10:18:23.466] 0x0000000000000730 <- kernelStruct.proc.struct_size
+[10:18:23.466] 0xfffffff007ed14e4 <- kernelSymbol.pmap_enter_options_addr
+[10:18:23.466] 0xfffffff007904a80 <- kernelSymbol.vm_first_phys
+[10:18:23.466] 0x0000000000000080 <- kernelConstant.mach_trap_count
+[10:18:23.466] 0xfffffff007ed1054 <- kernelSymbol.pmap_remove_options
+[10:18:23.466] 0xfffffff0078e2810 <- kernelSymbol.pp_attr_table
+[10:18:23.466] 0xfffffff007921708 <- kernelSymbol.developer_mode_enabled
+[10:18:23.466] 0x0000000000000300 <- kernelStruct.task.itk_space
+[10:18:23.466] 0x0000000000000004 <- kernelConstant.PT_INDEX_MAX
+[10:18:23.466] 0xfffffff0078e38f0 <- kernelSymbol.ptov_table
+[10:18:23.466] 0xfffffff0079211b0 <- kernelSymbol.trust_cache_rt
+[10:18:23.466] 0x0000007000000000 <- kernelConstant.ARM_TT_L1_INDEX_MASK
+[10:18:23.466] 0xfffffff00a503670 <- kernelSymbol.allproc
+[10:18:23.466] 0xffffff8000000000 <- kernelConstant.pointer_mask
+[10:18:23.466] 0xfffffff00792e570 <- kernelSymbol.gVirtBase
+[10:18:23.466] 0xfffffff007dc9b64 <- kernelSymbol.kfree_data_external
+[10:18:23.466] XPF finished in 0.125272 seconds
+[10:18:23.467] [ESP] Sandbox already escaped
+[10:18:23.467] [ESP] Step 3: Opening SpringBoard channel...
+[10:18:23.467] [RemoteCall] Found SpringBoard in kernel (pid=4004) — preparing EXC_GUARD thread hijack.
+[10:18:23.473] [rc16] helper staged target=0xffffffe78fd58dc8 dummy mutex fake=0x10000000 original=0
+[10:18:23.682] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf18c8000
+[10:18:23.787] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fd58dc8 tro=0xffffffe73e1d0940 actions=0xffffffea3d738000 port=0xfd9ebee86f88ccd0 expected=0xffffffe86f88ccd0 dummy=0xffffffea3d73b600 behavior=0x80000002 flavor=0x6 ok=1
+[10:18:23.788] [rc16] helper cleanup kstack=0 success=1
+[10:18:23.788] [rc16] helper staged target=0xffffffe78fc46f60 dummy mutex fake=0x10000000 original=0
+[10:18:23.997] [rc16] iter 0 stack tro replace count=1 base=0xffffffedf1898000
+[10:18:24.102] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe78fc46f60 tro=0xffffffe73e2d44c0 actions=0xffffffea3d73b200 port=0x2ecc1e686f88ccd0 expected=0xffffffe86f88ccd0 dummy=0xffffffea3d73b600 behavior=0x80000002 flavor=0x6 ok=1
+[10:18:24.102] [rc16] helper cleanup kstack=0 success=1
+[10:18:24.102] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[10:18:24.102] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[10:18:25.827] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=4004).
+[10:18:25.829] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[10:18:25.829] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[10:18:25.829] [extmod] using band offset task+0x438 (self counters zero)
+[10:18:25.829] [ESP] SpringBoard channel open (pid=4004)
+[10:18:25.829] [ESP] Step 4: Initializing DarkSword memory provider...
+[10:18:25.831] [provider] kernel name walk -> proc=0xffffffe8743c6550
+[10:18:25.831] [provider] proc_task -> 0xffffffe8743c6c80
+[10:18:25.831] [DarkSwordMemoryProvider] initialized: proc=0xffffffe8743c6550 task=0xffffffe8743c6c80 vmMap=0xffffffe73dfebd00
+[10:18:25.831] [stealth] self proc=0xffffffe874386ff0 pid=4336 name=BlackSword p_flag=0x4004004 task=0xffffffe874387720
+[10:18:25.831] [stealth] target proc=0xffffffe8743c6550 pid=4255 name=FreeFire p_flag=0x4004004 task=0xffffffe8743c6c80
+[10:18:25.831] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe874386ff0 off=0x579)
+[10:18:25.831] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:25.831] [extmod] FreeFire counters watched before first read
+[10:18:25.831] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[10:18:26.716] [ESP] Found moduleBase: 0x11f6fc000 (unity=0x11f6fc000, main=0x104e30000)
+[10:18:26.727] [ESPOverlay] setup interface=1 device=1 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[10:18:26.731] [ESPOverlay] contextId=3771151400 hostCls=0x2273814d8 hostInst=0x2829808e0
+[10:18:26.740] [ESPOverlay] Registered context 3771151400 in SpringBoard via NSInvocation
+[10:18:26.740] [ESP] Memory provider initialized (overlay ready, game data ready)
+[10:18:26.741] [ESP] Activation complete
+[10:18:26.864] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=16 cap=17 h=0 p=2 c=14 t=0 i=0 lc=0 kn=0 av=0]
+[10:18:26.864] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:26.864] [ESP] tick=1 packet=OK count=0 failures=0
+[10:18:27.013] [ESP] tick=2 packet=OK count=0 failures=0
+[10:18:27.159] [ESP] tick=3 packet=OK count=0 failures=0
+[10:18:27.452] [SILENT] preference ON
+[10:18:27.461] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffe8743c6c80
+[10:18:27.461] [SILENT] skip: local=0x1530ef000 target=0x0 knocked=0 rendered=0
+[10:18:27.910] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:28.548] [ESP] tick=30 packet=FAIL count=0 failures=2
+[10:18:28.879] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:18:28.879] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:29.910] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:29.943] [ESP] tick=60 packet=FAIL count=0 failures=2
+[10:18:30.477] [SILENT] skip: local=0x1530ef000 target=0x14d40a000 knocked=0 rendered=0
+[10:18:30.891] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:30.892] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:30.958] [ESP] tick=90 packet=FAIL count=0 failures=2
+[10:18:31.941] [ESP] tick=120 packet=FAIL count=0 failures=2
+[10:18:32.040] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:32.906] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:32.907] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:32.940] [ESP] tick=150 packet=FAIL count=0 failures=2
+[10:18:33.506] [SILENT] skip: local=0x1530ef000 target=0x14d40a000 knocked=0 rendered=0
+[10:18:33.939] [ESP] tick=180 packet=FAIL count=0 failures=2
+[10:18:34.073] [SILENT] preference OFF
+[10:18:34.147] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:34.314] [SILENT] preference ON
+[10:18:34.913] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:34.914] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:34.914] [ESP] tick=210 packet=FAIL count=0 failures=2
+[10:18:35.995] [ESP] tick=240 packet=FAIL count=0 failures=2
+[10:18:36.350] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:36.517] [SILENT] skip: local=0x1530ef000 target=0x14d40a000 knocked=0 rendered=0
+[10:18:36.917] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:36.918] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:36.984] [ESP] tick=270 packet=FAIL count=0 failures=2
+[10:18:37.983] [ESP] tick=300 packet=OK count=0 failures=0
+[10:18:38.479] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:38.947] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:38.948] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:38.981] [ESP] tick=330 packet=OK count=0 failures=0
+[10:18:39.550] [SILENT] skip: local=0x1530ef000 target=0x153103000 knocked=0 rendered=0
+[10:18:39.984] [ESP] tick=360 packet=OK count=0 failures=0
+[10:18:40.618] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:40.950] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:40.951] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:40.983] [ESP] tick=390 packet=OK count=0 failures=0
+[10:18:41.979] [ESP] tick=420 packet=OK count=0 failures=0
+[10:18:42.551] [SILENT] skip: local=0x1530ef000 target=0x153103000 knocked=0 rendered=0
+[10:18:42.749] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:42.981] [ESP] roster enemies=6 players=6 status=ESP Active
+[10:18:42.982] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:42.982] [ESP] tick=450 packet=OK count=0 failures=0
+[10:18:43.984] [ESP] tick=480 packet=OK count=0 failures=0
+[10:18:44.884] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:44.982] [ESP] roster enemies=6 players=6 status=ESP Active
+[10:18:44.982] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:44.982] [ESP] tick=510 packet=OK count=0 failures=0
+[10:18:45.582] [SILENT] skip: local=0x1530ef000 target=0x153103000 knocked=0 rendered=0
+[10:18:46.281] [ESP] tick=540 packet=OK count=0 failures=0
+[10:18:46.884] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:46.983] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:47.015] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:47.283] [ESP] tick=570 packet=OK count=0 failures=0
+[10:18:48.284] [ESP] tick=600 packet=OK count=0 failures=0
+[10:18:48.638] [SILENT] skip: local=0x1530ef000 target=0x1531b1000 knocked=0 rendered=0
+[10:18:49.017] [ESP] roster enemies=8 players=8 status=ESP Active
+[10:18:49.017] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:49.017] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:49.284] [ESP] tick=630 packet=OK count=0 failures=0
+[10:18:49.721] [SILENT] aiming info resolved: 0x1393665a0
+[10:18:49.721] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0x10: 00000001 00000000 3efd9460 00000001 | 0.00 0.00 0.50 0.00
+[10:18:49.721] [HITINFO] +0x20: 3efd9480 00000001 429d96bf 413bbc0a | 0.50 0.00 78.79 11.73
+[10:18:49.721] [HITINFO] +0x30: 41a660d4 bf800000 00000000 b3bbbd32 | 20.80 -1.00 0.00 -0.00
+[10:18:49.721] [HITINFO] +0x40: 3f1a6b30 bdc43f23 3f4ab459 429116be | 0.60 -0.10 0.79 72.54
+[10:18:49.721] [HITINFO] +0x50: 414b9ed7 41497ca3 00000000 4125c885 | 12.73 12.59 0.00 10.36
+[10:18:49.721] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0x70: 00000000 429116be 414b9ed7 41497ca3 | 0.00 72.54 12.73 12.59
+[10:18:49.721] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:49.721] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:49.721] [HITINFO] player aimQ=(0.000,0.000,0.000,1.000)
+[10:18:49.721] [SILENT] target=0x152f24000 pos=0 start=(72.54,12.73,12.59) aim=(-10.16,9.42,73.50) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=0 fail=2 bursts=0 fire=0 prep=0
+[10:18:49.723] [SILENT] aimQ=(0.000,0.000,0.000,1.000) dir=(-82.74,-3.00,60.88)
+[10:18:49.747] [SILENT] write info=0x1393665a0 dir=(-15.40,-1.55,24.79) cur=(0.00,0.00,1.00) ok=1 via=krw
+[10:18:50.385] [ESP] tick=660 packet=OK count=2 failures=0
+[10:18:50.755] [SILENT] write info=0x1393665a0 dir=(-0.48,-0.03,0.88) cur=(-0.48,-0.03,0.88) ok=1 via=krw
+[10:18:50.762] [SILENT] aimQ=(-0.202,0.234,-0.050,-0.950) dir=(-15.45,-0.86,28.64)
+[10:18:51.044] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:51.051] [ESP] roster enemies=6 players=6 status=ESP Active
+[10:18:51.051] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:51.384] [ESP] tick=690 packet=OK count=2 failures=0
+[10:18:51.764] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0x10: 00000001 00000000 4dce64a0 00000001 | 0.00 0.00 432837632.00 0.00
+[10:18:51.764] [HITINFO] +0x20: 4dce64c0 00000001 41142eec 41059999 | 432838656.00 0.00 9.26 8.35
+[10:18:51.764] [HITINFO] +0x30: 428b042b 00000000 3f800000 80000000 | 69.51 0.00 1.00 -0.00
+[10:18:51.764] [HITINFO] +0x40: 409f04da c017e5e0 4186143d 409850de | 4.97 -2.37 16.76 4.76
+[10:18:51.764] [HITINFO] +0x50: 4127ffff 42594daa 00000019 417fb1bb | 10.50 54.33 0.00 15.98
+[10:18:51.764] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0x70: 00000000 409850de 4127ffff 42594daa | 0.00 4.76 10.50 54.33
+[10:18:51.764] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:51.764] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:51.764] [HITINFO] player aimQ=(0.060,0.155,-0.009,0.986)
+[10:18:51.772] [SILENT] write info=0x1393665a0 dir=(-0.45,-0.03,0.89) cur=(4.97,-2.37,16.76) ok=1 via=krw
+[10:18:51.772] [SILENT] target=0x152f24000 pos=0 start=(4.76,10.50,54.33) aim=(-9.76,9.48,83.27) vel=(0.00,0.00,0.00) bone=(0.24,-0.81,5.14) writes=6164 fail=108 bursts=14 fire=1 prep=0
+[10:18:51.793] [SILENT] aimQ=(0.060,0.155,-0.009,0.986) dir=(-14.51,-1.05,29.66)
+[10:18:52.383] [ESP] tick=720 packet=OK count=2 failures=0
+[10:18:52.803] [SILENT] write info=0x1393665a0 dir=(0.94,-0.01,0.34) cur=(18.06,-0.82,7.37) ok=1 via=krw
+[10:18:52.821] [SILENT] aimQ=(0.018,0.566,-0.012,0.824) dir=(25.61,-0.16,9.37)
+[10:18:53.080] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:18:53.081] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:53.104] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:53.381] [ESP] tick=750 packet=OK count=2 failures=0
+[10:18:53.830] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.830] [HITINFO] +0x10: 00000001 00000000 3e0450a0 00000001 | 0.00 0.00 0.13 0.00
+[10:18:53.830] [HITINFO] +0x20: 3e0450c0 00000001 41cd3019 41192519 | 0.13 0.00 25.65 9.57
+[10:18:53.830] [HITINFO] +0x30: 42824fe9 343bbd30 34000001 bf800001 | 65.16 0.00 0.00 -1.00
+[10:18:53.830] [HITINFO] +0x40: 41d06801 bd10d200 40b2e410 412089ca | 26.05 -0.04 5.59 10.03
+[10:18:53.831] [HITINFO] +0x50: 411a6bed 4276b3e8 00000021 417ff8ad | 9.65 61.68 0.00 16.00
+[10:18:53.831] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0x70: 00000000 412089ca 411a6bed 4276b3e8 | 0.00 10.03 9.65 61.68
+[10:18:53.831] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:53.831] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:53.831] [HITINFO] player aimQ=(0.010,0.671,-0.009,0.741)
+[10:18:53.841] [SILENT] write info=0x1393665a0 dir=(0.98,-0.00,0.21) cur=(26.05,-0.04,5.59) ok=1 via=krw
+[10:18:53.841] [SILENT] target=0x14da4b000 pos=0 start=(10.03,9.65,61.68) aim=(35.91,9.59,67.15) vel=(0.00,0.00,0.00) bone=(-0.72,0.01,-0.49) writes=9012 fail=324 bursts=36 fire=1 prep=0
+[10:18:53.856] [SILENT] aimQ=(0.011,0.676,-0.010,0.737) dir=(25.82,-0.02,5.42)
+[10:18:54.383] [ESP] tick=780 packet=OK count=1 failures=0
+[10:18:54.875] [SILENT] write info=0x1393665a0 dir=(0.94,0.12,-0.31) cur=(15.42,-0.94,5.77) ok=1 via=krw
+[10:18:54.885] [SILENT] aimQ=(0.020,0.581,-0.014,0.814) dir=(6.65,0.87,-2.21)
+[10:18:55.118] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:18:55.118] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:55.166] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:55.384] [ESP] tick=810 packet=OK count=2 failures=0
+[10:18:55.847] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0x10: 00000001 00000000 3e094e40 00000001 | 0.00 0.00 0.13 0.00
+[10:18:55.848] [HITINFO] +0x20: 3e094e60 00000001 41c7c284 41087c49 | 0.13 0.00 24.97 8.53
+[10:18:55.848] [HITINFO] +0x30: 427a40fc bf800000 33800000 b4400000 | 62.56 -1.00 0.00 -0.00
+[10:18:55.848] [HITINFO] +0x40: 4202456b 3d149200 c1abe9a2 4170bea7 | 32.57 0.04 -21.49 15.05
+[10:18:55.848] [HITINFO] +0x50: 411a3d70 428434f4 00000000 412981de | 9.64 66.10 0.00 10.59
+[10:18:55.848] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0x70: 00000000 4170bea7 411a3d70 428434f4 | 0.00 15.05 9.64 66.10
+[10:18:55.848] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:55.848] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:55.848] [HITINFO] player aimQ=(0.010,0.975,-0.046,0.218)
+[10:18:55.848] [SILENT] target=0x1530f7000 pos=0 start=(15.05,9.64,66.10) aim=(47.61,9.65,44.61) vel=(0.00,0.00,0.00) bone=(-0.00,0.00,-0.01) writes=12072 fail=324 bursts=58 fire=1 prep=0
+[10:18:55.934] [SILENT] write info=0x1393665a0 dir=(0.83,0.00,-0.55) cur=(0.83,0.00,-0.55) ok=1 via=krw
+[10:18:55.934] [SILENT] aimQ=(0.010,0.976,-0.046,0.213) dir=(32.54,0.02,-21.57)
+[10:18:56.382] [ESP] tick=840 packet=OK count=2 failures=0
+[10:18:56.984] [SILENT] write info=0x1393665a0 dir=(-25.95,-0.24,-4.50) cur=(-0.97,-0.19,-0.17) ok=1 via=krw
+[10:18:56.984] [SILENT] aimQ=(-0.062,0.762,-0.074,-0.641) dir=(-25.95,-0.24,-4.50)
+[10:18:57.151] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:18:57.151] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:57.172] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:57.417] [ESP] tick=870 packet=OK count=3 failures=0
+[10:18:57.851] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0x10: 00000001 00000000 4dce64a0 00000001 | 0.00 0.00 432837632.00 0.00
+[10:18:57.851] [HITINFO] +0x20: 4dce64c0 00000001 3fb6f20c 41059999 | 432838656.00 0.00 1.43 8.35
+[10:18:57.851] [HITINFO] +0x30: 427e0d5e 00000000 3f800000 80000000 | 63.51 0.00 1.00 -0.00
+[10:18:57.851] [HITINFO] +0x40: bf7787ce be441888 be2c9290 40fe2a94 | -0.97 -0.19 -0.17 7.94
+[10:18:57.851] [HITINFO] +0x50: 411a3d70 42814bef 00000000 40d78fc6 | 9.64 64.65 0.00 6.74
+[10:18:57.851] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0x70: 00000000 40fe2a94 411a3d70 42814bef | 0.00 7.94 9.64 64.65
+[10:18:57.851] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:57.851] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:57.851] [HITINFO] player aimQ=(-0.062,0.762,-0.074,-0.641)
+[10:18:57.851] [SILENT] target=0x14e0e9000 pos=0 start=(7.94,9.64,64.65) aim=(-11.64,10.27,62.70) vel=(0.00,0.00,0.00) bone=(3.19,-0.13,4.91) writes=14852 fail=468 bursts=79 fire=1 prep=0
+[10:18:58.057] [SILENT] write info=0x1393665a0 dir=(-1.00,0.02,-0.06) cur=(-0.97,-0.19,-0.17) ok=1 via=krw
+[10:18:58.057] [SILENT] aimQ=(-0.062,0.762,-0.074,-0.641) dir=(-18.30,0.39,-1.16)
+[10:18:58.447] [ESP] tick=900 packet=OK count=2 failures=0
+[10:18:59.104] [SILENT] write info=0x1393665a0 dir=(-0.86,0.18,0.48) cur=(-0.86,0.18,0.48) ok=1 via=krw
+[10:18:59.104] [SILENT] aimQ=(-0.062,0.762,-0.074,-0.641) dir=(-15.23,3.28,8.57)
+[10:18:59.183] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:18:59.183] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:18:59.195] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:18:59.447] [ESP] tick=930 packet=OK count=1 failures=0
+[10:18:59.881] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.881] [HITINFO] +0x10: 00000001 00000000 3e0cfdc0 00000001 | 0.00 0.00 0.14 0.00
+[10:18:59.881] [HITINFO] +0x20: 3e0cfde0 00000001 c18e31cd 414b8d03 | 0.14 0.00 -17.77 12.72
+[10:18:59.882] [HITINFO] +0x30: 429196cb 3f800000 b387d220 36ca566a | 72.79 1.00 -0.00 0.00
+[10:18:59.882] [HITINFO] +0x40: c11f0f16 409179e0 41068d08 bf81ee2f | -9.94 4.55 8.41 -1.02
+[10:18:59.882] [HITINFO] +0x50: 411a3d70 428a8656 00000000 418b3848 | 9.64 69.26 0.00 17.40
+[10:18:59.882] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0x70: 00000000 bf81ee2f 411a3d70 428a8656 | 0.00 -1.02 9.64 69.26
+[10:18:59.882] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:18:59.882] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:18:59.882] [HITINFO] player aimQ=(0.069,0.627,0.056,-0.774)
+[10:18:59.882] [SILENT] target=0x152f24000 pos=0 start=(-1.02,9.64,69.26) aim=(-10.93,14.17,77.70) vel=(0.00,0.00,0.00) bone=(2.51,1.49,1.83) writes=17700 fail=548 bursts=100 fire=1 prep=0
+[10:19:00.152] [SILENT] write info=0x1393665a0 dir=(-8.25,4.78,8.69) cur=(-0.96,0.18,0.20) ok=1 via=krw
+[10:19:00.152] [SILENT] aimQ=(0.069,0.627,0.056,-0.774) dir=(-8.25,4.78,8.69)
+[10:19:00.483] [ESP] tick=960 packet=OK count=1 failures=0
+[10:19:01.183] [SILENT] write info=0x1393665a0 dir=(0.95,-0.00,-0.32) cur=(1.00,0.06,-0.06) ok=1 via=krw
+[10:19:01.184] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:19:01.184] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:01.184] [SILENT] aimQ=(-0.020,0.726,0.021,0.687) dir=(43.49,0.01,-14.45)
+[10:19:01.280] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:01.518] [ESP] tick=990 packet=OK count=2 failures=0
+[10:19:01.883] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.883] [HITINFO] +0x10: 00000001 00000000 4dce64a0 00000001 | 0.00 0.00 432837632.00 0.00
+[10:19:01.883] [HITINFO] +0x20: 4dce64c0 00000001 413e927a 41059999 | 432838656.00 0.00 11.91 8.35
+[10:19:01.883] [HITINFO] +0x30: 428490c4 00000000 3f800000 80000000 | 66.28 0.00 1.00 -0.00
+[10:19:01.883] [HITINFO] +0x40: 41544f4f bf9d891d c01e140e bfffac46 | 13.27 -1.23 -2.47 -2.00
+[10:19:01.883] [HITINFO] +0x50: 411a3d70 4289be47 00000019 41634af0 | 9.64 68.87 0.00 14.21
+[10:19:01.884] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0x70: 00000000 bfffac46 411a3d70 4289be47 | 0.00 -2.00 9.64 68.87
+[10:19:01.884] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:01.884] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:01.884] [HITINFO] player aimQ=(0.031,0.765,-0.036,0.643)
+[10:19:01.884] [SILENT] target=0x1530f7000 pos=0 start=(-2.00,9.64,68.87) aim=(38.43,9.61,55.09) vel=(0.00,0.00,0.00) bone=(-0.43,-0.09,1.30) writes=20192 fail=976 bursts=121 fire=1 prep=0
+[10:19:02.247] [SILENT] write info=0x1393665a0 dir=(0.95,-0.00,-0.32) cur=(0.95,-0.00,-0.33) ok=1 via=krw
+[10:19:02.247] [SILENT] aimQ=(0.031,0.765,-0.036,0.643) dir=(39.08,0.00,-13.46)
+[10:19:02.551] [ESP] tick=1020 packet=OK count=2 failures=0
+[10:19:03.215] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:19:03.215] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:03.287] [SILENT] write info=0x1393665a0 dir=(32.06,-0.18,-9.63) cur=(0.98,-0.10,-0.17) ok=1 via=krw
+[10:19:03.287] [SILENT] aimQ=(0.031,0.765,-0.036,0.643) dir=(32.06,-0.18,-9.63)
+[10:19:03.287] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:03.584] [ESP] tick=1050 packet=OK count=1 failures=0
+[10:19:03.997] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0x10: 00000001 00000000 3e124b80 00000001 | 0.00 0.00 0.14 0.00
+[10:19:03.997] [HITINFO] +0x20: 3e124ba0 00000001 413c88c1 4114e67e | 0.14 0.00 11.78 9.31
+[10:19:03.997] [HITINFO] +0x30: 42991ec6 bf800000 00000000 33bbbd2e | 76.56 -1.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0x40: 3ef700bf bd82ed60 3f5fa43d 41143d6d | 0.48 -0.06 0.87 9.26
+[10:19:03.997] [HITINFO] +0x50: 411a3d70 428fffd8 00000000 40a70c44 | 9.64 72.00 0.00 5.22
+[10:19:03.997] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0x70: 00000000 41143d6d 411a3d70 428fffd8 | 0.00 9.26 9.64 72.00
+[10:19:03.997] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:03.997] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:03.997] [HITINFO] player aimQ=(0.031,0.249,-0.008,0.968)
+[10:19:03.997] [SILENT] target=0x152f67000 pos=0 start=(9.26,9.64,72.00) aim=(45.61,9.87,25.97) vel=(0.00,0.00,0.00) bone=(0.00,0.00,0.00) writes=22836 fail=1384 bursts=143 fire=1 prep=0
+[10:19:04.349] [SILENT] write info=0x1393665a0 dir=(0.95,-0.01,-0.30) cur=(0.99,-0.08,0.07) ok=1 via=krw
+[10:19:04.371] [SILENT] aimQ=(0.028,0.681,-0.026,0.732) dir=(26.29,-0.20,-7.69)
+[10:19:04.650] [ESP] tick=1080 packet=OK count=1 failures=0
+[10:19:05.325] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:05.441] [SILENT] write info=0x1393665a0 dir=(21.24,0.03,-8.29) cur=(21.23,0.03,-8.29) ok=1 via=krw
+[10:19:05.441] [SILENT] aimQ=(0.028,0.681,-0.026,0.732) dir=(21.24,0.03,-8.29)
+[10:19:05.649] [ESP] tick=1110 packet=FAIL count=0 failures=3
+[10:19:06.649] [ESP] tick=1140 packet=FAIL count=0 failures=3
+[10:19:07.650] [ESP] tick=1170 packet=FAIL count=0 failures=3
+[10:19:08.151] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:19:08.151] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:08.215] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0x10: 00000001 00000000 3e2e2480 00000001 | 0.00 0.00 0.17 0.00
+[10:19:08.215] [HITINFO] +0x20: 3e2e24a0 00000001 413e09c8 4165b251 | 0.17 0.00 11.88 14.36
+[10:19:08.215] [HITINFO] +0x30: 42984241 bf800000 00000000 33bbbd2e | 76.13 -1.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0x40: 3f7e3fa7 00000000 3def2670 4123d0da | 0.99 0.00 0.12 10.24
+[10:19:08.215] [HITINFO] +0x50: 4165b251 4297df98 00000000 3fd3395d | 14.36 75.94 0.00 1.65
+[10:19:08.215] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0x70: 00000000 4123d0da 4165b251 4297df98 | 0.00 10.24 14.36 75.94
+[10:19:08.215] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:08.215] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.215] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:08.225] [SILENT] write info=0x1393665a0 dir=(26.35,-4.68,-10.09) cur=(0.99,0.00,0.12) ok=1 via=krw
+[10:19:08.225] [HITINFO] player aimQ=(0.000,0.665,0.000,0.747)
+[10:19:08.225] [SILENT] target=0x1530f7000 pos=0 start=(10.24,14.36,75.94) aim=(38.36,9.28,66.06) vel=(0.00,0.00,0.00) bone=(0.08,0.01,-0.03) writes=30125 fail=1805 bursts=157 fire=1 prep=0
+[10:19:08.225] [SILENT] aimQ=(0.000,0.665,0.000,0.747) dir=(26.35,-4.68,-10.09)
+[10:19:08.228] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:08.685] [ESP] tick=1200 packet=OK count=3 failures=0
+[10:19:09.252] [SILENT] write info=0x1393665a0 dir=(0.40,0.08,0.91) cur=(0.26,-0.12,0.96) ok=1 via=krw
+[10:19:09.257] [SILENT] aimQ=(0.061,0.132,-0.008,0.989) dir=(18.85,3.92,43.56)
+[10:19:09.717] [ESP] tick=1230 packet=OK count=5 failures=0
+[10:19:10.182] [ESP] roster enemies=5 players=5 status=ESP Active
+[10:19:10.182] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:10.249] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0x10: 00000001 00000000 4df947e0 00000001 | 0.00 0.00 522779648.00 0.00
+[10:19:10.249] [HITINFO] +0x20: 4df94800 00000001 c0f525ea 411376e1 | 522780672.00 0.00 -7.66 9.22
+[10:19:10.249] [HITINFO] +0x30: 423f88f4 00000000 3f800001 34000001 | 47.88 0.00 1.00 0.00
+[10:19:10.249] [HITINFO] +0x40: 3e8537d9 bdfa8dc5 3f7530bf c1267889 | 0.26 -0.12 0.96 -10.40
+[10:19:10.249] [HITINFO] +0x50: 41281ab9 4217237a 00000000 4128b594 | 10.51 37.78 0.00 10.54
+[10:19:10.249] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0x70: 00000000 c1267889 41281ab9 4217237a | 0.00 -10.40 10.51 37.78
+[10:19:10.249] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:10.249] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:10.249] [HITINFO] player aimQ=(0.061,0.132,-0.008,0.989)
+[10:19:10.249] [SILENT] target=0x152f24000 pos=0 start=(-10.40,10.51,37.78) aim=(9.11,13.90,74.45) vel=(0.00,0.00,0.00) bone=(-0.11,0.07,-0.04) writes=33056 fail=1936 bursts=179 fire=1 prep=0
+[10:19:10.302] [SILENT] write info=0x1393665a0 dir=(0.47,0.08,0.88) cur=(0.47,0.08,0.88) ok=1 via=krw
+[10:19:10.302] [SILENT] aimQ=(0.061,0.132,-0.008,0.989) dir=(19.54,3.39,36.67)
+[10:19:10.302] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:10.717] [ESP] tick=1260 packet=OK count=3 failures=0
+[10:19:11.345] [SILENT] write info=0x1393665a0 dir=(0.54,0.09,0.84) cur=(0.70,-0.16,0.69) ok=1 via=krw
+[10:19:11.345] [SILENT] aimQ=(0.074,0.384,-0.031,0.920) dir=(21.23,3.63,32.71)
+[10:19:11.715] [ESP] tick=1290 packet=OK count=3 failures=0
+[10:19:12.183] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:12.183] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:12.248] [SILENT] target=0x14e0e9000 pos=0 start=(-5.91,10.51,44.02) aim=(45.90,9.61,60.46) vel=(0.00,0.00,0.00) bone=(-0.02,-0.28,-0.29) writes=35984 fail=1936 bursts=200 fire=1 prep=0
+[10:19:12.248] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.248] [HITINFO] +0x10: 00000001 00000000 3e023340 00000001 | 0.00 0.00 0.13 0.00
+[10:19:12.249] [HITINFO] +0x20: 3e023360 00000001 bf4976f5 411bb026 | 0.13 0.00 -0.79 9.73
+[10:19:12.249] [HITINFO] +0x30: 42379f98 348ccde4 b4000000 bf800001 | 45.91 0.00 -0.00 -1.00
+[10:19:12.249] [HITINFO] +0x40: 3f73fe94 bc85554d 3e9abae5 c0bd15de | 0.95 -0.02 0.30 -5.91
+[10:19:12.249] [HITINFO] +0x50: 41281ab8 423011a6 00000000 40b0721e | 10.51 44.02 0.00 5.51
+[10:19:12.249] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0x70: 00000000 c0bd15de 41281ab8 423011a6 | 0.00 -5.91 10.51 44.02
+[10:19:12.249] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:12.249] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:12.249] [HITINFO] player aimQ=(0.058,0.570,-0.040,0.818)
+[10:19:12.374] [SILENT] write info=0x1393665a0 dir=(0.95,-0.02,0.30) cur=(0.95,-0.02,0.30) ok=1 via=krw
+[10:19:12.374] [SILENT] aimQ=(0.058,0.570,-0.040,0.818) dir=(50.63,-0.88,16.34)
+[10:19:12.374] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:12.726] [ESP] tick=1320 packet=OK count=2 failures=0
+[10:19:13.416] [SILENT] write info=0x1393665a0 dir=(0.93,-0.02,0.37) cur=(0.93,-0.02,0.37) ok=1 via=krw
+[10:19:13.416] [SILENT] aimQ=(0.058,0.570,-0.040,0.818) dir=(40.31,-1.03,15.92)
+[10:19:13.752] [ESP] tick=1350 packet=OK count=2 failures=0
+[10:19:14.214] [ESP] roster enemies=4 players=4 status=ESP Active
+[10:19:14.214] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:14.282] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0x10: 00000001 00000000 3e866d20 00000001 | 0.00 0.00 0.26 0.00
+[10:19:14.282] [HITINFO] +0x20: 3e866d40 00000001 417fee82 41135c29 | 0.26 0.00 16.00 9.21
+[10:19:14.282] [HITINFO] +0x30: 423edd0b 00000000 3f800000 333bbd2e | 47.72 0.00 1.00 0.00
+[10:19:14.282] [HITINFO] +0x40: 3f6453a2 bccb205a 3ee73194 40df9fe0 | 0.89 -0.02 0.45 6.99
+[10:19:14.282] [HITINFO] +0x50: 412931fd 42319401 00000000 411b261d | 10.57 44.39 0.00 9.70
+[10:19:14.282] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0x70: 00000000 40df9fe0 412931fd 42319401 | 0.00 6.99 10.57 44.39
+[10:19:14.282] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:14.282] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:14.282] [HITINFO] player aimQ=(0.058,0.570,-0.040,0.818)
+[10:19:14.282] [SILENT] target=0x14e0e9000 pos=0 start=(6.99,10.57,44.39) aim=(40.00,9.62,61.10) vel=(0.00,0.00,0.00) bone=(-0.29,0.04,0.11) writes=39040 fail=1936 bursts=222 fire=1 prep=0
+[10:19:14.377] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:14.454] [SILENT] write info=0x1393665a0 dir=(0.89,-0.03,0.45) cur=(32.18,-0.91,16.41) ok=1 via=krw
+[10:19:14.471] [SILENT] aimQ=(0.058,0.570,-0.040,0.818) dir=(32.18,-0.91,16.41)
+[10:19:14.785] [ESP] tick=1380 packet=OK count=1 failures=0
+[10:19:15.520] [SILENT] write info=0x1393665a0 dir=(0.86,-0.03,0.50) cur=(0.86,-0.03,0.50) ok=1 via=krw
+[10:19:15.520] [SILENT] aimQ=(0.071,0.442,-0.035,0.894) dir=(25.35,-0.83,14.75)
+[10:19:15.816] [ESP] tick=1410 packet=OK count=2 failures=0
+[10:19:16.216] [ESP] roster enemies=4 players=4 status=ESP Active
+[10:19:16.216] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:16.247] [SILENT] target=0x1530f7000 pos=0 start=(16.62,10.50,48.58) aim=(-5.32,13.20,80.36) vel=(0.00,0.00,0.00) bone=(0.07,-3.31,-0.06) writes=41628 fail=2140 bursts=242 fire=1 prep=0
+[10:19:16.322] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0x10: 00000001 00000000 3e34e460 00000001 | 0.00 0.00 0.18 0.00
+[10:19:16.322] [HITINFO] +0x20: 3e34e4a0 00000001 4184dfe4 412760c6 | 0.18 0.00 16.61 10.46
+[10:19:16.322] [HITINFO] +0x30: 4243d118 343bbd2e 333bbd2e bf800000 | 48.95 0.00 0.00 -1.00
+[10:19:16.322] [HITINFO] +0x40: c1af7176 40247c78 41fe3778 4184ecca | -21.93 2.57 31.78 16.62
+[10:19:16.322] [HITINFO] +0x50: 4127ffff 42425342 00000000 3ebffab1 | 10.50 48.58 0.00 0.37
+[10:19:16.322] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0x70: 00000000 4184ecca 4127ffff 42425342 | 0.00 16.62 10.50 48.58
+[10:19:16.322] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:16.322] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:16.322] [HITINFO] player aimQ=(0.052,-0.008,0.000,0.999)
+[10:19:16.446] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:16.581] [SILENT] write info=0x1393665a0 dir=(-21.78,2.61,31.55) cur=(-0.57,0.07,0.82) ok=1 via=krw
+[10:19:16.581] [SILENT] aimQ=(-0.069,0.322,-0.023,-0.944) dir=(-21.78,2.61,31.55)
+[10:19:16.847] [ESP] tick=1440 packet=OK count=3 failures=0
+[10:19:17.616] [SILENT] write info=0x1393665a0 dir=(-0.62,0.08,0.78) cur=(-23.58,2.89,30.19) ok=1 via=krw
+[10:19:17.616] [SILENT] aimQ=(-0.069,0.322,-0.023,-0.944) dir=(-23.70,2.88,30.16)
+[10:19:17.881] [ESP] tick=1470 packet=OK count=3 failures=0
+[10:19:18.216] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:18.249] [ESP] roster enemies=4 players=4 status=ESP Active
+[10:19:18.249] [SILENT] target=0x1530f7000 pos=0 start=(15.05,10.50,48.28) aim=(-9.11,13.40,77.32) vel=(0.00,0.00,0.00) bone=(-3.08,-0.03,-2.06) writes=43268 fail=3420 bursts=263 fire=1 prep=0
+[10:19:18.349] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0x10: 00000001 00000000 3e866d20 00000001 | 0.00 0.00 0.26 0.00
+[10:19:18.349] [HITINFO] +0x20: 3e866d40 00000001 411b1b4e 41135c28 | 0.26 0.00 9.69 9.21
+[10:19:18.349] [HITINFO] +0x30: 4259b179 00000000 3f800000 333bbd2e | 54.42 0.00 1.00 0.00
+[10:19:18.349] [HITINFO] +0x40: bf1afa66 be13ea16 3f486025 41719bfc | -0.61 -0.14 0.78 15.10
+[10:19:18.349] [HITINFO] +0x50: 4127ffff 423dbb9a 00000000 410ee39b | 10.50 47.43 0.00 8.93
+[10:19:18.349] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0x70: 00000000 41719bfc 4127ffff 423dbb9a | 0.00 15.10 10.50 47.43
+[10:19:18.349] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:18.349] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:18.349] [HITINFO] player aimQ=(-0.069,0.322,-0.023,-0.944)
+[10:19:18.459] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:18.651] [SILENT] write info=0x1393665a0 dir=(-0.62,0.08,0.78) cur=(-0.61,-0.14,0.78) ok=1 via=krw
+[10:19:18.652] [SILENT] aimQ=(-0.069,0.322,-0.023,-0.944) dir=(-23.89,2.91,30.41)
+[10:19:18.918] [ESP] tick=1500 packet=OK count=2 failures=0
+[10:19:19.716] [SILENT] write info=0x1393665a0 dir=(-0.94,-0.12,0.33) cur=(-0.55,0.09,0.83) ok=1 via=krw
+[10:19:19.716] [SILENT] aimQ=(0.133,0.264,0.037,-0.955) dir=(-1.72,-0.22,0.60)
+[10:19:19.915] [ESP] tick=1530 packet=OK count=1 failures=0
+[10:19:20.218] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:20.251] [ESP] roster enemies=4 players=4 status=ESP Active
+[10:19:20.251] [SILENT] target=0x1530f7000 pos=0 start=(11.65,10.50,48.71) aim=(-8.06,14.21,74.55) vel=(0.00,0.00,0.00) bone=(1.36,2.85,-1.19) writes=46048 fail=3564 bursts=284 fire=1 prep=0
+[10:19:20.353] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.353] [HITINFO] +0x10: 00000001 00000000 3981a5c0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:20.353] [HITINFO] +0x20: 3981a5e0 00000001 c0fd0e8c 41689bb8 | 0.00 0.00 -7.91 14.54
+[10:19:20.353] [HITINFO] +0x30: 429f6aba 3f800000 00000000 b3bbbd2e | 79.71 1.00 0.00 -0.00
+[10:19:20.353] [HITINFO] +0x40: bf19f02c 3df55c97 3f4a3bc5 413a720e | -0.60 0.12 0.79 11.65
+[10:19:20.353] [HITINFO] +0x50: 41280000 4242d4b1 00000000 421382f9 | 10.50 48.71 0.00 36.88
+[10:19:20.353] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.353] [HITINFO] +0x70: 00000000 413a720e 41280000 4242d4b1 | 0.00 11.65 10.50 48.71
+[10:19:20.353] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:20.353] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.353] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:20.354] [HITINFO] player aimQ=(0.053,0.277,0.015,-0.959)
+[10:19:20.466] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:20.756] [SILENT] write info=0x1393665a0 dir=(-0.53,0.12,0.84) cur=(-0.54,0.11,0.83) ok=1 via=krw
+[10:19:20.756] [SILENT] aimQ=(0.051,0.283,0.015,-0.958) dir=(-15.31,3.36,24.54)
+[10:19:20.951] [ESP] tick=1560 packet=OK count=1 failures=0
+[10:19:21.807] [SILENT] aimQ=(-0.008,0.231,-0.002,-0.973) dir=(2.09,-0.29,-0.69)
+[10:19:21.918] [SILENT] write info=0x1393665a0 dir=(-10.84,-0.77,24.69) cur=(-13.05,-0.06,25.31) ok=1 via=krw
+[10:19:21.946] [ESP] tick=1590 packet=OK count=1 failures=0
+[10:19:22.251] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:22.282] [ESP] roster enemies=4 players=4 status=ESP Active
+[10:19:22.282] [SILENT] target=0x1530f7000 pos=0 start=(8.92,10.50,50.02) aim=(0.91,9.47,73.97) vel=(0.00,0.00,0.00) bone=(4.34,0.13,-0.99) writes=48136 fail=4404 bursts=305 fire=1 prep=0
+[10:19:22.382] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0x10: 00000001 00000000 398256e0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0x20: 39825700 00000001 c0714ed4 41209de5 | 0.00 0.00 -3.77 10.04
+[10:19:22.382] [HITINFO] +0x30: 4296f0a0 b3bbbd2e 00000000 bf800000 | 75.47 -0.00 0.00 -1.00
+[10:19:22.382] [HITINFO] +0x40: bea1ceb7 bd0ddb89 3f72b7c8 410da09b | -0.32 -0.03 0.95 8.85
+[10:19:22.382] [HITINFO] +0x50: 4127ffff 42494e38 00000000 41e11a0e | 10.50 50.33 0.00 28.14
+[10:19:22.382] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0x70: 00000000 410da09b 4127ffff 42494e38 | 0.00 8.85 10.50 50.33
+[10:19:22.382] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:22.382] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.382] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.383] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.383] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:22.383] [HITINFO] player aimQ=(-0.008,0.231,-0.002,-0.973)
+[10:19:22.480] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:22.871] [SILENT] aimQ=(-0.025,0.155,-0.004,-0.988) dir=(-7.02,-0.85,22.16)
+[10:19:22.965] [SILENT] write info=0x1393665a0 dir=(-0.29,-0.04,0.96) cur=(-0.30,-0.05,0.95) ok=1 via=krw
+[10:19:22.965] [ESP] tick=1620 packet=OK count=1 failures=0
+[10:19:23.904] [SILENT] aimQ=(-0.007,0.084,-0.001,-0.996) dir=(-3.46,0.17,-24.18)
+[10:19:23.948] [ESP] tick=1650 packet=OK count=0 failures=0
+[10:19:24.283] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:24.283] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.23,11.04,28.35) vel=(0.00,0.00,0.00) bone=(5.29,0.53,2.20) writes=49664 fail=5932 bursts=327 fire=1 prep=0
+[10:19:24.316] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:24.413] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:24.413] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:24.413] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:24.413] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:24.413] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:24.413] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:24.413] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:24.413] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:24.617] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:24.943] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:24.949] [ESP] tick=1680 packet=OK count=0 failures=0
+[10:19:26.006] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:26.006] [ESP] tick=1710 packet=OK count=0 failures=0
+[10:19:26.283] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:26.283] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=8732 bursts=347 fire=1 prep=0
+[10:19:26.317] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:26.431] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:26.431] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:26.431] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:26.431] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:26.431] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:26.431] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:26.431] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:26.431] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:26.749] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:26.948] [ESP] tick=1740 packet=OK count=0 failures=0
+[10:19:27.081] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:27.947] [ESP] tick=1770 packet=OK count=0 failures=0
+[10:19:28.144] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:28.312] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:28.313] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=11664 bursts=368 fire=1 prep=0
+[10:19:28.346] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:28.457] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.457] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:28.458] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:28.458] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:28.458] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:28.458] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:28.458] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:28.458] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:28.458] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:28.880] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:28.947] [ESP] tick=1800 packet=OK count=0 failures=0
+[10:19:29.202] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:29.947] [ESP] tick=1830 packet=OK count=0 failures=0
+[10:19:30.206] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:30.312] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:30.312] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=14720 bursts=390 fire=1 prep=0
+[10:19:30.347] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:30.466] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:30.466] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:30.466] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:30.466] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:30.466] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:30.466] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:30.466] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:30.466] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:30.947] [ESP] tick=1860 packet=OK count=0 failures=0
+[10:19:31.014] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:31.210] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:31.948] [ESP] tick=1890 packet=OK count=0 failures=0
+[10:19:32.240] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:32.313] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:32.361] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=17648 bursts=411 fire=1 prep=0
+[10:19:32.361] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:32.509] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:32.509] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:32.509] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:32.509] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:32.509] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:32.509] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:32.509] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:32.509] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:32.948] [ESP] tick=1920 packet=OK count=0 failures=0
+[10:19:33.147] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:33.272] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:33.948] [ESP] tick=1950 packet=OK count=0 failures=0
+[10:19:34.306] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:34.314] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:34.380] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:34.417] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=20840 bursts=434 fire=1 prep=0
+[10:19:34.580] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:34.581] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:34.581] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:34.581] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:34.581] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:34.581] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:34.581] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:34.581] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:35.319] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:35.580] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:35.881] [ESP] tick=1980 packet=OK count=0 failures=0
+[10:19:36.367] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:36.380] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:36.480] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:36.512] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=23748 bursts=456 fire=1 prep=0
+[10:19:36.610] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:36.610] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:36.610] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:36.610] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:36.610] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:36.610] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:36.610] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:36.610] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:37.369] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:38.179] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:38.371] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:38.380] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:38.481] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:38.616] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:38.616] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:38.616] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:38.616] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:38.616] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:38.616] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:38.616] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:38.616] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:38.616] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=26776 bursts=479 fire=1 prep=0
+[10:19:38.880] [ESP] tick=2010 packet=OK count=0 failures=0
+[10:19:39.379] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:40.380] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[10:19:40.381] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:40.580] [ESP] roster enemies=3 players=3 status=ESP Active
+[10:19:40.680] [extmod] FreeFire before=[0,0,0,0,0,0] after=[0,0,0,0,0,0] (zeroing disabled)
+[10:19:40.697] [HITINFO] +0x00: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0x10: 00000001 00000000 39825da0 00000001 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0x20: 39825dc0 00000001 40e4c63c 41448181 | 0.00 0.00 7.15 12.28
+[10:19:40.698] [HITINFO] +0x30: 42962604 b3674e66 bf49a820 bf1db43d | 75.07 -0.00 -0.79 -0.62
+[10:19:40.698] [HITINFO] +0x40: bdfca355 3d9ac519 3f7d4e98 4120eb2c | -0.12 0.08 0.99 10.06
+[10:19:40.698] [HITINFO] +0x50: 4127ffff 424efcd6 00000000 41bc9a4b | 10.50 51.75 0.00 23.58
+[10:19:40.698] [HITINFO] +0x60: 00000008 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0x70: 00000000 4120eb2c 4127ffff 424efcd6 | 0.00 10.06 10.50 51.75
+[10:19:40.698] [HITINFO] +0x80: 00000000 00000000 53640fa0 00000001 | 0.00 0.00 979514687488.00 0.00
+[10:19:40.698] [HITINFO] +0x90: 05385f40 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xa0: 350e34d0 00000001 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xb0: 00000001 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xc0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xd0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xe0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] +0xf0: 00000000 00000000 00000000 00000000 | 0.00 0.00 0.00 0.00
+[10:19:40.698] [HITINFO] player aimQ=(0.038,0.062,0.002,-0.997)
+[10:19:40.698] [SILENT] target=0x152f24000 pos=0 start=(10.06,10.50,51.75) aim=(8.67,11.02,28.48) vel=(0.00,0.00,0.00) bone=(0.00,-0.00,0.00) writes=49664 fail=29804 bursts=502 fire=1 prep=0
+[10:19:41.383] [SILENT] aimQ=(0.038,0.062,0.002,-0.997) dir=(-1.38,0.55,-23.27)
+[10:19:41.879] [ESP] tick=2040 packet=OK count=0 failures=0

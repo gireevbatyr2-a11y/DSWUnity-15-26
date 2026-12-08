@@ -1,4 +1,5 @@
 #import "UnityMath.h"
+#import "LogTextView.h"
 #include <cfloat>
 #include <cstring>
 #include <math.h>
@@ -165,6 +166,78 @@ static bool IsPointInsideCanvas(Vector3 point,
                                 float screenY) {
     return point.x >= 0.0f && point.x <= screenX &&
            point.y >= 0.0f && point.y <= screenY;
+}
+
+
+// Composed P*V built from the camera pose. The game exposes the camera
+// position (Player.MainCameraTransform) and the aim rotation, so the matrix
+// does not have to be found in memory at all: the only unknown is the vertical
+// FOV, which is swept and scored against real head/toe geometry.
+static void BuildSyntheticPV(const Vector3 &eye, const Quaternion &rot,
+                             float fovYDeg, float aspect,
+                             bool flipForward, bool conjugate,
+                             float out[16]) {
+    float qx = rot.x, qy = rot.y, qz = rot.z, qw = rot.w;
+    // The game's aim quaternion is not always unit length (a 0.76-length one
+    // was observed live), and an unnormalised rotation scales the whole view
+    // basis, which makes the w row non-unit and the matrix fail validation.
+    float ql = sqrtf(qx * qx + qy * qy + qz * qz + qw * qw);
+    if (ql > 1e-6f) { qx /= ql; qy /= ql; qz /= ql; qw /= ql; }
+    if (conjugate) { qx = -qx; qy = -qy; qz = -qz; }
+
+    auto Rotate = [&](float vx, float vy, float vz, float *o) {
+        float tx = 2.0f * (qy * vz - qz * vy);
+        float ty = 2.0f * (qz * vx - qx * vz);
+        float tz = 2.0f * (qx * vy - qy * vx);
+        o[0] = vx + qw * tx + (qy * tz - qz * ty);
+        o[1] = vy + qw * ty + (qz * tx - qx * tz);
+        o[2] = vz + qw * tz + (qx * ty - qy * tx);
+    };
+
+    float fwd[3], up[3];
+    Rotate(0.0f, 0.0f, 1.0f, fwd);
+    Rotate(0.0f, 1.0f, 0.0f, up);
+    if (flipForward) { fwd[0] = -fwd[0]; fwd[1] = -fwd[1]; fwd[2] = -fwd[2]; }
+
+    float r[3] = { up[1] * fwd[2] - up[2] * fwd[1],
+                   up[2] * fwd[0] - up[0] * fwd[2],
+                   up[0] * fwd[1] - up[1] * fwd[0] };
+    float rl = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    if (rl < 1e-6f) return;
+    r[0] /= rl; r[1] /= rl; r[2] /= rl;
+    float u2[3] = { fwd[1] * r[2] - fwd[2] * r[1],
+                    fwd[2] * r[0] - fwd[0] * r[2],
+                    fwd[0] * r[1] - fwd[1] * r[0] };
+
+    const float e[3] = { eye.x, eye.y, eye.z };
+    float V[16] = {};
+    V[0] = r[0];   V[4] = r[1];   V[8]  = r[2];
+    V[12] = -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]);
+    V[1] = u2[0];  V[5] = u2[1];  V[9]  = u2[2];
+    V[13] = -(u2[0] * e[0] + u2[1] * e[1] + u2[2] * e[2]);
+    V[2] = fwd[0]; V[6] = fwd[1]; V[10] = fwd[2];
+    V[14] = -(fwd[0] * e[0] + fwd[1] * e[1] + fwd[2] * e[2]);
+    V[15] = 1.0f;
+
+    // DirectX-style projection: clip.w is +depth, and the depth row is almost
+    // identical to the w row - the shape IsPerspectiveProjectionMatrix expects
+    // from the engine's own composed matrix.
+    const float nearZ = 0.3f, farZ = 1000.0f;
+    float ff = 1.0f / tanf(fovYDeg * 0.5f * (3.14159265f / 180.0f));
+    float P[16] = {};
+    P[0] = ff / (aspect > 0.01f ? aspect : 1.0f);
+    P[5] = ff;
+    P[10] = farZ / (farZ - nearZ);
+    P[14] = -(farZ * nearZ) / (farZ - nearZ);
+    P[11] = 1.0f;
+
+    for (int col = 0; col < 4; col++) {
+        for (int row = 0; row < 4; row++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) sum += P[k * 4 + row] * V[col * 4 + k];
+            out[col * 4 + row] = sum;
+        }
+    }
 }
 
 static float ScoreCameraProjection(const float *matrix,
@@ -435,13 +508,180 @@ bool FindCameraProjection(uint64_t cameraMain,
         return false;
     }
 
+    // Donor path (esp/drawing_view/offset.h): Camera -> +0x10 internal camera
+    // data, view matrix at +0x80, projection at +0xC0. When that inner object
+    // exists the matrix lives there, not in the Camera object itself.
+    uint64_t cameraData = 0;
+    uint64_t scanBase = nativeCamera;
+    if (_read(nativeCamera + 0x10, &cameraData, sizeof(cameraData)) &&
+        isValidPtr(cameraData)) {
+        scanBase = cameraData;
+    }
+
     uint8_t cameraBytes[kCameraScanSize] = {};
-    if (!_read(nativeCamera, cameraBytes, sizeof(cameraBytes))) {
+    if (!_read(scanBase, cameraBytes, sizeof(cameraBytes))) {
         chosenCameraFailFrames++;
         return false;
     }
 
     size_t scoringSamples = sampleCount < 24 ? sampleCount : 24;
+
+    // Pose-based projection. Tried before any memory scan: the camera position
+    // and aim rotation are plain Player fields, so this path works on every
+    // build regardless of where the composed matrix lives. Only the vertical
+    // FOV is unknown; it is swept once, then reused while it keeps scoring.
+    // Pre-17 only: on 17+ the composed matrix is found in the Camera object and
+    // that path is device-proven, so its behaviour must stay byte-identical.
+    extern bool gBlackSwordIOSBelow17;
+    if (gBlackSwordIOSBelow17 && hasViewRotation) {
+        static int sFov = 0;
+        static int sHand = 0;
+        static int sConj = 0;
+        static int sMisses = 0;
+        static uint64_t sLogMs = 0;
+        const float aspect = screenX / fmaxf(screenY, 1.0f);
+        float candidate[16] = {};
+
+        // The composed matrix is produced in column-vector form, but the
+        // engine's own matrices are read with either convention. Score both
+        // interpretations and keep whichever one the geometry proves.
+        int chosenLayout = 0;
+        auto TryPose = [&](int fov, int hand, int conj, float *scoreOut) -> bool {
+            BuildSyntheticPV(cameraPos, viewRotation, (float)fov, aspect,
+                             hand != 0, conj != 0, candidate);
+            float bestScore = -FLT_MAX;
+            int bestLayout = -1;
+            for (int layoutIdx = 0; layoutIdx < 2; layoutIdx++) {
+                CameraMatrixLayout layout = layoutIdx == 0
+                    ? CameraMatrixLayout::ColumnVector
+                    : CameraMatrixLayout::RowVector;
+                if (!IsPerspectiveProjectionMatrix(candidate, layout)) continue;
+                float sc = ScoreCameraProjection(candidate, layout, samples,
+                                                 scoringSamples,
+                                                 screenX, screenY);
+                if (isfinite(sc) && sc > bestScore) {
+                    bestScore = sc;
+                    bestLayout = layoutIdx;
+                }
+            }
+            *scoreOut = bestScore;
+            if (bestLayout >= 0) chosenLayout = bestLayout;
+            return bestLayout >= 0 && isfinite(bestScore);
+        };
+
+        bool accepted = false;
+        float score = -FLT_MAX;
+        if (sFov > 0) {
+            accepted = TryPose(sFov, sHand, sConj, &score) &&
+                       score >= kLockedScoreThreshold * 0.5f;
+        }
+        if (!accepted) {
+            sMisses++;
+            if (sMisses >= 3 || sFov == 0) {
+                sMisses = 0;
+                float best = -FLT_MAX;
+                int bestFov = 0, bestHand = 0, bestConj = 0;
+                for (int fov = 35; fov <= 110; fov += 5) {
+                    for (int hand = 0; hand < 2; hand++) {
+                        for (int conj = 0; conj < 2; conj++) {
+                            float sc = -FLT_MAX;
+                            if (!TryPose(fov, hand, conj, &sc)) continue;
+                            if (sc > best) { best = sc; bestFov = fov; bestHand = hand; bestConj = conj; }
+                        }
+                    }
+                }
+                if (bestFov > 0 && best >= kLockedScoreThreshold * 0.5f) {
+                    sFov = bestFov; sHand = bestHand; sConj = bestConj;
+                    TryPose(sFov, sHand, sConj, &score);
+                    accepted = true;
+                } else {
+                    sFov = 0;
+                }
+                uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+                if (nowLog - sLogMs > 3000) {
+                    sLogMs = nowLog;
+                    log_user("[ESP] pose projection fov=%d hand=%d conj=%d layout=%d score=%.2f (best=%.2f)\n",
+                             bestFov, bestHand, bestConj, chosenLayout, score, best);
+                }
+            }
+        }
+        if (accepted) {
+            CameraProjection pose = {};
+            memcpy(pose.matrix, candidate, sizeof(pose.matrix));
+            pose.layout = chosenLayout == 1 ? CameraMatrixLayout::RowVector
+                                            : CameraMatrixLayout::ColumnVector;
+            pose.nativeOffset = 0xFFFFFFFFu;
+            pose.cameraSource = chosenManaged;
+            pose.nativeCameraSource = nativeCamera;
+            pose.score = score;
+            pose.lockScore = score;
+            pose.anchorResidual = AnchorResidual(pose.matrix, pose.layout);
+            *projection = pose;
+            return true;
+        }
+    }
+
+    // Donor path (esp/Core/GameLogic.mm GetViewMatrix): the view and
+    // projection matrices live in the Camera's internal data object at
+    // +0x80/+0xC0 and the world-to-screen matrix is simply P * V. Scanning the
+    // Camera object for a matrix never matches on this build.
+    constexpr size_t kDirectMatrixOffset = kCameraScanSize - kMatrixBytes;
+    {
+        uint64_t innerCamera = 0;
+        if (_read(nativeCamera + 0x10, &innerCamera, sizeof(innerCamera)) &&
+            isValidPtr(innerCamera)) {
+            float V[16] = {}, P[16] = {};
+            if (_read(innerCamera + 0x80, V, sizeof(V)) &&
+                _read(innerCamera + 0xC0, P, sizeof(P))) {
+                float PV[16] = {};
+                for (int col = 0; col < 4; col++) {
+                    for (int row = 0; row < 4; row++) {
+                        float sum = 0.0f;
+                        for (int k = 0; k < 4; k++)
+                            sum += P[k * 4 + row] * V[col * 4 + k];
+                        PV[col * 4 + row] = sum;
+                    }
+                }
+                memcpy(cameraBytes + kDirectMatrixOffset, PV, sizeof(PV));
+                static uint64_t sDirectLogMs = 0;
+                uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+                for (int layoutIdx = 0; layoutIdx < 2; layoutIdx++) {
+                    CameraMatrixLayout layout = layoutIdx == 0
+                        ? CameraMatrixLayout::ColumnVector
+                        : CameraMatrixLayout::RowVector;
+                    if (!IsPerspectiveProjectionMatrix(PV, layout)) continue;
+                    float score = ScoreCameraProjection(PV, layout, samples,
+                                                        scoringSamples,
+                                                        screenX, screenY);
+                    if (nowLog - sDirectLogMs > 5000) {
+                        sDirectLogMs = nowLog;
+                        log_user("[ESP] direct matrix layout=%d score=%.2f thr=%.2f m0=%.3f m15=%.3f\n",
+                                 layoutIdx, score, kLockedScoreThreshold,
+                                 PV[0], PV[15]);
+                    }
+                    if (!isfinite(score) || score < kLockedScoreThreshold * 0.5f) continue;
+                    CameraProjection direct = {};
+                    memcpy(direct.matrix, PV, sizeof(direct.matrix));
+                    direct.layout = layout;
+                    direct.nativeOffset = kDirectMatrixOffset;
+                    direct.cameraSource = chosenManaged;
+                    direct.nativeCameraSource = nativeCamera;
+                    direct.score = score;
+                    direct.lockScore = score;
+                    lockedOffset = kDirectMatrixOffset;
+                    lockedLayout = layout;
+                    hasLockedSelection = true;
+                    lockedInvalidFrames = 0;
+                    lockedAnchorBaseline = AnchorResidual(direct.matrix, layout);
+                    hasAnchorBaseline = true;
+                    direct.anchorResidual = lockedAnchorBaseline;
+                    chosenCameraFailFrames = 0;
+                    *projection = direct;
+                    return true;
+                }
+            }
+        }
+    }
 
     // Calibrate over multiple frames, then lock one offset/layout for the
     // lifetime of this native Camera. Selecting the per-frame winner caused

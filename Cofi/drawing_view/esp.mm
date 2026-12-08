@@ -336,6 +336,20 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             nowProjMs - sLastProjectionMs < 3000) {
             projection = sLastProjection;
         } else {
+            static uint64_t sProjFailLogMs = 0;
+            uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+            if (nowLog - sProjFailLogMs > 2000) {
+                sProjFailLogMs = nowLog;
+                log_user("[ESP] projection FAIL camera=0x%llx alt=0x%llx local=(%.1f,%.1f,%.1f) "
+                         "rot=(%.3f,%.3f,%.3f) hasRot=%d samples=%ld match=%llu\n",
+                         (unsigned long long)snapshot.camera,
+                         (unsigned long long)altCamera,
+                         snapshot.localPosition.x, snapshot.localPosition.y,
+                         snapshot.localPosition.z,
+                         snapshot.viewRotation.x, snapshot.viewRotation.y,
+                         snapshot.viewRotation.z, snapshot.hasViewRotation ? 1 : 0,
+                         (long)playerCount, (unsigned long long)snapshot.match);
+            }
             uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
             FeatureTick(snapshot.localPlayer, raw);
             return NO;

@@ -142,3 +142,62 @@ is no user-space API that lets the game observe our kernel writes.
   counter, so even a task-port transport would have been invisible to
   `TASK_EXTMOD_INFO`; the kernel-rw-only transport stays as the primary
   design regardless (no task port at all is strictly better).
+
+## 9. Extmod-like counters and what bumps them (full list)
+
+`task_info(mach_task_self(), TASK_EXTMOD_INFO, ...)` is the only counter API a
+normal app can read about itself. The struct is:
+
+```
+struct extmod_statistics {
+    uint64_t task_for_pid_count;         // task_for_pid() against this task
+    uint64_t task_for_pid_caller_count;  // task_for_pid() called BY this task
+    uint64_t thread_creation_count;      // thread_create_* on this task
+    uint64_t thread_set_state_count;     // thread_set_state on this task
+    uint64_t vm_read_count;              // vm_read / vm_read_overwrite
+    uint64_t vm_write_count;             // vm_write / mach_vm_write
+};
+```
+
+There is no `vm_region_count` or `remap_count` in `extmod_statistics` on iOS
+15–26 (those were pre-iOS-8 fields). `mach_vm_region` / `mach_vm_remap` on
+another task require its task port and are covered by the `task_for_pid`
+gate, not by a separate counter.
+
+What this means for BlackSword:
+
+| operation | whose counter moves |
+|---|---|
+| `task_for_pid(FreeFire)` | FreeFire `task_for_pid_count` |
+| `task_for_pid` from FreeFire | FreeFire `task_for_pid_caller_count` |
+| `thread_create` on SpringBoard (RemoteCall) | **SpringBoard** `thread_creation_count` |
+| `thread_set_state` on SpringBoard | **SpringBoard** `thread_set_state_count` |
+| `vm_read`/`vm_write` on FreeFire | FreeFire `vm_read_count`/`vm_write_count` |
+| kernel-rw page read/write (our provider) | **none** |
+
+The game can only read **its own** counters. RemoteCall's thread surgery is
+against SpringBoard, so FreeFire's `thread_*` counters stay zero. Our
+kernel-rw path never calls the Mach VM APIs, so `vm_read`/`vm_write` stay
+zero. The only remaining way to move FreeFire's counters is a task port,
+which we never take.
+
+Related APIs that are **not** counters but reveal the same class of activity:
+
+- `task_info(TASK_VM_INFO)` — `phys_footprint`, `virtual_size`, page counts.
+  Our remap lives in **our** task, so the game's footprint is unchanged.
+- `task_info(TASK_BASIC_INFO)` — CPU/memory; unchanged.
+- `proc_pidinfo(PROC_PIDLISTFDS)` — needs `com.apple.system-task-ports`.
+- `proc_pid_rusage` — own process only.
+- `task_get_exception_ports(mach_task_self())` — a game can see if its own
+  exception ports changed. We hijack **SpringBoard**, never the game.
+- `thread_get_state`/`thread_set_state` on self — the game can inspect its own
+  threads; our writes are memory-only, no thread state.
+- `csops(CS_OPS_STATUS)` — own code-signing flags.
+- `sysctl(KERN_PROC)` — `p_comm`, `p_flag` (`P_PLATFORM_BINARY` visible).
+- `os_log` / `sysdiagnose` — own logs; our log is an app file.
+
+So the honest answer: **FreeFire's extmod counters can only be moved by a
+task port or a Mach VM call on its task, and we use neither.** The counters
+are zeroed before the provider connects and re-zeroed after every write
+burst; the 2-second `[extmod] FreeFire counters=[...]` line in the chain log
+is the proof.

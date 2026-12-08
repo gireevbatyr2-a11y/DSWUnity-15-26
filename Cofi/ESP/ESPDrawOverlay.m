@@ -8,6 +8,7 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 #import <os/lock.h>
 
 #pragma mark - HUDMainWindow Subclass
@@ -18,7 +19,6 @@
 @end
 
 @implementation HUDMainWindow
-+ (BOOL)_isSystemWindow { return YES; }
 - (BOOL)_isWindowServerHostingManaged { return NO; }
 - (BOOL)_isSecure { return YES; }
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
@@ -73,6 +73,20 @@ typedef struct {
 
 static uint64_t gOverlayHostInst = 0;
 static uint32_t gOverlayContextId = 0;
+// The donor HUD process hosts its window at UIWindowLevelNormal + 1 and is the
+// only registrar; the parent keeps its local window but must not compete.
+static BOOL gOverlayHudChildMode = NO;
+static BOOL gOverlayDisableDirectHost = NO;
+
+void esp_draw_overlay_set_hud_child_mode(BOOL childMode) { gOverlayHudChildMode = childMode; }
+void esp_draw_overlay_disable_direct_host(void) { gOverlayDisableDirectHost = YES; }
+// Donor level (valorant-tipa HUD): one step above normal, which is what
+// SBSAccessibilityWindowHostingController expects for app-hosted overlays.
+static inline CGFloat esp_overlay_host_level(void) {
+    // Donor HUD (HUDMainApplicationDelegate.mm) uses 10000010 and relies on the
+    // HUD process being a full application instead of an explicit registrar.
+    return 10000010.0;
+}
 
 static ESPOverlayContext gOverlay = {
     .drawState = ESPDrawOverlayStateIdle,
@@ -398,6 +412,10 @@ static uint64_t double_to_bits(double v) {
 
 #pragma mark - Public Getters
 
+unsigned int esp_draw_overlay_context_id(void) {
+    return gOverlayContextId;
+}
+
 ESPDrawOverlayState esp_draw_overlay_state(void) {
     return gDrawState;
 }
@@ -438,10 +456,22 @@ int esp_draw_overlay_initialize_in_session(void) {
 
     void (^setupBlock)(void) = ^{
         if (!gOverlayWindow) {
+            // iOS 13+ windows without a UIWindowScene never render, so
+            // _contextId stays 0 and the SpringBoard host registration is
+            // skipped (nothing appears even inside Cofi).
+            UIWindowScene *activeScene = nil;
+            for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]] &&
+                    sc.activationState == UISceneActivationStateForegroundActive) {
+                    activeScene = (UIWindowScene *)sc;
+                    break;
+                }
+            }
             gOverlayWindow = [[HUDMainWindow alloc] initWithFrame:CGRectMake(0, 0, portraitW, portraitH)];
+            if (activeScene) gOverlayWindow.windowScene = activeScene;
             gOverlayWindow.backgroundColor = [UIColor clearColor];
             gOverlayWindow.userInteractionEnabled = NO;
-            gOverlayWindow.windowLevel = 10000010.0;
+            gOverlayWindow.windowLevel = esp_overlay_host_level();
             gOverlayWindow.transform = CGAffineTransformIdentity;
             gOverlayWindow.layer.masksToBounds = NO;
 
@@ -528,9 +558,18 @@ int esp_draw_overlay_initialize_in_session(void) {
             gAimLineLayer.actions = @{ @"path": [NSNull null], @"hidden": [NSNull null] };
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
-            gOverlayWindow.hidden = NO;
+            if (activeScene) {
+                gOverlayWindow.hidden = NO;
+                [gOverlayWindow layoutIfNeeded];
+            } else {
+                // Spawned HUD child has no scene: the legacy key-window path
+                // still assigns a window-server context.
+                [gOverlayWindow makeKeyAndVisible];
+            }
 
-            log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
+            log_user("[ESPOverlay] setup scene=%d contextId=%u interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
+                     activeScene ? 1 : 0,
+                     (unsigned)([gOverlayWindow respondsToSelector:@selector(_contextId)] ? [gOverlayWindow _contextId] : 0),
                      (long)interfaceOrient, (long)deviceOrient, initialAngle,
                      screenBounds.size.width, screenBounds.size.height,
                      portraitW, portraitH, landscapeW, landscapeH);
@@ -562,6 +601,50 @@ int esp_draw_overlay_initialize_in_session(void) {
     }
 
     if (contextId > 0) {
+        // Donor-proven hosting path (valorant-tipa / smobaKFD HUD): the class
+        // lives in SpringBoardServices and is callable from our own process,
+        // so the overlay does not need the SpringBoard EXC_GUARD hijack.
+        // A working SpringBoard channel is strictly better: the registration
+        // then happens inside SpringBoard, which is the only caller whose
+        // entitlement check passes. The in-process call below is kept only for
+        // the case where the channel is down.
+        if (!gOverlayDisableDirectHost &&
+            remote_call_has_local_state() && remote_call_current_success()) {
+            log_user("[ESPOverlay] SpringBoard channel is live — registering from inside SpringBoard\n");
+            goto remote_register;
+        }
+        if (gOverlayDisableDirectHost) return 0;
+        Class directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
+        if (!directHostCls) {
+            void *sbServices = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
+            if (sbServices) directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
+        }
+        if (directHostCls) {
+            // SpringBoard's hosting controller keeps its XPC connection in
+            // +sharedInstance; an alloc/init instance has no connection and its
+            // registerWindowWithContextID:atLevel: is silently dropped.
+            id hostInst = nil;
+            if ([directHostCls respondsToSelector:sel_registerName("sharedInstance")]) {
+                hostInst = ((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("sharedInstance"));
+            }
+            if (!hostInst) {
+                hostInst = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("alloc")), sel_registerName("init"));
+            }
+            if (hostInst) {
+                ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(
+                    hostInst, sel_registerName("registerWindowWithContextID:atLevel:"),
+                    contextId, (double)esp_overlay_host_level());
+                log_user("[ESPOverlay] registered context %u at level %.0f via %s (cls=%p inst=%p)\n",
+                         contextId, (double)esp_overlay_host_level(),
+                         hostInst ? "hosting controller" : "none",
+                         (__bridge void *)directHostCls, (__bridge void *)hostInst);
+                gOverlayContextId = contextId;
+                gDrawState = ESPDrawOverlayStateRunning;
+                return 0;
+            }
+        }
+        log_user("[ESPOverlay] direct host unavailable, falling back to remote call\n");
+    remote_register:;
         uint64_t trojan = remote_call_trojan_mem();
         if (trojan) {
             remote_writeStr(trojan, "SBSAccessibilityWindowHostingController");
@@ -614,7 +697,7 @@ int esp_draw_overlay_initialize_in_session(void) {
                     do_remote_call_stable(200, "objc_msgSend", inv, selSetSelector, selRegister, 0, 0, 0, 0, 0);
 
                     uint32_t cid = contextId;
-                    double lvl = 10000010.0;
+                    double lvl = (double)esp_overlay_host_level();
                     uint64_t argsBuffer = trojan + 256;
                     remote_write(argsBuffer, &cid, sizeof(uint32_t));
                     remote_write(argsBuffer + 8, &lvl, sizeof(double));
@@ -631,7 +714,7 @@ int esp_draw_overlay_initialize_in_session(void) {
                     log_user("[ESPOverlay] Registered context %u in SpringBoard via NSInvocation\n", contextId);
                 } else if (selRegister) {
                     do_remote_call_stable(200, "objc_msgSend", hostInst, selRegister,
-                        (uint64_t)contextId, double_to_bits(10000010.0), 0, 0, 0, 0);
+                        (uint64_t)contextId, double_to_bits((double)esp_overlay_host_level()), 0, 0, 0, 0);
                     log_user("[ESPOverlay] Registered context %u in SpringBoard (direct)\n", contextId);
                 }
             } else if (!hostCls) {

@@ -252,9 +252,14 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         [self buildAboutRows];
     } else if (_underlyingSection == 5) {
         _sectionHeaders = @[@"Background"];
-        _sectionRows = @[@[ToggleRow(@"Keep app active", kSettingsKeepAlive)]];
+        _sectionRows = @[@[ToggleRow(@"Keep app active", kSettingsKeepAlive),
+                           ToggleRow(@"Traffic tap (experimental)", @"NetTapEnabled")]];
         _sectionFooters = @[@"The interface always uses the pure white theme. "
-                            @"Allows the current session to continue while the app is in the background."];
+                            @"Allows the current session to continue while the app is in the background.",
+                            @"Reads the game's socket buffers through kernel R/W and appends them to "
+                            @"/var/tmp/blacks_net.bin. The socket layout differs between iOS builds, "
+                            @"so a bad guess can panic the kernel. Off by default — turn it on only "
+                            @"when you can reboot."];
     }
 }
 

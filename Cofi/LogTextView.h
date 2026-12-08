@@ -16,6 +16,8 @@ extern "C" {
 #endif
 
 void log_init(void);
+const char *log_current_path(void);
+void log_attach_external_file(const char *path);
 void log_clear_display(void);
 void log_write(const char *msg);
 void log_write_raw_no_timestamp(const char *msg);

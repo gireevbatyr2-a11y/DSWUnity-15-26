@@ -8,6 +8,8 @@
 //
 
 #import "ESPInstallerViewController.h"
+#import "DSKeepAlive.h"
+#import "ESP/HUDChildProcess.h"
 #import "SettingsViewController.h"
 #import "LogTextView.h"
 #import "drawing_view/esp.h"
@@ -237,10 +239,12 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Tick-rate helper
 
 // Reads the current ESP tick rate (Hz) from NSUserDefaults, clamps into
-// [1, 30], and defaults to 30 when the key was never written.
+// [1, 30], and defaults to 15 when the key was never written. Every tick walks
+// the whole player roster through kernel R/W; 30 Hz left the app at 86% CPU and
+// tripped the 80%-over-60 s watchdog kill.
 - (int)currentESPTickHz {
     NSNumber *raw = [[NSUserDefaults standardUserDefaults] objectForKey:kSettingsESPRateTick];
-    NSInteger hz = raw ? [raw integerValue] : 30;
+    NSInteger hz = raw ? [raw integerValue] : 15;
     if (hz < 1) hz = 1;
     if (hz > 30) hz = 30;
     return (int)hz;
@@ -308,7 +312,8 @@ static void DSAttachPulse(UIView *view) {
 - (void)toggleESP {
     if (_currentStep > ESPStepIdle && _currentStep < ESPStepComplete) return;
     if (_espActive) {
-        [self stopESP];
+        blacks_hud_stop();
+    [self stopESP];
     } else {
         [self setESPEnabledAndRun:YES];
     }
@@ -340,7 +345,13 @@ static void DSAttachPulse(UIView *view) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (ok) {
                 self->_currentStep = ESPStepComplete;
-                log_user("[ESP] Activation complete\n");
+                // The hosted overlay only keeps updating while this process
+                // runs; with the app suspended the layer freezes. Audio
+                // keep-alive holds the process in the background.
+                ds_keepalive_apply_enabled(YES);
+                if (!blacks_hud_spawn())
+                    log_user("[ESP] HUD child process not started\n");
+                log_user("[ESP] Activation complete (keep-alive on)\n");
                 [self startRosterRefreshLoop];
             } else {
                 self->_currentStep = ESPStepFailed;
@@ -366,17 +377,37 @@ static void DSAttachPulse(UIView *view) {
     // the 15/16 attach is the direct kernel-r/w port path and the provider
     // never touches the channel; the 18.4+-era dummy-thread hijack simply is
     // not proven on 16.x yet, so log, continue, and register SB opportunistically)
-    // The SpringBoard channel is what hosts the overlay above Free Fire on
-    // pre-17; without it the local HUDMainWindow is only visible while Cofi is
-    // foreground. Keep it non-fatal so a failed hijack still leaves the
-    // direct kernel-r/w attach working.
-    [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) {
-        if (gBlackSwordIOSBelow17) {
-            log_user("[ESP] SpringBoard channel unavailable on pre-17 — local overlay only\n");
+    // Pre-17 hosts the overlay with a direct
+    // SBSAccessibilityWindowHostingController call from our own process
+    // (donor-proven), so the EXC_GUARD SpringBoard hijack is not needed and
+    // must not run: its synthetic thread is what SIGBUSed SpringBoard.
+    if (gBlackSwordIOSBelow17) {
+        // The direct SBSAccessibilityWindowHostingController call from our own
+        // process is accepted by ObjC but discarded by SpringBoard (the caller
+        // has no hosting entitlement), so the overlay never appears over the
+        // game. Probe the real channel instead and log why it fails; a failure
+        // is not fatal here because the local overlay still works in-app.
+        // The HUD child process renders the overlay, so nothing on pre-17
+        // needs the channel. Opening it hijacks two SpringBoard threads through
+        // EXC_GUARD, and a hijack that does not unwind blocks SpringBoard's main
+        // thread until the 60 s watchdog resprings the device. Off by default;
+        // the switch exists only for experiments that need SB-hosted UI.
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"SpringBoardChannelPre17"]) {
+            log_user("[ESP] Step 3 (pre-17): SpringBoard channel requested\n");
+            [self updateStep:ESPStepSpringBoardChannel];
+            if ([self ensureSpringBoardChannel]) {
+                log_user("[ESP] Step 3 (pre-17): SpringBoard channel OPEN\n");
+            } else {
+                log_user("[ESP] Step 3 (pre-17): SpringBoard channel failed: %s\n",
+                         remote_call_init_failure_description(
+                             remote_call_last_init_failure()));
+            }
         } else {
-            return NO;
+            log_user("[ESP] Step 3 (pre-17): skipped — HUD child renders the overlay\n");
         }
+    } else {
+        [self updateStep:ESPStepSpringBoardChannel];
+        if (![self ensureSpringBoardChannel]) return NO;
     }
 
     // Step 4: Memory provider
@@ -483,7 +514,13 @@ static void DSAttachPulse(UIView *view) {
 
     log_user("[ESP] Step 3: Opening SpringBoard channel...\n");
 
-    int ret = init_remote_call_with_first_exception_timeout("SpringBoard", false, 10000);
+    // On pre-17 the synthetic call thread is what later faults at LR=0x401
+    // and SIGBUSes SpringBoard once its exception port is gone. Run the
+    // channel on the hijacked original thread instead: no synthetic thread,
+    // no 0x401 return path.
+    int ret = gBlackSwordIOSBelow17
+        ? init_remote_call_original_thread_only_with_first_exception_timeout("SpringBoard", false, 10000)
+        : init_remote_call_with_first_exception_timeout("SpringBoard", false, 10000);
     if (ret != 0) {
         RemoteCallInitFailure failure = remote_call_last_init_failure();
         log_user("[ESP] SpringBoard channel failed: %s\n",
@@ -640,6 +677,8 @@ static void DSAttachPulse(UIView *view) {
             _consecutiveEmptyRosters = 0;
         }
         esp_draw_overlay_update_packet(&packet);
+        blacks_hud_publish(&packet);
+        blacks_hud_log_status();
     } else {
         _consecutivePacketFailures++;
         // Keep the last good snapshot through transient read failures. Clear only
@@ -647,6 +686,7 @@ static void DSAttachPulse(UIView *view) {
         if (_consecutivePacketFailures >= 5) {
             ESPDrawPacket emptyPacket = {0};
             esp_draw_overlay_update_packet(&emptyPacket);
+            blacks_hud_publish(&emptyPacket);
             _consecutivePacketFailures = 0;
         }
     }

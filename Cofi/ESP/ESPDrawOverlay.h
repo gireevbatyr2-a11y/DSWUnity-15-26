@@ -24,6 +24,9 @@ void esp_draw_overlay_update_packet(const ESPDrawPacket *packet);
 /** No-op; retained for ABI. Drawing is driven by esp_draw_overlay_update_packet. */
 void esp_draw_overlay_tick(void);
 void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut);
+unsigned int esp_draw_overlay_context_id(void);
+void esp_draw_overlay_set_hud_child_mode(BOOL childMode);
+void esp_draw_overlay_disable_direct_host(void);
 
 #ifdef __cplusplus
 }
