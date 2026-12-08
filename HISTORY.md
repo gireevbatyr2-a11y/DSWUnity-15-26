@@ -1319,3 +1319,5 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
    skips Safe Shutdown while the SB-hosted ESP overlay context is
    registered; SB later jumps through a garbage fn-pointer (0x401). No SB-
    side cleanup is possible on SIGKILL — prevention is not getting killed.
+
+| fix25 — `releases/BlackSword-2026-12-08-fix25.ipa` (CI run 48107805406) | arm64 `76A4D724-9CD1-3FEA-8157-7B45F40FDF83` / arm64e `B60599E1-A092-3945-ABDD-91232D13EA4C` — **current**: silent-writer sleep budget (worker 6×8 ms, tick-bursts 3, zero idle writes), QoS USER_INITIATED, CpuGuard throttle (BUG-060) |
