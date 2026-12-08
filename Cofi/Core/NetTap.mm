@@ -69,8 +69,13 @@ static bool TapLooksLikeMbuf(uint64_t p, uint32_t *outLen, uint64_t *outData) {
     // m_data pointer below cannot be trusted to be mapped.
     uint16_t type = (uint16_t)(TapRead32(p + 0x1C) & 0xFFFF);
     if (type != 1) return false;
+    // Alignment is the cheapest mapped-ness proxy we have: the panic that
+    // killed activation came from a "valid" (in-window) but unmapped m_data at
+    // 0xffffffe60019001a. Zone payloads are always at least 16-byte aligned.
+    if ((p & 0xF) != 0) return false;
     uint64_t data = TapRead64(p + 0x10);
     data = xpaci(data);
+    if ((data & 0xF) != 0) return false;
     if (!is_kaddr_valid(data) || !is_kaddr_valid(data + len - 1)) return false;
     *outLen = len;
     *outData = data;
