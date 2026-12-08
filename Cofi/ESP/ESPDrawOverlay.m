@@ -580,7 +580,7 @@ int esp_draw_overlay_initialize_in_session(void) {
                 log_user("[ESPOverlay] registered context %u at level %.0f via %s (cls=%p inst=%p)\n",
                          contextId, (double)esp_overlay_host_level(),
                          hostInst ? "hosting controller" : "none",
-                         (void *)directHostCls, (void *)hostInst);
+                         (__bridge void *)directHostCls, (__bridge void *)hostInst);
                 gOverlayContextId = contextId;
                 gDrawState = ESPDrawOverlayStateRunning;
                 return 0;
