@@ -28,6 +28,7 @@ extern uint64_t ModuleBase;
 #import "TaskRop/MigFilterBypassThread.h"
 #import "ESP/ESPDrawOverlay.h"
 #import "ESP/ESPMenuOverlay.h"
+#import "Core/CpuGuard.h"
 #include <errno.h>
 #include <signal.h>
 #import "UITheme.h"
@@ -166,6 +167,10 @@ static void DSAttachPulse(UIView *view) {
 @property (nonatomic) int consecutiveEmptyRosters;
 @property (nonatomic) int readBackoffTicks;
 @property (nonatomic) BOOL cleanupInProgress;
+- (void)stopESP;
+- (void)applyRosterTickRateIfRunning;
+- (int)currentESPTickHz;
+- (void)reloadState;
 @end
 
 @implementation ESPInstallerViewController
@@ -229,9 +234,7 @@ static void DSAttachPulse(UIView *view) {
     });
 }
 
-#import "Core/CpuGuard.h"
-
-#pragma mark - Tick-rate helper#pragma mark - Tick-rate helper
+#pragma mark - Tick-rate helper
 
 // Reads the current ESP tick rate (Hz) from NSUserDefaults, clamps into
 // [1, 30], and defaults to 30 when the key was never written.
