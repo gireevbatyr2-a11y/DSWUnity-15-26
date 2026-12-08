@@ -38,8 +38,11 @@ static constexpr uint64_t kLosGraceMs     = 350;
 // are the only thing a data-only exploit cannot hide. Each shot therefore
 // rolls once: some are left uncorrected, and most corrected ones aim at the
 // body instead of the head.
-static constexpr int kShotCorrectPercent  = 90;
-static constexpr int kShotHeadPercent     = 65;
+// 100/100 = correct every shot to the head. fix26 lowered these to 90/65 to
+// look less mechanical, which is exactly the "only one bullet redirects"
+// regression: one shot in ten was skipped and a third went to the body.
+static constexpr int kShotCorrectPercent  = 100;
+static constexpr int kShotHeadPercent     = 100;
 static constexpr uint64_t kHeartbeatMs    = 200;
 static constexpr int      kFireRateSamples = 8;
 static constexpr float    kHeadCenterOffset = 0.03f;
@@ -619,7 +622,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = 1;
+    const int bursts = firingNow ? 3 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, shotPosMode);
