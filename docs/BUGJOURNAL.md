@@ -1578,3 +1578,51 @@ Settings → Appearance → "Traffic tap (experimental)"); it accepts only
 this mapped". Any *new* kernel-pointer chase must assume every candidate it
 invents is unmapped and add its own structural filters (type, alignment,
 length) before the first read.
+
+## BUG-080 — respring 60 s after activation: the SpringBoard hijack never unwound (2026-12-08 13:40)
+
+**Manifest:** `SpringBoard-2026-12-08-134018.ips`, bug_type 409:
+
+```
+WATCHDOG: monitoring timed out for service
+unresponsive dispatch queue(s): com.apple.main-thread
+60 seconds since last successful checkin
+```
+
+Timeline from `chain-20261208-133917.log`: channel opened at 13:39:18
+(`EXC_GUARD injected on 2 thread(s)`), last successful SpringBoard checkin
+13:39:18, watchdog fired 13:40:18.
+
+**Root cause:** the pre-17 probe (fix43) opens the EXC_GUARD remote-call
+channel purely to see whether it works. The hijack stages two SpringBoard
+threads and relies on the target unwinding back through the exception action;
+on 16.6 it does not, and SpringBoard's main thread stays blocked until the
+watchdog resprings.
+
+**Fix (fix48):** pre-17 no longer opens the channel at all — the HUD child
+process renders the overlay, so nothing needs it. Opt-in through
+`SpringBoardChannelPre17` for experiments only.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** a channel that is "only probed" still hijacks a system process.
+Never open one without a consumer.
+
+## BUG-081 — BlackSword killed at 86% CPU after 56 s (2026-12-08 13:42)
+
+**Manifest:** `BlackSword.cpu_resource_fatal-2026-12-08-134219.ips`:
+`48 seconds cpu time over 56 seconds (86% cpu average), exceeding limit of 80%`.
+Heaviest stack: `ESPDataCollector collectFrameInternal` →
+`ESPFrameBuilder buildDrawPacket` → `IsPlayerAvatarRendered`.
+
+**Root cause:** `IsPlayerAvatarRendered` performs three kernel reads and is
+called once per player per ESP tick (30 Hz) and again from the aim engine, so
+20 players cost ~1800 kernel reads per second before any other work.
+
+**Fix (fix48):** the result is cached per player for 120 ms (visibility changes
+on a frame timescale), and the default tick rate is 15 Hz instead of 30.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** at 30 Hz a per-player kernel read is a CPU limit violation, not a
+micro-optimisation. Cache anything that is read for every player on every tick.
