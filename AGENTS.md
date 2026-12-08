@@ -585,3 +585,21 @@ a tamper signal.
   `CFBundleSupportedPlatforms`, `UIDeviceFamily`, `NSAccentColorName`,
   `MinimumOSVersion`. `scripts/linux-build.sh` copies the icon PNGs and
   `PkgInfo`; `verify-ipa.py` checks all of it.
+## 2026-12-08 fix33 — Linux/macOS parity checklist
+
+What Xcode did implicitly and the Linux build must do by hand, in one place:
+
+| macOS (automatic) | Linux (manual) |
+|---|---|
+| actool icon PNGs + `CFBundleIcons` | `Cofi/Info.plist` keys + PNGs copied by `linux-build.sh` |
+| `CFBundleSupportedPlatforms`, `UIDeviceFamily`, `NSAccentColorName`, `MinimumOSVersion` | same file |
+| `PkgInfo` | written by the script |
+| links libc++/libc++abi | `-lc++ -lc++abi` on the link line |
+| resolves every symbol | `-Wl,-undefined,error` — never `dynamic_lookup` (BUG-090) |
+| real libxpc | `xpc_shim.m` forwards to the dlopen'd libxpc (BUG-089) |
+| arm64e ptrauth ABI | not reproduced — the build runs the arm64 slice, PAC stripped in software |
+| compiled storyboards / Assets.car | `Cofi/PrebuiltUI` |
+
+Audit method that found all of the above: diff the fat slice subtypes, the
+`LC_LOAD_DYLIB` lists and the `Info.plist` key sets of a Linux IPA against the
+last good macOS IPA. They must match exactly.

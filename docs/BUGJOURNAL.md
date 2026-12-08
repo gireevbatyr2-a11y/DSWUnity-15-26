@@ -1634,3 +1634,47 @@ device logs demand and is slice-independent:
 pointer-authentication ABI has to be there (chained fixups with auth rebases).
 If the toolchain cannot produce that, run the arm64 slice and strip PAC in
 software instead of faking the header.
+
+## BUG-089 — SIGABRT right after XPF starts (XPC shim backed by Foundation)
+
+**Manifest:** `BlackSword-2026-12-09-010842.ips`, bug_type 309, `EXC_CRASH /
+SIGABRT` (Abort trap 6) on a dispatch worker thread. `lastExceptionBacktrace`:
+
+```
+CoreFoundation  _CF_forwarding_prep_0
+BlackSword      xpc_dictionary_apply          <- the Linux shim
+BlackSword      init_xpf
+BlackSword      -[ESPInstallerViewController ensureKernelExploit]
+```
+
+The chain log reached `[xpf] t1sz_boot: 0x19` and stopped there, i.e. exactly
+at `xpc_dictionary_apply(xpf_construct_offset_dictionary(...))`.
+
+**Root cause:** the Linux shim implemented XPC with `NSMutableDictionary`.
+XPF hands back a **real** `xpc_dictionary` (libxpf links libxpc itself), so the
+shim's `[dict allKeys]` hit an `OS_xpc_dictionary` and raised an unrecognized
+selector, which escaped the block and terminated the process. macOS never had
+this problem because it links the real libxpc.
+
+**Fix (fix33):** `xpc_shim.m` dlopens `/usr/lib/libxpc.dylib` and forwards
+`create_empty / set_uint64 / apply / get_type / uint64_get_value / release` to
+the real functions; `xpc_object_is_uint64()` replaces the token comparison.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-090 — `-undefined dynamic_lookup` hid a missing C++ runtime
+
+**Manifest:** found while auditing the link line against the Xcode project: a
+strict link fails with undefined `__ZTVSt12length_error`,
+`__ZTISt12length_error`, `__ZNSt11logic_errorC2EPKc`,
+`__ZNSt3__120__throw_system_errorEiPKc` — i.e. libc++/libc++abi were never
+linked. On the device those resolved by luck (libc++ is already loaded), and
+any `std::string`/`std::vector` throw would have ended in `std::terminate`.
+
+**Fix (fix33):** link `-lc++ -lc++abi -framework IOKit` and drop
+`-Wl,-undefined,dynamic_lookup` for `-Wl,-undefined,error`, like Xcode. The
+resulting dylib dependency list is now identical to the macOS IPA on both
+slices.
+
+**Lesson:** `dynamic_lookup` turns link-time errors into device-time aborts.
+Never use it to paper over a missing library.
