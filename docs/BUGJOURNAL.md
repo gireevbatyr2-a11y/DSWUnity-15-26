@@ -2333,3 +2333,52 @@ that one must first be made to unwind before it can be used.
 **Lesson:** the overlay has never been an in-app window problem; it is a
 SpringBoard hosting problem. Never report "overlay ready" from the child's
 frame counter — the child renders into a buffer nobody displays.
+
+## BUG-091 — triangle press resprings the device (SpringBoard EXC_GUARD hijack on pre-17)
+
+**Manifest:** `SpringBoard-2026-12-09-012014.ips` (bug_type 309, `EXC_BAD_ACCESS`,
+`KERN_INVALID_ADDRESS at 0x20000001d41bf228 ... possible pointer authentication
+failure`, faulting frame `__getpid`), chain log `chain-20261209-012005.log`:
+
+```
+[ESP] Step 3: Opening SpringBoard channel...
+[rc16] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[do_remote_call_temp_internal:1187] getpid failed
+[init_remote_call:2062] bootstrap getpid failed before synthetic thread creation
+```
+
+then SpringBoard dies and the device resprings.
+
+**Root cause:** the fix33 tree came from the fix26/27 line, which has **no HUD
+child process**; there the pre-17 overlay is hosted by SpringBoard, so Step 3
+runs the EXC_GUARD dummy-thread hijack unconditionally. The hijack does not
+unwind on 16.6 and destroys SpringBoard's main thread. fix48 had already
+solved exactly this on the other line by making the pre-17 channel opt-in and
+rendering the overlay from a HUD child process.
+
+**Fix (fix50):** merge `fix/reboot-antidetect-20261207` (fix24..fix49) into the
+Linux line. Pre-17 now: HUD child renders the overlay, Step 3 is skipped unless
+`SpringBoardChannelPre17` is set (default off). This also restores fix39 silent
+aim, the 15 Hz tick, the avatar-render cache, the real
+`SBSAccessibilityWindowHostingController` and the window-hosting entitlements.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** two long-lived lines diverged at fix23w and each solved a different
+half of the problem; always diff a branch against the line the device actually
+ran before shipping a build from it.
+
+## BUG-092 — the ESP menu button in ESP Configuration does nothing
+
+**Manifest:** the hamburger in the top-right of ESP Configuration had no effect.
+
+**Root cause:** `espMenuButtonTapped:` and the `espMenuButtonItem` property
+exist, but nothing ever created the `UIBarButtonItem`, so the selector was
+unreachable.
+
+**Fix (fix50):** `SettingsViewController` creates the button for
+`underlyingSection == 1` (`line.3.horizontal`, action `espMenuButtonTapped:`)
+and keeps its tint in sync through `updateESPMenuButton`.
+
+**Status:** FIXED-UNVERIFIED.

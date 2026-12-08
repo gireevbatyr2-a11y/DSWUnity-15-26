@@ -233,6 +233,20 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 58, 0, 0);
     [self buildRows];
 
+    // ESP Configuration is the only screen that opens the ESP menu, so the
+    // menu button lives on its navigation bar (the same action as the ⊕
+    // trigger the local menu draws).
+    if (self.underlyingSection == 1) {
+        UIBarButtonItem *menuItem = [[UIBarButtonItem alloc]
+            initWithImage:[UIImage systemImageNamed:@"line.3.horizontal"]
+                    style:UIBarButtonItemStylePlain
+                   target:self
+                   action:@selector(espMenuButtonTapped:)];
+        menuItem.accessibilityLabel = @"ESP Menu";
+        self.espMenuButtonItem = menuItem;
+        self.navigationItem.rightBarButtonItem = menuItem;
+        [self updateESPMenuButton];
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
