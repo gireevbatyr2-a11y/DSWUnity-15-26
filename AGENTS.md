@@ -603,3 +603,28 @@ What Xcode did implicitly and the Linux build must do by hand, in one place:
 Audit method that found all of the above: diff the fat slice subtypes, the
 `LC_LOAD_DYLIB` lists and the `Info.plist` key sets of a Linux IPA against the
 last good macOS IPA. They must match exactly.
+
+## 2026-12-09 fix50/fix51 — two lines merged (read this before shipping from a branch)
+
+`blacksword-universal` and `fix/reboot-antidetect-20261207` diverged at fix23w
+and each solved half of the problem:
+
+- `fix/reboot-antidetect-20261207` (fix24..fix49) is the line the **device ran**:
+  HUD child process renders the overlay, pre-17 SpringBoard channel opt-in
+  (`SpringBoardChannelPre17`, default off), 15 Hz tick, avatar-render cache,
+  fix39 silent aim, real `SBSAccessibilityWindowHostingController` + hosting
+  entitlements.
+- `blacksword-universal` (fix24..fix33) has the **Linux build**: `scripts/linux-build.sh`,
+  XPC shim, strict linking, software PAC strip (`kx_sw_xpaci`), abort restore.
+
+fix50 merged them (conflicts resolved toward fix49 for behaviour, toward this
+line for build infra). **Never ship a build from one line without diffing it
+against the line the device last ran** — the fix33 tree had no HUD child, so
+its pre-17 overlay needed the EXC_GUARD hijack, which respawned SpringBoard
+(BUG-091).
+
+Rules:
+- Pre-17 ESP overlay = HUD child (`Cofi/ESP/HUDChildProcess.m`); the SpringBoard
+  channel is opt-in and must stay off by default.
+- `SettingsViewController` builds the ESP menu bar button for
+  `underlyingSection == 1` (`line.3.horizontal` → `espMenuButtonTapped:`).

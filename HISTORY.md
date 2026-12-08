@@ -1328,6 +1328,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix32 — `releases/BlackSword-2026-12-08-fix32.ipa` (CI run 48170583731) | arm64 `DFD8C983-6E59-3C3C-8D1E-6ACA389F7BA0` / arm64e `A9167201-6B37-3164-93AE-CAC5B041D2AC` — **current**: app runs the arm64 slice again (fix31 crashed in readClass), PAC is stripped in software so the proto walk no longer needs `__arm64e__`; Info.plist matches an Xcode build key-for-key; artifact is the bare IPA |
 | fix33 — `releases/BlackSword-2026-12-08-fix33.ipa` (CI run 48174420908) | arm64 `596EEC27-20CD-3A9D-9F06-08B0454443EE` / arm64e `8508FEB1-AC65-3E99-BD59-E318E83B063E` — **current**: XPC goes to the real libxpc (the Foundation shim aborted inside xpc_dictionary_apply), libc++/libc++abi are linked and every symbol resolves at link time, so the dependency list matches the macOS IPA |
 | fix50 — `releases/BlackSword-2026-12-09-fix50.ipa` (CI run 48176754448) | arm64 `FB0F2337-A7C6-377D-9564-BBF3F258BF1E` / arm64e `5DCF52C0-C6A0-391D-8548-38F825C74BD5` — **current**: merges the device-proven fix49 line into the Linux build (HUD child overlay, pre-17 SpringBoard channel opt-in, fix39 silent aim, 15 Hz) and adds the ESP menu bar button |
+| fix51 — `releases/BlackSword-2026-12-09-fix51.ipa` (CI run 48177457741) | arm64 `703309FC-CA16-3DA0-8654-C8F7AAEADF2D` / arm64e `E2C47B72-ECD5-3BDD-8BFF-A562D84D86BA` — **current**: fix50 + the ESP menu bar button in ESP Configuration (BUG-092) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
