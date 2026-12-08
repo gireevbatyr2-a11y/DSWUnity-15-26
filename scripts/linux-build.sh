@@ -108,6 +108,12 @@ else
 fi
 chmod 0755 "$APP/BlackSword"
 
+# ld64.lld writes the arm64e slice with cpusubtype 2; Xcode writes 0x80000002.
+# Without the PTRAUTH_ABI flag dyld runs the arm64 slice and __arm64e__ code
+# paths (notably __xpaci) vanish — see scripts/fix-arm64e-subtype.py.
+python3 "$ROOT/scripts/fix-arm64e-subtype.py" "$APP/BlackSword" \
+  || { echo "FATAL: could not stamp the arm64e ABI subtype"; exit 1; }
+
 cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"

@@ -113,6 +113,14 @@ def parse_macho(data, label):
                 continue
             blob = data[off:off + size]
             arch, lcs = parse_thin(blob, f"{label}[{arch_name(cputype, cpusub)}]")
+            if cputype == CPU_TYPE_ARM64 and (cpusub & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E:
+                # dyld silently falls back to the arm64 slice unless the
+                # arm64e slice carries the PTRAUTH ABI flag, which removes
+                # every __arm64e__ code path (BUG-087).
+                if not cpusub & CPU_SUBTYPE_MASK:
+                    fail(f"{label}: arm64e slice has cpusubtype {cpusub:#x}, "
+                         f"missing CPU_SUBTYPE_PTRAUTH_ABI_VERSION_1 — "
+                         f"iOS will run the arm64 slice instead")
             slices.append((arch, blob))
             lcs_by_arch[arch] = lcs
         return slices, lcs_by_arch
