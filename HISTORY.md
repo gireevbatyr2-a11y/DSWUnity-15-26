@@ -1382,3 +1382,51 @@ rotation. Root causes and fixes:
 **Status:** merged (e05824c), device run pending a CI build — blocked by
 GitHub Actions macOS-minute exhaustion (all runs cancel instantly with zero
 steps; user must check Settings → Billing → Actions minutes on the account).
+
+## 31. 2026-12-08 — fix26: silent multi-mode + CPU guard + Linux build path
+
+Two CI problems were actually three:
+1. `macos-14` runners are dead for this repo (the user's observation): queue
+   starvation + instant cancels. The user pinned `macos-15`.
+2. The 15-min then 6-min failures were OUR parse break, not the runner:
+   dd868ab had `#import "Core/CpuGuard.h"` in the middle of
+   ESPInstallerViewController.m's @implementation plus a doubled
+   `#pragma mark` line — one import out of place cascaded into
+   "no visible @interface declares stopESP/applyRosterTickRateIfRunning"
+   and a phantom "CpuGuard.h:8 missing @end". fix26c hoisted the import to
+   the top block and declared the methods in the class extension.
+   Lesson: an ObjC import inside an @implementation can derail the whole
+   file's method lookup; imports live in the top block, period.
+3. After fix26c the macos-15 build went green (run 48129656556, 12m41s).
+
+**Linux build path (the queue killer).** Ported from the Dopamine-roothide
+theos pattern: `.github/workflows/linux-build.yml` (ubuntu-24.04) +
+`scripts/linux-build.sh` — compiles all Cofi sources for
+`arm64-apple-ios15.0` with the L1ghtmann llvm-11.1 toolchain + theos
+iPhoneOS16.5 SDK, links the committed `Cofi/XPF/prebuilt/libxpf.dylib`
+(macOS-built, universal), packages `Cofi/PrebuiltUI/` (storyboardc nibs +
+Assets.car lifted from the fix25 IPA; regenerate ONLY when a storyboard or
+asset changes — ibtool/actool do not exist on Linux), ldid fake-signs with
+`Cofi/TrollStore.entitlements`, zips `BlackSword-linux.ipa` (~2 min on a
+runner, no macOS minutes, no queue).
+Enablers found on the way:
+- theos SDKs ship no XPC headers → `scripts/xpcshim/` (CFDictionary-backed
+  create_empty/set_uint64/apply/get_type/uint64_get_value/release; the
+  type token is a struct pointer so `xpc_type_t` stays a pointer like the
+  real API and Foundation's NSXPCConnection nullability parses).
+- theos 16.5 SDK lacks `sys/fileport.h` → `Cofi/kexploit/sys/fileport.h`
+  shim (fileport_makeport/makefd declarations; the calls are syscalls).
+- theos 16.5 SDK lacks the new CPUFAMILY_ARM_* constants →
+  `scripts/linux-mach-compat.h` force-included (values from xnu + llvm:
+  TAHITI 0x75d4acb9, TUPAI 0x204526d0, COLL 0x2876f5b5, IBIZA 0xfa33415e,
+  DONAN 0x6f5129ac, EVEREST_SAWTOOTH 0x8765edea, PALMA, LOBOS, BRAVA).
+- Case-sensitivity: `#import "vm.h"` vs `VM.h` compiled on macOS APFS and
+  broke on Linux — fixed the import (the file is VM.h).
+- `_DARWIN_C_SOURCE` must be defined explicitly or MAP_ANON/MAP_PRIVATE
+  stay hidden behind the POSIX guard that Apple compilers set implicitly.
+- `vm_read_overwrite` shim: the 16.5 SDK's prototypes differ; the script
+  compiles `scripts/xpcshim/` for the app target only.
+CI run 48137770783 (green): artifact `blacksword-ipa-linux`.
+`releases/BlackSword-2026-12-08-fix26-linux.ipa` = arm64-only MinOS 15.0
+build from fix26c source (TrollStore installs arm64-only fine on both A8
+and A12+; arm64e devices run the arm64 slice).

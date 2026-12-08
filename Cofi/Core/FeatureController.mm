@@ -8,7 +8,6 @@
 extern "C" {
 #import "../kexploit/krw.h"
 
-extern "C" void cofi_extmod_log_watch(void);
 }
 
 #include <cmath>
@@ -169,29 +168,6 @@ static void SilentDumpHitInfo(uint64_t info, uint64_t localPawn) {
     }
 }
 
-// fix24b: divergence-at-rest kill. The ray field must carry the game's own
-// value between fire windows; our direction may exist only inside a burst.
-std::atomic<bool> gSilentWasFiring{false};
-std::atomic<bool> gSilentCaptureOrig{false};
-std::mutex gSilentRestoreLock;
-struct SilentRestoreSlot { uint64_t addr; Vector3 dir; };
-static SilentRestoreSlot gSilentRestoreSlots[4];
-static int gSilentRestoreCount = 0;
-
-static int SilentRestoreField(int *okOut) {
-    std::lock_guard<std::mutex> lock(gSilentRestoreLock);
-    int n = gSilentRestoreCount, ok = 0;
-    for (int i = 0; i < n; i++) {
-        if (!isValidPtr(gSilentRestoreSlots[i].addr)) continue;
-        if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                               gSilentRestoreSlots[i].addr + GameOffsets::HitInfoRayDirection,
-                               gSilentRestoreSlots[i].dir)) ok++;
-    }
-    gSilentRestoreCount = 0;
-    if (okOut) *okOut = ok;
-    return n;
-}
-
 void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
     if (!isValidPtr(aimingInfo)) return;
     // Donor anti-flag: never bend the shot more than 45 degrees away from
@@ -205,16 +181,6 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
         if (cosA < 0.70710678f) {
             gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
             return;
-        }
-    }
-    // fix24b: capture the game's own value as the restore target. The first
-    // write of a burst replaces the field with our direction; everything we
-    // replaced is written back once the burst ends, so the divergence exists
-    // only inside the fire window.
-    if (!gSilentCaptureOrig.exchange(true)) {
-        std::lock_guard<std::mutex> rlock(gSilentRestoreLock);
-        if (gSilentRestoreCount < 4) {
-            gSilentRestoreSlots[gSilentRestoreCount++] = {aimingInfo, current};
         }
     }
     // Kernel-rw only. No task port, no mach_vm_write, no task_for_pid.
@@ -293,57 +259,6 @@ bool SilentComputeDir(uint64_t now, Vector3 *out) {
     *out = dir;
     return true;
 }
-// fix24c: donor behavioral layers (33e AntiDetectEngine, Layer15/16): the
-// server can only see shot geometry, so humanize it. Gaussian angular noise
-// makes every burst unique, and random suppression windows create natural
-// pauses a human produces and a macro does not.
-static float SilentGaussian(float stddev) {
-    static bool hasSpare = false;
-    static float spare = 0.f;
-    if (hasSpare) {
-        hasSpare = false;
-        return spare * stddev;
-    }
-    float u, v, s;
-    do {
-        u = ((float)arc4random() / (float)UINT32_MAX) * 2.f - 1.f;
-        v = ((float)arc4random() / (float)UINT32_MAX) * 2.f - 1.f;
-        s = u * u + v * v;
-    } while (s >= 1.f || s == 0.f);
-    float mul = sqrtf(-2.f * logf(s) / s);
-    spare = v * mul;
-    hasSpare = true;
-    return u * mul * stddev;
-}
-
-static Vector3 SilentApplyNoise(Vector3 dir) {
-    float mag = Vector3::Magnitude(dir);
-    if (mag <= 1e-4f) return dir;
-    Vector3 n = dir / mag;
-    Vector3 up = (fabsf(n.y) > 0.9f) ? Vector3(1, 0, 0) : Vector3(0, 1, 0);
-    Vector3 t1 = Vector3::Cross(n, up);
-    float t1m = Vector3::Magnitude(t1);
-    if (t1m <= 1e-4f) return dir;
-    t1 = t1 / t1m;
-    Vector3 t2 = Vector3::Cross(n, t1);
-    Vector3 out = n + t1 * SilentGaussian(0.008f) + t2 * SilentGaussian(0.006f);
-    float om = Vector3::Magnitude(out);
-    return (om > 1e-4f) ? out / om * mag : dir;
-}
-
-std::atomic<uint64_t> gSilentSuppressUntilMs{0};
-std::atomic<uint64_t> gSilentSuppressCheckMs{0};
-static bool SilentSuppressedNow(uint64_t now) {
-    uint64_t next = gSilentSuppressCheckMs.load(std::memory_order_relaxed);
-    if (now >= next) {
-        uint64_t gap = (uint64_t)(arc4random_uniform(180000) + 120000);
-        uint64_t dur = (uint64_t)(arc4random_uniform(25000) + 15000);
-        gSilentSuppressCheckMs.store(now + gap, std::memory_order_relaxed);
-        if (arc4random_uniform(10) < 3)
-            gSilentSuppressUntilMs.store(now + dur, std::memory_order_relaxed);
-    }
-    return now < gSilentSuppressUntilMs.load(std::memory_order_relaxed);
-}
 
 void SilentWorker(void) {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -359,9 +274,6 @@ void SilentWorker(void) {
         if (!gSilentHasData.load(std::memory_order_relaxed)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
-        }        if (SilentSuppressedNow(now)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(25));
-            continue;
         }
 
         Vector3 dir;
@@ -369,25 +281,9 @@ void SilentWorker(void) {
             std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
             continue;
         }
-        dir = SilentApplyNoise(dir);
 
         bool firing = now < gSilentFiringUntilMs.load(std::memory_order_relaxed);
-        // fix24b: no donor writes outside the fire window. Between bursts the
-        // field must carry the game's own ray; a permanent divergence against
-        // the player view rotation is exactly what an integrity snapshot sees.
-        if (!firing) {
-            if (gSilentWasFiring.exchange(false)) {
-                int ok = 0;
-                int n = SilentRestoreField(&ok);
-                gSilentCaptureOrig.store(false, std::memory_order_relaxed);
-                log_user("[SILENT] restore targets=%d ok=%d\n", n, ok);
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            continue;
-        }
-        if (!gSilentWasFiring.exchange(true))
-            gSilentCaptureOrig.store(false, std::memory_order_relaxed);
-        const uint64_t limit = 64;
+        uint64_t limit = firing ? 64 : 4;
         for (uint64_t i = 0; i < limit; i++) {
             if (generation != gSilentGeneration.load(std::memory_order_relaxed)) break;
             // Recompute per write: a 90 ms fire burst with a stale direction
@@ -398,8 +294,12 @@ void SilentWorker(void) {
             SilentForceWrite(dir);
         }
 
-        gSilentFireBursts.fetch_add(1, std::memory_order_relaxed);
-        std::this_thread::sleep_for(std::chrono::milliseconds(kSilentBurstFireSleepMs));
+        if (firing) {
+            gSilentFireBursts.fetch_add(1, std::memory_order_relaxed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(kSilentBurstFireSleepMs));
+        } else {
+            std::this_thread::sleep_for(std::chrono::microseconds(kSilentBurstIdleSleepUs));
+        }
     }
 
     gSilentStarted.store(false, std::memory_order_release);
@@ -620,7 +520,6 @@ void FeatureSyncPreferences(void) {
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
-    cofi_extmod_log_watch();
     FeatureSyncPreferences();
     if (!gPrefs.silentAim &&
         (gSilentStarted.load(std::memory_order_relaxed) ||

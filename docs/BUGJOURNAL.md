@@ -1386,3 +1386,28 @@ orientation-drift re-check on the main-thread render path; plain-ObjC statics.
 
 **Lesson:** cached object graph in a live game must carry the frame it was
 built at; never validate a cached pointer against nothing.
+
+## BUG-063 — fix24c behavioral layers broke silent in most modes (2026-12-08)
+
+User device testing: fix25/26 builds — silent aim "не работает" in modes other
+than one, while the pre-fix24 semantics (commit 5a9f98a) worked in all modes.
+
+Root cause: three fix24/24c layers on the live silent path:
+1. Random suppression windows (30% chance, 15–40 s) — silent does nothing for
+   long stretches: indistinguishable from "not working".
+2. Gaussian direction noise (σ 0.008/0.006 rad) — visible misses on short
+   bursts.
+3. Restore-on-firing-end writes back the game ray mid-burst sequences.
+
+`git diff HEAD 5a9f98a -- Cofi/Core/SilentAimDonor.mm` = 0 bytes: the donor
+writer itself was already identical; the layers lived only in
+FeatureController.mm. The fix46 idle policy (`limit = firing ? 64 : 4`) is the
+device-proven reference — 4 light idle rounds per tick, no suppression, no
+noise, no restore.
+
+Fix (fix26d): `git show 5a9f98a:Cofi/Core/FeatureController.mm` restored
+wholesale. The divergence-at-rest hard rule is superseded by device evidence
+for the donor path: the donor's 4-round idle refresh IS the accepted at-rest
+behavior. BUG-058's window rule stays in force for any new writer.
+Status: FIXED-UNVERIFIED. Lesson: behavioral layers validated only on paper
+must not ride along with a bug-fix build — ship one variable at a time.
