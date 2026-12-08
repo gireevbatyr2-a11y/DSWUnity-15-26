@@ -92,8 +92,8 @@ for ARCH in "${ARCH_LIST[@]}"; do
   "$CLANG" -target "$TR" -isysroot "$SDK" \
     -fobjc-link-runtime -dead_strip \
     -framework Foundation -framework UIKit -framework CoreGraphics \
-    -framework CoreFoundation -framework QuartzCore -framework AVFoundation \
-    -framework IOSurface -framework Security \
+    -framework CoreFoundation -framework QuartzCore -framework AVFAudio \
+    -framework IOSurface \
     -Wl,-undefined,dynamic_lookup \
     "$OUTDIR"/*.o "$XPF_DYLIB" \
     -o "$BUILD/BlackSword.$ARCH" || { echo "FATAL: link failed for $ARCH"; exit 1; }
@@ -112,6 +112,19 @@ cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
 cp "$XPF_DYLIB" "$APP/libxpf.dylib"
+printf 'APPL????' > "$APP/PkgInfo"
+
+# actool writes the app icon out of the asset catalog as loose PNGs whose names
+# the Info.plist references (CFBundleIconFiles). Without them iOS has no icon
+# to show and renders the app blank, even though Assets.car contains AppIcon.
+ICONSET="$ROOT/Cofi/Assets.xcassets/AppIcon.appiconset"
+cp "$ICONSET/icon-ios-60x60@2x.png"   "$APP/AppIcon60x60@2x.png"
+cp "$ICONSET/icon-ios-76x76@2x.png"   "$APP/AppIcon76x76@2x~ipad.png"
+ALT="$ROOT/Cofi/AppIconAlternates"
+cp "$ALT/Cofi-Classic@2x.png" "$APP/BlackSword-Classic@2x.png"
+cp "$ALT/Cofi-Classic@3x.png" "$APP/BlackSword-Classic@3x.png"
+cp "$ALT/preview-classic.png" "$APP/preview-classic.png"
+cp "$ALT/preview-modern.png"  "$APP/preview-modern.png"
 
 echo "[sign] ldid"
 ldid -S"$ENTITLE" "$APP/BlackSword"
@@ -138,6 +151,16 @@ for ARCH in "${ARCH_LIST[@]}"; do EXPECT_ARGS+=(--expect-arch "$ARCH"); done
 python3 "$ROOT/scripts/verify-ipa.py" "$BUILD/BlackSword-linux.ipa" \
   "${EXPECT_ARGS[@]}" --entitlements "$BUILD/entitlements.plist" \
   || { echo "FATAL: IPA verification failed"; exit 1; }
+
+# A zip of the folder that holds the IPA, for people who unzip on the phone.
+( cd "$BUILD/ipa" && python3 -c "
+import os, sys, zipfile
+with zipfile.ZipFile('$BUILD/BlackSword-linux-payload.zip','w',zipfile.ZIP_DEFLATED) as zf:
+    for root, _, files in os.walk('.'):
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            zf.write(full, os.path.relpath(full, '.'))
+" )
 
 echo "OK: $BUILD/BlackSword-linux.ipa"
 ls -la "$BUILD/BlackSword-linux.ipa"

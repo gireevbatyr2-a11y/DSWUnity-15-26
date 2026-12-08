@@ -239,6 +239,24 @@ def main():
             if want not in got:
                 fail(f"{label}: missing {want} slice (has {got})")
 
+    # The app icon must exist twice: as files the Info.plist names, and as the
+    # catalog entry. A bundle with only Assets.car shows a blank icon on iOS
+    # because CFBundlePrimaryIcon points at loose PNGs.
+    icons = info.get("CFBundleIcons") or {}
+    primary = icons.get("CFBundlePrimaryIcon") or {}
+    icon_files = primary.get("CFBundleIconFiles") or []
+    if not primary:
+        fail("Info.plist has no CFBundleIcons/CFBundlePrimaryIcon — iOS shows no icon")
+    for stem in icon_files:
+        present = [n for n in names
+                   if n.startswith(f"{BUNDLE}/{stem}") and n.endswith(".png")]
+        if not present:
+            fail(f"CFBundlePrimaryIcon names {stem} but no {stem}*.png is in the bundle")
+        else:
+            notes.append(f"icon {stem}: {len(present)} file(s)")
+    if f"{BUNDLE}/PkgInfo" not in names:
+        fail("PkgInfo is missing")
+
     total = sum(zi.file_size for zi in zf.infolist())
     notes.append(f"ipa {args.ipa}: {total} bytes uncompressed, {len(names)} entries")
     if total < args.min_bytes:

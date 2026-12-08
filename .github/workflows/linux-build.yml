@@ -71,6 +71,7 @@ jobs:
           STAMP="$(date -u +%Y-%m-%d)"
           SHORT="${GITHUB_SHA::7}"
           mv build-linux/BlackSword-linux.ipa "build-linux/BlackSword-${STAMP}-${SHORT}.ipa"
+          mv build-linux/BlackSword-linux-payload.zip "build-linux/BlackSword-${STAMP}-${SHORT}-payload.zip"
           python3 tools/kcverify/extract_ipa_uuids.py "build-linux/BlackSword-${STAMP}-${SHORT}.ipa" \
             | tee build-linux/uuids.txt
 
@@ -79,8 +80,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: blacksword-ipa
+          # The IPA itself plus a zip of the folder that holds it (unzip on the
+          # phone, then install the .ipa inside).
           path: |
             build-linux/BlackSword-*.ipa
+            build-linux/BlackSword-*-payload.zip
             build-linux/uuids.txt
           if-no-files-found: error
 
