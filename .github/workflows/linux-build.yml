@@ -1,4 +1,9 @@
-name: "build BlackSword (Linux toolchain)"
+name: "build BlackSword (Linux)"
+
+# The macOS runner queues for 10-20 minutes and occasionally fails for reasons
+# that have nothing to do with our code. The Linux toolchain builds the same
+# arm64+arm64e IPA in about four minutes, so this is the default path. The
+# macOS workflow stays available for regenerating PrebuiltUI artifacts only.
 
 on:
   workflow_dispatch:
@@ -6,8 +11,7 @@ on:
     branches: ['*']
     paths:
       - 'Cofi/**'
-      - 'scripts/linux-*'
-      - 'scripts/xpcshim/**'
+      - 'scripts/**'
       - '.github/workflows/linux-build.yml'
 
 concurrency:
@@ -17,37 +21,70 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
+    env:
+      THEOS: /opt/theos
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install theos toolchain + iPhoneOS SDK
-        run: |
-          mkdir -p /opt/theos/toolchain /opt/theos/sdks
-          curl -sL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJf - -C /opt/theos/toolchain/
-          curl -sL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz | tar -xJf - -C /opt/theos/sdks/
-          test -x /opt/theos/toolchain/linux/iphone/bin/clang
-          clang --version | head -1 || true
+      - name: Cache theos toolchain + SDK
+        id: theos-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/theos/toolchain
+            /opt/theos/sdks
+            /usr/local/bin/ldid
+          key: theos-toolchain-v1-sdk16.5-ldid2.1.5
 
-      - name: Install ldid
+      - name: Install theos toolchain + iPhoneOS SDK + ldid
+        if: steps.theos-cache.outputs.cache-hit != 'true'
         run: |
-          curl -sL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
-          test -x /usr/local/bin/ldid && echo ldid-ok
+          set -euo pipefail
+          sudo mkdir -p /opt/theos/toolchain /opt/theos/sdks
+          curl -sL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz \
+            | sudo tar -xJf - -C /opt/theos/toolchain/
+          curl -sL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz \
+            | sudo tar -xJf - -C /opt/theos/sdks/
+          sudo curl -sL https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64 \
+            -o /usr/local/bin/ldid
+          sudo chmod +x /usr/local/bin/ldid
+          sudo test -x /opt/theos/toolchain/linux/iphone/bin/clang
 
-      - name: Build IPA (arm64)
-        run: bash scripts/linux-build.sh
+      - name: Sanity check toolchain
+        run: |
+          set -euo pipefail
+          /opt/theos/toolchain/linux/iphone/bin/clang --version | head -1
+          ldid 2>&1 | head -1
+          ls -d /opt/theos/sdks/iPhoneOS*.sdk
+
+      - name: Build IPA (arm64 + arm64e, verified)
+        run: |
+          set -euo pipefail
+          ARCHS=arm64,arm64e bash scripts/linux-build.sh 2>&1 | tee /tmp/lbuild.log
+
+      - name: Name the IPA and print UUIDs
+        if: success()
+        run: |
+          set -euo pipefail
+          STAMP="$(date -u +%Y-%m-%d)"
+          SHORT="${GITHUB_SHA::7}"
+          mv build-linux/BlackSword-linux.ipa "build-linux/BlackSword-${STAMP}-${SHORT}.ipa"
+          python3 tools/kcverify/extract_ipa_uuids.py "build-linux/BlackSword-${STAMP}-${SHORT}.ipa" \
+            | tee build-linux/uuids.txt
 
       - name: Upload IPA
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: blacksword-ipa-linux
-          path: build-linux/BlackSword-linux.ipa
+          name: blacksword-ipa
+          path: |
+            build-linux/BlackSword-*.ipa
+            build-linux/uuids.txt
           if-no-files-found: error
 
-      - name: Upload build log (always)
+      - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:

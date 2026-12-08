@@ -1,11 +1,9 @@
 name: "build BlackSword (iOS 15-26)"
 
+# Manual only: this path exists to regenerate Cofi/PrebuiltUI (storyboardc nibs
+# + Assets.car) after a UI change. Everyday builds run on the Linux workflow.
 on:
   workflow_dispatch:
-  push:
-    branches: ['*']
-  pull_request:
-    branches: ['*']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
