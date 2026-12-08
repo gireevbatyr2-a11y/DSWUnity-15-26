@@ -20,6 +20,7 @@
 #include "krw.h"
 #include "kutils.h"
 #include "offsets.h"
+#include "LogTextView.h"
 
 extern "C" {
 #include "xpaci.h"
@@ -128,8 +129,7 @@ static void TapThread() {
         unsigned long long total = gNetTapBytes.load(std::memory_order_relaxed);
         if (total != lastReport) {
             lastReport = total;
-            log_user("[nettap] captured %llu bytes from pid %d\n",
-                     total, (int)0);
+            log_user("[nettap] captured %llu bytes\n", total);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
