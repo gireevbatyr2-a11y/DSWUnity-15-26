@@ -1,4 +1,5 @@
 #import "UnityMath.h"
+#import "LogTextView.h"
 #include <cfloat>
 #include <cstring>
 #include <math.h>
