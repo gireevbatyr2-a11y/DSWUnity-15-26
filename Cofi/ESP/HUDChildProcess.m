@@ -74,6 +74,27 @@ static BOOL blacks_hud_map(void)
     return YES;
 }
 
+// Children from older builds do not know about the shared header and can keep
+// relaunching the parent forever; sweep every sibling by executable name.
+static void blacks_hud_kill_siblings(void) {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
+    size_t size = 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0 || size == 0) return;
+    struct kinfo_proc *procs = calloc(1, size);
+    if (!procs) return;
+    if (sysctl(mib, 4, procs, &size, NULL, 0) == 0) {
+        int count = (int)(size / sizeof(struct kinfo_proc));
+        for (int i = 0; i < count; i++) {
+            pid_t pid = procs[i].kp_proc.p_pid;
+            if (pid <= 1 || pid == getpid()) continue;
+            if (strncmp(procs[i].kp_proc.p_comm, "BlackSword", 10) != 0) continue;
+            log_user("[HUDChild] killing stale sibling pid=%d\n", pid);
+            kill(pid, SIGKILL);
+        }
+    }
+    free(procs);
+}
+
 BOOL blacks_hud_spawn(void)
 {
     if (gHudPid > 0) return YES;
