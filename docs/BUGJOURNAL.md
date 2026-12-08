@@ -1441,3 +1441,20 @@ aim-info object the server has no matching fire event for.
 
 **Status:** FIXED-UNVERIFIED. The ban itself is a server verdict
 (`AccountMatchBannedNtf`); this removes one source of unmatched corrections.
+
+## BUG-074 — pose matrix scored -FLT_MAX in every configuration (2026-12-08 10:37)
+
+**Manifest:** `chain-20261208-103702.log`:
+`[ESP] pose projection fov=0 hand=0 conj=0 score=-340282346638528859811704183484516925440.00`
+on every sweep — i.e. `-FLT_MAX` for all 60 pose/FOV combinations.
+
+**Root cause:** `IsPerspectiveProjectionMatrix` requires the depth row to be
+almost equal to the w row (Unity's composed matrix, where `m[10] ≈ m[14] ≈ -1`).
+That only holds for the row-vector reading. The pose builder emits a
+column-vector matrix, so the structural test rejected every candidate before
+scoring.
+
+**Fix (fix40):** both readings are scored and the winning layout is carried into
+the projection. The log line now prints `layout=`.
+
+**Status:** FIXED-UNVERIFIED.
