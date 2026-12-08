@@ -1543,3 +1543,38 @@ inside SpringBoard; the in-process call is now only a fallback.
 
 **Status:** FIXED-UNVERIFIED — this is the first time the overlay can actually
 be registered by a caller SpringBoard accepts.
+
+## BUG-079 — kernel data abort on activation: the traffic tap read an unmapped "mbuf" (2026-12-08 12:23)
+
+**Manifest:** `panic-full-2026-12-08-122331.000.ips`, bug_type 210, right after
+tapping Activate:
+
+```
+Kernel data abort at pc 0xfffffff01cbe35a0  esr 0x96000006
+far: 0xffffffe60019002a   x8: 0xffffffe60019001a
+Zone map: 0xffffffe657b1c000 - 0xffffffec57b1c000
+```
+
+**Evidence:** `far` sits *below* the zone map base, so the address is not part
+of any zone region and is not mapped. `x8` is the copy source, 0x10 below the
+faulting address — a kernel `memcpy` reading `m_data` with a length that ran off
+the end of the mapping.
+
+**Root cause:** `NetTap` (fix45) walked fds 0..511, treated every
+`fileglob->fg_data` as a `socket` and scanned 0x180 bytes of it for
+mbuf-looking pointers. For a regular file that data is a `vnode`, so the scan
+returned garbage that passed `is_kaddr_valid` — which only checks the kernel VA
+*window*, never whether the page is mapped — and `kreadbuf` on it faulted.
+
+**Fix (fix46 + fix47):** the tap is now opt-in (`NetTapEnabled`, off by default,
+Settings → Appearance → "Traffic tap (experimental)"); it accepts only
+`m_type == MT_DATA`; both the mbuf pointer and `m_data` must be 16-byte aligned
+(the faulting pointer ended in `0x1a`); fd range 256, scan window 0x100,
+`m_len` capped at 0x1000.
+
+**Status:** FIXED-UNVERIFIED (activation no longer starts the tap at all).
+
+**Lesson:** `is_kaddr_valid` answers "is this in the kernel window", not "is
+this mapped". Any *new* kernel-pointer chase must assume every candidate it
+invents is unmapped and add its own structural filters (type, alignment,
+length) before the first read.
