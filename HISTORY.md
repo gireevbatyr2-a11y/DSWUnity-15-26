@@ -1321,6 +1321,8 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
    side cleanup is possible on SIGKILL — prevention is not getting killed.
 
 | fix25 — `releases/BlackSword-2026-12-08-fix25.ipa` (CI run 48107805406) | arm64 `76A4D724-9CD1-3FEA-8157-7B45F40FDF83` / arm64e `B60599E1-A092-3945-ABDD-91232D13EA4C` — **current**: silent-writer sleep budget (worker 6×8 ms, tick-bursts 3, zero idle writes), QoS USER_INITIATED, CpuGuard throttle (BUG-060) |
+| fix28 — `releases/BlackSword-2026-12-08-fix28.ipa` (CI run 48160040899) | arm64 `5F0EA4E8-F11C-3332-8E04-5D18024EDFEC` / arm64e `6F4F1A40-52C6-303F-82B4-1F5D9EEC3B81` — **current**: Linux build is the default path (arm64+arm64e in ~40 s, IPA verified in CI) |
+| fix29 — `releases/BlackSword-2026-12-08-fix29.ipa` (CI run 48161429170) | arm64 `85E85CB6-05A3-38F2-BB09-9C09FF53D8E5` / arm64e `824DBCF6-9803-3F6A-9CC8-3552E3C4AFB8` — **current**: silent aim corrects every shot again (fix26 dice removed) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 

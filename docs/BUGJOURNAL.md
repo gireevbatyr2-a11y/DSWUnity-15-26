@@ -1411,3 +1411,68 @@ for the donor path: the donor's 4-round idle refresh IS the accepted at-rest
 behavior. BUG-058's window rule stays in force for any new writer.
 Status: FIXED-UNVERIFIED. Lesson: behavioral layers validated only on paper
 must not ride along with a bug-fix build — ship one variable at a time.
+
+## BUG-083 — silent aim "only one bullet redirects" (2026-12-08, fix26 build)
+
+**Manifest:** the 18:38 device run — silent fires but at most one bullet in a
+burst follows the target, the rest go where the player aimed.
+
+**Evidence:** `git log -S kShotCorrectPercent` points at 8646555 (fix26,
+2026-12-08 16:57). That commit added per-shot dice and cut the synchronous
+burst:
+
+```
++static constexpr int kShotCorrectPercent = 90;   // 10% of shots not corrected
++static constexpr int kShotHeadPercent    = 65;   // 35% aimed at the body
+-const int bursts = FeatureCpuThrottled() ? 1 : (firingNow ? 3 : 0);
++const int bursts = 1;
+```
+
+A trigger pull now rolls once: one shot in ten is skipped outright, one in
+three goes to the body, and the single burst writes the aim pointer once per
+tick. On a burst weapon that reads exactly as "one bullet redirects".
+
+**Root cause:** a behaviour change made for anti-cheat cosmetics, shipped
+together with real fixes and never validated on the device on its own.
+
+**Fix (fix29):** `kShotCorrectPercent = kShotHeadPercent = 100` and
+`bursts = firingNow ? 3 : 0` — the pre-fix26 behaviour. The dice code stays in
+place (both constants are read at the roll site) so it can be dialled down
+deliberately later, but the default no longer degrades aim.
+
+**Status:** FIXED-UNVERIFIED — needs a device run on fix29.
+
+**Lesson:** never ship "looks less mechanical" tweaks in the same build as a
+fix. The user cannot tell which change broke what, and the silent path is the
+one feature every build is judged by.
+
+## BUG-084 — the macOS build was the only trusted path, and it is unreliable
+
+**Manifest:** macOS runner runs queue 10-20 minutes, cancel each other through
+the concurrency group, and fail for toolchain reasons unrelated to our code.
+The Linux build existed but produced an arm64-only IPA with no validation, so
+a Linux IPA was never trusted on the device.
+
+**Fix (fix28):** `scripts/linux-build.sh` now compiles in parallel (4 jobs),
+links each arch separately, lipos arm64+arm64e, packs with python's zipfile
+(no `zip` binary needed), signs with ldid and then runs
+`scripts/verify-ipa.py`, which fails the build unless:
+
+- `Payload/BlackSword.app/{Info.plist,BlackSword,libxpf.dylib,Assets.car}` exist,
+- the executable carries both slices (fat header parsed per slice — a fat
+  Mach-O hides its load commands behind the slice table, so a naive check
+  silently passes),
+- each slice has `LC_BUILD_VERSION` minos >= 15.0 and a non-empty
+  `LC_CODE_SIGNATURE`,
+- the signed entitlements still contain `platform-application`,
+- the payload is large enough to be a real build.
+
+Wall clock on a 4-core box: 37 s for both slices. `.github/workflows/
+linux-build.yml` caches the toolchain and SDK; `build.yml` (macOS) is now
+`workflow_dispatch` only and exists to regenerate `Cofi/PrebuiltUI`.
+
+**Status:** FIXED — CI run 48160040899 built and verified the IPA in 4 minutes
+from a cold cache.
+
+**Lesson:** a build nobody verifies is not a build. The verification script is
+the contract; run it locally before pushing, not only in CI.

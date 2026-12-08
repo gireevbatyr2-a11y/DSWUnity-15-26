@@ -511,3 +511,38 @@ DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
   throttle flag at >65% one-core CPU — hot loops must honor it.
 - **Divergence-at-rest now enforced on the live path:** the donor worker
   writes nothing outside the fire window; the game re-claims its own ray.
+
+## 2026-12-08 build pipeline: Linux is the default, and it is verified (fix28)
+
+`scripts/linux-build.sh` builds the whole IPA on Linux with the theos toolchain
+in ~40 s (4 parallel compile jobs, per-arch link, llvm-lipo, ldid). It ends
+with `scripts/verify-ipa.py`, which FAILS the build unless the archive holds
+`Info.plist`, the executable, `libxpf.dylib` and `Assets.car`, both slices are
+present, every slice has minos >= 15.0 and a real `LC_CODE_SIGNATURE`, the
+signed entitlements still carry `platform-application`, and the payload size is
+plausible.
+
+Rules:
+- Run `ARCHS=arm64,arm64e bash scripts/linux-build.sh` locally before pushing.
+  A local build is faster than waiting for CI, and the script verifies itself.
+- `.github/workflows/linux-build.yml` is the everyday CI (cached toolchain).
+  `.github/workflows/build.yml` (macOS) is `workflow_dispatch` only and exists
+  to regenerate `Cofi/PrebuiltUI` after a storyboard or asset change.
+- The committed `Cofi/XPF/prebuilt/libxpf.dylib` is the universal XPF binary the
+  Linux build links; its install name is `@loader_path/libxpf.dylib`, which is
+  what makes the app load the copy inside the bundle.
+- When verifying a fat Mach-O, parse the slice table first and then the load
+  commands inside each slice — a naive top-level parse finds the fat header and
+  reports "no signature" for a perfectly signed binary (BUG-084).
+- The Linux link line must stay equal to the macOS one:
+  Foundation, UIKit, CoreGraphics, CoreFoundation, QuartzCore, AVFAudio,
+  IOSurface. Extra frameworks are harmless; a missing one (AVFAudio for
+  `AVAudioSession`) is a launch crash.
+
+**Extmod counters (audit 2026-12-08):** zeroing is deliberately gone. The
+provider arms a read-only watcher (`cofi_extmod_watch_task`) that logs
+FreeFire's `vm_extmod_statistics` every 2 s; device logs show
+`[extmod] FreeFire counters=[0,0,0,0,0,0]` for the whole session because no
+task port, `vm_read` or `vm_write` is ever taken. A counter that only ever
+reads zero is stronger evidence than a counter we reset — a decrease is itself
+a tamper signal.
