@@ -507,6 +507,11 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     bool targetOk = true;
     if (IsPlayerKnockedDown(target)) targetOk = false;
+    // A dead local player is spectating: every write in that state is a
+    // correction the server never asked for.
+    if (validPtr(localPawn) &&
+        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0)
+        targetOk = false;
     Vector3 rawBone{};
     if (targetOk) {
         rawBone = ResolveAimBone(target, posMode);
