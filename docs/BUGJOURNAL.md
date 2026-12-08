@@ -1426,3 +1426,18 @@ notifications from the server — the client only renders the verdict, so the
 See `docs/ANTICHEAT.md`.
 
 **Status:** projection FIXED-UNVERIFIED; ban OPEN (server-side).
+
+## BUG-073 — silent wrote while dead/spectating (2026-12-08 10:05)
+
+**Manifest:** user report "banned on the second match, every time".
+`[SILENT] donor … fire=1 writes=12538` kept climbing with the local player
+already dead and spectating.
+
+**Root cause:** `RunSilentAim` had no local-death guard, so every spectator
+frame still corrected a shot that did not exist. Those writes land on an
+aim-info object the server has no matching fire event for.
+
+**Fix (fix39):** bail out when `Player+0x7C` (IsDead) is set.
+
+**Status:** FIXED-UNVERIFIED. The ban itself is a server verdict
+(`AccountMatchBannedNtf`); this removes one source of unmatched corrections.
