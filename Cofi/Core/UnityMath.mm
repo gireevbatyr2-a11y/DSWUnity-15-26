@@ -168,6 +168,75 @@ static bool IsPointInsideCanvas(Vector3 point,
            point.y >= 0.0f && point.y <= screenY;
 }
 
+
+// Composed P*V built from the camera pose. The game exposes the camera
+// position (Player.MainCameraTransform) and the aim rotation, so the matrix
+// does not have to be found in memory at all: the only unknown is the vertical
+// FOV, which is swept and scored against real head/toe geometry.
+static void BuildSyntheticPV(const Vector3 &eye, const Quaternion &rot,
+                             float fovYDeg, float aspect,
+                             bool flipForward, bool conjugate,
+                             float out[16]) {
+    float qx = rot.x, qy = rot.y, qz = rot.z, qw = rot.w;
+    if (conjugate) { qx = -qx; qy = -qy; qz = -qz; }
+
+    auto Rotate = [&](float vx, float vy, float vz, float *o) {
+        float tx = 2.0f * (qy * vz - qz * vy);
+        float ty = 2.0f * (qz * vx - qx * vz);
+        float tz = 2.0f * (qx * vy - qy * vx);
+        o[0] = vx + qw * tx + (qy * tz - qz * ty);
+        o[1] = vy + qw * ty + (qz * tx - qx * tz);
+        o[2] = vz + qw * tz + (qx * ty - qy * tx);
+    };
+
+    float fwd[3], up[3];
+    Rotate(0.0f, 0.0f, 1.0f, fwd);
+    Rotate(0.0f, 1.0f, 0.0f, up);
+    if (flipForward) { fwd[0] = -fwd[0]; fwd[1] = -fwd[1]; fwd[2] = -fwd[2]; }
+
+    auto Cross = [](const float *a, const float *b, float *o) {
+        o[0] = a[1] * b[2] - a[2] * b[1];
+        o[1] = a[2] * b[0] - a[0] * b[2];
+        o[2] = a[0] * b[1] - a[1] * b[0];
+    };
+    auto Norm = [](float *v) {
+        float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (l < 1e-6f) { v[0] = 0; v[1] = 0; v[2] = 1; return; }
+        v[0] /= l; v[1] /= l; v[2] /= l;
+    };
+
+    float right[3], up2[3];
+    Cross(up, fwd, right); Norm(right);
+    Cross(fwd, right, up2); Norm(up2);
+
+    float e[3] = { eye.x, eye.y, eye.z };
+    float V[16] = {};
+    V[0] = right[0]; V[1] = right[1]; V[2] = right[2];
+    V[3] = -(right[0] * e[0] + right[1] * e[1] + right[2] * e[2]);
+    V[4] = up2[0];   V[5] = up2[1];   V[6] = up2[2];
+    V[7] = -(up2[0] * e[0] + up2[1] * e[1] + up2[2] * e[2]);
+    V[8] = fwd[0];   V[9] = fwd[1];   V[10] = fwd[2];
+    V[11] = -(fwd[0] * e[0] + fwd[1] * e[1] + fwd[2] * e[2]);
+    V[15] = 1.0f;
+
+    const float nearZ = 0.3f, farZ = 1000.0f;
+    float f = 1.0f / tanf(fovYDeg * 0.5f * (3.14159265f / 180.0f));
+    float P[16] = {};
+    P[0] = f / (aspect > 0.01f ? aspect : 1.0f);
+    P[5] = f;
+    P[10] = (farZ + nearZ) / (nearZ - farZ);
+    P[11] = (2.0f * farZ * nearZ) / (nearZ - farZ);
+    P[14] = -1.0f;
+
+    for (int col = 0; col < 4; col++) {
+        for (int row = 0; row < 4; row++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) sum += P[k * 4 + row] * V[col * 4 + k];
+            out[col * 4 + row] = sum;
+        }
+    }
+}
+
 static float ScoreCameraProjection(const float *matrix,
                                    CameraMatrixLayout layout,
                                    const CameraProjectionSample *samples,
@@ -453,6 +522,84 @@ bool FindCameraProjection(uint64_t cameraMain,
     }
 
     size_t scoringSamples = sampleCount < 24 ? sampleCount : 24;
+
+    // Pose-based projection. Tried before any memory scan: the camera position
+    // and aim rotation are plain Player fields, so this path works on every
+    // build regardless of where the composed matrix lives. Only the vertical
+    // FOV is unknown; it is swept once, then reused while it keeps scoring.
+    if (hasViewRotation) {
+        static int sFov = 0;
+        static int sHand = 0;
+        static int sConj = 0;
+        static int sMisses = 0;
+        static uint64_t sLogMs = 0;
+        const float aspect = screenX / fmaxf(screenY, 1.0f);
+        float candidate[16] = {};
+
+        auto TryPose = [&](int fov, int hand, int conj, float *scoreOut) -> bool {
+            BuildSyntheticPV(cameraPos, viewRotation, (float)fov, aspect,
+                             hand != 0, conj != 0, candidate);
+            if (!IsPerspectiveProjectionMatrix(candidate,
+                                               CameraMatrixLayout::ColumnVector))
+                return false;
+            float sc = ScoreCameraProjection(candidate,
+                                             CameraMatrixLayout::ColumnVector,
+                                             samples, scoringSamples,
+                                             screenX, screenY);
+            *scoreOut = sc;
+            return isfinite(sc);
+        };
+
+        bool accepted = false;
+        float score = -FLT_MAX;
+        if (sFov > 0) {
+            accepted = TryPose(sFov, sHand, sConj, &score) &&
+                       score >= kLockedScoreThreshold * 0.5f;
+        }
+        if (!accepted) {
+            sMisses++;
+            if (sMisses >= 3 || sFov == 0) {
+                sMisses = 0;
+                float best = -FLT_MAX;
+                int bestFov = 0, bestHand = 0, bestConj = 0;
+                for (int fov = 35; fov <= 110; fov += 5) {
+                    for (int hand = 0; hand < 2; hand++) {
+                        for (int conj = 0; conj < 2; conj++) {
+                            float sc = -FLT_MAX;
+                            if (!TryPose(fov, hand, conj, &sc)) continue;
+                            if (sc > best) { best = sc; bestFov = fov; bestHand = hand; bestConj = conj; }
+                        }
+                    }
+                }
+                if (bestFov > 0 && best >= kLockedScoreThreshold * 0.5f) {
+                    sFov = bestFov; sHand = bestHand; sConj = bestConj;
+                    TryPose(sFov, sHand, sConj, &score);
+                    accepted = true;
+                } else {
+                    sFov = 0;
+                }
+                uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+                if (nowLog - sLogMs > 3000) {
+                    sLogMs = nowLog;
+                    log_user("[ESP] pose projection fov=%d hand=%d conj=%d score=%.2f (best=%.2f)\n",
+                             bestFov, bestHand, bestConj, score, best);
+                }
+            }
+        }
+        if (accepted) {
+            CameraProjection pose = {};
+            memcpy(pose.matrix, candidate, sizeof(pose.matrix));
+            pose.layout = CameraMatrixLayout::ColumnVector;
+            pose.nativeOffset = 0xFFFFFFFFu;
+            pose.cameraSource = chosenManaged;
+            pose.nativeCameraSource = nativeCamera;
+            pose.score = score;
+            pose.lockScore = score;
+            pose.anchorResidual = AnchorResidual(pose.matrix, pose.layout);
+            *projection = pose;
+            return true;
+        }
+    }
 
     // Donor path (esp/Core/GameLogic.mm GetViewMatrix): the view and
     // projection matrices live in the Camera's internal data object at
