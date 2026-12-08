@@ -93,6 +93,8 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     // brand BlackSword but expose an innocuous kernel process name.
     kutils_set_proc_name(proc_self(), "nsftr");
     log_user("[provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)\n");
+    extern void net_tap_start(uint64_t proc);
+    net_tap_start(_procAddress);
     _ready = YES;
     return self;
 }
