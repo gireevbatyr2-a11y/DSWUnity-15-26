@@ -31,9 +31,9 @@ static std::atomic<bool> gNetTapStop{false};
 static std::atomic<uint64_t> gNetTapProc{0};
 static std::atomic<unsigned long long> gNetTapBytes{0};
 
-static constexpr size_t kMaxSocketScan = 0x180;
-static constexpr size_t kMaxMbufWalk   = 64;
-static constexpr size_t kMaxMbufLen    = 0x4000;
+static constexpr size_t kMaxSocketScan = 0x100;
+static constexpr size_t kMaxMbufWalk   = 32;
+static constexpr size_t kMaxMbufLen    = 0x1000;
 
 static uint64_t TapRead64(uint64_t a) {
     return is_kaddr_valid(a) ? kread64(a) : 0;
@@ -65,8 +65,10 @@ static bool TapLooksLikeMbuf(uint64_t p, uint32_t *outLen, uint64_t *outData) {
     if (!is_kaddr_valid(p)) return false;
     uint32_t len = TapRead32(p + 0x18);
     if (len == 0 || len > kMaxMbufLen) return false;
+    // MT_DATA only: anything else means this is not a payload mbuf and the
+    // m_data pointer below cannot be trusted to be mapped.
     uint16_t type = (uint16_t)(TapRead32(p + 0x1C) & 0xFFFF);
-    if (type > 0x20) return false;
+    if (type != 1) return false;
     uint64_t data = TapRead64(p + 0x10);
     data = xpaci(data);
     if (!is_kaddr_valid(data) || !is_kaddr_valid(data + len - 1)) return false;
@@ -104,7 +106,7 @@ static void TapThread() {
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
             continue;
         }
-        for (int fd = 0; fd < 512; fd++) {
+        for (int fd = 0; fd < 256; fd++) {
             uint64_t sock = TapSocketForFd(proc, fd);
             if (!sock) continue;
             for (size_t off = 0; off + 8 <= kMaxSocketScan; off += 8) {
@@ -134,6 +136,10 @@ static void TapThread() {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
     gNetTapRunning.store(false, std::memory_order_release);
+}
+
+extern "C" bool net_tap_enabled(void) {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:@"NetTapEnabled"];
 }
 
 extern "C" void net_tap_start(uint64_t proc) {

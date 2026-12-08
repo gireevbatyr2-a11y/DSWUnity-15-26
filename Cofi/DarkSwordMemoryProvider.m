@@ -94,7 +94,8 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     kutils_set_proc_name(proc_self(), "nsftr");
     log_user("[provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)\n");
     extern void net_tap_start(uint64_t proc);
-    net_tap_start(_procAddress);
+    extern bool net_tap_enabled(void);
+    if (net_tap_enabled()) net_tap_start(_procAddress);
     _ready = YES;
     return self;
 }
