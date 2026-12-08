@@ -1719,3 +1719,17 @@ camera" from "no local player".
 already names the hop) plus the module base, rate-limited to one line per 2 s.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-095 — 16.6 returns nil from `+sharedInstance`, so nothing was registered
+
+fix34 logged `in-process hosting unavailable (cls=0x1ebc694d8 inst=0x0)`: the
+class exists but `+sharedInstance` yields nil on 16.6 (20G75). The registration
+therefore never ran and no overlay could be composited.
+
+**Fix (fix35):** fall back to `alloc`/`init` when `+sharedInstance` returns nil
+(the path fix49 used, which does produce a live instance), then register and
+log cls/inst. Status: FIXED-UNVERIFIED.
+
+Note: the same device log shows `snapshot invalid: Waiting for match` for the
+whole 40 s session — that session never entered a match, so an empty roster was
+expected; the overlay cannot show players in the lobby.
