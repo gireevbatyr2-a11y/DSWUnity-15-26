@@ -370,7 +370,20 @@ static void DSAttachPulse(UIView *view) {
     // (donor-proven), so the EXC_GUARD SpringBoard hijack is not needed and
     // must not run: its synthetic thread is what SIGBUSed SpringBoard.
     if (gBlackSwordIOSBelow17) {
-        log_user("[ESP] Step 3 skipped on pre-17 (direct SB hosting)\n");
+        // The direct SBSAccessibilityWindowHostingController call from our own
+        // process is accepted by ObjC but discarded by SpringBoard (the caller
+        // has no hosting entitlement), so the overlay never appears over the
+        // game. Probe the real channel instead and log why it fails; a failure
+        // is not fatal here because the local overlay still works in-app.
+        log_user("[ESP] Step 3 (pre-17 probe): trying SpringBoard channel\n");
+        [self updateStep:ESPStepSpringBoardChannel];
+        if ([self ensureSpringBoardChannel]) {
+            log_user("[ESP] Step 3 (pre-17): SpringBoard channel OPEN\n");
+        } else {
+            log_user("[ESP] Step 3 (pre-17): SpringBoard channel failed: %s\n",
+                     remote_call_init_failure_description(
+                         remote_call_last_init_failure()));
+        }
     } else {
         [self updateStep:ESPStepSpringBoardChannel];
         if (![self ensureSpringBoardChannel]) return NO;
