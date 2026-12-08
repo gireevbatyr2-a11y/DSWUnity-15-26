@@ -75,16 +75,13 @@ jobs:
           python3 tools/kcverify/extract_ipa_uuids.py "build-linux/${IPA_NAME}.ipa" \
             | tee build-linux/uuids.txt
 
-      - name: Upload IPA + zip
+      - name: Upload IPA
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: blacksword-ipa
-          # The IPA itself, and a zip that holds a folder containing that IPA
-          # (unzip on the phone, tap the .ipa inside).
           path: |
             build-linux/*.ipa
-            build-linux/*.zip
             build-linux/uuids.txt
           if-no-files-found: error
 

@@ -108,12 +108,6 @@ else
 fi
 chmod 0755 "$APP/BlackSword"
 
-# ld64.lld writes the arm64e slice with cpusubtype 2; Xcode writes 0x80000002.
-# Without the PTRAUTH_ABI flag dyld runs the arm64 slice and __arm64e__ code
-# paths (notably __xpaci) vanish — see scripts/fix-arm64e-subtype.py.
-python3 "$ROOT/scripts/fix-arm64e-subtype.py" "$APP/BlackSword" \
-  || { echo "FATAL: could not stamp the arm64e ABI subtype"; exit 1; }
-
 cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
@@ -161,23 +155,5 @@ python3 "$ROOT/scripts/verify-ipa.py" "$IPA" \
   "${EXPECT_ARGS[@]}" --entitlements "$BUILD/entitlements.plist" \
   || { echo "FATAL: IPA verification failed"; exit 1; }
 
-# A zip holding a folder that holds the IPA: unzip on the phone, tap the .ipa.
-DIST_ROOT="$BUILD/dist"
-DIST="$DIST_ROOT/$IPA_NAME"
-rm -rf "$DIST_ROOT"
-mkdir -p "$DIST"
-cp "$IPA" "$DIST/"
-python3 - "$DIST_ROOT" "$BUILD/$IPA_NAME.zip" "$IPA_NAME" <<'PY'
-import os, sys, zipfile
-root, dst, folder = sys.argv[1], sys.argv[2], sys.argv[3]
-base = os.path.join(root, folder)
-with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zf:
-    for name in sorted(os.listdir(base)):
-        full = os.path.join(base, name)
-        if os.path.isfile(full):
-            zf.write(full, os.path.join(folder, name))
-print("packed", dst)
-PY
-
 echo "OK: $IPA"
-ls -la "$IPA" "$BUILD/$IPA_NAME.zip"
+ls -la "$IPA"
