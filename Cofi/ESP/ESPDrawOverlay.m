@@ -4,7 +4,6 @@
 #import "../TaskRop/RemoteCall.h"
 #import "../LogTextView.h"
 
-#include <atomic>
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -362,15 +361,12 @@ static void esp_draw_overlay_schedule_orientation_update(void) {
 // gesture. Once per second this compares the applied canvas angle against
 // the physical device orientation and re-applies it on drift.
 static void esp_draw_overlay_check_orientation_drift(void) {
-    static std::atomic<uint64_t> sLastCheckMs{0};
+    // Called only from the main-thread render path, so plain statics suffice.
+    static uint64_t sLastCheckMs = 0;
     uint64_t now = (uint64_t)([[NSProcessInfo processInfo]
         systemUptime] * 1000.0);
-    uint64_t last = sLastCheckMs.load(std::memory_order_relaxed);
-    if (now - last < 1000 ||
-        !sLastCheckMs.compare_exchange_strong(last, now,
-            std::memory_order_relaxed)) {
-        return;
-    }
+    if (now - sLastCheckMs < 1000) return;
+    sLastCheckMs = now;
     UIDeviceOrientation devOrient = [UIDevice currentDevice].orientation;
     if (esp_draw_overlay_device_is_flat(devOrient)) return;
     CGFloat expected = esp_draw_overlay_angle_for_device_orientation(
@@ -1135,8 +1131,8 @@ void esp_draw_overlay_update_packet(const ESPDrawPacket *packet) {
         packet = &empty;
     }
 
-    esp_draw_overlay_check_orientation_drift();
     if ([NSThread isMainThread]) {
+        esp_draw_overlay_check_orientation_drift();
         esp_draw_overlay_render_packet_internal(packet);
     } else {
         esp_draw_overlay_enqueue_packet(packet);
