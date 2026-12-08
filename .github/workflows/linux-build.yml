@@ -1,0 +1,56 @@
+name: "build BlackSword (Linux toolchain)"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['*']
+    paths:
+      - 'Cofi/**'
+      - 'scripts/linux-*'
+      - 'scripts/xpcshim/**'
+      - '.github/workflows/linux-build.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install theos toolchain + iPhoneOS SDK
+        run: |
+          mkdir -p /opt/theos/toolchain /opt/theos/sdks
+          curl -sL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJf - -C /opt/theos/toolchain/
+          curl -sL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz | tar -xJf - -C /opt/theos/sdks/
+          test -x /opt/theos/toolchain/linux/iphone/bin/clang
+          clang --version | head -1 || true
+
+      - name: Install ldid
+        run: |
+          curl -sL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+          ldid -V
+
+      - name: Build IPA (arm64)
+        run: bash scripts/linux-build.sh
+
+      - name: Upload IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blacksword-ipa-linux
+          path: build-linux/BlackSword-linux.ipa
+          if-no-files-found: error
+
+      - name: Upload build log (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-log
+          path: /tmp/lbuild.log
+          if-no-files-found: ignore
