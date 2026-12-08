@@ -1733,3 +1733,20 @@ log cls/inst. Status: FIXED-UNVERIFIED.
 Note: the same device log shows `snapshot invalid: Waiting for match` for the
 whole 40 s session — that session never entered a match, so an empty roster was
 expected; the overlay cannot show players in the lobby.
+
+## BUG-096 — the overlay was blank even when hosted: a zeroed packet has no magic
+
+The failure path pushed `ESPDrawPacket emptyPacket = {0}`. `magic == 0` fails
+`esp_draw_overlay_packet_header_is_valid`, so the renderer hid every slot AND
+the aim FOV ring. Outside a match the overlay therefore rendered nothing at
+all, which made "is the window hosted?" impossible to answer from a device run.
+
+**Fix (fix36):** `-[ESPFrameBuilder fillOverlayOnlyPacket:]` builds a valid
+packet carrying only the FOV ring, and the failure path pushes that. The FOV
+circle now draws over the game whenever the overlay is hosted, match or not.
+
+Evidence from `chain-20261209-020006.log`: hosting itself worked —
+`[ESPOverlay] registered context 416637816 at level 10000010 in-process
+(cls=0x1ebc694d8 inst=0x280c3fdc0)` — and the session never left the lobby
+(`snapshot invalid: Waiting for match` for all 38 s), so an empty roster was
+expected.

@@ -16,6 +16,10 @@
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight;
 
+/// Fills a valid packet that carries only the aim FOV ring. Used while the
+/// roster is unavailable so the overlay still shows something over the game.
+- (void)fillOverlayOnlyPacket:(ESPDrawPacket *)packet;
+
 /// Drops any transient state (projection lock, coalesced pose smoothing).
 - (void)reset;
 
