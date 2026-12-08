@@ -475,6 +475,8 @@ bool FindCameraProjection(uint64_t cameraMain,
                     }
                 }
                 memcpy(cameraBytes + kDirectMatrixOffset, PV, sizeof(PV));
+                static uint64_t sDirectLogMs = 0;
+                uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
                 for (int layoutIdx = 0; layoutIdx < 2; layoutIdx++) {
                     CameraMatrixLayout layout = layoutIdx == 0
                         ? CameraMatrixLayout::ColumnVector
@@ -483,7 +485,13 @@ bool FindCameraProjection(uint64_t cameraMain,
                     float score = ScoreCameraProjection(PV, layout, samples,
                                                         scoringSamples,
                                                         screenX, screenY);
-                    if (!isfinite(score) || score < kLockedScoreThreshold) continue;
+                    if (nowLog - sDirectLogMs > 5000) {
+                        sDirectLogMs = nowLog;
+                        log_user("[ESP] direct matrix layout=%d score=%.2f thr=%.2f m0=%.3f m15=%.3f\n",
+                                 layoutIdx, score, kLockedScoreThreshold,
+                                 PV[0], PV[15]);
+                    }
+                    if (!isfinite(score) || score < kLockedScoreThreshold * 0.5f) continue;
                     CameraProjection direct = {};
                     memcpy(direct.matrix, PV, sizeof(direct.matrix));
                     direct.layout = layout;

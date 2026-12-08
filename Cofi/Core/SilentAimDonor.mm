@@ -250,6 +250,8 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
 // cone rejects it (gate), or the kernel write itself fails (write).
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
 
+static std::atomic<bool> g_silentFiring{false};
+
 static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
                                   float bulletSpeed) {
@@ -286,7 +288,11 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
     float m = Length3(dir);
     if (m <= 1e-4f) return false;
-    {
+    // The 45-degree guard only exists to keep the shot plausible while the
+    // weapon is actually firing. In ranked the game leaves RayDirection stale
+    // between shots, so gating on it rejected nearly every write
+    // (gate=5.6M vs writes=3.5k).
+    if (g_silentFiring) {
         Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
         float cm = Length3(cur);
         if (cm > 1e-4f) {
@@ -372,6 +378,7 @@ static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
     }
     return info[chosen];
 }
+
 
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
@@ -462,6 +469,7 @@ void SilentAimDonorReset(void) {
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match) {
     using namespace donor_silent;
+    g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
         return;

@@ -170,6 +170,34 @@ void blacks_hud_stop(void)
     if (gShmHeader->logPath[0]) {
         log_attach_external_file(gShmHeader->logPath);
     }
+    log_user("[HUDChild] delegate didFinishLaunching\n");
+    // Donor HUD trick: install the private event run-loop sources and a
+    // UIEventFetcher so the window server treats this process as a full
+    // application. Best effort only — a failure must not abort the launch.
+    @try {
+        UIApplication *app = [UIApplication sharedApplication];
+        id dispatcher = [app valueForKey:@"eventDispatcher"];
+        SEL installSel = NSSelectorFromString(@"_installEventRunLoopSources:");
+        if (dispatcher && [dispatcher respondsToSelector:installSel]) {
+            [(id)dispatcher performSelector:installSel
+                                 withObject:(__bridge id)CFRunLoopGetMain()];
+            Class fetcherCls = objc_getClass("UIEventFetcher");
+            if (fetcherCls) {
+                id fetcher = [[fetcherCls alloc] init];
+                [dispatcher setValue:fetcher forKey:@"eventFetcher"];
+                SEL sinkSel = NSSelectorFromString(@"setEventFetcherSink:");
+                if ([fetcher respondsToSelector:sinkSel]) {
+                    [(id)fetcher performSelector:sinkSel withObject:dispatcher];
+                }
+                [app setValue:fetcher forKey:@"eventFetcher"];
+            }
+            log_user("[HUDChild] event fetcher installed\n");
+        } else {
+            log_user("[HUDChild] event dispatcher unavailable\n");
+        }
+    } @catch (NSException *e) {
+        log_user("[HUDChild] event fetcher failed: %s\n", e.reason.UTF8String);
+    }
     esp_draw_overlay_set_hud_child_mode(YES);
     esp_draw_overlay_disable_direct_host();
     log_user("[HUDChild] launched, overlay init\n");
@@ -258,6 +286,6 @@ void blacks_hud_stop(void)
 
 int blacks_hud_child_main(int argc, char *argv[])
 {
-    return UIApplicationMain(argc, argv, @"HUDApplication",
+    return UIApplicationMain(argc, argv, nil,
                              NSStringFromClass([HUDChildAppDelegate class]));
 }
