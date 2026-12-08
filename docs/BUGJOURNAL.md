@@ -1341,3 +1341,48 @@ path.
 **Lesson:** any per-frame external rendering must bind (bones, projection,
 orientation) to the SAME frame token — cross-frame reuse of any of the three
 produces exactly this class of glitch.
+
+## BUG-061 — silent aim worked in only one game mode (fix25 device run, 2026-12-08)
+
+**Manifest:** user: "прошлый сайлент не работал в других режимах кроме
+одного"; on other modes writes went to a recycled pool object.
+
+**Root cause:** the resolver probed only `PlayerLastAimInfo(0xE50)` /
+`Alt(0xE58)`. The OB55 dump lists nine `CGKJLKPMGDJ` aim-info fields on
+Player; which one is live depends on the game mode (BR / ranked / Clash
+Squad spawn different weapon rigs).
+
+**Fix (fix26):** `PlayerAimInfoSlots` — all nine offsets, probed in order,
+first live slot pinned for 3 s (hysteresis), re-probed on miss. Offsets
+verified against `dump/ob55/dump.cs` (line 337828+: 0xA0 m_Tmpinfo … 0xE58
+DLBKPKGNO).
+
+**Status:** FIXED-UNVERIFIED (needs device run).
+
+**Lesson:** FF ships one Player class but mode-specific weapon rigs — any
+single-offset assumption on Player fields must be checked against the full
+field list in the dump before shipping.
+
+## BUG-062 — skeleton drew single limbs; lines drifted with rotation (fix25 device run, 2026-12-08)
+
+**Manifest:** user: "у некоторых отрисовывается только нога то ли рука… линии
+вообще рисуются где в другом месте и при повороте экрана тянутся с поворотом".
+
+**Root causes:**
+1. `UMASkeleton::ReadPositions` cached transform-node pointers once per pawn;
+   when the avatar rebuilds (skin change / respawn / LOD swap) the stale
+   pointers produce partial or garbage bone sets.
+2. The overlay canvas angle was applied only on `orientationDidChange`
+   notifications; sensor flips without the UIKit event left the canvas at the
+   old angle (projected points keep world-consistency, screen-anchored lines
+   drift with rotation).
+3. The C++ atomics version of the drift check broke the plain-ObjC
+   ESPDrawOverlay.m build (fix26b).
+
+**Fix (fix26/26b):** frame-stamped bone caches with re-resolution; 1 Hz
+orientation-drift re-check on the main-thread render path; plain-ObjC statics.
+
+**Status:** FIXED-UNVERIFIED (needs device run).
+
+**Lesson:** cached object graph in a live game must carry the frame it was
+built at; never validate a cached pointer against nothing.
