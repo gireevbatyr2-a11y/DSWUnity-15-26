@@ -1398,3 +1398,31 @@ from the chosen Player slot on every call; the child appends
 `/var/tmp/blacks_hud_child.log` with its init result and scene count.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-072 — projection never resolved on this build; ban is a server notification (2026-12-08 09:53)
+
+**Manifest:** `chain-20261208-095305.log`: `[ESP] projection FAIL … samples=1`
+on every tick, `[SILENT] donor … writes=12538`, `blacks_hud_child.log`:
+`overlay rc=0 ctx=3342063800 scenes=0 state=2`. User reports both aimbot and
+silent dead in both modes and a match ban at the second match.
+
+**Root causes:**
+1. `FindCameraProjection` only looked for the composed matrix inside the Camera
+   object (`Camera+0x10` inner data, `+0x80`/`+0xC0`, then a scan). On this
+   build `Camera+0x10` is not a pointer, the `[ESP] direct matrix` line never
+   printed, and every frame ended in FAIL — so nothing had screen coordinates,
+   which is why ESP, aimbot and silent all appeared broken at once.
+2. The LOS gate was `IsPlayerAvatarRendered(target) || head bone resolves`.
+   A head bone resolves through walls, so the gate never gated.
+
+**Fix (fix37/fix38):** the projection is now built from the camera pose
+(`Player.MainCameraTransform` position + `Player.AimRotation` quaternion), with
+the vertical FOV swept once and re-scored every frame — no memory layout
+dependency. The LOS gate reads `Player+0x770 → +0x138 → +0x101` (IsVisible).
+
+**Ban:** `AccountMatchBannedNtf` / `AccountMatchBanInfo` are protobuf
+notifications from the server — the client only renders the verdict, so the
+"second match" ban is server-side statistical scoring, not a client check.
+See `docs/ANTICHEAT.md`.
+
+**Status:** projection FIXED-UNVERIFIED; ban OPEN (server-side).
