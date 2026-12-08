@@ -527,7 +527,10 @@ bool FindCameraProjection(uint64_t cameraMain,
     // and aim rotation are plain Player fields, so this path works on every
     // build regardless of where the composed matrix lives. Only the vertical
     // FOV is unknown; it is swept once, then reused while it keeps scoring.
-    if (hasViewRotation) {
+    // Pre-17 only: on 17+ the composed matrix is found in the Camera object and
+    // that path is device-proven, so its behaviour must stay byte-identical.
+    extern bool gBlackSwordIOSBelow17;
+    if (gBlackSwordIOSBelow17 && hasViewRotation) {
         static int sFov = 0;
         static int sHand = 0;
         static int sConj = 0;
