@@ -269,7 +269,19 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                                 boolForKey:@"renew.showBones"];
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
-    if (!snapshot.isValid) return NO;
+    if (!snapshot.isValid) {
+        // Without this the tick log only says "packet=FAIL"; the collector
+        // already names the hop that failed (match/camera/local player/...).
+        static uint64_t sInvalidLogMs = 0;
+        uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+        if (nowMs - sInvalidLogMs >= 2000) {
+            sInvalidLogMs = nowMs;
+            log_user("[ESP] snapshot invalid: %s (module=0x%llx)\n",
+                     snapshot.statusMessage ? snapshot.statusMessage.UTF8String : "-",
+                     (unsigned long long)ModuleBase);
+        }
+        return NO;
+    }
     // 20G75 reports the model/PVS field as 0xFFFFFFFB for every actor, so the
     // strict gate can reject the whole roster even in a live match. Fall back
     // to the visibility-bypassed pass so ESP/aim keep a roster; the silent

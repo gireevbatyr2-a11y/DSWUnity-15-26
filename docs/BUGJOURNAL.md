@@ -1678,3 +1678,44 @@ slices.
 
 **Lesson:** `dynamic_lookup` turns link-time errors into device-time aborts.
 Never use it to paper over a missing library.
+
+## BUG-091 CORRECTION (2026-12-09 evening) — fix50/fix51 merged the wrong line
+
+fix50 merged `fix/reboot-antidetect-20261207` wholesale. That line's pre-17
+overlay is a **HUD child process**, and the child's window is never composited
+because it is not the foreground app (the other branch's own BUG-082, status
+OPEN). Device log `chain-20261209-013825.log` from fix51 shows exactly that:
+`[HUDChild] spawn attempt 0 ok` and `[ESP] tick=N packet=FAIL count=0` — nothing
+over the game, nothing usable in-app either.
+
+**Reverted.** The clean line (`blacksword-universal`, fix33) stays the build
+target. Overlay over the game is done the device-proven way: register our own
+window with SpringBoard from our process (`+sharedInstance`, window-hosting
+entitlements), no child process.
+
+## BUG-093 — pre-17 needs in-process SpringBoard hosting, not the EXC_GUARD channel
+
+The clean line hosted the overlay by remote-calling
+`SBSAccessibilityWindowHostingController` **inside SpringBoard**, which needs the
+EXC_GUARD channel, which resprings 16.6 (BUG-091).
+
+**Fix (fix34):** `ESPDrawOverlay` registers the window itself when the channel is
+down: `SBSAccessibilityWindowHostingController.sharedInstance`
+`registerWindowWithContextID:atLevel:` (alloc/init has no XPC connection and
+drops every registration). The app carries
+`com.apple.private.springboard.window-hosting`,
+`com.apple.private.accessibility.window-hosting` and
+`com.apple.springboard.private`. 17+ keeps the device-proven remote path.
+
+**Status:** FIXED-UNVERIFIED.
+
+## BUG-094 — `packet=FAIL` said nothing about the failing hop
+
+`buildDrawPacket` returned NO whenever the snapshot was invalid and the tick log
+only printed `packet=FAIL`, so a device run could not tell "no match" from "no
+camera" from "no local player".
+
+**Fix (fix34):** the invalid path logs `snapshot.statusMessage` (the collector
+already names the hop) plus the module base, rate-limited to one line per 2 s.
+
+**Status:** FIXED-UNVERIFIED.

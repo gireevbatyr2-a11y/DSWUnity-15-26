@@ -371,12 +371,14 @@ static void DSAttachPulse(UIView *view) {
     // foreground. Keep it non-fatal so a failed hijack still leaves the
     // direct kernel-r/w attach working.
     [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) {
-        if (gBlackSwordIOSBelow17) {
-            log_user("[ESP] SpringBoard channel unavailable on pre-17 — local overlay only\n");
-        } else {
-            return NO;
-        }
+    if (gBlackSwordIOSBelow17) {
+        // The overlay is hosted straight from this process (ESPDrawOverlay's
+        // in-process SBSAccessibilityWindowHostingController path). The
+        // EXC_GUARD hijack that would create a channel is exactly what
+        // respawns SpringBoard on 16.6 (BUG-091), so it never runs here.
+        log_user("[ESP] Step 3 (pre-17): SpringBoard channel skipped — in-process hosting\n");
+    } else if (![self ensureSpringBoardChannel]) {
+        return NO;
     }
 
     // Step 4: Memory provider

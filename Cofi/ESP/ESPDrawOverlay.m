@@ -9,6 +9,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #import <os/lock.h>
+#import <dlfcn.h>
 
 #pragma mark - HUDMainWindow Subclass
 
@@ -559,6 +560,32 @@ int esp_draw_overlay_initialize_in_session(void) {
         setupBlock();
     } else {
         dispatch_sync(dispatch_get_main_queue(), setupBlock);
+    }
+
+    if (contextId > 0 && (!remote_call_has_local_state() || !remote_call_current_success())) {
+        // No SpringBoard channel: on iOS 15/16 the EXC_GUARD hijack that would
+        // create one resprings the device (BUG-091). SpringBoard accepts the
+        // same registration from our own process when the app carries the
+        // window-hosting entitlements, and the hosting controller only keeps
+        // its XPC connection in +sharedInstance (an alloc/init instance drops
+        // every registration).
+        Class hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+        if (!hostCls) {
+            void *sb = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
+            if (sb) hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+        }
+        id hostInst = nil;
+        SEL regSel = sel_registerName("registerWindowWithContextID:atLevel:");
+        if (hostCls && [hostCls respondsToSelector:sel_registerName("sharedInstance")])
+            hostInst = ((id (*)(id, SEL))objc_msgSend)(hostCls, sel_registerName("sharedInstance"));
+        if (hostInst && [hostInst respondsToSelector:regSel]) {
+            ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(hostInst, regSel,
+                                                                   (unsigned int)contextId, 10000010.0);
+            gOverlayContextId = contextId;
+            log_user("[ESPOverlay] registered context %u at level 10000010 in-process\n", contextId);
+        } else {
+            log_user("[ESPOverlay] in-process hosting unavailable (cls=%p inst=%p)\n", hostCls, hostInst);
+        }
     }
 
     if (contextId > 0) {
