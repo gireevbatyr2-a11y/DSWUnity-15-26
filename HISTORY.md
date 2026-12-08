@@ -1321,3 +1321,34 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
    side cleanup is possible on SIGKILL — prevention is not getting killed.
 
 | fix25 — `releases/BlackSword-2026-12-08-fix25.ipa` (CI run 48107805406) | arm64 `76A4D724-9CD1-3FEA-8157-7B45F40FDF83` / arm64e `B60599E1-A092-3945-ABDD-91232D13EA4C` — **current**: silent-writer sleep budget (worker 6×8 ms, tick-bursts 3, zero idle writes), QoS USER_INITIATED, CpuGuard throttle (BUG-060) |
+
+## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
+
+Device run of fix25 (user log + report) surfaced three independent defects:
+
+1. **fix26a — silent worked in one mode only (BUG-061).** The donor probed 4
+   candidate aim-info slots; the OB55 dump lists nine CGKJLKPMGDJ fields on
+   Player (0x1CC…0xE58, verified in dump.cs) plus the 0xE50/0xE58 pair.
+   `SilentAimDonorRun` now resolves the live slot every tick across all 11,
+   scores by `validPtr && origin finite && inWorldRange && 0.01<|dir|<10`,
+   keeps the winner with hysteresis, logs churn once per 5 s.
+2. **fix26b — CPUGUARD garbage (BUG-062).** `pti_total_user/system`
+   accumulators replace the desktop-only resi math; the throttle basis is
+   now real CPU-seconds / (wall × cores).
+3. **fix26c — skeleton/projection/orientation frame tokens (BUG-063).** UMA
+   bone cache entries carry the collect frame and re-resolve after 3 frames
+   or avatar-transform change; projection uses the same frame token as the
+   bones; the overlay re-checks device-orientation drift once per second on
+   the main thread (plain statics, no C++ in the .m file — the C++ leak
+   broke the build once, run 48112448172).
+
+Also shipped in fix26: the other-agent branch's device-proven shot rolling
+(`kShotCorrectPercent` 90 / `kShotHeadPercent` 65, ±20° clamp, no
+probability gate) ported onto the donor worker, with the fix25 sleep budget
+retained (firing 2×25 ms, idle 0 writes + 15 ms sleep).
+
+Anti-detect state (full surface in `dump/ob55-20261207`
+`docs/FF_OB55_CLIENT_ANTICHEAT.md` + donor-audit addendum): behavioral
+statistics now rolled and rate-budgeted; the remaining walls are (a) the
+CPUGUARD device verification and (b) the clean-client control protocol run
+(BUG-056/057) — server-side enforcement cannot be addressed from the client.
