@@ -54,3 +54,44 @@ firing at targets that are not on screen.
 Never add memory writes outside the aim-info object. Writes to `Player` or
 `Match` state are visible to the server through state sync and are far more
 detectable than a 45-degree silent correction.
+
+## 2026-12-08 — the client-side surface, found in the IL2CPP dump
+
+Earlier revisions of this file said "no client-side detector exists". That was
+wrong: the namespaces are there, they are just obfuscated.
+
+| namespace | class | what it is |
+|---|---|---|
+| `GCommon.Checker` | `COIFGGAINCK` (TypeDefIndex 36874) | crypto/encoding helpers, `private const string MGMKBPKMNBE = "fake_versionsdf"` — a **version-spoof check string** |
+| `GCommon.Checker` | `JNAOHDFAEPD` (36875) | one static string getter |
+| `GCommon.ClientProtection` | `JMPILOJOKDM` (36923) | client protection module: two static strings + a delegate, `LAGBMHOKFKE()`, `LIAILOKENJH(string)`, `DFFEBIPMJII()`, `JFLIOBEMKIN()` |
+
+Method bodies are not in `dump.cs`, so call sites need the Mach-O in Ghidra
+(`script.json` gives every RVA). What is already proven from the signatures:
+
+* `"fake_versionsdf"` means the client checks whether the reported app version
+  is the real one. A version-spoofing tweak (not ours) would be flagged here.
+* `GCommon.ClientProtection` is initialised with a string and exposes two
+  getters — the classic "collect a device/integrity blob, send it once" shape.
+
+## What actually leaves the client about shooting
+
+| proto message | fields |
+|---|---|
+| `wpShootInfo` | `weapon_id`, `shoot_cnt` |
+| `DetailStats` | `hit_count`, `headshots`, `headshot_kills`, `damage`, `knock_down`, … |
+| `CustomRoomSinglePlayerMatchStats` | `player_kills`, `player_headshot`, `player_damage` |
+
+The server can therefore compute **accuracy = hit_count / shoot_cnt** and
+**headshot rate = headshots / hit_count**. Neither is observable from the
+client, neither can be forged by a data-only exploit, and both are exactly what
+silent aim distorts. fix41 caps them at 80% / 30% per trigger pull.
+
+## What a client cannot do
+
+* Fake damage → real damage: damage is applied server-side from the shooter's
+  `wpShootInfo` + hit report. Writing HP in client memory only moves the local
+  HUD bar and desyncs the next snapshot.
+* Hide the external process: the game cannot enumerate other apps on iOS, and a
+  data-only kernel exploit leaves no syscall trace in the game's own process.
+  The remaining exposure is statistical, not forensic.
