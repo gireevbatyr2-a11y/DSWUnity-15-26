@@ -1592,3 +1592,45 @@ slice lacks the flag.
 instead of 0x80000002 is a silently different program — `__arm64e__` code
 disappears and nothing else warns you. Compare slice subtypes against an
 Xcode-built IPA whenever behaviour changes after a build-system change.
+
+## BUG-088 — crash before main after fix31 (arm64e slice + classic fixups)
+
+**Manifest:** `BlackSword-2026-12-09-004931.ips`, bug_type 309,
+`EXC_BREAKPOINT / SIGTRAP` (`brk #0xc470`) with the faulting stack
+
+```
+libobjc.A.dylib  readClass(objc_class*, bool, bool)
+libobjc.A.dylib  map_images_nolock
+dyld             _dyld_objc_register_callbacks
+libSystem        libSystem_initializer
+```
+
+The app died in the ObjC image mapping, before `main`, on every launch.
+
+**Root cause:** fix31 stamped `cpusubtype 0x80000002` on the arm64e slice, so
+dyld started running that slice — but the slice was linked by `ld64.lld` with
+classic bind opcodes, not chained fixups. Xcode's ld64 signs the ObjC class
+pointers in `__objc_classlist`/`__objc_data` with the ptrauth keys the arm64e
+runtime authenticates; classic fixups leave them plain, so `readClass`'s
+`autiza` check traps on the first class.
+
+**Fix (fix32):** revert to the arm64 slice (which launched fine) and remove the
+one thing that only worked because the arm64e slice ran:
+`#define __xpaci(x) x` in `kexploit_opa334.m`. PAC is now stripped in software
+(`kx_sw_xpaci`: mask to the 40-bit VA, sign-extend bit 39), which is what the
+device logs demand and is slice-independent:
+
+```
+0x5bf768f014d628bc -> 0xfffffff014d628bc
+0x23fb56f014ed28bc -> 0xfffffff014ed28bc
+0xfffffff014ed28bc -> unchanged
+0xffffffe0c6283c68 -> unchanged (heap)
+0xfffffe0007004000 -> unchanged (M-series)
+```
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** running an arm64e slice is not just a header flag — the whole
+pointer-authentication ABI has to be there (chained fixups with auth rebases).
+If the toolchain cannot produce that, run the arm64 slice and strip PAC in
+software instead of faking the header.

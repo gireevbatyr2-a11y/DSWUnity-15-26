@@ -570,3 +570,18 @@ a tamper signal.
   stamps it after lipo; `verify-ipa.py` enforces it.
 - Any build-system change that alters the toolchain must be diffed against an
   Xcode-built IPA at the fat-header level, not just at the symbol level.
+
+## 2026-12-08 fix32 correction (do NOT fake the arm64e ABI flag)
+
+- fix31's rule above is superseded: stamping `cpusubtype 0x80000002` on a slice
+  linked with classic fixups makes dyld run it, and the ObjC runtime then traps
+  in `readClass` on unsigned class pointers (BUG-088). The Linux build runs the
+  **arm64** slice on purpose.
+- Because of that, nothing may depend on `__arm64e__`: PAC is stripped in
+  software (`kx_sw_xpaci` in `kexploit_opa334.m`). Keep any new kernel-pointer
+  read going through `kx_xpaci`/`kread_ptr` so it inherits the strip.
+- Info.plist keys actool/ld64 used to inject on macOS are now maintained by
+  hand in `Cofi/Info.plist`: `CFBundleIcons/CFBundlePrimaryIcon`,
+  `CFBundleSupportedPlatforms`, `UIDeviceFamily`, `NSAccentColorName`,
+  `MinimumOSVersion`. `scripts/linux-build.sh` copies the icon PNGs and
+  `PkgInfo`; `verify-ipa.py` checks all of it.
