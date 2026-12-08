@@ -17,12 +17,12 @@
 #include <string>
 #include <ctime>
 
-#include "krw.h"
-#include "kutils.h"
-#include "offsets.h"
 #include "LogTextView.h"
 
 extern "C" {
+#include "krw.h"
+#include "kutils.h"
+#include "offsets.h"
 #include "xpaci.h"
 }
 
