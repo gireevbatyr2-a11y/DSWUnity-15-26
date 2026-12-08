@@ -1323,3 +1323,28 @@ donor offsets (scan remains the fallback); the HUD child now attaches to the
 parent's chain log so its own `[ESPOverlay] setup` line is visible.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-069 — HUD child never launched, ranked gate blocked every write (2026-12-08 07:38)
+
+**Manifest:** `chain-20261208-073809.log`:
+`[HUDChild] pid=9031 state=1 ctx=0 frames=152998` frozen for the whole session
+and no `[HUDChild] launched` line; `[SILENT] … writes=10368 fails=4364
+why(start=0 gate=7212049 write=0)`.
+
+**Root causes:**
+1. The `HUDApplication` principal class from fix32 never reached
+   `didFinishLaunchingWithOptions` — the child process existed but never ran the
+   delegate, so no window and no packet pump. The overlay therefore had nothing
+   to composite at all.
+2. The silent 45° guard compared against `RayDirection`, which the game leaves
+   stale between shots in ranked. Every write was rejected by the gate
+   (7.2M rejections vs 10k writes), so silent aim did nothing there.
+3. The donor `P * V` matrix path had no diagnostics, so a rejection was
+   indistinguishable from "not attempted".
+
+**Fix (fix34):** the child launches with a plain `UIApplicationMain` again and
+installs the event fetcher from inside the delegate (best effort, logged); the
+45° gate now runs only while the weapon is firing; the donor matrix path logs
+layout/score every 5 s and accepts at half the normal threshold.
+
+**Status:** FIXED-UNVERIFIED.
