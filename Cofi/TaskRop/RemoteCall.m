@@ -11,6 +11,7 @@
 #import <dlfcn.h>
 #import <pthread.h>
 #import <errno.h>
+#import <sys/mman.h>
 #import <sys/socket.h>
 #import <sys/un.h>
 #import <unistd.h>
