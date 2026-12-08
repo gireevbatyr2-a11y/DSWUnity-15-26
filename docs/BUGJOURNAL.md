@@ -1302,3 +1302,24 @@ overlay still only visible inside the app.
   SpringBoardServices — undefined symbol at link time).
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-068 — ranked mode: aim-info slot null, projection never locked (2026-12-08 01:11)
+
+**Manifest:** `chain-20261208-011113.log`:
+`[SILENT] no usable aim-info slot (0xe50/0xe58)` and
+`[SILENT] donor … start=(0.00,0.00,0.00) writes=112666 fails=26650`.
+
+**Root cause:** the OB55 dump lists **nine** `CGKJLKPMGDJ` fields on `Player`
+(0xB10, 0xB20, 0xE50, 0xE58, 0x16C0, 0x1840, 0x1BA0, 0x2338, 0x23F0). The
+0xE50 pair is only live in some modes; ranked drives a different slot, so the
+resolver found nothing and every write went to a null start position.
+The camera matrix was also still never found — the donor computes it as
+`P * V` from the inner camera data (Camera+0x10, view +0x80, proj +0xC0)
+instead of scanning.
+
+**Fix (fix33):** probe all nine aim-info slots and pick the one the game
+touched most recently; build the world-to-screen matrix as `P * V` from the
+donor offsets (scan remains the fallback); the HUD child now attaches to the
+parent's chain log so its own `[ESPOverlay] setup` line is visible.
+
+**Status:** FIXED-UNVERIFIED.
