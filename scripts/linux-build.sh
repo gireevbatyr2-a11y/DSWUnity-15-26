@@ -131,10 +131,13 @@ ldid -S"$ENTITLE" "$APP/BlackSword"
 ldid -S "$APP/libxpf.dylib"
 ldid -e "$APP/BlackSword" > "$BUILD/entitlements.plist"
 
+IPA_NAME="${IPA_NAME:-BlackSword-linux}"
+IPA="$BUILD/$IPA_NAME.ipa"
+
 rm -rf "$BUILD/ipa"
 mkdir -p "$BUILD/ipa/Payload"
 cp -R "$APP" "$BUILD/ipa/Payload/"
-python3 - "$BUILD/ipa" "$BUILD/BlackSword-linux.ipa" <<'PY'
+python3 - "$BUILD/ipa" "$IPA" <<'PY'
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -148,19 +151,27 @@ PY
 echo "[verify]"
 EXPECT_ARGS=()
 for ARCH in "${ARCH_LIST[@]}"; do EXPECT_ARGS+=(--expect-arch "$ARCH"); done
-python3 "$ROOT/scripts/verify-ipa.py" "$BUILD/BlackSword-linux.ipa" \
+python3 "$ROOT/scripts/verify-ipa.py" "$IPA" \
   "${EXPECT_ARGS[@]}" --entitlements "$BUILD/entitlements.plist" \
   || { echo "FATAL: IPA verification failed"; exit 1; }
 
-# A zip of the folder that holds the IPA, for people who unzip on the phone.
-( cd "$BUILD/ipa" && python3 -c "
+# A zip holding a folder that holds the IPA: unzip on the phone, tap the .ipa.
+DIST_ROOT="$BUILD/dist"
+DIST="$DIST_ROOT/$IPA_NAME"
+rm -rf "$DIST_ROOT"
+mkdir -p "$DIST"
+cp "$IPA" "$DIST/"
+python3 - "$DIST_ROOT" "$BUILD/$IPA_NAME.zip" "$IPA_NAME" <<'PY'
 import os, sys, zipfile
-with zipfile.ZipFile('$BUILD/BlackSword-linux-payload.zip','w',zipfile.ZIP_DEFLATED) as zf:
-    for root, _, files in os.walk('.'):
-        for name in sorted(files):
-            full = os.path.join(root, name)
-            zf.write(full, os.path.relpath(full, '.'))
-" )
+root, dst, folder = sys.argv[1], sys.argv[2], sys.argv[3]
+base = os.path.join(root, folder)
+with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zf:
+    for name in sorted(os.listdir(base)):
+        full = os.path.join(base, name)
+        if os.path.isfile(full):
+            zf.write(full, os.path.join(folder, name))
+print("packed", dst)
+PY
 
-echo "OK: $BUILD/BlackSword-linux.ipa"
-ls -la "$BUILD/BlackSword-linux.ipa"
+echo "OK: $IPA"
+ls -la "$IPA" "$BUILD/$IPA_NAME.zip"

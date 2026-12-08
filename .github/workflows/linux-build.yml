@@ -62,29 +62,29 @@ jobs:
       - name: Build IPA (arm64 + arm64e, verified)
         run: |
           set -euo pipefail
-          ARCHS=arm64,arm64e bash scripts/linux-build.sh 2>&1 | tee /tmp/lbuild.log
+          STAMP="$(date -u +%Y-%m-%d)"
+          SHORT="${GITHUB_SHA::7}"
+          IPA_NAME="BlackSword-${STAMP}-${SHORT}"
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
+          IPA_NAME="$IPA_NAME" ARCHS=arm64,arm64e bash scripts/linux-build.sh 2>&1 | tee /tmp/lbuild.log
 
-      - name: Name the IPA and print UUIDs
+      - name: Print slice UUIDs
         if: success()
         run: |
           set -euo pipefail
-          STAMP="$(date -u +%Y-%m-%d)"
-          SHORT="${GITHUB_SHA::7}"
-          mv build-linux/BlackSword-linux.ipa "build-linux/BlackSword-${STAMP}-${SHORT}.ipa"
-          mv build-linux/BlackSword-linux-payload.zip "build-linux/BlackSword-${STAMP}-${SHORT}-payload.zip"
-          python3 tools/kcverify/extract_ipa_uuids.py "build-linux/BlackSword-${STAMP}-${SHORT}.ipa" \
+          python3 tools/kcverify/extract_ipa_uuids.py "build-linux/${IPA_NAME}.ipa" \
             | tee build-linux/uuids.txt
 
-      - name: Upload IPA
+      - name: Upload IPA + zip
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: blacksword-ipa
-          # The IPA itself plus a zip of the folder that holds it (unzip on the
-          # phone, then install the .ipa inside).
+          # The IPA itself, and a zip that holds a folder containing that IPA
+          # (unzip on the phone, tap the .ipa inside).
           path: |
-            build-linux/BlackSword-*.ipa
-            build-linux/BlackSword-*-payload.zip
+            build-linux/*.ipa
+            build-linux/*.zip
             build-linux/uuids.txt
           if-no-files-found: error
 
