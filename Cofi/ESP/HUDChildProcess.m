@@ -9,6 +9,8 @@
 #import <fcntl.h>
 #import <unistd.h>
 #import <signal.h>
+#import <sys/sysctl.h>
+#import <errno.h>
 #import <objc/runtime.h>
 #import <UIKit/UIKit.h>
 
@@ -79,12 +81,18 @@ BOOL blacks_hud_spawn(void)
         log_user("[HUDChild] shared packet map failed\n");
         return NO;
     }
+    blacks_hud_kill_siblings();
     setenv("BLACKS_HUD_SHM", blacks_hud_shm_path().fileSystemRepresentation, 1);
 
     uint32_t len = 0;
     _NSGetExecutablePath(NULL, &len);
     char *exe = calloc(1, len);
     if (_NSGetExecutablePath(exe, &len) != 0) { free(exe); return NO; }
+
+    gShmHeader->parentPid = (uint32_t)getpid();
+    strlcpy(gShmHeader->logPath, log_current_path(), sizeof(gShmHeader->logPath));
+    gShmHeader->childPid = 0;
+    gShmHeader->state = 0;
 
     const char *argv[] = { exe, "--hud-child", NULL };
     int err = -1;
@@ -114,8 +122,6 @@ BOOL blacks_hud_spawn(void)
         log_user("[HUDChild] posix_spawn failed err=%d\n", err);
         return NO;
     }
-    gShmHeader->parentPid = (uint32_t)getpid();
-    strlcpy(gShmHeader->logPath, log_current_path(), sizeof(gShmHeader->logPath));
     log_user("[HUDChild] spawned pid=%d shm=%s\n", gHudPid, blacks_hud_shm_path().UTF8String);
     return YES;
 }
@@ -221,23 +227,25 @@ void blacks_hud_stop(void)
             gShmHeader->state = 2;
             gShmHeader->lastFrameMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
         }
-        // Keep the tweak alive: if the parent app dies (swiped away, jetsam),
-        // relaunch it. The HUD process runs as a full application and outlives
-        // the parent, so this is the only way to recover without the user.
+        // Auto-relaunch is opt-in. kill(pid, 0) returns EPERM when the parent
+        // merely belongs to another user, so the old check relaunched the app
+        // while the user was working in a different app.
         static uint64_t sLastReviveMs = 0;
         uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
         uint32_t parentPid = gShmHeader->parentPid;
-        if (parentPid > 1 && nowMs - sLastReviveMs > 5000 &&
-            kill((pid_t)parentPid, 0) != 0) {
-            sLastReviveMs = nowMs;
-            log_user("[HUDChild] parent %u is gone, relaunching\n", parentPid);
-            // SBSLaunchApplicationWithIdentifier is gone from modern
-            // SpringBoardServices; LaunchServices still opens the bundle.
-            id workspace = [NSClassFromString(@"LSApplicationWorkspace")
-                            performSelector:NSSelectorFromString(@"defaultWorkspace")];
-            if ([workspace respondsToSelector:NSSelectorFromString(@"openApplicationWithBundleID:")]) {
-                [(id)workspace performSelector:NSSelectorFromString(@"openApplicationWithBundleID:")
-                                    withObject:@"com.blacksword.esp"];
+        BOOL reviveEnabled = [[NSUserDefaults standardUserDefaults]
+                              boolForKey:@"blacksAutoRelaunch"];
+        if (reviveEnabled && parentPid > 1 && nowMs - sLastReviveMs > 60000) {
+            errno = 0;
+            if (kill((pid_t)parentPid, 0) != 0 && errno == ESRCH) {
+                sLastReviveMs = nowMs;
+                log_user("[HUDChild] parent %u is gone, relaunching\n", parentPid);
+                id workspace = [NSClassFromString(@"LSApplicationWorkspace")
+                                performSelector:NSSelectorFromString(@"defaultWorkspace")];
+                if ([workspace respondsToSelector:NSSelectorFromString(@"openApplicationWithBundleID:")]) {
+                    [(id)workspace performSelector:NSSelectorFromString(@"openApplicationWithBundleID:")
+                                        withObject:@"com.blacksword.esp"];
+                }
             }
         }
     });
