@@ -536,18 +536,31 @@ bool FindCameraProjection(uint64_t cameraMain,
         const float aspect = screenX / fmaxf(screenY, 1.0f);
         float candidate[16] = {};
 
+        // The composed matrix is produced in column-vector form, but the
+        // engine's own matrices are read with either convention. Score both
+        // interpretations and keep whichever one the geometry proves.
+        int chosenLayout = 0;
         auto TryPose = [&](int fov, int hand, int conj, float *scoreOut) -> bool {
             BuildSyntheticPV(cameraPos, viewRotation, (float)fov, aspect,
                              hand != 0, conj != 0, candidate);
-            if (!IsPerspectiveProjectionMatrix(candidate,
-                                               CameraMatrixLayout::ColumnVector))
-                return false;
-            float sc = ScoreCameraProjection(candidate,
-                                             CameraMatrixLayout::ColumnVector,
-                                             samples, scoringSamples,
-                                             screenX, screenY);
-            *scoreOut = sc;
-            return isfinite(sc);
+            float bestScore = -FLT_MAX;
+            int bestLayout = -1;
+            for (int layoutIdx = 0; layoutIdx < 2; layoutIdx++) {
+                CameraMatrixLayout layout = layoutIdx == 0
+                    ? CameraMatrixLayout::ColumnVector
+                    : CameraMatrixLayout::RowVector;
+                if (!IsPerspectiveProjectionMatrix(candidate, layout)) continue;
+                float sc = ScoreCameraProjection(candidate, layout, samples,
+                                                 scoringSamples,
+                                                 screenX, screenY);
+                if (isfinite(sc) && sc > bestScore) {
+                    bestScore = sc;
+                    bestLayout = layoutIdx;
+                }
+            }
+            *scoreOut = bestScore;
+            if (bestLayout >= 0) chosenLayout = bestLayout;
+            return bestLayout >= 0 && isfinite(bestScore);
         };
 
         bool accepted = false;
@@ -581,15 +594,16 @@ bool FindCameraProjection(uint64_t cameraMain,
                 uint64_t nowLog = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
                 if (nowLog - sLogMs > 3000) {
                     sLogMs = nowLog;
-                    log_user("[ESP] pose projection fov=%d hand=%d conj=%d score=%.2f (best=%.2f)\n",
-                             bestFov, bestHand, bestConj, score, best);
+                    log_user("[ESP] pose projection fov=%d hand=%d conj=%d layout=%d score=%.2f (best=%.2f)\n",
+                             bestFov, bestHand, bestConj, chosenLayout, score, best);
                 }
             }
         }
         if (accepted) {
             CameraProjection pose = {};
             memcpy(pose.matrix, candidate, sizeof(pose.matrix));
-            pose.layout = CameraMatrixLayout::ColumnVector;
+            pose.layout = chosenLayout == 1 ? CameraMatrixLayout::RowVector
+                                            : CameraMatrixLayout::ColumnVector;
             pose.nativeOffset = 0xFFFFFFFFu;
             pose.cameraSource = chosenManaged;
             pose.nativeCameraSource = nativeCamera;
