@@ -133,6 +133,17 @@ static inline bool IsLocalFiring(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
 }
+// Server-side line-of-sight is enforced on hits, so a correction toward a
+// target that is behind geometry is both useless and a detectable outlier.
+static inline bool IsTargetVisible(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t avatarManager = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
+    if (!validPtr(avatarManager)) return false;
+    uint64_t uma = ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar);
+    if (!validPtr(uma)) return false;
+    return ReadAddr<uint8_t>(uma + GameOffsets::UmaAvatarIsVisible) != 0;
+}
+
 static inline bool IsPreparingAttack(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack) != 0;
@@ -503,8 +514,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     static std::atomic<uint64_t> s_lastVisibleMs{0};
     const uint64_t nowForLos = NowMs();
-    bool visible = IsPlayerAvatarRendered(target) ||
-                   validVec(BonePos(target, GameOffsets::PlayerHeadNode));
+    // Bone presence is not visibility: a pawn behind a wall still has a head
+    // node, so that clause disabled the gate entirely.
+    bool visible = IsTargetVisible(target);
+    if (!visible) visible = IsPlayerAvatarRendered(target);
     if (targetOk && visible) {
         s_lastVisibleMs.store(nowForLos, std::memory_order_release);
     } else if (targetOk &&
