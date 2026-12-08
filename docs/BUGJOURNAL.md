@@ -1626,3 +1626,37 @@ on a frame timescale), and the default tick rate is 15 Hz instead of 30.
 
 **Lesson:** at 30 Hz a per-player kernel read is a CPU limit violation, not a
 micro-optimisation. Cache anything that is read for every player on every tick.
+
+## BUG-082 — overlay never appears over Free Fire (2026-12-08 18:38)
+
+**Manifest:** `chain-20261208-183820.log`:
+
+```
+[ESP] Step 3 (pre-17): skipped — HUD child renders the overlay
+[ESPOverlay] SpringBoard channel unavailable — running local overlay only
+[ESPOverlay] registered context 3964519435 directly via SpringBoardServices
+[HUDChild] pid=1674 state=2 frames=499667
+```
+
+The child draws 30 fps into its own window, but only the foreground app's
+windows are composited. The child is never foreground, so nothing is visible
+while Free Fire is on screen.
+
+**Root cause:** a window owned by our process is only displayed while our
+process is foreground. Displaying anything over another app requires SpringBoard
+to host the window through `SBSAccessibilityWindowHostingController`. Our
+registration was made on an `alloc`/`init` instance, which has no XPC
+connection, so SpringBoard discarded it without an error.
+
+**Fix (fix49):** use `+sharedInstance` (fallback `alloc`/`init`), add the
+window-hosting entitlements (`com.apple.private.accessibility.window-hosting`,
+`com.apple.private.springboard.window-hosting`, `com.apple.springboard.private`)
+and log the class/instance pointers so the next run proves which path ran.
+
+**Status:** OPEN — needs a device run. If SpringBoard still ignores the
+registration, the only remaining route is the EXC_GUARD channel (BUG-080), and
+that one must first be made to unwind before it can be used.
+
+**Lesson:** the overlay has never been an in-app window problem; it is a
+SpringBoard hosting problem. Never report "overlay ready" from the child's
+frame counter — the child renders into a buffer nobody displays.
