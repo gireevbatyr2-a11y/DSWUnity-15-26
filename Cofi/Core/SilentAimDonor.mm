@@ -6,6 +6,7 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
+#import "CpuGuard.h"
 
 #include <atomic>
 #include <chrono>
@@ -323,7 +324,9 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
 }
 
 static void Worker() {
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    // fix25: QoS USER_INTERACTIVE amplifies the writer against the
+    // cpu_resource watchdog (BUG-060). USER_INITIATED is enough.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
     const uint64_t localGen = g_matchGen.load(std::memory_order_acquire);
     while (true) {
         if (g_matchGen.load(std::memory_order_acquire) != localGen) {
@@ -356,19 +359,26 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
-            for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) refresh();
+            // fix25: the old 64-round zero-sleep loop burned 87% CPU for 55 s
+            // and the cpu_resource watchdog SIGKILLed the app mid-match
+            // (BUG-060). A fire tick is ~100 ms; a few writes per tick reach
+            // the game's own fire sampling. Budget: <= 6 rounds, 8 ms apart.
+            const bool throttled = FeatureCpuThrottled();
+            const int rounds = throttled ? 2 : 6;
+            const int gapMs = throttled ? 25 : 8;
+            for (int i = 0; i < rounds; i++) {
+                refresh();
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+                std::this_thread::sleep_for(std::chrono::milliseconds(gapMs));
             }
         } else {
-            Vector3 cur;
-            extrapolate(cur);
-            for (int i = 0; i < 4; i++)
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::yield();
+            // fix25: NO idle writes. Outside the fire window the ray field
+            // must carry the game's own value (divergence-at-rest rule);
+            // the game re-claims it on its next aim update by itself.
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
     }
 }
@@ -473,7 +483,11 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 32 : 4;
+    // fix25: synchronous bursts on the ESP tick thread were 32 rounds with
+    // zero sleep (BUG-060 CPU burn) and 4 idle rounds violated the
+    // divergence-at-rest rule. Firing: 3 rounds max, no sleep needed at tick
+    // cadence. Idle: none — the game re-claims its own ray.
+    const int bursts = FeatureCpuThrottled() ? 1 : (firingNow ? 3 : 0);
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, posMode);

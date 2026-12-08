@@ -1211,3 +1211,58 @@ deciding experiment — OPEN.
 **Lesson:** a stealth tool must not fight the game's own steady-state writes:
 any field we mutate at rest is a standing integrity mismatch. Divergence is
 only tolerable inside the action window that produces the behavior we want.
+
+## BUG-060 — cpu_resource SIGKILL mid-match → SpringBoard SIGBUS ("brief reboot") (2026-12-08)
+
+**Manifest:** during a live match the screen flashes and SpringBoard relaunches
+(user: "краткая перезагрузка"). Device logs: BlackSword killed by the
+cpu_resource watchdog (bug_type 206 — 48 s CPU over 55 s wall = 87% average,
+limit 80%/60 s); ~8 s later SpringBoard dies with EXC_BAD_ACCESS 0x101 at
+0x401 on a raw pthread.
+
+**Evidence:**
+- `BlackSword.cpu_resource_fatal-2026-12-08-192356-…ips` (PID 1904, loaded
+  slice UUID 310D1E48 = fix24 arm64e): heaviest stack is
+  `libsystem_pthread → BlackSword+40776 (__thread_proxy) → +38952
+  donor_silent::Worker+0x2b0 → +39572 ForceWrite+0x184 → +40348
+  WriteSilentDir+0x2b4 → +31868 phantom_read+0x6c`, thread QoS User
+  Interactive, 12/14 samples.
+- `chain-20261208-192136-….log`: `[SILENT] donor … writes=+~1900/2s fire=1`
+  continuously; no `[SILENT] restore targets=` lines ever appear.
+- `SpringBoard-2026-12-08-192347-…ips`: faulting thread 8 is a bare
+  `thread_start` frame whose PC equals the fault address 0x401 — a garbage
+  function pointer call, consistent with touching a registered SB-hosted
+  overlay context after the owning process was SIGKILLed.
+
+**Root cause:** `SilentAimDonor::Worker` ran a 64-round zero-sleep
+`ForceWrite` loop inside the fire window and 4 idle writes + `yield` at rest;
+`SilentAimDonorRun` added another 32/4 synchronous rounds per ESP tick; QoS
+USER_INTERACTIVE amplified scheduling. ~1900 kernel-rw writes/2 s = 87% CPU =
+watchdog kill. Secondary: fix24b's restore worker (`FeatureController
+SilentWorker`) was DEAD CODE — `SilentStartIfNeeded` has no callers; the live
+writer was the donor worker, so the divergence-at-rest rule was never actually
+enforced (the donor's 4 idle writes violated it every loop). Tertiary: a
+cpu_resource SIGKILL skips Safe Shutdown while the SB-hosted ESP overlay
+context is registered; SpringBoard then dereferences the orphaned context
+(garbage fn-pointer jump). SB-side cleanup on SIGKILL is impossible — the only
+durable mitigation is to not get killed.
+
+**Fix (fix25):**
+1. Donor `Worker`: firing burst capped at 6 rounds 8 ms apart (2/25 ms when
+   throttled); idle branch writes NOTHING (15 ms sleep) — the game re-claims
+   its own ray between fire windows.
+2. `SilentAimDonorRun` synchronous bursts: 3 when firing, 0 at rest, 1 when
+   throttled.
+3. Worker QoS USER_INTERACTIVE → USER_INITIATED.
+4. New `Cofi/Core/CpuGuard.{h,mm}`: samples total thread CPU every 5 s, logs
+   `[CPUGUARD]`, and exposes `FeatureCpuThrottled()` above 65% (one-core
+   basis) so hot loops back off before the 80%/60 s kill.
+
+**Status:** FIXED-UNVERIFIED (needs the device run that previously died at
+19:23:39).
+
+**Lesson:** (1) Enforce behavior rules on the LIVE call path — grep the call
+graph first; a rule implemented on a dead code path is theater. (2) Any loop
+that writes through kernel-rw needs an explicit sleep budget: the watchdog
+math (80% of one core over 60 s) leaves ~48 s of CPU per minute for
+everything else, and a zero-sleep writer alone can eat all of it.

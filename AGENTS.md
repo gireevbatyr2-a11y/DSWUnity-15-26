@@ -494,3 +494,20 @@ DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
 - Donor repos 33e/mizze-kernel-mk211 + 33e/ffvn-kernel-tipa are
   in-game-injection anti-detect layers (see docs/RESOURCES.md); nothing in
   them applies to our external kernel-rw transport. Don't port their hooks.
+
+## 2026-12-08 fix25 — live-path rule + CPU budget
+
+- **The live silent writer is `SilentAimDonor.mm`'s `Worker`** (started from
+  `SilentAimDonorRun` via `TickSilentAim`). `FeatureController`'s
+  `SilentStartIfNeeded`/`SilentWorker` machinery has no callers and is dead
+  code — do not add behavior rules there without also enforcing them in the
+  donor worker (BUG-060).
+- **Kernel-rw write loops need an explicit sleep budget.** The cpu_resource
+  watchdog kills at 80% of one core over 60 s; the donor worker's old
+  64-round zero-sleep loop burned 87% and got the app SIGKILLed mid-match,
+  which also respringed SpringBoard via the orphaned SB-hosted overlay
+  context. Current budget: firing burst ≤6 rounds/8 ms, idle = no writes,
+  sync bursts 3/0/1. `Cofi/Core/CpuGuard` (`FeatureCpuThrottled()`) raises a
+  throttle flag at >65% one-core CPU — hot loops must honor it.
+- **Divergence-at-rest now enforced on the live path:** the donor worker
+  writes nothing outside the fire window; the game re-claims its own ray.

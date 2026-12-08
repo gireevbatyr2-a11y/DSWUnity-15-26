@@ -1286,3 +1286,36 @@ Decoded from the 13:21 device log and the BUG-058 disasm pass:
    (15–40 s idle, every 2–5 min, 30 % chance) so server-side statistics see
    the natural pauses a human produces. Both are silent-path only; the log
    line is unchanged except bursts simply do not happen in a window.
+
+## 30. 2026-12-08 — fix25: CPU watchdog kill + SB respring (BUG-060)
+
+Device evidence (user's 2026-12-08 test of fix24): BlackSword was killed by
+the iOS cpu_resource watchdog (bug_type 206 — 87% CPU over 55 s, limit
+80%/60 s) mid-match, and ~8 s later SpringBoard died with SIGBUS at 0x401 on
+a raw pthread — the user-visible "brief reboot". Symbolication of the
+arm64e slice (UUID 310D1E48) put 12/14 samples in
+`donor_silent::Worker → ForceWrite → WriteSilentDir → phantom_read`.
+
+1. **The donor worker was the live writer all along.** `SilentStartIfNeeded`
+   (fix24b/fix24c machinery in FeatureController.mm) has zero callers — the
+   actually-running silent writer is `SilentAimDonor.mm`'s `Worker`, started
+   from `SilentAimDonorRun` (called by `TickSilentAim`). fix24b's
+   divergence-at-rest restore and fix24c's noise/suppression were therefore
+   dead code; the donor worker still did 64 zero-sleep write rounds in the
+   fire window and 4 idle writes + yield at rest. Lesson recorded in
+   BUG-060: enforce rules on the live call path.
+2. **fix25 rate budget (SilentAimDonor.mm only):** Worker firing burst
+   ≤ 6 rounds 8 ms apart (2/25 ms when throttled); idle branch writes
+   nothing (15 ms sleep — the game re-claims its ray between fire windows,
+   restoring the divergence-at-rest rule on the live path); synchronous
+   bursts in `SilentAimDonorRun` 3/0/1 (firing/idle/throttled) instead of
+   32/4; worker QoS USER_INITIATED.
+3. **CpuGuard (`Cofi/Core/CpuGuard.{h,mm}`):** constructor thread samples
+   the app's total thread CPU every 5 s (thread_info THREAD_BASIC_INFO),
+   logs `[CPUGUARD] cpu=…% throttle=…`, and raises `FeatureCpuThrottled()`
+   above 65% on the one-core basis the watchdog uses — any future hot loop
+   backs off before the 80%/60 s kill instead of being SIGKILLed mid-match.
+4. **SpringBoard SIGBUS is downstream of the kill:** a cpu_resource SIGKILL
+   skips Safe Shutdown while the SB-hosted ESP overlay context is
+   registered; SB later jumps through a garbage fn-pointer (0x401). No SB-
+   side cleanup is possible on SIGKILL — prevention is not getting killed.
