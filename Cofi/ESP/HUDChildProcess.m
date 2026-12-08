@@ -26,6 +26,7 @@ typedef struct {
     uint64_t lastFrameMs;
     uint32_t state;      // 0 = not started, 1 = overlay up, 2 = drawing
     uint32_t parentPid;
+    char logPath[256];
 } HUDSharedHeader;
 #pragma pack(pop)
 
@@ -114,6 +115,7 @@ BOOL blacks_hud_spawn(void)
         return NO;
     }
     gShmHeader->parentPid = (uint32_t)getpid();
+    strlcpy(gShmHeader->logPath, log_current_path(), sizeof(gShmHeader->logPath));
     log_user("[HUDChild] spawned pid=%d shm=%s\n", gHudPid, blacks_hud_shm_path().UTF8String);
     return YES;
 }
@@ -162,18 +164,19 @@ void blacks_hud_stop(void)
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
     (void)application; (void)launchOptions;
-    // The parent is a real SpringBoard application and is the registrar; the
-    // child only renders into its own window.
+    if (!blacks_hud_map()) {
+        return YES;
+    }
+    if (gShmHeader->logPath[0]) {
+        log_attach_external_file(gShmHeader->logPath);
+    }
     esp_draw_overlay_set_hud_child_mode(YES);
     esp_draw_overlay_disable_direct_host();
     log_user("[HUDChild] launched, overlay init\n");
     int rc = esp_draw_overlay_initialize_in_session();
-    log_user("[HUDChild] overlay init rc=%d ctx=%u\n", rc, esp_draw_overlay_context_id());
-
-    if (!blacks_hud_map()) {
-        log_user("[HUDChild] shared packet map failed\n");
-        return YES;
-    }
+    log_user("[HUDChild] overlay init rc=%d ctx=%u app=%d\n", rc,
+             esp_draw_overlay_context_id(),
+             [UIApplication sharedApplication].applicationState);
     dispatch_queue_t q = dispatch_queue_create("blacks.hud.child", DISPATCH_QUEUE_SERIAL);
     self.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
     dispatch_source_set_timer(self.timer, dispatch_time(DISPATCH_TIME_NOW, 0),

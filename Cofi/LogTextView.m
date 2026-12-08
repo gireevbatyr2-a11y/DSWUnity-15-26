@@ -30,6 +30,26 @@ static pthread_mutex_t log_mutex    = PTHREAD_MUTEX_INITIALIZER;
 static FILE *log_file                = NULL;
 static char  log_file_path_c[1024]   = {0};
 
+const char *log_current_path(void) {
+    return log_file_path_c;
+}
+
+// The HUD child process has its own logging state; attach it to the parent's
+// session file so both processes land in one chain log.
+void log_attach_external_file(const char *path) {
+    if (!path || !*path) return;
+    pthread_mutex_lock(&log_mutex);
+    if (log_file) {
+        fclose(log_file);
+        log_file = NULL;
+    }
+    log_file = fopen(path, "a");
+    if (log_file) {
+        strlcpy(log_file_path_c, path, sizeof(log_file_path_c));
+    }
+    pthread_mutex_unlock(&log_mutex);
+}
+
 void log_init(void) {
     pthread_mutex_lock(&log_mutex);
     log_count = 0;

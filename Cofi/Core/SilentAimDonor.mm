@@ -321,46 +321,53 @@ static inline float VecLen(const Vector3& v) {
 // aim mode. Track each slot's start vector separately and keep the slot that
 // changed most recently, with hysteresis so the choice does not flip per tick.
 static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
-    const uint64_t offsets[2] = { GameOffsets::PlayerLastAimInfo,
-                                  GameOffsets::PlayerLastAimInfoAlt };
+    constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
+    static uint64_t sStart[kSlots] = {};
+    static uint64_t sChangeMs[kSlots] = {};
+    static int sChosen = 0;
+
     uint64_t now = NowMs();
-    uint64_t info[2] = {0, 0};
-    bool usable[2] = {false, false};
-    Vector3 startOf[2] = {};
-    for (int i = 0; i < 2; i++) {
-        info[i] = ReadAddr<uint64_t>(localPawn + offsets[i]);
+    uint64_t info[kSlots] = {};
+    bool usable[kSlots] = {};
+    for (int i = 0; i < kSlots; i++) {
+        info[i] = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
         if (!validPtr(info[i])) continue;
         Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
         if (!validVec(st) || VecLen(st) <= 1.0f) continue;
         usable[i] = true;
-        startOf[i] = st;
-        float d = fabsf(st.x - g_slotStart[i].x) + fabsf(st.y - g_slotStart[i].y) +
-                  fabsf(st.z - g_slotStart[i].z);
-        if (d > 0.01f) {
-            g_slotStart[i] = st;
-            g_slotChangeMs[i] = now;
+        uint64_t packed = 0;
+        memcpy(&packed, &st, sizeof(packed));
+        if (packed != sStart[i]) {
+            sStart[i] = packed;
+            sChangeMs[i] = now;
         }
     }
-    int chosen = (g_infoOffset == offsets[1]) ? 1 : 0;
-    if (!usable[chosen] && usable[1 - chosen]) chosen = 1 - chosen;
-    else if (usable[1 - chosen] && now - g_slotChangeMs[chosen] > 300 &&
-             now - g_slotChangeMs[1 - chosen] <= 300) chosen = 1 - chosen;
 
-    if (!usable[chosen]) {
-        if (g_infoOffset != 0 && now - g_lastProbeLogMs > 15000) {
+    int chosen = sChosen;
+    if (chosen < 0 || chosen >= kSlots || !usable[chosen]) {
+        chosen = -1;
+        // Prefer a slot the game touched most recently; that is the one the
+        // weapon code is currently driving.
+        for (int i = 0; i < kSlots; i++) {
+            if (!usable[i]) continue;
+            if (chosen < 0 || sChangeMs[i] > sChangeMs[chosen]) chosen = i;
+        }
+    }
+    if (chosen < 0) {
+        if (now - g_lastProbeLogMs > 15000) {
             g_lastProbeLogMs = now;
-            log_user("[SILENT] no usable aim-info slot (0x%llx/0x%llx)\n",
-                     (unsigned long long)offsets[0], (unsigned long long)offsets[1]);
+            log_user("[SILENT] no usable aim-info slot among %d offsets\n", kSlots);
         }
         return 0;
     }
-    bool switched = (g_infoOffset != offsets[chosen]);
-    g_infoOffset = offsets[chosen];
-    if (now - g_lastProbeLogMs > (switched ? 5000 : 15000)) {
+
+    bool switched = (sChosen != chosen);
+    sChosen = chosen;
+    if (now - g_lastProbeLogMs > (switched ? 3000 : 20000)) {
         g_lastProbeLogMs = now;
-        log_user("[SILENT] info off=0x%llx ptr=0x%llx start=(%.2f,%.2f,%.2f)%s\n",
-                 (unsigned long long)g_infoOffset, (unsigned long long)info[chosen],
-                 startOf[chosen].x, startOf[chosen].y, startOf[chosen].z,
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx slot=%d%s\n",
+                 (unsigned long long)GameOffsets::PlayerAimInfoSlots[chosen],
+                 (unsigned long long)info[chosen], chosen,
                  switched ? " (switched)" : "");
     }
     return info[chosen];

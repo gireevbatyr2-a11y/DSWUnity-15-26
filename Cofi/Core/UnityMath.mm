@@ -453,6 +453,60 @@ bool FindCameraProjection(uint64_t cameraMain,
 
     size_t scoringSamples = sampleCount < 24 ? sampleCount : 24;
 
+    // Donor path (esp/Core/GameLogic.mm GetViewMatrix): the view and
+    // projection matrices live in the Camera's internal data object at
+    // +0x80/+0xC0 and the world-to-screen matrix is simply P * V. Scanning the
+    // Camera object for a matrix never matches on this build.
+    constexpr size_t kDirectMatrixOffset = kCameraScanSize - kMatrixBytes;
+    {
+        uint64_t innerCamera = 0;
+        if (_read(nativeCamera + 0x10, &innerCamera, sizeof(innerCamera)) &&
+            isValidPtr(innerCamera)) {
+            float V[16] = {}, P[16] = {};
+            if (_read(innerCamera + 0x80, V, sizeof(V)) &&
+                _read(innerCamera + 0xC0, P, sizeof(P))) {
+                float PV[16] = {};
+                for (int col = 0; col < 4; col++) {
+                    for (int row = 0; row < 4; row++) {
+                        float sum = 0.0f;
+                        for (int k = 0; k < 4; k++)
+                            sum += P[k * 4 + row] * V[col * 4 + k];
+                        PV[col * 4 + row] = sum;
+                    }
+                }
+                memcpy(cameraBytes + kDirectMatrixOffset, PV, sizeof(PV));
+                for (int layoutIdx = 0; layoutIdx < 2; layoutIdx++) {
+                    CameraMatrixLayout layout = layoutIdx == 0
+                        ? CameraMatrixLayout::ColumnVector
+                        : CameraMatrixLayout::RowVector;
+                    if (!IsPerspectiveProjectionMatrix(PV, layout)) continue;
+                    float score = ScoreCameraProjection(PV, layout, samples,
+                                                        scoringSamples,
+                                                        screenX, screenY);
+                    if (!isfinite(score) || score < kLockedScoreThreshold) continue;
+                    CameraProjection direct = {};
+                    memcpy(direct.matrix, PV, sizeof(direct.matrix));
+                    direct.layout = layout;
+                    direct.nativeOffset = kDirectMatrixOffset;
+                    direct.cameraSource = chosenManaged;
+                    direct.nativeCameraSource = nativeCamera;
+                    direct.score = score;
+                    direct.lockScore = score;
+                    lockedOffset = kDirectMatrixOffset;
+                    lockedLayout = layout;
+                    hasLockedSelection = true;
+                    lockedInvalidFrames = 0;
+                    lockedAnchorBaseline = AnchorResidual(direct.matrix, layout);
+                    hasAnchorBaseline = true;
+                    direct.anchorResidual = lockedAnchorBaseline;
+                    chosenCameraFailFrames = 0;
+                    *projection = direct;
+                    return true;
+                }
+            }
+        }
+    }
+
     // Calibrate over multiple frames, then lock one offset/layout for the
     // lifetime of this native Camera. Selecting the per-frame winner caused
     // the ESP to alternate between a correct matrix and nearby finite data.

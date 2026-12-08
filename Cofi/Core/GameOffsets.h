@@ -163,6 +163,15 @@ inline constexpr uint64_t PlayerHitObjectInfoAlt = 0xDD0ULL;
 // follow-up bool LastAimingInfoFromWeaponAdjusted at 0xE60.
 inline constexpr uint64_t PlayerLastAimInfo = 0xE50ULL;
 inline constexpr uint64_t PlayerLastAimInfoAlt = 0xE58ULL;
+// The OB55 dump lists nine CGKJLKPMGDJ fields on Player. Which one is live
+// depends on the game mode (BR / ranked / Clash Squad), so the resolver
+// probes all of them instead of assuming the 0xE50 pair.
+inline constexpr uint64_t PlayerAimInfoSlots[] = {
+    0xE50ULL, 0xE58ULL, 0x16C0ULL, 0x1840ULL, 0x1BA0ULL,
+    0x2338ULL, 0x23F0ULL, 0xB10ULL, 0xB20ULL,
+};
+inline constexpr int PlayerAimInfoSlotCount =
+    (int)(sizeof(PlayerAimInfoSlots) / sizeof(PlayerAimInfoSlots[0]));
 // OB55 dump (CGKJLKPMGDJ): Vector3 @0x40, Vector3 @0x4C, int @0x58, float @0x5C.
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
