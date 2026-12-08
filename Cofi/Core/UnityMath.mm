@@ -178,6 +178,11 @@ static void BuildSyntheticPV(const Vector3 &eye, const Quaternion &rot,
                              bool flipForward, bool conjugate,
                              float out[16]) {
     float qx = rot.x, qy = rot.y, qz = rot.z, qw = rot.w;
+    // The game's aim quaternion is not always unit length (a 0.76-length one
+    // was observed live), and an unnormalised rotation scales the whole view
+    // basis, which makes the w row non-unit and the matrix fail validation.
+    float ql = sqrtf(qx * qx + qy * qy + qz * qz + qw * qw);
+    if (ql > 1e-6f) { qx /= ql; qy /= ql; qz /= ql; qw /= ql; }
     if (conjugate) { qx = -qx; qy = -qy; qz = -qz; }
 
     auto Rotate = [&](float vx, float vy, float vz, float *o) {
@@ -194,39 +199,37 @@ static void BuildSyntheticPV(const Vector3 &eye, const Quaternion &rot,
     Rotate(0.0f, 1.0f, 0.0f, up);
     if (flipForward) { fwd[0] = -fwd[0]; fwd[1] = -fwd[1]; fwd[2] = -fwd[2]; }
 
-    auto Cross = [](const float *a, const float *b, float *o) {
-        o[0] = a[1] * b[2] - a[2] * b[1];
-        o[1] = a[2] * b[0] - a[0] * b[2];
-        o[2] = a[0] * b[1] - a[1] * b[0];
-    };
-    auto Norm = [](float *v) {
-        float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        if (l < 1e-6f) { v[0] = 0; v[1] = 0; v[2] = 1; return; }
-        v[0] /= l; v[1] /= l; v[2] /= l;
-    };
+    float r[3] = { up[1] * fwd[2] - up[2] * fwd[1],
+                   up[2] * fwd[0] - up[0] * fwd[2],
+                   up[0] * fwd[1] - up[1] * fwd[0] };
+    float rl = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    if (rl < 1e-6f) return;
+    r[0] /= rl; r[1] /= rl; r[2] /= rl;
+    float u2[3] = { fwd[1] * r[2] - fwd[2] * r[1],
+                    fwd[2] * r[0] - fwd[0] * r[2],
+                    fwd[0] * r[1] - fwd[1] * r[0] };
 
-    float right[3], up2[3];
-    Cross(up, fwd, right); Norm(right);
-    Cross(fwd, right, up2); Norm(up2);
-
-    float e[3] = { eye.x, eye.y, eye.z };
+    const float e[3] = { eye.x, eye.y, eye.z };
     float V[16] = {};
-    V[0] = right[0]; V[1] = right[1]; V[2] = right[2];
-    V[3] = -(right[0] * e[0] + right[1] * e[1] + right[2] * e[2]);
-    V[4] = up2[0];   V[5] = up2[1];   V[6] = up2[2];
-    V[7] = -(up2[0] * e[0] + up2[1] * e[1] + up2[2] * e[2]);
-    V[8] = fwd[0];   V[9] = fwd[1];   V[10] = fwd[2];
-    V[11] = -(fwd[0] * e[0] + fwd[1] * e[1] + fwd[2] * e[2]);
+    V[0] = r[0];   V[4] = r[1];   V[8]  = r[2];
+    V[12] = -(r[0] * e[0] + r[1] * e[1] + r[2] * e[2]);
+    V[1] = u2[0];  V[5] = u2[1];  V[9]  = u2[2];
+    V[13] = -(u2[0] * e[0] + u2[1] * e[1] + u2[2] * e[2]);
+    V[2] = fwd[0]; V[6] = fwd[1]; V[10] = fwd[2];
+    V[14] = -(fwd[0] * e[0] + fwd[1] * e[1] + fwd[2] * e[2]);
     V[15] = 1.0f;
 
+    // DirectX-style projection: clip.w is +depth, and the depth row is almost
+    // identical to the w row - the shape IsPerspectiveProjectionMatrix expects
+    // from the engine's own composed matrix.
     const float nearZ = 0.3f, farZ = 1000.0f;
-    float f = 1.0f / tanf(fovYDeg * 0.5f * (3.14159265f / 180.0f));
+    float ff = 1.0f / tanf(fovYDeg * 0.5f * (3.14159265f / 180.0f));
     float P[16] = {};
-    P[0] = f / (aspect > 0.01f ? aspect : 1.0f);
-    P[5] = f;
-    P[10] = (farZ + nearZ) / (nearZ - farZ);
-    P[11] = (2.0f * farZ * nearZ) / (nearZ - farZ);
-    P[14] = -1.0f;
+    P[0] = ff / (aspect > 0.01f ? aspect : 1.0f);
+    P[5] = ff;
+    P[10] = farZ / (farZ - nearZ);
+    P[14] = -(farZ * nearZ) / (farZ - nearZ);
+    P[11] = 1.0f;
 
     for (int col = 0; col < 4; col++) {
         for (int row = 0; row < 4; row++) {

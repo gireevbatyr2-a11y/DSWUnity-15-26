@@ -38,8 +38,8 @@ static constexpr uint64_t kLosGraceMs     = 350;
 // are the only thing a data-only exploit cannot hide. Each shot therefore
 // rolls once: some are left uncorrected, and most corrected ones aim at the
 // body instead of the head.
-static constexpr int kShotCorrectPercent  = 80;
-static constexpr int kShotHeadPercent     = 30;
+static constexpr int kShotCorrectPercent  = 90;
+static constexpr int kShotHeadPercent     = 65;
 static constexpr uint64_t kHeartbeatMs    = 200;
 static constexpr int      kFireRateSamples = 8;
 static constexpr float    kHeadCenterOffset = 0.03f;
@@ -482,13 +482,15 @@ static void Worker() {
             continue;
         }
         if (fireWindow) {
-            for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) refresh();
-                Vector3 cur;
-                extrapolate(cur);
-                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+            // One write per millisecond is enough for the game's own fire tick.
+            // The old 64-write burst held the kernel lock long enough to starve
+            // the main thread and make the whole UI stutter.
+            refresh();
+            Vector3 cur;
+            extrapolate(cur);
+            if (validPtr(snap.localPawn) && validVec(cur))
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } else {
             Vector3 cur;
             extrapolate(cur);
@@ -617,7 +619,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 32 : 4;
+    const int bursts = 1;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, shotPosMode);

@@ -2084,8 +2084,6 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
         g_RC_vmMap = task_get_vm_map(g_RC_taskAddr);
         g_RC_pid = (int)targetPid;
         g_RC_success = true;
-        cofi_extmod_zero_for_task(g_RC_taskAddr);
-        cofi_extmod_zero_for_task(task_self());
         RC_DEBUG("[%s:%d] Original-thread-only RemoteCall ready; skipping synthetic pthread\n",
              __FUNCTION__, __LINE__);
         return 0;
@@ -2186,8 +2184,6 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
     do_remote_call_stable(100, "memset", g_RC_trojanMem, 0, PAGE_SIZE, 0, 0, 0, 0, 0);
 
     g_RC_success = true;
-    cofi_extmod_zero_for_task(g_RC_taskAddr);
-    cofi_extmod_zero_for_task(task_self());
     RC_DEBUG("[%s:%d] Finished successfully\n", __FUNCTION__, __LINE__);
 
     return 0;

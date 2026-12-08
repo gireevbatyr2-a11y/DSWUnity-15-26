@@ -547,6 +547,15 @@ int esp_draw_overlay_initialize_in_session(void) {
         // Donor-proven hosting path (valorant-tipa / smobaKFD HUD): the class
         // lives in SpringBoardServices and is callable from our own process,
         // so the overlay does not need the SpringBoard EXC_GUARD hijack.
+        // A working SpringBoard channel is strictly better: the registration
+        // then happens inside SpringBoard, which is the only caller whose
+        // entitlement check passes. The in-process call below is kept only for
+        // the case where the channel is down.
+        if (!gOverlayDisableDirectHost &&
+            remote_call_has_local_state() && remote_call_current_success()) {
+            log_user("[ESPOverlay] SpringBoard channel is live — registering from inside SpringBoard\n");
+            goto remote_register;
+        }
         if (gOverlayDisableDirectHost) return 0;
         Class directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
         if (!directHostCls) {
@@ -566,6 +575,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             }
         }
         log_user("[ESPOverlay] direct host unavailable, falling back to remote call\n");
+    remote_register:;
         uint64_t trojan = remote_call_trojan_mem();
         if (trojan) {
             remote_writeStr(trojan, "SBSAccessibilityWindowHostingController");

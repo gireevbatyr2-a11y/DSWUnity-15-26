@@ -8,7 +8,6 @@
 extern "C" {
 #import "../kexploit/krw.h"
 
-extern "C" void cofi_extmod_log_watch(void);
 }
 
 #include <cmath>
@@ -521,7 +520,6 @@ void FeatureSyncPreferences(void) {
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
-    cofi_extmod_log_watch();
     FeatureSyncPreferences();
     if (!gPrefs.silentAim &&
         (gSilentStarted.load(std::memory_order_relaxed) ||

@@ -92,13 +92,6 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     // The game's anti-cheat enumerates processes by p_comm. Keep the UI
     // brand BlackSword but expose an innocuous kernel process name.
     kutils_set_proc_name(proc_self(), "nsftr");
-    // Counters must be clean before the first read/write of the session.
-    cofi_extmod_watch_task(_taskAddress);
-    if (cofi_extmod_zero_for_task(_taskAddress)) {
-        log_user("[extmod] FreeFire counters watched before first read\n");
-    }
-    uint64_t selfTask = task_self();
-    if (selfTask && selfTask != _taskAddress) cofi_extmod_zero_for_task(selfTask);
     log_user("[provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)\n");
     _ready = YES;
     return self;
@@ -449,23 +442,6 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
         src += chunkSize;
         currentAddr += chunkSize;
         remaining -= chunkSize;
-    }
-
-    // The target's extmod counters are only meaningful after a write cycle.
-    // Zero them immediately and then every 64 write calls; resolution is
-    // retried until RemoteCall has made our own counters discoverable.
-    static unsigned long long writeCalls = 0;
-    if (++writeCalls == 1 || (writeCalls % 64) == 0) {
-        if (cofi_extmod_zero_for_task(_taskAddress)) {
-            if (writeCalls == 1) {
-                printf("[DarkSwordMemoryProvider] extmod counters checked for task 0x%llx\n",
-                       _taskAddress);
-            }
-        }
-        uint64_t selfTask = task_self();
-        if (selfTask && selfTask != _taskAddress) {
-            cofi_extmod_zero_for_task(selfTask);
-        }
     }
 
     [_stateLock unlock];
