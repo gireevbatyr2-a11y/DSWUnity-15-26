@@ -1481,3 +1481,65 @@ is attempted on pre-17 and `remote_call_init_failure_description()` is logged,
 so the next device run names the failing hop.
 
 **Status:** OPEN. See `docs/OVERLAY_ROADMAP.md`.
+
+## BUG-076 — pose projection scored -FLT_MAX for every candidate (2026-12-08 11:38)
+
+**Manifest:** `chain-20261208-113839.log`:
+`[ESP] pose projection fov=0 hand=0 conj=0 layout=0 score=-34028234… (best=-34028234…)`
+— all 60 pose/FOV combinations rejected.
+
+**Root cause:** two defects in `BuildSyntheticPV`. (1) The game's aim quaternion
+is not unit length — the live value `(-0.073,0.749,0.082)` has length 0.757, and
+rotating the basis with it scaled the entire view matrix, so the w row had norm
+0.60 instead of 1.0 and `IsPerspectiveProjectionMatrix` rejected it. (2) The
+projection was OpenGL-style (`w = -z`, depth row `≈ -1`), while the engine's own
+composed matrix is DirectX-style (`w = +z`, depth row `≈ +1`); the validator's
+"depth vector and w vector are nearly equal" test only holds for the latter.
+
+**Fix:** normalise the quaternion; build the view basis column-major
+(`V[col*4+row]`); use `P[10]=far/(far-near)`, `P[14]=-far*near/(far-near)`,
+`P[11]=1`. Verified numerically outside the app: centre → (0.5,0.5),
+45° right → (1.0,0.5), 45° up → (0.5,0.0), `|depth| = |w| = 1.000`.
+
+**Status:** FIXED-UNVERIFIED (needs a device run).
+
+**Lesson:** validate the synthetic matrix against a known point before
+shipping it; the structural checks in `IsPerspectiveProjectionMatrix` are a
+proxy, not a proof.
+
+## BUG-077 — whole UI stutters and the app cannot be left while external is on (2026-12-08 11:38)
+
+**Manifest:** scrolling stutters, leaving BlackSword hangs, tab switching is
+fine.
+
+**Root cause:** `SilentAimDonorRun` ran `bursts = 32` synchronous kernel writes
+on the caller's thread (the main/UI thread), and the worker thread ran 64
+writes per 1 ms iteration with `QOS_CLASS_USER_INTERACTIVE`. The kernel R/W
+lock was held almost continuously, so every UIKit touch handler stalled while
+cheap ones (tab switch) still completed.
+
+**Fix:** one write per tick on the caller, one write per millisecond in the
+worker (utility QoS). Also removed the per-tick `[extmod]` kread+printf.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** any kernel R/W done per frame belongs on a throttled background
+thread; the UI thread must never loop over writes.
+
+## BUG-078 — the SpringBoard channel was OPEN and unused (2026-12-08 11:38)
+
+**Manifest:** `[ESP] Step 3 (pre-17): SpringBoard channel OPEN` immediately
+followed by `[ESPOverlay] registered context … directly via SpringBoardServices`
+and no overlay on screen.
+
+**Root cause:** `esp_draw_overlay_register_springboard` tried the in-process
+`SBSAccessibilityWindowHostingController` call first and returned success on
+the ObjC return value, so the working remote-call registration was never
+reached. SpringBoard silently drops the in-process registration (no hosting
+entitlement), which is why nothing was composited.
+
+**Fix:** when the channel is live, jump straight to the remote registration
+inside SpringBoard; the in-process call is now only a fallback.
+
+**Status:** FIXED-UNVERIFIED — this is the first time the overlay can actually
+be registered by a caller SpringBoard accepts.
