@@ -1458,3 +1458,26 @@ scoring.
 the projection. The log line now prints `layout=`.
 
 **Status:** FIXED-UNVERIFIED.
+
+## BUG-075 — the overlay is never composited over the game on pre-17 (2026-12-08 11:20)
+
+**Manifest:** `blacks_hud_child.log`:
+`overlay rc=0 ctx=136216187 scenes=0 state=2` while `frames` climb to 170 000+.
+The child renders, the context is valid, and nothing appears over Free Fire.
+`[ESPOverlay] registered context … directly via SpringBoardServices` is logged
+by the parent and has no effect.
+
+**Root cause:** `SBSAccessibilityWindowHostingController
+registerWindowWithContextID:atLevel:` is the AssistiveTouch host. SpringBoard
+validates the calling client before accepting a context and silently drops a
+registration from a TrollStore app that has no hosting entitlement. The call
+returns, the log line prints, nothing is composited. A background process's
+window is never composited either — backboard only walks the foreground app's
+layer tree, which is why the child draws into a void.
+
+**Fix:** none yet — the registration has to run *inside* SpringBoard, which is
+the SpringBoard remote call (lara path). fix43 stops hiding the failure: Step 3
+is attempted on pre-17 and `remote_call_init_failure_description()` is logged,
+so the next device run names the failing hop.
+
+**Status:** OPEN. See `docs/OVERLAY_ROADMAP.md`.
