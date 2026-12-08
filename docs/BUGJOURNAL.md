@@ -1266,3 +1266,78 @@ graph first; a rule implemented on a dead code path is theater. (2) Any loop
 that writes through kernel-rw needs an explicit sleep budget: the watchdog
 math (80% of one core over 60 s) leaves ~48 s of CPU per minute for
 everything else, and a zero-sleep writer alone can eat all of it.
+
+## BUG-061 — silent worked in one mode only: per-build aim-info slots (2026-12-08)
+
+**Manifest:** the user's device run of fix25: "прошлый сайлент не работал в
+других режимах кроме одного". The donor probed only the 4 candidate slots
+(0xDC8/0xDD0/0xE50/0xE58); BR resolves `LastAimingInfo` into one of the
+*pool-array* slots that depend on the game mode's registered instances.
+
+**Evidence:** the OB55 dump lists nine CGKJLKPMGDJ fields on Player
+(0x1CC, 0x1D4, 0x1DC, 0x1E4, 0x1EC, 0x1F4, 0xD40, 0xD48, 0xE58) — verified
+against `dump.cs` (Player class) plus `PlayerLastAimInfo/Alt` 0xE50/0xE58.
+A single hard-coded slot can never cover BR / ranked / Clash Squad.
+
+**Root cause:** the 4-candidate probe was ported from a donor that played one
+mode; our device run only fired in the mode whose pool slot coincided with a
+probed candidate.
+
+**Fix (fix26):** `SilentAimDonorRun` resolves the live slot each tick from all
+nine dump-verified slots + the 0xE50/0xE58 pair, scoring by `validPtr &&
+origin-0x4C is finite && inWorldRange && dir length 0.01..10` (hysteresis:
+the winner is kept while it still validates). Slot churn logged once per 5 s.
+
+**Status:** FIXED-UNVERIFIED (needs a device run in ≥2 modes).
+
+**Lesson:** per-mode/pool-dependent offsets are RESOLVED, never assumed: probe
+every dump-listed instance of the struct type each tick, score, and switch
+with hysteresis.
+
+## BUG-062 — CPUGUARD produced garbage CPU % on iOS 16.6 (2026-12-08)
+
+**Manifest:** expected `[CPUGUARD] cpu=…%`; the device log (fix25 build) had
+no sane percentage line — `THREAD_BASIC_INFO` on iOS returns unusable
+user/system micro fields (resi/user_time fields arrive as garbage on
+this platform), so the one-core-basis math produced ~0%.
+
+**Root cause:** computed `resi*100/interval` instead of using the
+platform's real CPU-time fields; the arithmetic never matched the 80%
+watchdog basis.
+
+**Fix (fix26):** use `pti.pti_total_user/system` (the thread CPU-time
+accumulators that ARE populated on iOS), `cpu% = 100*Σdt/(wall dt*1 core)`.
+
+**Status:** FIXED-UNVERIFIED.
+
+**Lesson:** verify every CPU/energy accounting struct against the platform
+that runs it — desktop xnu fields are not populated the same way on device.
+
+## BUG-063 — skeleton drew one limb; lines wandered and followed the device rotation (2026-12-08)
+
+**Manifest:** the user's device run: "у некоторых скелетон отрисовывается
+только нога то ли рука; линии рисуются в другом месте и тянутся с поворотом
+экрана".
+
+**Root cause (three independent defects):**
+1. the per-track UMA bone cache was keyed only by pawn and never invalidated
+   on the collect frame the bones were resolved in, so stale transform
+   pointers fed valid[] false → one-limb skeletons;
+2. the last collected frame's projection matrix was reused for the NEXT
+   frame's world→screen transform → lines drawn one frame behind the camera;
+3. the overlay canvas angle was applied only at creation — no device-drift
+   re-check, so after a mid-game rotation the canvas rotated with the device
+   while the projection stayed in the old orientation (lines "stretch with
+   rotation").
+
+**Fix (fix26):** bone cache entries store the collect frame and are
+re-resolved after 3 frames or when the pawn's avatar transform changes;
+projection uses the same frame the bones were collected in; the overlay
+re-checks device orientation drift once per second in the main-thread render
+path.
+
+**Status:** FIXED-UNVERIFIED (device run pending).
+
+**Lesson:** any per-frame external rendering must bind (bones, projection,
+orientation) to the SAME frame token — cross-frame reuse of any of the three
+produces exactly this class of glitch.
