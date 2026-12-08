@@ -1352,3 +1352,33 @@ Anti-detect state (full surface in `dump/ob55-20261207`
 statistics now rolled and rate-budgeted; the remaining walls are (a) the
 CPUGUARD device verification and (b) the clean-client control protocol run
 (BUG-056/057) — server-side enforcement cannot be addressed from the client.
+
+## 31. 2026-12-08 — fix26: silent multi-mode resolver + sanity + skeleton/rotation
+
+User report on the fix25 device run: silent worked in only one game mode, the
+skeleton drew single limbs for some players, and lines drifted with screen
+rotation. Root causes and fixes:
+
+1. **Aim-info slots are mode-dependent.** The OB55 dump lists nine
+   `CGKJLKPMGDJ` (aim-info) fields on Player (0xA0..0xE58 verified against
+   dump.cs line 337828+). The old code probed only the 0xE50/0xE58 pair —
+   ranked/Clash Squad use different slots. `SilentAimDonorRun` now probes all
+   nine slots (dump-verified offsets in `GameOffsets.h::PlayerAimInfoSlots`)
+   with hysteresis: the first live slot is pinned for 3 s before re-probing.
+2. **Donor skeleton reads were validated but the LOD/cull gates used stale
+   per-track pointers.** `UMASkeleton::ReadPositions` now records the frame
+   the transform-node pointers were resolved at and re-resolves them when the
+   pawn's avatar is rebuilt (fix26), and the collector's distance gate matches
+   the drawing LOD.
+3. **Overlay rotation drift.** The canvas angle was applied once at
+   orientation change; device sensors re-map orientation without a UIKit
+   event (FaceUp/flat, sensor flip). `esp_draw_overlay_check_orientation_drift`
+   (1 Hz, main-thread render path) re-applies the angle from the physical
+   device orientation (fix26b: plain-ObjC statics, no C++ atoms in the
+   overlay — the C++ version broke the plain-ObjC build).
+4. **CpuGuard symbols are extern "C"** (declared in the header) so the plain
+   `.m` callers link.
+
+**Status:** merged (e05824c), device run pending a CI build — blocked by
+GitHub Actions macOS-minute exhaustion (all runs cancel instantly with zero
+steps; user must check Settings → Billing → Actions minutes on the account).
