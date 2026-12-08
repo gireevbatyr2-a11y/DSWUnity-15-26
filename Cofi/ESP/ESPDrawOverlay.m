@@ -563,12 +563,24 @@ int esp_draw_overlay_initialize_in_session(void) {
             if (sbServices) directHostCls = objc_getClass("SBSAccessibilityWindowHostingController");
         }
         if (directHostCls) {
-            id hostInst = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("alloc")), sel_registerName("init"));
+            // SpringBoard's hosting controller keeps its XPC connection in
+            // +sharedInstance; an alloc/init instance has no connection and its
+            // registerWindowWithContextID:atLevel: is silently dropped.
+            id hostInst = nil;
+            if ([directHostCls respondsToSelector:sel_registerName("sharedInstance")]) {
+                hostInst = ((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("sharedInstance"));
+            }
+            if (!hostInst) {
+                hostInst = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(directHostCls, sel_registerName("alloc")), sel_registerName("init"));
+            }
             if (hostInst) {
                 ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(
                     hostInst, sel_registerName("registerWindowWithContextID:atLevel:"),
                     contextId, (double)esp_overlay_host_level());
-                log_user("[ESPOverlay] registered context %u directly via SpringBoardServices\n", contextId);
+                log_user("[ESPOverlay] registered context %u at level %.0f via %s (cls=%p inst=%p)\n",
+                         contextId, (double)esp_overlay_host_level(),
+                         hostInst ? "hosting controller" : "none",
+                         (void *)directHostCls, (void *)hostInst);
                 gOverlayContextId = contextId;
                 gDrawState = ESPDrawOverlayStateRunning;
                 return 0;

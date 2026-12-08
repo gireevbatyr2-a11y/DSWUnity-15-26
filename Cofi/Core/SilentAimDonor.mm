@@ -32,14 +32,6 @@ static constexpr uint64_t kGraceMs        = 60;
 static constexpr uint64_t kFireWindowMs   = 200;
 static constexpr uint64_t kPreFireBoostMs = 60;
 static constexpr uint64_t kLosGraceMs     = 350;
-// The server scores shots fired against hits and headshots (proto
-// wpShootInfo.shoot_cnt / DetailStats.hit_count+headshots). A 100% accuracy
-// and a 90% headshot rate are the two statistics no human produces, and they
-// are the only thing a data-only exploit cannot hide. Each shot therefore
-// rolls once: some are left uncorrected, and most corrected ones aim at the
-// body instead of the head.
-static constexpr int kShotCorrectPercent  = 90;
-static constexpr int kShotHeadPercent     = 65;
 static constexpr uint64_t kHeartbeatMs    = 200;
 static constexpr int      kFireRateSamples = 8;
 static constexpr float    kHeadCenterOffset = 0.03f;
@@ -74,9 +66,6 @@ static inline float Length3(const Vector3& v) {
 
 static std::mutex g_lock;
 static std::atomic<bool> g_hasData{false};
-// Set for the whole duration of one trigger pull when that shot is left
-// uncorrected, so the server sees a normal miss instead of a perfect hit.
-static std::atomic<bool> g_shotSuppressed{false};
 static std::atomic<bool> g_started{false};
 static std::atomic<uint64_t> g_lastActivityMs{0};
 static std::atomic<uint64_t> g_matchGen{0};
@@ -140,14 +129,6 @@ static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
     out = v;
     return true;
 }
-static inline uint32_t ShotRoll() {
-    static std::atomic<uint32_t> sState{0x9E3779B9u};
-    uint32_t x = sState.load(std::memory_order_relaxed);
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    sState.store(x, std::memory_order_relaxed);
-    return x % 100u;
-}
-
 static inline bool IsLocalFiring(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
@@ -477,20 +458,14 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
-        if (g_shotSuppressed.load(std::memory_order_relaxed)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            continue;
-        }
         if (fireWindow) {
-            // One write per millisecond is enough for the game's own fire tick.
-            // The old 64-write burst held the kernel lock long enough to starve
-            // the main thread and make the whole UI stutter.
-            refresh();
-            Vector3 cur;
-            extrapolate(cur);
-            if (validPtr(snap.localPawn) && validVec(cur))
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) refresh();
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
         } else {
             Vector3 cur;
             extrapolate(cur);
@@ -519,18 +494,6 @@ void SilentAimDonorReset(void) {
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match) {
     using namespace donor_silent;
-    bool rawFiring = IsLocalFiring(localPawn);
-    static std::atomic<bool> sWasFiring{false};
-    static std::atomic<bool> sShotHead{true};
-    if (rawFiring && !sWasFiring.exchange(true, std::memory_order_acq_rel)) {
-        g_shotSuppressed.store(ShotRoll() >= (uint32_t)kShotCorrectPercent,
-                               std::memory_order_relaxed);
-        sShotHead.store(ShotRoll() < (uint32_t)kShotHeadPercent,
-                        std::memory_order_relaxed);
-    } else if (!rawFiring) {
-        sWasFiring.store(false, std::memory_order_relaxed);
-    }
-    const int shotPosMode = sShotHead.load(std::memory_order_relaxed) ? posMode : 1;
     g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
@@ -551,7 +514,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         targetOk = false;
     Vector3 rawBone{};
     if (targetOk) {
-        rawBone = ResolveAimBone(target, shotPosMode);
+        rawBone = ResolveAimBone(target, posMode);
         if (!validVec(rawBone) || !looksLikeWorldPos(rawBone)) targetOk = false;
     }
     static std::atomic<uint64_t> s_lastVisibleMs{0};
@@ -608,6 +571,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     g_lastActivityMs.store(nowMs, std::memory_order_release);
     g_hasData.store(true, std::memory_order_release);
+    bool rawFiring = IsLocalFiring(localPawn);
     bool preFiring = IsPreparingAttack(localPawn);
     bool firingNow = firing || rawFiring || preFiring;
     uint64_t windowMs = FireWindowEstimate(rawFiring);
@@ -619,10 +583,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = 1;
+    const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
-            Vector3 liveBone = ResolveAimBone(target, shotPosMode);
+            Vector3 liveBone = ResolveAimBone(target, posMode);
             if (validVec(liveBone) && looksLikeWorldPos(liveBone)) {
                 Vector3 liveVel{};
                 if (!GetWorldVelocity(target, liveVel)) liveVel = vel;
