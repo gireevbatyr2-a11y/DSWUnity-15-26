@@ -603,3 +603,11 @@ What Xcode did implicitly and the Linux build must do by hand, in one place:
 Audit method that found all of the above: diff the fat slice subtypes, the
 `LC_LOAD_DYLIB` lists and the `Info.plist` key sets of a Linux IPA against the
 last good macOS IPA. They must match exactly.
+
+## Builds: download the .ipa from Releases, not from artifacts
+
+Any GitHub Actions artifact download is wrapped in a zip. `linux-build.yml`
+therefore publishes each successful build as a **release asset**
+(`gh release create build-<UTC timestamp> <ipa> --latest`), and the artifact now
+carries only the `.ipa` (no `uuids.txt`). Users download the `.ipa` directly:
+`https://github.com/<owner>/<repo>/releases/latest/download/<name>.ipa`.

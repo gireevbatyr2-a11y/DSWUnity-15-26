@@ -1329,6 +1329,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix33 — `releases/BlackSword-2026-12-08-fix33.ipa` (CI run 48174420908) | arm64 `596EEC27-20CD-3A9D-9F06-08B0454443EE` / arm64e `8508FEB1-AC65-3E99-BD59-E318E83B063E` — **current**: XPC goes to the real libxpc (the Foundation shim aborted inside xpc_dictionary_apply), libc++/libc++abi are linked and every symbol resolves at link time, so the dependency list matches the macOS IPA |
 | fix34 — `releases/BlackSword-2026-12-09-fix34.ipa` (CI run 48180075661) | arm64 `0849AF1D-0385-3685-B68C-E0B23D9AFF1E` / arm64e `58670878-7152-3B4A-BC30-782C664E1A45` — **current**: clean line, no HUD child; pre-17 overlay hosted in-process (SBSAccessibilityWindowHostingController.sharedInstance + window-hosting entitlements), EXC_GUARD hijack never runs on 15/16; invalid snapshot logs its failing hop |
 | fix35 — `releases/BlackSword-2026-12-09-fix35.ipa` (CI run 48181456219) | arm64 `901356C4-BD3B-3BAA-90D5-6F673361F5B6` / arm64e `805C3EFA-9A52-365A-9F72-2CFB6860BD9B` — **current**: fix34 + `alloc`/`init` fallback when `+sharedInstance` is nil on 16.6 (BUG-095) |
+| fix36 — release asset `build-20261208-2305` / `BlackSword-2026-12-08-82c7596.ipa` (CI run 48183015311) | arm64 `477A9DC0-510C-30E7-8626-3CDA8536039A` / arm64e `744E13B8-CB59-375B-8DE8-85B148ABD7E8` — **current**: fix35 + the FOV ring draws while the roster is unavailable (BUG-096); CI publishes the .ipa as a release asset so it downloads unpacked |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
