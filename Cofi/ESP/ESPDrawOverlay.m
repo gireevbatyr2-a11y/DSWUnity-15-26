@@ -4,6 +4,8 @@
 #import "../TaskRop/RemoteCall.h"
 #import "../LogTextView.h"
 
+#include <atomic>
+
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
@@ -285,11 +287,34 @@ static void esp_draw_overlay_update_orientation(void) {
             gLockedLandscapeAngle = angle;
             gHasLockedLandscapeAngle = YES;
         }
-    } else {
+    } else if (devOrient == UIDeviceOrientationLandscapeLeft ||
+               devOrient == UIDeviceOrientationLandscapeRight ||
+               devOrient == UIDeviceOrientationPortraitUpsideDown) {
+        // fix26: the device's physical orientation is the only trustworthy
+        // source here. The interface-orientation override reads the APP's
+        // FBSOrientationObserver, which freezes at the last foreground value
+        // once BlackSword is backgrounded; overriding a good device angle
+        // with that stale value flips the canvas 180 degrees against the
+        // game (BUG-064: boxes/lines drawn displaced and stretched during
+        // rotation). The game is landscape-locked, so only a physical
+        // landscape reading is allowed to change the angle.
         angle = esp_draw_overlay_angle_for_device_orientation(devOrient, currentAngle);
-        angle = esp_draw_overlay_angle_for_interface_orientation(interfaceOrient, angle);
         gLockedLandscapeAngle = angle;
         gHasLockedLandscapeAngle = YES;
+    } else {
+        // Portrait / portrait-upside-down: the landscape-locked game keeps
+        // its interface, so keep the last landscape lock instead of trusting
+        // the stale app interface orientation.
+        if (!gHasLockedLandscapeAngle) {
+            angle = esp_draw_overlay_angle_for_interface_orientation(interfaceOrient, currentAngle);
+            if (fabs(angle) < 0.01 && fabs(fabs(angle) - M_PI) > 0.01) {
+                angle = -M_PI_2;
+            }
+            gLockedLandscapeAngle = angle;
+            gHasLockedLandscapeAngle = YES;
+        } else {
+            angle = gLockedLandscapeAngle;
+        }
     }
 
     CGRect screenBounds = [UIScreen mainScreen].bounds;
@@ -320,11 +345,47 @@ static void esp_draw_overlay_update_orientation(void) {
 
 static void esp_draw_overlay_schedule_orientation_update(void) {
     uint64_t generation = ++gOrientationUpdateGeneration;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+    // fix26: the old 1.2 s debounce left the canvas in the previous
+    // orientation long enough for the projected lines to visibly stretch
+    // across every rotation frame (BUG-061 device report).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         if (generation == gOrientationUpdateGeneration) {
             esp_draw_overlay_update_orientation();
         }
+    });
+}
+
+// fix26: per-packet drift check. The device-orientation notification is
+// missed whenever the app is briefly suspended, and a SpringBoard-hosted
+// context may then keep the stale canvas rotation for a whole rotation
+// gesture. Once per second this compares the applied canvas angle against
+// the physical device orientation and re-applies it on drift.
+static void esp_draw_overlay_check_orientation_drift(void) {
+    static std::atomic<uint64_t> sLastCheckMs{0};
+    uint64_t now = (uint64_t)([[NSProcessInfo processInfo]
+        systemUptime] * 1000.0);
+    uint64_t last = sLastCheckMs.load(std::memory_order_relaxed);
+    if (now - last < 1000 ||
+        !sLastCheckMs.compare_exchange_strong(last, now,
+            std::memory_order_relaxed)) {
+        return;
+    }
+    UIDeviceOrientation devOrient = [UIDevice currentDevice].orientation;
+    if (esp_draw_overlay_device_is_flat(devOrient)) return;
+    CGFloat expected = esp_draw_overlay_angle_for_device_orientation(
+        devOrient, 0.0f);
+    NSInteger interfaceOrient = esp_draw_overlay_active_interface_orientation();
+    CGFloat interfaceAngle = esp_draw_overlay_angle_for_interface_orientation(
+        interfaceOrient, expected);
+    expected = interfaceAngle;
+    CGFloat applied = atan2(gOverlayController.view.transform.b,
+                            gOverlayController.view.transform.a);
+    CGFloat delta = fabs(applied - expected);
+    if (delta > M_PI) delta = (CGFloat)fabs(delta - 2.0 * M_PI);
+    if (delta < 0.05) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        esp_draw_overlay_update_orientation();
     });
 }
 
@@ -1074,6 +1135,7 @@ void esp_draw_overlay_update_packet(const ESPDrawPacket *packet) {
         packet = &empty;
     }
 
+    esp_draw_overlay_check_orientation_drift();
     if ([NSThread isMainThread]) {
         esp_draw_overlay_render_packet_internal(packet);
     } else {

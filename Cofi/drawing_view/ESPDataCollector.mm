@@ -784,10 +784,23 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             dist < kEspSkeletonLodDistance) {
             std::array<Vector3, UMAExternal::kUmaBoneCount> world{};
             std::array<bool, UMAExternal::kUmaBoneCount> valid{};
-            if (UMAExternal::ReadPositions(pawn, &world, &valid)) {
+            if (UMAExternal::ReadPositions(pawn, &world, &valid,
+                                           _frameIndex, kBoneRefreshFrames)) {
+                // fix26: a bone whose position is physically detached from the
+                // body comes from a recycled transform pointer — the finite
+                // check inside ReadPositions cannot catch it. Root distance is
+                // capped at kMaxBodyRootExtentMeters + one arm span; anything
+                // farther is a stale pointer, not a pose.
+                const float maxBoneReach = kMaxBodyRootExtentMeters * 2.0f;
                 uint8_t mask[UMAExternal::kUmaBoneCount] = {};
                 for (int i = 0; i < UMAExternal::kUmaBoneCount; i++) {
-                    mask[i] = valid[i] ? 1 : 0;
+                    if (!valid[i]) continue;
+                    Vector3 rel = world[i] - root;
+                    if (Vector3::Magnitude(rel) > maxBoneReach) {
+                        valid[i] = false;
+                        continue;
+                    }
+                    mask[i] = 1;
                 }
                 pData.umaBoneData = [NSData dataWithBytes:world.data()
                                                    length:sizeof(world)];

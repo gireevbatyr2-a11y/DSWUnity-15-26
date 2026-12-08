@@ -229,7 +229,9 @@ static void DSAttachPulse(UIView *view) {
     });
 }
 
-#pragma mark - Tick-rate helper
+#import "Core/CpuGuard.h"
+
+#pragma mark - Tick-rate helper#pragma mark - Tick-rate helper
 
 // Reads the current ESP tick rate (Hz) from NSUserDefaults, clamps into
 // [1, 30], and defaults to 30 when the key was never written.
@@ -243,7 +245,12 @@ static void DSAttachPulse(UIView *view) {
 
 - (void)applyRosterTickRateIfRunning {
     if (!_workerTimer) return;
+    // fix26: the ESP tick is the heaviest loop in the app. While the CPU
+    // guard reports watchdog-dangerous usage (BUG-060's kill happened
+    // exactly on this loop), the effective rate halves so the total CPU
+    // drops before the 60 s window closes.
     int hz = [self currentESPTickHz];
+    if (FeatureCpuThrottled()) hz = MAX(1, hz / 2);
     uint64_t intervalNs = (uint64_t)(NSEC_PER_SEC / (uint64_t)hz);
     uint64_t leewayNs   = intervalNs / 20;
     dispatch_source_set_timer(_workerTimer, dispatch_time(DISPATCH_TIME_NOW, 0),
@@ -590,6 +597,17 @@ static void DSAttachPulse(UIView *view) {
 
     if ([provider diagnosticIsDegraded]) {
         _readBackoffTicks = MIN(2, (int)[provider diagnosticConsecutiveOperationalFailureCount]);
+    }
+    // fix26: follow the CPU guard's throttle flag live — re-apply the tick
+    // rate whenever the guard flips, so the loop sheds load mid-run and
+    // recovers as soon as usage falls back under budget.
+    {
+        static BOOL sThrottleApplied = NO;
+        BOOL th = FeatureCpuThrottled();
+        if (th != sThrottleApplied) {
+            sThrottleApplied = th;
+            [self applyRosterTickRateIfRunning];
+        }
     }
 
     if (packetOk) {

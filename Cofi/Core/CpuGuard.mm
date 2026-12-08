@@ -29,7 +29,7 @@ static uint64_t TotalThreadCpuMs(void) {
         return 0;
     uint64_t totalMs = 0;
     for (mach_msg_type_number_t i = 0; i < count; i++) {
-        thread_basic_info_data_t info;
+        thread_basic_info_data_t info = {};
         mach_msg_type_number_t ic = THREAD_BASIC_INFO_COUNT;
         if (thread_info(threads[i], THREAD_BASIC_INFO,
                         (thread_info_t)&info, &ic) == KERN_SUCCESS) {
@@ -53,9 +53,16 @@ static void CpuGuardThread(void) {
         if (!busy) continue;
         uint64_t prev = g_lastBusyMs.exchange(busy, std::memory_order_relaxed);
         if (!prev) continue;
+        // BUG-061: threads that die between samples take their accumulated
+        // CPU with them, so the total can DROP. busy - prev then underflows
+        // to ~2^64 and the log printed cpu=368934881474190976%. Treat a
+        // regression as a baseline reset and ignore absurd samples instead
+        // of tripping the throttle on them.
+        if (busy < prev) continue;
         // One-core basis: 100% == one full core-second per second, matching
         // the watchdog's "80% cpu over 60 seconds" accounting (BUG-060).
         double pct = (double)(busy - prev) / 5000.0 * 100.0;
+        if (pct < 0.0 || pct > 400.0) continue;
         g_cpuPct.store(pct, std::memory_order_relaxed);
         bool th = pct > 65.0;
         bool was = g_throttle.exchange(th, std::memory_order_relaxed);

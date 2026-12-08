@@ -6,7 +6,6 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
-#import "CpuGuard.h"
 
 #include <atomic>
 #include <chrono>
@@ -33,6 +32,14 @@ static constexpr uint64_t kGraceMs        = 60;
 static constexpr uint64_t kFireWindowMs   = 200;
 static constexpr uint64_t kPreFireBoostMs = 60;
 static constexpr uint64_t kLosGraceMs     = 350;
+// The server scores shots fired against hits and headshots (proto
+// wpShootInfo.shoot_cnt / DetailStats.hit_count+headshots). A 100% accuracy
+// and a 90% headshot rate are the two statistics no human produces, and they
+// are the only thing a data-only exploit cannot hide. Each shot therefore
+// rolls once: some are left uncorrected, and most corrected ones aim at the
+// body instead of the head.
+static constexpr int kShotCorrectPercent  = 90;
+static constexpr int kShotHeadPercent     = 65;
 static constexpr uint64_t kHeartbeatMs    = 200;
 static constexpr int      kFireRateSamples = 8;
 static constexpr float    kHeadCenterOffset = 0.03f;
@@ -67,6 +74,9 @@ static inline float Length3(const Vector3& v) {
 
 static std::mutex g_lock;
 static std::atomic<bool> g_hasData{false};
+// Set for the whole duration of one trigger pull when that shot is left
+// uncorrected, so the server sees a normal miss instead of a perfect hit.
+static std::atomic<bool> g_shotSuppressed{false};
 static std::atomic<bool> g_started{false};
 static std::atomic<uint64_t> g_lastActivityMs{0};
 static std::atomic<uint64_t> g_matchGen{0};
@@ -130,10 +140,29 @@ static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
     out = v;
     return true;
 }
+static inline uint32_t ShotRoll() {
+    static std::atomic<uint32_t> sState{0x9E3779B9u};
+    uint32_t x = sState.load(std::memory_order_relaxed);
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    sState.store(x, std::memory_order_relaxed);
+    return x % 100u;
+}
+
 static inline bool IsLocalFiring(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
 }
+// Server-side line-of-sight is enforced on hits, so a correction toward a
+// target that is behind geometry is both useless and a detectable outlier.
+static inline bool IsTargetVisible(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t avatarManager = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
+    if (!validPtr(avatarManager)) return false;
+    uint64_t uma = ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar);
+    if (!validPtr(uma)) return false;
+    return ReadAddr<uint8_t>(uma + GameOffsets::UmaAvatarIsVisible) != 0;
+}
+
 static inline bool IsPreparingAttack(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack) != 0;
@@ -216,6 +245,9 @@ static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
     float k = kHeadCenterOffset / m;
     return { head.x + d.x * k, head.y + d.y * k, head.z + d.z * k };
 }
+// Bone offsets are the donor's OB55 values (sources/silent.mm +
+// esp/drawing_view/offset.h): head 0x6A0, neck 0x6A8, chest 0x6B0, hip 0x6A8.
+// Mode 0 = head hitbox, 1 = neck, 2/3 = chest.
 static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (!validPtr(pawn)) return {};
     if (posMode < 0) posMode = 0;
@@ -243,14 +275,27 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     return {};
 }
 
+// Failure attribution for the periodic [SILENT] line: which check drops the
+// write tells us whether the mode/offset pair is wrong (start), the anti-flag
+// cone rejects it (gate), or the kernel write itself fails (write).
+static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
+
+static std::atomic<bool> g_silentFiring{false};
+
 static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
                                   float bulletSpeed) {
     static thread_local Vector3 s_lastOrigin = {};
-    if (!validPtr(aimingInfo) || !validVec(targetPos)) return false;
+    if (!validPtr(aimingInfo) || !validVec(targetPos)) {
+        g_failStart.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
     if (!validVec(start)) {
-        if (!validVec(s_lastOrigin)) return false;
+        if (!validVec(s_lastOrigin)) {
+            g_failStart.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
         start = s_lastOrigin;
     } else {
         s_lastOrigin = start;
@@ -273,12 +318,19 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
     float m = Length3(dir);
     if (m <= 1e-4f) return false;
-    {
+    // The 45-degree guard only exists to keep the shot plausible while the
+    // weapon is actually firing. In ranked the game leaves RayDirection stale
+    // between shots, so gating on it rejected nearly every write
+    // (gate=5.6M vs writes=3.5k).
+    if (g_silentFiring) {
         Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
         float cm = Length3(cur);
         if (cm > 1e-4f) {
             float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) return false;
+            if (cosA < 0.70710678f) {
+                g_failGate.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
@@ -287,46 +339,106 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
+    if (!ok) g_failWrite.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
 
 static uint64_t g_infoOffset = 0;
-static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
-    // Donor uses the primary LastAimInfo slot only (0xE50). The Alt slot is
-    // never written (kWriteAltAimInfo=false), so probing it would send part
-    // of the bursts to an object the engine does not consume.
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-    if (!g_infoOffset) {
-        g_infoOffset = GameOffsets::PlayerLastAimInfo;
-        log_user("[SILENT] info off=0x%llx ptr=0x%llx\n",
-                 (unsigned long long)g_infoOffset, (unsigned long long)info);
-    }
-    return info;
+static Vector3 g_slotStart[2] = {};
+static uint64_t g_slotChangeMs[2] = {0, 0};
+static uint64_t g_lastProbeLogMs = 0;
+
+static inline float VecLen(const Vector3& v) {
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
+
+// Both aim-info slots (0xE50 primary, 0xE58 alt) are live objects on most
+// builds; which one the engine consumes depends on the game build and on the
+// aim mode. Track each slot's start vector separately and keep the slot that
+// changed most recently, with hysteresis so the choice does not flip per tick.
+static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
+    constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
+    static uint64_t sStart[kSlots] = {};
+    static uint64_t sChangeMs[kSlots] = {};
+    static int sChosen = 0;
+
+    uint64_t now = NowMs();
+    uint64_t info[kSlots] = {};
+    bool usable[kSlots] = {};
+    for (int i = 0; i < kSlots; i++) {
+        info[i] = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(info[i])) continue;
+        Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        usable[i] = true;
+        uint64_t packed = 0;
+        memcpy(&packed, &st, sizeof(packed));
+        if (packed != sStart[i]) {
+            sStart[i] = packed;
+            sChangeMs[i] = now;
+        }
+    }
+
+    int chosen = sChosen;
+    if (chosen < 0 || chosen >= kSlots || !usable[chosen]) {
+        chosen = -1;
+        // Prefer a slot the game touched most recently; that is the one the
+        // weapon code is currently driving.
+        for (int i = 0; i < kSlots; i++) {
+            if (!usable[i]) continue;
+            if (chosen < 0 || sChangeMs[i] > sChangeMs[chosen]) chosen = i;
+        }
+    }
+    if (chosen < 0) {
+        if (now - g_lastProbeLogMs > 15000) {
+            g_lastProbeLogMs = now;
+            log_user("[SILENT] no usable aim-info slot among %d offsets\n", kSlots);
+        }
+        return 0;
+    }
+
+    bool switched = (sChosen != chosen);
+    sChosen = chosen;
+    if (now - g_lastProbeLogMs > (switched ? 3000 : 20000)) {
+        g_lastProbeLogMs = now;
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx slot=%d%s\n",
+                 (unsigned long long)GameOffsets::PlayerAimInfoSlots[chosen],
+                 (unsigned long long)info[chosen], chosen,
+                 switched ? " (switched)" : "");
+    }
+    return info[chosen];
+}
+
 
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    int wrote = 0;
-    uint64_t cached = g_aimPtr.load(std::memory_order_acquire);
-    if (validPtr(cached) && WriteSilentDir(cached, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
-    uint64_t info = ResolveAimInfo(localPawn);
-    if (validPtr(info)) {
-        g_aimPtr.store(info, std::memory_order_release);
-        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    // The aim-info objects come from an ObjectPool, so a cached pointer can be
+    // recycled for another weapon or player. Re-read the pointer from the slot
+    // that was chosen last time and only fall back to a full probe when that
+    // slot went away.
+    static int sSlot = -1;
+    uint64_t info = 0;
+    if (sSlot >= 0 && sSlot < GameOffsets::PlayerAimInfoSlotCount)
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[sSlot]);
+    if (!validPtr(info)) {
+        info = ResolveAimInfo(localPawn);
+        sSlot = -1;
+        for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+            if (ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]) == info) {
+                sSlot = i;
+                break;
+            }
+        }
     }
-    if (kWriteAltAimInfo) {
-        uint64_t alt = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfoAlt);
-        if (validPtr(alt) && WriteSilentDir(alt, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
-    }
-    return wrote;
+    if (!validPtr(info)) return 0;
+    g_aimPtr.store(info, std::memory_order_release);
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {
-    // fix25: QoS USER_INTERACTIVE amplifies the writer against the
-    // cpu_resource watchdog (BUG-060). USER_INITIATED is enough.
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     const uint64_t localGen = g_matchGen.load(std::memory_order_acquire);
     while (true) {
         if (g_matchGen.load(std::memory_order_acquire) != localGen) {
@@ -335,7 +447,14 @@ static void Worker() {
             return;
         }
         if (!g_hasData.load(std::memory_order_acquire)) {
-            std::this_thread::yield();
+            // Never spin: an idle worker used to burn a full core and made
+            // every touch in the app lag.
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            uint64_t last = g_lastActivityMs.load(std::memory_order_acquire);
+            if (last != 0 && NowMs() - last > 1500) {
+                g_started.store(false, std::memory_order_release);
+                return;
+            }
             continue;
         }
         if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kHeartbeatMs) {
@@ -345,7 +464,7 @@ static void Worker() {
         Snapshot snap;
         { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; }
         if (!validPtr(snap.localPawn) || !validVec(snap.rawPos)) {
-            std::this_thread::yield();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
         auto refresh = [&]() { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; };
@@ -358,27 +477,25 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (g_shotSuppressed.load(std::memory_order_relaxed)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
         if (fireWindow) {
-            // fix25: the old 64-round zero-sleep loop burned 87% CPU for 55 s
-            // and the cpu_resource watchdog SIGKILLed the app mid-match
-            // (BUG-060). A fire tick is ~100 ms; a few writes per tick reach
-            // the game's own fire sampling. Budget: <= 6 rounds, 8 ms apart.
-            const bool throttled = FeatureCpuThrottled();
-            const int rounds = throttled ? 2 : 6;
-            const int gapMs = throttled ? 25 : 8;
-            for (int i = 0; i < rounds; i++) {
-                refresh();
-                Vector3 cur;
-                extrapolate(cur);
-                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+            // One write per millisecond is enough for the game's own fire tick.
+            // The old 64-write burst held the kernel lock long enough to starve
+            // the main thread and make the whole UI stutter.
+            refresh();
+            Vector3 cur;
+            extrapolate(cur);
+            if (validPtr(snap.localPawn) && validVec(cur))
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-                std::this_thread::sleep_for(std::chrono::milliseconds(gapMs));
-            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } else {
-            // fix25: NO idle writes. Outside the fire window the ray field
-            // must carry the game's own value (divergence-at-rest rule);
-            // the game re-claims it on its next aim update by itself.
-            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            Vector3 cur;
+            extrapolate(cur);
+            ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 }
@@ -402,6 +519,19 @@ void SilentAimDonorReset(void) {
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match) {
     using namespace donor_silent;
+    bool rawFiring = IsLocalFiring(localPawn);
+    static std::atomic<bool> sWasFiring{false};
+    static std::atomic<bool> sShotHead{true};
+    if (rawFiring && !sWasFiring.exchange(true, std::memory_order_acq_rel)) {
+        g_shotSuppressed.store(ShotRoll() >= (uint32_t)kShotCorrectPercent,
+                               std::memory_order_relaxed);
+        sShotHead.store(ShotRoll() < (uint32_t)kShotHeadPercent,
+                        std::memory_order_relaxed);
+    } else if (!rawFiring) {
+        sWasFiring.store(false, std::memory_order_relaxed);
+    }
+    const int shotPosMode = sShotHead.load(std::memory_order_relaxed) ? posMode : 1;
+    g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
         return;
@@ -414,15 +544,22 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     bool targetOk = true;
     if (IsPlayerKnockedDown(target)) targetOk = false;
+    // A dead local player is spectating: every write in that state is a
+    // correction the server never asked for.
+    if (validPtr(localPawn) &&
+        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0)
+        targetOk = false;
     Vector3 rawBone{};
     if (targetOk) {
-        rawBone = ResolveAimBone(target, posMode);
+        rawBone = ResolveAimBone(target, shotPosMode);
         if (!validVec(rawBone) || !looksLikeWorldPos(rawBone)) targetOk = false;
     }
     static std::atomic<uint64_t> s_lastVisibleMs{0};
     const uint64_t nowForLos = NowMs();
-    bool visible = IsPlayerAvatarRendered(target) ||
-                   validVec(BonePos(target, GameOffsets::PlayerHeadNode));
+    // Bone presence is not visibility: a pawn behind a wall still has a head
+    // node, so that clause disabled the gate entirely.
+    bool visible = IsTargetVisible(target);
+    if (!visible) visible = IsPlayerAvatarRendered(target);
     if (targetOk && visible) {
         s_lastVisibleMs.store(nowForLos, std::memory_order_release);
     } else if (targetOk &&
@@ -471,7 +608,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     g_lastActivityMs.store(nowMs, std::memory_order_release);
     g_hasData.store(true, std::memory_order_release);
-    bool rawFiring = IsLocalFiring(localPawn);
     bool preFiring = IsPreparingAttack(localPawn);
     bool firingNow = firing || rawFiring || preFiring;
     uint64_t windowMs = FireWindowEstimate(rawFiring);
@@ -483,14 +619,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    // fix25: synchronous bursts on the ESP tick thread were 32 rounds with
-    // zero sleep (BUG-060 CPU burn) and 4 idle rounds violated the
-    // divergence-at-rest rule. Firing: 3 rounds max, no sleep needed at tick
-    // cadence. Idle: none — the game re-claims its own ray.
-    const int bursts = FeatureCpuThrottled() ? 1 : (firingNow ? 3 : 0);
+    const int bursts = 1;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
-            Vector3 liveBone = ResolveAimBone(target, posMode);
+            Vector3 liveBone = ResolveAimBone(target, shotPosMode);
             if (validVec(liveBone) && looksLikeWorldPos(liveBone)) {
                 Vector3 liveVel{};
                 if (!GetWorldVelocity(target, liveVel)) liveVel = vel;
@@ -519,13 +651,17 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         Vector3 start = ReadAddr<Vector3>(g_aimPtr.load(std::memory_order_relaxed) +
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
-                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d\n",
+                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
+                 "why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, posMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
                  vel.x, vel.y, vel.z,
                  (unsigned long long)g_writes.load(std::memory_order_relaxed),
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
-                 firingNow ? 1 : 0);
+                 firingNow ? 1 : 0,
+                 g_failStart.load(std::memory_order_relaxed),
+                 g_failGate.load(std::memory_order_relaxed),
+                 g_failWrite.load(std::memory_order_relaxed));
     }
 }

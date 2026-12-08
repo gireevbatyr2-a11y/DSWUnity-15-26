@@ -13,6 +13,10 @@ static constexpr int kUmaBoneCount = 21;
 
 struct BoneSet {
     std::array<uint64_t, kUmaBoneCount> transforms{};
+    // fix26: frame the set was resolved at. Avatar transform pointers live in
+    // an ObjectPool — a skin change / respawn recycles them to other objects,
+    // and a forever-cached set then draws limbs from recycled transforms.
+    uint64_t resolvedFrame = 0;
 };
 
 static inline bool ValidPtr(uint64_t value) {
@@ -116,7 +120,9 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
 
 static inline bool ReadPositions(uint64_t player,
                                  std::array<Vector3, kUmaBoneCount> *out,
-                                 std::array<bool, kUmaBoneCount> *validOut) {
+                                 std::array<bool, kUmaBoneCount> *validOut,
+                                 uint64_t frame = 0,
+                                 uint64_t refreshInterval = 30) {
     if (!out || !validOut || !ValidPtr(player)) return false;
 
     auto &entries = Cache();
@@ -125,7 +131,20 @@ static inline bool ReadPositions(uint64_t player,
         BoneSet resolved{};
         if (!ResolveBoneSet(player, &resolved)) return false;
         if (entries.size() > 128) entries.clear();
+        resolved.resolvedFrame = frame;
         it = entries.emplace(player, resolved).first;
+    } else if (refreshInterval &&
+               frame - it->second.resolvedFrame >= refreshInterval) {
+        // fix26: re-resolve on the same cadence as the collector's node
+        // references (kBoneRefreshFrames). Stale transform pointers are the
+        // root cause of the "only one limb draws" skeleton (BUG-063).
+        BoneSet resolved{};
+        if (!ResolveBoneSet(player, &resolved)) {
+            entries.erase(it);
+            return false;
+        }
+        resolved.resolvedFrame = frame;
+        it->second = resolved;
     }
 
     bool any = false;
