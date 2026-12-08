@@ -426,6 +426,18 @@ static bool AimWriteSteering(uint64_t myPawn,
     float bestDistance = FLT_MAX;
     CGPoint bestScreen = center;
 
+    // fix27: true target lock. The 0.5x score bonus alone still flips the
+    // camera between two enemies whose scores are within 2x of each other
+    // (the other agent's branch behavior: "aims at one, then the other,
+    // spins the camera"). While the locked pawn is still a candidate in the
+    // selection window it is kept outright; acquisition happens only when
+    // the lock is gone (dead/knocked/out of window/lost frames).
+    const bool haveLock = (gAimLockTarget != 0);
+    bool lockedCandidate = false;
+    Vector3 lockedAimPos(0, 0, 0);
+    CGPoint lockedScreen = center;
+    float lockedDistance = 0.0f;
+
     for (ESPPlayerData *p in snapshot.players) {
         if (p.pawn == 0 || !isValidPtr(p.pawn)) continue;
         if (gAimIgnoreBot && p.isBot) continue;
@@ -467,7 +479,13 @@ static bool AimWriteSteering(uint64_t myPawn,
         // Reference scoring: screen distance dominates, locked target and
         // close-range enemies get multiplicative priority.
         float score = dSq;
-        if (p.pawn == gAimLockTarget) score *= 0.5f;
+        if (p.pawn == gAimLockTarget) {
+            lockedCandidate = true;
+            lockedAimPos = aimPos;
+            lockedScreen = CGPointMake(w2sAim.x, w2sAim.y);
+            lockedDistance = p.distance;
+            score *= 0.5f;
+        }
         if (p.distance < kAimCloseRangeBonus) score *= 0.7f;
 
         if (score < bestScore) {
@@ -477,6 +495,16 @@ static bool AimWriteSteering(uint64_t myPawn,
             bestAimPos = aimPos;
             bestScreen = CGPointMake(w2sAim.x, w2sAim.y);
         }
+    }
+
+    // fix27: locked-candidate keep — overrides the rescore result so the
+    // aim point never migrates between enemies mid-engagement.
+    if (haveLock && lockedCandidate) {
+        bestTarget = gAimLockTarget;
+        bestAimPos = lockedAimPos;
+        bestScreen = lockedScreen;
+        bestDistance = lockedDistance;
+        gAimLockLostFrames = 0;
     }
 
     // Lock persistence (reference: 2 lost frames).
