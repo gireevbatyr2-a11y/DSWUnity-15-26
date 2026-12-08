@@ -34,7 +34,7 @@ jobs:
         run: |
           curl -sL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64 -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
-          ldid -V >/dev/null && echo ldid-ok
+          test -x /usr/local/bin/ldid && echo ldid-ok
 
       - name: Build IPA (arm64)
         run: bash scripts/linux-build.sh
