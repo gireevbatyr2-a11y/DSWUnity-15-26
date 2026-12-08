@@ -1,6 +1,7 @@
 #import "GameLogic.h"
 
 #include <cstring>
+#include <cmath>
 
 #pragma mark - Function Game
 
@@ -273,6 +274,24 @@ bool IsPlayerModelVisible(uint64_t player) {
 bool IsPlayerAvatarRendered(uint64_t player) {
     if (!isValidPtr(player)) return false;
 
+    // Three kernel reads per player, called for every player on every ESP tick
+    // and again from the aim engine. With 20+ players at 30 Hz that was the
+    // single largest CPU consumer (86% average, killed by the CPU watchdog).
+    // Visibility changes on the order of a frame or two, so a short-lived
+    // cache is indistinguishable from a live read.
+    struct Entry { uint64_t player; uint64_t stampMs; bool visible; };
+    static Entry cache[96] = {};
+    static unsigned nextSlot = 0;
+    static uint64_t lastMs = 0;
+
+    uint64_t now = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (now < lastMs) memset(cache, 0, sizeof(cache));   // clock jump
+    lastMs = now;
+
+    for (const Entry &e : cache) {
+        if (e.player == player && now - e.stampMs < 120) return e.visible;
+    }
+
     uint64_t avatarManager = ReadAddr<uint64_t>(
         player + GameOffsets::PlayerAvatarManager);
     if (!isValidPtr(avatarManager)) return false;
@@ -281,7 +300,13 @@ bool IsPlayerAvatarRendered(uint64_t player) {
         avatarManager + GameOffsets::AvatarManagerUmaAvatar);
     if (!isValidPtr(avatar)) return false;
 
-    return ReadAddr<bool>(avatar + GameOffsets::UmaAvatarIsVisible);
+    bool visible = ReadAddr<bool>(avatar + GameOffsets::UmaAvatarIsVisible);
+
+    Entry &slot = cache[nextSlot++ % (sizeof(cache) / sizeof(cache[0]))];
+    slot.player = player;
+    slot.stampMs = now;
+    slot.visible = visible;
+    return visible;
 }
 
 // Player.m_PRIDataPool -> ReplicationDataPool.m_Datas -> ReplicationData.Value.

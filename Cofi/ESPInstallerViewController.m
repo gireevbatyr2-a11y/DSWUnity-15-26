@@ -234,10 +234,12 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Tick-rate helper
 
 // Reads the current ESP tick rate (Hz) from NSUserDefaults, clamps into
-// [1, 30], and defaults to 30 when the key was never written.
+// [1, 30], and defaults to 15 when the key was never written. Every tick walks
+// the whole player roster through kernel R/W; 30 Hz left the app at 86% CPU and
+// tripped the 80%-over-60 s watchdog kill.
 - (int)currentESPTickHz {
     NSNumber *raw = [[NSUserDefaults standardUserDefaults] objectForKey:kSettingsESPRateTick];
-    NSInteger hz = raw ? [raw integerValue] : 30;
+    NSInteger hz = raw ? [raw integerValue] : 15;
     if (hz < 1) hz = 1;
     if (hz > 30) hz = 30;
     return (int)hz;
@@ -375,14 +377,23 @@ static void DSAttachPulse(UIView *view) {
         // has no hosting entitlement), so the overlay never appears over the
         // game. Probe the real channel instead and log why it fails; a failure
         // is not fatal here because the local overlay still works in-app.
-        log_user("[ESP] Step 3 (pre-17 probe): trying SpringBoard channel\n");
-        [self updateStep:ESPStepSpringBoardChannel];
-        if ([self ensureSpringBoardChannel]) {
-            log_user("[ESP] Step 3 (pre-17): SpringBoard channel OPEN\n");
+        // The HUD child process renders the overlay, so nothing on pre-17
+        // needs the channel. Opening it hijacks two SpringBoard threads through
+        // EXC_GUARD, and a hijack that does not unwind blocks SpringBoard's main
+        // thread until the 60 s watchdog resprings the device. Off by default;
+        // the switch exists only for experiments that need SB-hosted UI.
+        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"SpringBoardChannelPre17"]) {
+            log_user("[ESP] Step 3 (pre-17): SpringBoard channel requested\n");
+            [self updateStep:ESPStepSpringBoardChannel];
+            if ([self ensureSpringBoardChannel]) {
+                log_user("[ESP] Step 3 (pre-17): SpringBoard channel OPEN\n");
+            } else {
+                log_user("[ESP] Step 3 (pre-17): SpringBoard channel failed: %s\n",
+                         remote_call_init_failure_description(
+                             remote_call_last_init_failure()));
+            }
         } else {
-            log_user("[ESP] Step 3 (pre-17): SpringBoard channel failed: %s\n",
-                     remote_call_init_failure_description(
-                         remote_call_last_init_failure()));
+            log_user("[ESP] Step 3 (pre-17): skipped — HUD child renders the overlay\n");
         }
     } else {
         [self updateStep:ESPStepSpringBoardChannel];
