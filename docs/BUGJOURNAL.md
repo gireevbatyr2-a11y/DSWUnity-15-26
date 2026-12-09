@@ -1585,7 +1585,7 @@ Step 3 hijacked SpringBoard and the device briefly respringed.
 - chain: `[RemoteCall] Thread trapped — hijacking execution inside
   SpringBoard.` then `[do_remote_call_temp_internal:1187] getpid failed`,
   `[init_remote_call:2062] bootstrap getpid failed`.
-- SpringBoard crash: `EXC_BAD_ACCESS` / `KERN_END_INVALID_ADDRESS at
+- SpringBoard crash: `EXC_BAD_ACCESS` / `KERN_INVALID_ADDRESS at
   0x20000001d5b0b228 -> 0x1d5b0b228 (possible pointer authentication
   failure)`, faulting frame `__getpid + 0`, main thread in `mach_msg`.
 - `0x1d5b0b228` is `__getpid` in SpringBoard's libsystem_kernel.dylib;
