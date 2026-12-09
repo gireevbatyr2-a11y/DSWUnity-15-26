@@ -1453,3 +1453,37 @@ the primary build path and produces the SAME universal product:
 Verified product: `releases/BlackSword-2026-12-09-fix31-linux-universal.ipa`
 (1.8 MB, `Payload/BlackSword.app`, fat arm64+arm64e v2, TrollStore
 entitlements). CI run 48333554363 green.
+
+## fix31 (2026-12-09) — Linux runner build: universal IPA, TrollStore-installable
+
+macOS runners kept queueing (macos-14 sometimes never starts; runs sat 5-10+
+min in `queued`). Moved the whole build to `ubuntu-latest` with the Theos
+iOS toolchain (`github.com/theos/toolchain`, commit 29b0c39 — clang 17,
+Apple SDK, arm64+arm64e targets). CI drops from "queue 5+ min" to ~2 min.
+
+`scripts/linux-build.sh`:
+- compiles all of Cofi for arm64 and arm64e with `-arch arm64(e)
+  -target arm64(-e)-apple-ios15.0.0`, `-D_DARWIN_C_SOURCE -D_DARWIN_NO_
+  KERNELAPI` plus `scripts/linux-mach-compat.h` (mach shims for Linux
+  hosts: mach_msg_type, task/VM typedefs, xpc shim) so Apple-only headers
+  compile on Linux;
+- the app itself never links the shim: `-Wl,-U,___xpc_*` keeps the real
+  libxpc symbols undefined in the binary;
+- `lipo` step is a Python fat-pack (fat header 0xCAFEBABE + fat_arch
+  entries, 16 KiB alignment, correct cpusubtype: arm64=0/arm64e=2), then
+  llvm-lipo verifies by re-extracting each slice and validating the Mach-O
+  magic + filetype. Earlier hand-packed fats were malformed (bad
+  cpusubtype/garbage) and TrollStore's ldid died with "Unknown header
+  magic" on install;
+- entitlements are applied with ldid per thin slice BEFORE the fat-pack
+  (TrollStore re-signs the whole binary anyway; applying entitlements to
+  the fat is also fine once the fat is valid);
+- bundle is packaged from a staged dir with Info.plist, Assets.car,
+  storyboardc nibs, PkgInfo, both icon alternates and
+  CFBundlePrimaryIcon — full macOS parity (the earlier "Parsing Error"
+  class of bugs).
+
+Product: `releases/BlackSword-2026-12-09-fix31-linux.ipa`
+(universal arm64 + arm64e, LC_UUIDs arm64 `a7341d40-8822-31d6-ab8d-895
+69abbeefe`, arm64e `94c8a9ff-e3e9-3056-a0c8-f2ada1ed966e`), ldid-verified
+(`ldid -e` reads entitlements from the fat on the device).
