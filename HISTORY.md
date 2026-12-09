@@ -1333,6 +1333,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix37 — release asset `build-20261209-0614` / `BlackSword-2026-12-09-6ef7b22.ipa` (CI run 48242073628) | arm64 `4C9A7B68-FFE9-3DED-885C-2546B2FB928E` / arm64e `176B6036-3248-3824-ABF3-2B4E86C2F658` — **current**: hosting-managed HUD window (BUG-097, the registration finally composites) + device-proven 32/4 silent burst (BUG-098) |
 | fix38 — release asset `build-20261209-0632` / `BlackSword-2026-12-09-528409b.ipa` (CI run 48244465074) | arm64 `AF84B0B2-C415-3E1F-BA9B-040D863DEB56` / arm64e `B79425EA-B759-3DEA-8C43-DCEC3E4504A5` — **current**: overlay attached to the window scene (BUG-099) + all aim-info slots written every tick (BUG-100) |
 | fix38b — CI packaging (run 48246480317) | artifact `blacksword-ipa` carries the `.ipa` alone (no `uuids.txt`) and the same file is published as the release asset `build-20261209-0647`, so it downloads unpacked |
+| fix39 — release asset `build-20261209-0846` / `BlackSword-2026-12-09-cb85aa1.ipa` (CI run 48263895395) | arm64 `3487DE41-000D-334A-8C26-916D2306CC45` / arm64e `FD9E4262-AE64-3BD4-87F1-541ABDEAC8E4` — **current**: donor window sequence for hosting (BUG-102) + silent keeps the shot when the origin reads zero (BUG-101) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
