@@ -1625,3 +1625,26 @@ questions from the donor diff: (a) IA vs IB key for the PC signature; (b)
 whether `g_RC_trojanThreadAddr` matches the thread that actually trapped; (c)
 lara's `signState` stripped-PC fallback. Instrument `signState`/`remotepac`
 (pc_signed, keys) and capture one device log before re-enabling.
+
+### BUG-068 follow-up (fix36) — safe PAC key calibration
+
+fix35 stopped the respring by skipping the 16.x hijack. fix36 re-enables it
+safely: `init_remote_call` (iOS <17) signs the trapped thread's current PC
+with `remote_pac` (plain and blended discriminator) and compares it to the
+kernel's own `get_state` signature. On mismatch it resumes the original state
+untouched and aborts (`[rc16] PAC key mismatch`) — no thread corruption, no
+respring. On match it proceeds and restores the thread on any later failure.
+
+XNU 8796 evidence (status.c / pmap.c / machine_routines_asm.s): the kernel
+signs/auths the thread-state PC with `pmap_sign_user_ptr(..., IA, discriminator,
+thread->machine.jop_pid)`; on a physical device `ml_enable_user_jop_key` is a
+no-op, so the key is the current IA key. Our `remote_pac` (local thread with the
+target's jop_pid copied in, then a `pacia` gadget) reproduces it iff the key
+copy is correct — which the calibration now checks.
+
+**Outcome on the next device run:** either `[rc16] PAC calibrate ... match=1`
+and the channel opens (overlay over the game works), or `match=0` and the
+channel aborts safely with no respring. A `match=0` result means `remote_pac`
+does not reproduce the kernel key on 16.6, and the fix becomes a kcall to
+`pmap_sign_user_ptr` (Dopamine-roothide `kcall_arm64.c`) using the kernel r/w
+we already have.

@@ -1649,3 +1649,21 @@ fault-at-entry park as a 17+ guard. Donor diffed against `rooootdev/lara`
   arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
 
 Contents: fix35 on top of fix34. Device verification pending.
+
+### fix36 (2026-12-09) — PAC key calibration before the SpringBoard hijack (Linux CI, run 48385928953)
+
+BUG-068 follow-up. Instead of blindly signing the hijacked thread PC (which
+resprings SpringBoard when the signature is rejected), calibrate the PAC key
+first. The kernel's `get_state` already signed this thread's current PC with
+its own key; `remote_pac` of the same address must reproduce that signature
+(plain or blended discriminator). If neither matches, resume the original
+state untouched and abort (no thread corruption, no respring). If it matches,
+proceed and restore the thread on any later failure. Re-enabled the channel
+on iOS <17 now that a wrong key fails safe.
+
+`releases/BlackSword-2026-12-09-fix36.ipa` (fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `DBBC5F5B-156B-34B8-8BC3-2101CC7B8DF0`,
+  arm64e `BDA797E9-1939-3667-8707-1632B3BC2242`
+- `libxpf.dylib` (unchanged): arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-ED5-3957-B1DA-B2B0C70DD363` (see fix34 note).
