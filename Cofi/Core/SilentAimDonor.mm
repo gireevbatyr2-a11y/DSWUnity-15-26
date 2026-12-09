@@ -362,10 +362,6 @@ static Vector3 g_slotStart[2] = {};
 static uint64_t g_slotChangeMs[2] = {0, 0};
 static uint64_t g_lastProbeLogMs = 0;
 
-static inline float Length3(const Vector3& v) {
-    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
-}
-
 // Both aim-info slots (0xE50 primary, 0xE58 alt) are live objects on most
 // builds; which one the engine consumes depends on the game build and on the
 // aim mode. Track each slot's start vector separately and keep the slot that
