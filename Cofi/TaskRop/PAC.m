@@ -108,6 +108,8 @@ uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifi
     
     uint64_t keyA = thread_get_rop_pid(remoteThreadAddr);
     uint64_t keyB = thread_get_jop_pid(remoteThreadAddr);
+    printf("[pac] gadget=0x%llx keyA=0x%llx keyB=0x%llx addr=0x%llx mod=0x%llx\n",
+           g_RC_gadgetPacia, keyA, keyB, address, modifier);
     
     mach_port_t pacThread = MACH_PORT_NULL;
     kern_return_t kr = thread_create(mach_task_self_, &pacThread);
@@ -183,6 +185,9 @@ uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifi
     }
     
     uint64_t signedAddress = exc.threadState.__x[16];
+    printf("[pac] exc=0x%x code=[0x%llx 0x%llx] x16=0x%llx pc=0x%llx lr=0x%llx\n",
+           exc.exception, exc.codeFirst, exc.codeSecond, signedAddress,
+           (uint64_t)exc.threadState.__pc, (uint64_t)exc.threadState.__lr);
 
     pac_cleanup(pacThread, exceptionPort, stack);
     
