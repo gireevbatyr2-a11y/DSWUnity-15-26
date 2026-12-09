@@ -537,3 +537,11 @@ DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
   0x348c000. The 20G75 ICMPv6 protosw sits at fileset+0x3497cc0; its
   `pr_usrreqs` field at `+0x48` is the `__DATA` pointer that fix32 wrongly
   accepted.
+
+**fix33a (universal):** the base-anchor gate is layout-relative
+(`|cand-proto|` in 64 KiB..128 MiB), not 20G75-specific; the whole
+socket->proto->pr_input chain and the 17+ kalloc_type_view chain are
+retried; the Mach-O scan is capped at 8192 pages and re-samples magic/
+filetype. Apply the same rule to every base-discovery path: the anchor must
+be provably mapped, retries must cover the whole chain, and the downward
+scan must be bounded.

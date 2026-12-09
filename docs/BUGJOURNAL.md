@@ -1493,3 +1493,12 @@ to a region known to be mapped at runtime; boot-only segments
 (`__KLDDATA`, `__PPLDATA`, `__PRELINK_INFO`) sit just below `__DATA` and are
 the classic hole a downward scan falls into. Never accept a data pointer as
 a base-scan anchor.
+
+**BUG-065 follow-up (fix33a):** the first fix33 gate used 20G75-derived
+bounds (1.5 MiB..48 MiB). Generalized to layout-relative bounds
+(64 KiB..128 MiB) so the same rule holds on every 15.x/16.x kernelcache and
+on M-series iPads. Also added: whole-chain retries (socket->so_proto->
+pr_input), a zv_name validity guard + retry on the 17+ kalloc_type_view
+path, and a capped Mach-O scan (8192 pages) that re-samples the magic and
+filetype so a flaky read at the fileset base cannot let the scan walk past
+the bottom of the kernelcache.

@@ -1553,3 +1553,23 @@ Status: built via Linux CI, device verification pending (BUG-065).
 
 Contents: fix33 proto-walk text-anchor gate (BUG-065) on top of fix32.
 Device verification pending.
+
+### fix33a (2026-12-09) — universal rebuild (Linux CI, run 48370980088)
+
+Same fix, generalized so it is not tied to 20G75: `protosw_text_ptr` uses
+layout-relative bounds (64 KiB..128 MiB), the whole socket->so_proto->
+pr_input chain is retried, the 17+ kalloc_type_view path retries and never
+scans from an invalid zv_name, and the Mach-O scan is capped at 8192 pages
+with magic/filetype re-sampling. Covers 15.x/16.x A-series and M-series iPad.
+
+`releases/BlackSword-2026-12-09-fix33a.ipa` (2.2 MB fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `440B87B1-E416-3199-979C-48297AFF84B4`,
+  arm64e `7996C312-69D7-3A6D-90C4-FC5BFE24EA8F`
+- `libxpf.dylib` (unchanged):
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-ED5-3957-B1DA-B2B0C70DD363`
+
+Correction (fix33a entry above): the `libxpf.dylib` arm64e LC_UUID is
+`4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363` (typo dropped a `3`). The main
+`BlackSword` UUIDs in that entry are correct.
