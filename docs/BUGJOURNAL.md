@@ -1813,3 +1813,26 @@ fix37 flipped `_isWindowServerHostingManaged` to YES, which produced
 HUD donor keeps it at NO and instead calls `hidden = NO` + `makeKeyAndVisible`
 before reading `_contextId`. fix39 restores the donor's exact sequence: NO,
 windowScene, hidden=NO, makeKeyAndVisible, then register.
+
+## BUG-103 — silent aim re-picked its target every poll and dropped it behind cover
+
+`chain-20261209-195515.log`: `writes=1948 fails=0 slots=2` (the write path is
+healthy) but the target changes on every report — `0x14e240000` → `0x14e216000`
+→ `0x14e2a2000` — and the aim point jumps across the map. Two causes:
+`SelectSilentTargetRaw` picked the **nearest by distance** instead of the enemy
+nearest the crosshair, with no memory; and the 350 ms rendered-avatar grace
+cleared the target whenever the enemy went behind cover.
+
+**Fix (fix40):** selection scores by the cosine between the camera forward and
+the direction to the head, and holds the previous target until another enemy is
+more than ~24 degrees closer to the crosshair. The rendered-avatar grace is
+removed — only corpses clear the target.
+
+## BUG-104 — the FOV ring stayed hidden after toggling it off and on
+
+`packet->showFov = aim.active && aim.showFov` tied the ring to the aimbot being
+actively locked, so turning FOV off and on again left it hidden while no target
+was acquired.
+
+**Fix (fix40):** `packet->showFov = aim.showFov` — the ring follows its own
+switch.

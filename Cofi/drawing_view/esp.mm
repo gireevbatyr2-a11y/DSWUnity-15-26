@@ -234,18 +234,37 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
 // pawn and its head.
 static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     if (!snapshot || snapshot.players.count == 0) return 0;
+
+    const Quaternion q = snapshot.viewRotation;
+    const Vector3 forward = {
+        2.0f * (q.x * q.z + q.w * q.y),
+        2.0f * (q.y * q.z - q.w * q.x),
+        1.0f - 2.0f * (q.x * q.x + q.y * q.y)
+    };
+    const Vector3 myLoc = snapshot.localPosition;
+    // Hold the current target until another enemy is clearly closer to the
+    // crosshair; without this the pick flips every poll and the shots scatter.
+    static uint64_t sHeld = 0;
+    const float holdMargin = 0.10f; // ~24 degrees of cosine
+
     uint64_t best = 0;
-    float bestDist = FLT_MAX;
+    float bestCos = -2.0f;
+    float heldCos = -2.0f;
     for (ESPPlayerData *p in snapshot.players) {
         if (!isValidPtr(p.pawn) || p.pawn == snapshot.localPlayer) continue;
         if (p.currentHP <= 0 && !p.isKnocked) continue;
-        Vector3 h = p.headWorld;
+        const Vector3 h = p.headWorld;
         if (!isfinite(h.x) || !isfinite(h.y) || !isfinite(h.z)) continue;
         if (h.x == 0.0f && h.y == 0.0f && h.z == 0.0f) continue;
-        float d = p.distance;
-        if (!isfinite(d) || d <= 0.0f) d = Vector3::Magnitude(h - snapshot.localPosition);
-        if (d < bestDist) { bestDist = d; best = p.pawn; }
+        const Vector3 d = { h.x - myLoc.x, h.y - myLoc.y, h.z - myLoc.z };
+        const float len = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);
+        if (!(len > 0.01f)) continue;
+        const float cosA = (d.x * forward.x + d.y * forward.y + d.z * forward.z) / len;
+        if (p.pawn == sHeld) heldCos = cosA;
+        if (cosA > bestCos) { bestCos = cosA; best = p.pawn; }
     }
+    if (sHeld != 0 && heldCos > -2.0f && heldCos >= bestCos - holdMargin) return sHeld;
+    sHeld = best;
     return best;
 }
 
@@ -404,33 +423,17 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                                                     aim.fovRadius);
     }
     if (silentTarget != 0 && FeatureSilentAimEnabled()) {
-        // Donor guard: never write a ray at a corpse, and drop a target that
-        // has been unrendered for longer than the donor's 350 ms LOS grace —
-        // the server rejects shots through cover and the write is wasted.
-        ESPPlayerData *silentData = nil;
+        // Only corpses are dropped. The 350 ms rendered-avatar grace used to
+        // clear the target behind cover, which stopped the redirect entirely
+        // (device log: target flipping every poll, most shots unwritten).
         for (ESPPlayerData *p in snapshot.players) {
-            if (p.pawn == silentTarget) { silentData = p; break; }
-        }
-        if (silentData && silentData.currentHP <= 0 && !silentData.isKnocked) {
-            silentTarget = 0;
-        }
-        static uint64_t sLosTarget = 0;
-        static double sLosLastVisibleMs = 0.0;
-        if (silentTarget != 0) {
-            double nowMs = CFAbsoluteTimeGetCurrent() * 1000.0;
-            BOOL targetLoaded = IsPlayerAvatarRendered(silentTarget) ||
-                (silentData && silentData.umaBoneData.length > 0);
-            if (targetLoaded) {
-                sLosTarget = silentTarget;
-                sLosLastVisibleMs = nowMs;
-            } else if (silentTarget == sLosTarget &&
-                       nowMs - sLosLastVisibleMs > 350.0) {
-                silentTarget = 0;
-            }
+            if (p.pawn != silentTarget) continue;
+            if (p.currentHP <= 0 && !p.isKnocked) silentTarget = 0;
+            break;
         }
     }
     FeatureTick(snapshot.localPlayer, silentTarget);
-    packet->showFov = aim.active && aim.showFov ? 1 : 0;
+    packet->showFov = aim.showFov ? 1 : 0;
     packet->fovRadius = aim.fovRadius;
     packet->aimHasTarget = (aim.hasTarget && aim.showLine) ? 1 : 0;
     packet->aimTargetPoint = aim.targetPoint;
