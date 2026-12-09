@@ -1430,3 +1430,26 @@ CI run 48137770783 (green): artifact `blacksword-ipa-linux`.
 `releases/BlackSword-2026-12-08-fix26-linux.ipa` = arm64-only MinOS 15.0
 build from fix26c source (TrollStore installs arm64-only fine on both A8
 and A12+; arm64e devices run the arm64 slice).
+
+## fix28–fix31 (2026-12-09) — Linux CI is the primary builder now (universal)
+
+The macOS runner queue (macos-14 broken, queue times 5 min+) kept
+cancelling/dispatching runs (BUG-083). The Linux toolchain pipeline is now
+the primary build path and produces the SAME universal product:
+
+- `scripts/linux-build.sh` builds **arm64 + arm64e** (ARCHS default
+  `arm64,arm64e`), per-arch links (objects of different arches must never
+  share one link line), then a pure-Python **lipo replacement** assembles
+  the fat Mach-O (fat_header + 20-byte fat_arch entries, 16 KiB slice
+  alignment — xnu/lipo rules).
+- **ldid cannot sign (or even read) fat binaries** — each thin slice is
+  `ldid -S`-signed BEFORE fat assembly; the entitlements live in every
+  slice's LC_CODE_SIGNATURE.
+- CI (ubuntu-24.04, ~1 min, no queue): L1ghtmann llvm toolchain + theos
+  iPhoneOS16.5 SDK + Procursus ldid. Artifact `blacksword-ipa-linux`.
+- macOS `build.yml` stays dispatch-only as the PrebuiltUI regenerator
+  (storyboardc nibs + Assets.car still need ibtool/actool).
+
+Verified product: `releases/BlackSword-2026-12-09-fix31-linux-universal.ipa`
+(1.8 MB, `Payload/BlackSword.app`, fat arm64+arm64e v2, TrollStore
+entitlements). CI run 48333554363 green.
