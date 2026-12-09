@@ -1627,3 +1627,6 @@ handler, and `cofi_net_dump_game`/`cofi_game_pid`.
   arm64e `4F2F7F1E-ED5-3957-B1DA-B2B0C70DD363`
 
 Contents: fix34 on top of fix33c. Device verification pending.
+
+> Correction (2026-12-09): in the fix34 entry above the libxpf arm64e UUID is
+> `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363` (the line dropped a character).
