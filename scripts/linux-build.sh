@@ -97,21 +97,24 @@ entries = []
 for a, b in zip(archs, bins):
     cputype, cpusub = {'arm64': (0x0100000C, 0), 'arm64e': (0x0100000C, 2)}[a]
     entries.append((cputype, cpusub, b))
-align = 2**14
-offset = 4 + 20 * len(entries)
-data = bytearray()
+align_shift = 14  # 2^14 = 16 KB page alignment
+offset = 8 + 20 * len(entries)
 headers = b''
 offsets = []
 for cputype, cpusub, b in entries:
-    pad = (-offset) % align
+    pad = (-offset) % (1 << align_shift)
     offsets.append(offset + pad)
-    headers += struct.pack('>IIIII', cputype, cpusub, offset + pad, len(b), 14)
+    headers += struct.pack('>IIIII', cputype, cpusub, offset + pad, len(b), align_shift)
     offset += pad + len(b)
-body = b''
-for cputype, cpusub, b in entries:
-    body += b'\x00' * ((-len(body)) % align) + b
-fat = struct.pack('>II', 0xCAFEBABE, len(entries)) + headers + body
-open(f'{outdir}/BlackSword', 'wb').write(fat)
+buf = bytearray(struct.pack('>II', 0xCAFEBABE, len(entries)) + headers)
+for off, b in zip(offsets, bins):
+    buf.extend(b'\x00' * (off - len(buf)))
+    buf.extend(b)
+for off, b in zip(offsets, bins):
+    m, _ = struct.unpack_from('<II', buf, off)
+    if m not in (0xFEEDFACF, 0xFEEDFACE):
+        raise SystemExit('FATAL: fat slice at %d is not a valid Mach-O (magic=%08x)' % (off, m))
+open(f'{outdir}/BlackSword', 'wb').write(bytes(buf))
 print('[lipo] ' + str(len(entries)) + ' slices: ' + ', '.join(f'{a}:{len(b)}B@{o}' for a, b, o in zip(archs, bins, offsets)))
 PYEOF
 else
