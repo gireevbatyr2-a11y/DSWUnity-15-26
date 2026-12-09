@@ -75,6 +75,7 @@ cd "$ROOT"
 rm -rf "$BUILD/bin"; mkdir -p "$BUILD/bin"
 for ARCH in "${ARCH_LIST[@]}"; do
   echo "[ld] $ARCH"
+  mkdir -p "$BUILD/bin/$ARCH"
   "$CLANG" -target "$ARCH-apple-ios$MINOS" -isysroot "$SDK" \
     -fobjc-link-runtime -dead_strip \
     -framework Foundation -framework UIKit -framework CoreGraphics \
