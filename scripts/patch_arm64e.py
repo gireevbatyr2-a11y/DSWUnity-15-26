@@ -16,8 +16,9 @@ import sys
 
 def patch(path: str) -> int:
     data = bytearray(open(path, "rb").read())
-    magic = struct.unpack(">I", data[:4])[0]
-    if magic == 0xFEEDFACF:  # thin 64-bit Mach-O
+    be_magic = struct.unpack(">I", data[:4])[0]
+    le_magic = struct.unpack("<I", data[:4])[0]
+    if le_magic == 0xFEEDFACF:  # thin 64-bit Mach-O (magic stored little-endian)
         _, mcpu, mcpusub = struct.unpack("<III", data[0:12])
         if (mcpusub & 0x00FFFFFF) == 2 and not (mcpusub & 0x80000000):
             struct.pack_into("<I", data, 8, 0x80000002)
@@ -26,7 +27,7 @@ def patch(path: str) -> int:
         else:
             print("patch_arm64e: thin, nothing to do (cpusubtype 0x%08x)" % mcpusub)
         return 0
-    if magic != 0xCAFEBABE:
+    if be_magic != 0xCAFEBABE:
         print("patch_arm64e: not a Mach-O, nothing to do")
         return 0
     n = struct.unpack(">I", data[4:8])[0]
