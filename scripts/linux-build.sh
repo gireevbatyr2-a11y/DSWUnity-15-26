@@ -130,9 +130,9 @@ cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 # PkgInfo, and the CFBundlePrimaryIcon entry Xcode normally injects.
 cp "$ROOT/Cofi/Assets.xcassets/AppIcon.appiconset/icon-ios-60x60@2x.png" "$APP/"
 cp "$ROOT/Cofi/Assets.xcassets/AppIcon.appiconset/icon-ios-76x76@2x.png" "$APP/"
-cp "$ROOT/Cofi/PrebuiltUI/icons/PkgInfo" "$APP/PkgInfo"
-cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@2x.png" "$APP/Cofi-Classic@2x.png"
-cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@3x.png" "$APP/Cofi-Classic@3x.png"
+printf 'APPL????\n' > "$APP/PkgInfo"
+cp "$ROOT/Cofi/AppIconAlternates/Cofi-Classic@2x.png" "$APP/Cofi-Classic@2x.png"
+cp "$ROOT/Cofi/AppIconAlternates/Cofi-Classic@3x.png" "$APP/Cofi-Classic@3x.png"
 python3 - "$APP/Info.plist" <<'PYPATCH'
 import plistlib, sys
 path = sys.argv[1]
