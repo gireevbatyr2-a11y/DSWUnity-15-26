@@ -1723,3 +1723,14 @@ from the kernel (works with an arm64 app + kernel r/w); the macOS xcodebuild
 build (genuine arm64e) is an alternative but currently fails on a duplicate
 Assets.car. `releases/BlackSword-2026-12-09-fix42.ipa`: main arm64
 `AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e `DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.
+
+### fix43 (2026-12-09) — macOS build fixed, genuine arm64e IPA
+
+Fixed build.yml: exclude source Cofi/Assets.xcassets (kept the prebuilt
+PrebuiltUI/Assets.car) to resolve "Multiple commands produce Assets.car"; build
+ARCHS="arm64 arm64e" (xcodebuild sets the genuine arm64e cpusubtype 0x80000002);
+VPhone build isolated to build-vphone and made non-fatal. macOS run 48399673704
+succeeded. `releases/BlackSword-2026-12-09-fix43-macos-arm64e.ipa`: main arm64
+`7E83ECEC-2850-34F5-A6E3-AD6707DC074C`, arm64e `D62BB714-0511-39F9-B7A6-62D4382DB398`.
+The arm64e slice still has no __AUTH segments (to verify on device that the
+xcodebuild ObjC metadata avoids the BUG-069 trap).
