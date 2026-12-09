@@ -1502,3 +1502,41 @@ pr_input), a zv_name validity guard + retry on the 17+ kalloc_type_view
 path, and a capped Mach-O scan (8192 pages) that re-samples the magic and
 filetype so a flaky read at the fileset base cannot let the scan walk past
 the bottom of the kernelcache.
+
+## BUG-066 — 16.6 activation fails: kernel PAC not stripped (arm64 slice)
+
+**Manifest:** fix33a device run (iPhone 12 / 16.6 / 20G75). Activation failed
+with `[-] proto walk produced no text anchor (proto=0xfffffff0293b3cc0)`;
+no panic this time.
+
+**Evidence (chain-20261209-212053.log):**
+- `proto walk[0]: socket=0xffffffe2a0ca26d8 proto=0xfffffff0293b3cc0`
+- every `pr_input` read: `0x968736f0270228bc`; scan fields `0x27e97670...`,
+  `0xf7a55ef0...`, `0xcba80af0...`, `0x7ea9ac70...`
+- `proto+0x48` read clean: `0xfffffff0293b44f8` (a plain rebase pointer)
+- base derived from `proto` (rel 0x3497cc0) and `proto+0x48` (rel 0x34984f8)
+  is `0xfffffff025f1c000`.
+- `0x968736f0270228bc` is the PAC-signed form of `0xfffffff0270228bc`
+  (= base + 0x11068bc = pr_input). All five function pointers sign-extend
+  from bit 38 to the expected rels (0x11068bc, 0x112d168, 0x11545fc,
+  0x110a954, 0x1105478).
+
+**Root cause:** the kernel applies auth chained fixups, so protosw function
+pointers are PAC-signed; plain rebase pointers (pr_usrreqs) are not. The
+binary ran as the **arm64 slice** (TrollStore), where `__xpaci` is
+`#define __xpaci(x) x`, while `gIsPACSupported` is still true from
+`hw.cpusubtype == ARM64E`. So `kx_xpaci` returned the signed value
+unchanged, `protosw_text_ptr` rejected it, and the walk failed.
+
+**Fix (fix33b):** `kx_xpaci` now strips PAC in software when the XPACI
+instruction is unavailable: return already-canonical kernel pointers as-is;
+otherwise sign-extend the VA (39-bit A-series, 47-bit M-series) and accept
+the first in-window result; fall back to `__xpaci`. Verified against all
+five real pointers.
+
+**Status:** FIXED-UNVERIFIED (needs the next device run).
+
+**Lesson:** `gIsPACSupported` describes the CPU, not the executing slice.
+A fat binary that runs its arm64 slice on an arm64e device has no XPACI
+instruction; PAC stripping must be done in software (sign-extension), not
+only with the arm64e instruction.

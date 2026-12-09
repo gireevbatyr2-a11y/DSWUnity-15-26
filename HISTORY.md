@@ -1573,3 +1573,21 @@ with magic/filetype re-sampling. Covers 15.x/16.x A-series and M-series iPad.
 Correction (fix33a entry above): the `libxpf.dylib` arm64e LC_UUID is
 `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363` (typo dropped a `3`). The main
 `BlackSword` UUIDs in that entry are correct.
+
+### fix33b (2026-12-09) — software PAC strip (Linux CI, run 48373889183)
+
+BUG-066: the fix33a run failed cleanly (no panic) because the arm64 slice has
+no XPACI instruction and `kx_xpaci` left kernel auth-rebase pointers signed
+(`0x968736f0270228bc` instead of `0xfffffff0270228bc`). `kx_xpaci` now
+sign-extends the VA in software (39-bit A-series / 47-bit M-series) when the
+value is not already canonical, then falls back to `__xpaci`.
+
+`releases/BlackSword-2026-12-09-fix33b.ipa` (2.2 MB fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `9359CD92-7F39-3D53-8B79-344CEA4A7679`,
+  arm64e `3A94764D-4D09-36BA-956C-DD3CE9A2331F`
+- `libxpf.dylib` (unchanged):
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
+
+Contents: fix33b PAC strip on top of fix33a. Device verification pending.
