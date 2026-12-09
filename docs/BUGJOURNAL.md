@@ -1667,3 +1667,14 @@ pacia did not tag x16), and inline `inlPlain==inlBlend==raw` — so `pacia` is a
 NOP. The TrollStore.entitlements carry no `get-task-allow`, so the cause is
 either the arm64 slice running or a debuggable/JIT process (CS_DEBUGGED
 disables PAC). fix38 logs `[diag] slice cpusubtype=.. csflags=..` to decide.
+
+### BUG-068 (fix41) — ROOT CAUSE: arm64e slice rejected -> arm64 -> PAC NOP
+
+fix38 `[diag] slice cpusubtype=0x0` proved the app ran the arm64 slice (not
+JIT: csflags 0x22007301). XNU `grade_arm64e_binary()` returns 0 for a Mach-O
+arm64e slice whose cpusubtype lacks `CPU_SUBTYPE_PTRAUTH_ABI` (0x80000000). The
+Linux build wrote cpusubtype 0x2, so the arm64e slice was rejected and iOS ran
+arm64, where `pacia` is a NOP -> no PAC signature -> calibration match=0.
+Fix: `scripts/patch_arm64e.py` sets the arm64e slice cpusubtype to 0x80000002
+(thin header before ldid + fat arch). Status FIXED-UNVERIFIED (build-level);
+device run should show `[diag] cpusubtype=0x2` and a signed `inlPlain`.

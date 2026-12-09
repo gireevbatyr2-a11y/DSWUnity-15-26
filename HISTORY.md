@@ -1694,3 +1694,22 @@ off at EL0 — either the app runs the arm64 slice or it is debuggable/JIT
 `releases/BlackSword-2026-12-09-fix38.ipa`: main arm64
 `AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e
 `DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.
+
+### fix39-fix41 (2026-12-09) — ROOT CAUSE: arm64e slice rejected, app ran arm64
+
+fix38's `[diag]` line was decisive: `slice cpusubtype=0x0` — the app ran the
+**arm64** slice, so user-space `pacia` was a NOP (PAC disabled at EL0) and no
+remote-call signature could ever be produced (not a JIT/debuggable issue:
+`csflags=0x22007301`, no CS_DEBUGGED).
+
+Why arm64? XNU `grade_arm64e_binary()` (bsd/dev/arm/kern_machdep.c) returns
+**grade 0 (reject)** for an "unversioned arm64e slice" whose Mach-O cpusubtype
+lacks `CPU_SUBTYPE_PTRAUTH_ABI` (0x80000000) — the arm64e slice had cpusubtype
+`0x00000002`. The Linux toolchain (`scripts/linux-build.sh` custom lipo) emitted
+exactly that, so iOS fell back to arm64. fix39/40/41 mark the arm64e slice
+cpusubtype `0x80000002` (PTRAUTH_ABI | ABI version 0) in both the thin slice
+header (before ldid; ldid preserves it, verified locally) and the fat arch.
+`grade_binary` now returns 12 (preferred) -> iOS runs arm64e -> PAC enabled.
+
+`releases/BlackSword-2026-12-09-fix41.ipa`: main arm64
+`AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e `DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.
