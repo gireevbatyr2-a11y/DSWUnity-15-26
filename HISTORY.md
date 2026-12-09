@@ -1734,3 +1734,7 @@ succeeded. `releases/BlackSword-2026-12-09-fix43-macos-arm64e.ipa`: main arm64
 `7E83ECEC-2850-34F5-A6E3-AD6707DC074C`, arm64e `D62BB714-0511-39F9-B7A6-62D4382DB398`.
 The arm64e slice still has no __AUTH segments (to verify on device that the
 xcodebuild ObjC metadata avoids the BUG-069 trap).
+
+### fix44 (2026-12-09) — primary icon + no post-abort crash (macOS arm64e)
+
+macOS build runs genuine arm64e (diag cpusubtype=0x80000002, inlPlain tagged). scripts/patch_info_icon.py adds CFBundleIcons.CFBundlePrimaryIcon (no icon before). abandon_remote_call() in the calibration abort crashed the app (BUG-070) -> now resume+bail. Remaining overlay blocker: jop_pid read is poison 0xfeedfacefeedfad5 at thread+0x160 (20G75), so match stays 0 -> needs correct per-task key offset or kernel kcall. releases/BlackSword-2026-12-09-fix44-macos-arm64e.ipa: arm64 5334C823-838D-3515-BCFC-9D43BCE7F54A, arm64e 8BA84101-BC86-37E2-9E50-1F2C438916FA.

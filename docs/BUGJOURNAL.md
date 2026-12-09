@@ -1690,3 +1690,7 @@ produce a genuine arm64e slice; the app must run arm64. Reverted (fix42). The
 over-Free-Fire overlay therefore needs kernel-side PAC signing (kcall to
 `pmap_sign_user_ptr`) rather than user-space signing. Donor: Dopamine-roothide
 `BaseBin/libjailbreak/src/kcall_arm64.c`.
+
+### BUG-070 (fix44) — crash right after PAC calibration abort
+
+fix43 (macOS arm64e) ran arm64e (diag cpusubtype=0x80000002, inlPlain tagged => PAC on), but match=0 (BlackSword EL0 key != kernel key) and the app crashed right after the mismatch line (the "channel failed" line never printed) => crash in abandon_remote_call(). fix44 resumes SpringBoard and bails without the full teardown. Also added the missing primary home-screen icon (plist had only CFBundleAlternateIcons).
