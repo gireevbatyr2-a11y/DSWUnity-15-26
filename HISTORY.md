@@ -1331,6 +1331,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix35 — `releases/BlackSword-2026-12-09-fix35.ipa` (CI run 48181456219) | arm64 `901356C4-BD3B-3BAA-90D5-6F673361F5B6` / arm64e `805C3EFA-9A52-365A-9F72-2CFB6860BD9B` — **current**: fix34 + `alloc`/`init` fallback when `+sharedInstance` is nil on 16.6 (BUG-095) |
 | fix36 — release asset `build-20261208-2305` / `BlackSword-2026-12-08-82c7596.ipa` (CI run 48183015311) | arm64 `477A9DC0-510C-30E7-8626-3CDA8536039A` / arm64e `744E13B8-CB59-375B-8DE8-85B148ABD7E8` — **current**: fix35 + the FOV ring draws while the roster is unavailable (BUG-096); CI publishes the .ipa as a release asset so it downloads unpacked |
 | fix37 — release asset `build-20261209-0614` / `BlackSword-2026-12-09-6ef7b22.ipa` (CI run 48242073628) | arm64 `4C9A7B68-FFE9-3DED-885C-2546B2FB928E` / arm64e `176B6036-3248-3824-ABF3-2B4E86C2F658` — **current**: hosting-managed HUD window (BUG-097, the registration finally composites) + device-proven 32/4 silent burst (BUG-098) |
+| fix38 — release asset `build-20261209-0632` / `BlackSword-2026-12-09-528409b.ipa` (CI run 48244465074) | arm64 `AF84B0B2-C415-3E1F-BA9B-040D863DEB56` / arm64e `B79425EA-B759-3DEA-8C43-DCEC3E4504A5` — **current**: overlay attached to the window scene (BUG-099) + all aim-info slots written every tick (BUG-100) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
