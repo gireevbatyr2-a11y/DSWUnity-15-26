@@ -1836,3 +1836,16 @@ was acquired.
 
 **Fix (fix40):** `packet->showFov = aim.showFov` — the ring follows its own
 switch.
+
+## BUG-105 — the window was registered while our app was in the foreground
+
+The working HUD donor (`95yd5qz4fb-gif/-exte`) registers its window from a
+background app process; a foreground app never needs hosting, so SpringBoard
+does not composite a context registered while the app is in front. We
+registered exactly once, at activation, with Cofi in the foreground — the log
+then shows a valid `contextId` and no composite.
+
+**Fix (fix41):** the registration is a function now and runs again on
+`UIApplicationDidEnterBackgroundNotification` and
+`UIApplicationWillEnterForegroundNotification`, and the log records the
+`bg=` state so the next chain log shows which path ran.

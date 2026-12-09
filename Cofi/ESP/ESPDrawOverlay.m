@@ -413,6 +413,46 @@ void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut) {
 
 #pragma mark - Overlay Lifecycle
 
+// SpringBoard only composites windows of apps it considers non-foreground, so
+// the registration has to be repeated when the app moves to the background
+// (and again on return) instead of being done once at activation.
+static void esp_overlay_register_hosting(unsigned int contextId, const char *when) {
+    if (contextId == 0) return;
+    Class hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+    if (!hostCls) {
+        void *sb = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
+        if (sb) hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+    }
+    if (!hostCls) {
+        log_user("[ESPOverlay] hosting class missing (%s)\n", when);
+        return;
+    }
+    SEL sharedSel = sel_registerName("sharedInstance");
+    SEL allocSel = sel_registerName("alloc");
+    SEL initSel = sel_registerName("init");
+    id hostInst = nil;
+    // 16.6 defines +sharedInstance but returns nil there, so alloc/init is the
+    // path that yields a usable instance.
+    if ([hostCls respondsToSelector:sharedSel])
+        hostInst = ((id (*)(id, SEL))objc_msgSend)(hostCls, sharedSel);
+    if (!hostInst) {
+        hostInst = ((id (*)(id, SEL))objc_msgSend)(hostCls, allocSel);
+        if (hostInst) hostInst = ((id (*)(id, SEL))objc_msgSend)(hostInst, initSel);
+    }
+    SEL regSel = sel_registerName("registerWindowWithContextID:atLevel:");
+    if (!hostInst || ![hostInst respondsToSelector:regSel]) {
+        log_user("[ESPOverlay] in-process hosting unavailable (%s cls=%p inst=%p)\n",
+                 when, (__bridge void *)hostCls, (__bridge void *)hostInst);
+        return;
+    }
+    ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(hostInst, regSel,
+                                                           contextId, 10000010.0);
+    gOverlayContextId = contextId;
+    log_user("[ESPOverlay] registered context %u at level 10000010 (%s bg=%d)\n",
+             contextId, when,
+             (int)([UIApplication sharedApplication].applicationState == UIApplicationStateBackground));
+}
+
 int esp_draw_overlay_initialize_in_session(void) {
     if (gDrawState == ESPDrawOverlayStateRunning && gOverlayWindow)
         return 0;
@@ -566,6 +606,28 @@ int esp_draw_overlay_initialize_in_session(void) {
             if ([gOverlayWindow respondsToSelector:@selector(_contextId)]) {
                 contextId = [gOverlayWindow _contextId];
             }
+
+            NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+            [nc addObserverForName:UIApplicationDidEnterBackgroundNotification
+                            object:nil
+                             queue:[NSOperationQueue mainQueue]
+                        usingBlock:^(NSNotification * _Nonnull note) {
+                (void)note;
+                unsigned int cid = 0;
+                if ([gOverlayWindow respondsToSelector:@selector(_contextId)])
+                    cid = (unsigned int)[gOverlayWindow _contextId];
+                esp_overlay_register_hosting(cid, "background");
+            }];
+            [nc addObserverForName:UIApplicationWillEnterForegroundNotification
+                            object:nil
+                             queue:[NSOperationQueue mainQueue]
+                        usingBlock:^(NSNotification * _Nonnull note) {
+                (void)note;
+                unsigned int cid = 0;
+                if ([gOverlayWindow respondsToSelector:@selector(_contextId)])
+                    cid = (unsigned int)[gOverlayWindow _contextId];
+                esp_overlay_register_hosting(cid, "foreground");
+            }];
         } else if (gOverlayWindow && [gOverlayWindow respondsToSelector:@selector(_contextId)]) {
             contextId = [gOverlayWindow _contextId];
         }
@@ -577,39 +639,11 @@ int esp_draw_overlay_initialize_in_session(void) {
         dispatch_sync(dispatch_get_main_queue(), setupBlock);
     }
 
-    if (contextId > 0 && (!remote_call_has_local_state() || !remote_call_current_success())) {
+    if (!remote_call_has_local_state() || !remote_call_current_success()) {
         // No SpringBoard channel: on iOS 15/16 the EXC_GUARD hijack that would
-        // create one resprings the device (BUG-091). SpringBoard accepts the
-        // same registration from our own process when the app carries the
-        // window-hosting entitlements.
-        Class hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
-        if (!hostCls) {
-            void *sb = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW);
-            if (sb) hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
-        }
-        id hostInst = nil;
-        SEL regSel = sel_registerName("registerWindowWithContextID:atLevel:");
-        if (hostCls) {
-            // 16.6 defines +sharedInstance but returns nil there, so the
-            // alloc/init path is the one that yields a usable instance.
-            if ([hostCls respondsToSelector:sel_registerName("sharedInstance")])
-                hostInst = ((id (*)(id, SEL))objc_msgSend)(hostCls, sel_registerName("sharedInstance"));
-            if (!hostInst) {
-                hostInst = ((id (*)(id, SEL))objc_msgSend)(hostCls, sel_registerName("alloc"));
-                if (hostInst)
-                    hostInst = ((id (*)(id, SEL))objc_msgSend)(hostInst, sel_registerName("init"));
-            }
-        }
-        if (hostInst && [hostInst respondsToSelector:regSel]) {
-            ((void (*)(id, SEL, unsigned int, double))objc_msgSend)(hostInst, regSel,
-                                                                   (unsigned int)contextId, 10000010.0);
-            gOverlayContextId = contextId;
-            log_user("[ESPOverlay] registered context %u at level 10000010 in-process (cls=%p inst=%p)\n",
-                     contextId, (__bridge void *)hostCls, (__bridge void *)hostInst);
-        } else {
-            log_user("[ESPOverlay] in-process hosting unavailable (cls=%p inst=%p)\n",
-                     (__bridge void *)hostCls, (__bridge void *)hostInst);
-        }
+        // create one resprings the device (BUG-091), so the registration is
+        // issued from our own process.
+        esp_overlay_register_hosting(contextId, "activate");
     }
 
     if (contextId > 0) {
