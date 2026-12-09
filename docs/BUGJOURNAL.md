@@ -1648,3 +1648,13 @@ channel aborts safely with no respring. A `match=0` result means `remote_pac`
 does not reproduce the kernel key on 16.6, and the fix becomes a kcall to
 `pmap_sign_user_ptr` (Dopamine-roothide `kcall_arm64.c`) using the kernel r/w
 we already have.
+
+### BUG-068 (fix37) — remote_pac yields unsigned on 20G75
+
+Evidence (fix36 device run): `[rc16] PAC calibrate ... kernel=0x15021281f9c5aca4
+plain=0x1f9c5aca4 blend=0x1f9c5aca4 match=0`. The kernel signed the PC (tag in
+bits 32-63) but `remote_pac` returned the raw address for both discriminators —
+the local-thread key-copy produced no valid signature (the pacThread likely
+faults at the gadget PC, leaving x16 = input). fix37 adds `[pac] gadget/keyA/
+keyB/exc` logging and an inline-`pacia` calibration; if the inline key matches
+the kernel, `sign_state` signs directly. Outcome pending the next device run.

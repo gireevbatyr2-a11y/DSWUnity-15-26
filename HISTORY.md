@@ -1667,3 +1667,18 @@ on iOS <17 now that a wrong key fails safe.
   arm64e `BDA797E9-1939-3667-8707-1632B3BC2242`
 - `libxpf.dylib` (unchanged): arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
   arm64e `4F2F7F1E-ED5-3957-B1DA-B2B0C70DD363` (see fix34 note).
+
+### fix37 (2026-12-09) — PAC signer diagnosis + inline-pacia fallback (run 48388622516)
+
+The fix36 calibration log on 20G75 proved `remote_pac` returns the **unsigned**
+input (`plain == blend == address`) while the kernel signed the PC
+(`kernel=0x15021281f9c5aca4`), i.e. the local-thread key-copy path yields no
+valid signature on this device. fix37 logs the pacThread internals
+(`gadget/keyA/keyB/exception code/pc/lr/x16`) and also tests the inline `pacia`
+in the current thread: if it reproduces the kernel signature, `sign_state`
+signs directly (`g_RC_inlineSign`) and the channel may open this run; otherwise
+it still aborts safely before touching the thread.
+
+`releases/BlackSword-2026-12-09-fix37.ipa`: main arm64
+`558ABFC3-6334-3E46-A84D-C2E83B06DC89`, arm64e
+`3FAE79F9-84F9-3DA9-8EDB-3C357B8D31F5`.
