@@ -1440,3 +1440,56 @@ the next failure will show the whole proto struct, not one qword.
 Status: FIXED-UNVERIFIED. Lesson: any read through a physical-window
 primitive is probabilistic — never gate a fatal branch on a single sample
 when the chain is already past the point where retries are free.
+
+## BUG-065 — iOS 16.6 panic at boot-time __KLDDATA after fix32 (2026-12-09 19:42)
+
+**Manifest:** fix32 device run (iPhone 12 / iPhone13,2 / 16.6 / 20G75,
+socId 8101) panicked during activation. bug_type 210, Reset count 1:
+`panic(cpu 5 caller 0xfffffff0155f884c): Unexpected fault in kernel static
+region at pc 0xfffffff014ee9d40 ... far: 0xfffffff0175f4000`.
+Panicked task pid 411 (`nsftr` = BlackSword after the early p_comm rename).
+
+**Evidence:**
+- The panicked thread's userspace stack resolves to `_kexploit_opa334+0xbc8`
+  → `ensureKernelExploit` → `executeActivationChain`. Disassembly of the
+  shipped arm64 slice (`BlackSword-2026-12-09-fix32.ipa`, LC_UUID
+  `a61a9685-dc96-3e5d-8514-bd877988c558`) shows `+0xbc8` is the return site
+  of `early_kread64(g_kernel_base)` in the downward Mach-O scan loop.
+- Kernel pc `0xfffffff014ee9d40` is `__TEXT_EXEC+0xdd40`, a byte-copy loop
+  (`ldrb w3,[x0],#1`); x0 = far = `0xfffffff0175f4000`, x1 = user buffer.
+  So the kernel was `copyout`-ing from `g_kernel_base` to the getsockopt
+  buffer — exactly the base-scan read.
+- The exact 20G75 kernelcache was pulled from the 16.6 IPSW (Fileset UUID
+  `401B4B386A710180D93346DAD30ABF68`, Kernel UUID `E17BA5B2-...`). Slide
+  `0xd168000`: `0xfffffff0175f4000` is the start of the main kernel's
+  **`__KLDDATA`** segment, which is a boot-only kext-link scratch segment
+  and is unmapped at runtime → translation fault.
+
+**Root cause:** fix32's fallback scanned `proto+0..0x58` and accepted the
+first pointer passing `is_kaddr_valid` (the broad kernel VA window). The
+`protosw` in `__DATA` also contains data pointers (`pr_usrreqs` etc., a few
+KiB from the protosw). Accepting one of those set
+`g_kernel_base = data_ptr & ~0x3fff` inside `__DATA`; the downward scan then
+walked off the bottom of `__DATA` straight into the unmapped `__KLDDATA`
+hole and faulted. `is_kaddr_valid` cannot tell mapped from unmapped, so a
+value-only window check is insufficient for a pointer that is used as a
+read address.
+
+**Fix (fix33):** the proto walk only accepts a **text-like** anchor:
+`protosw_text_ptr(cand, proto)` requires `is_kaddr_valid`, and
+`|cand - proto|` in `[0x180000, 0x3000000]`. Real `pr_input/pr_output/...`
+function pointers live in `__TEXT_EXEC`, megabytes below the `__DATA`
+protosw; data pointers live a few KiB away, so they are rejected. The
+fallback struct scan now requires **two clustered** text-like pointers
+(within 8 MiB) before trusting one, so a garbage read can never become the
+base anchor. If no text anchor is found the walk fails cleanly instead of
+panicking.
+
+**Status:** FIXED-UNVERIFIED (needs the device run that panicked at 19:42).
+
+**Lesson:** a kernel VA window check says "could be a kernel address", not
+"is mapped". Any pointer used as the *source of a copy* must be constrained
+to a region known to be mapped at runtime; boot-only segments
+(`__KLDDATA`, `__PPLDATA`, `__PRELINK_INFO`) sit just below `__DATA` and are
+the classic hole a downward scan falls into. Never accept a data pointer as
+a base-scan anchor.

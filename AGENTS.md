@@ -511,3 +511,29 @@ DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
   throttle flag at >65% one-core CPU — hot loops must honor it.
 - **Divergence-at-rest now enforced on the live path:** the donor worker
   writes nothing outside the fire window; the game re-claims its own ray.
+
+## 2026-12-09 fix33 — base-scan anchor must be kernel TEXT (BUG-065)
+
+- **`is_kaddr_valid` proves "in the kernel VA window", NOT "mapped".** The
+  15/16 kernel-base walk reads `g_kernel_base` through the getsockopt
+  primitive, which faults (kernel panic) on an unmapped source. The
+  kernelcache has boot-only segments just below `__DATA` — `__PPLDATA`,
+  `__KLDDATA`, `__PRELINK_INFO` — that are unmapped at runtime, so a
+  downward scan started from a `__DATA` pointer falls into them
+  (device: `far=0xfffffff0175f4000` = `__KLDDATA` on 16.6/20G75).
+- **Never accept a data pointer as the base-scan anchor.** The proto walk
+  must yield a `__TEXT_EXEC`/`__DATA_CONST` pointer. `protosw_text_ptr()`
+  enforces this via the slide-independent `|cand - proto|` gap
+  (`[0x180000, 0x3000000]`): real `pr_input/pr_output/...` are megabytes
+  from the `__DATA` protosw; `pr_usrreqs`/`pr_domain` are KiB from it.
+  The struct-scan fallback additionally requires TWO clustered text-like
+  pointers before trusting one; otherwise fail cleanly.
+- **Verification tool:** the exact kernelcache can be range-extracted from
+  the IPSW without downloading the whole 6.8 GB file (zip central directory
+  via HTTP ranges → `kernelcache.release.iphone13` entry → IM4P → LZFSE).
+  Segment layout (unslid, rel to fileset base): `__TEXT` 0, `__PRELINK_TEXT`
+  0x8000, `__DATA_CONST` 0x890000, `__TEXT_EXEC` 0xd70000, `__PRELINK_INFO`
+  0x32cc000, `__PPLDATA` 0x3484000, `__KLDDATA` 0x3488000, `__DATA`
+  0x348c000. The 20G75 ICMPv6 protosw sits at fileset+0x3497cc0; its
+  `pr_usrreqs` field at `+0x48` is the `__DATA` pointer that fix32 wrongly
+  accepted.

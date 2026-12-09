@@ -1515,3 +1515,28 @@ Status: built via Linux CI; device verification pending.
 
 Contents: fix32 proto-walk hardening (BUG-064) on top of the fix31 toolchain
 build. Device verification pending.
+
+## fix33 (2026-12-09) — proto-walk anchor must be kernel TEXT, not just in-window
+
+BUG-065: the fix32 device build panicked on 16.6/20G75 at
+`far=0xfffffff0175f4000` ("Unexpected fault in kernel static region") during
+activation. Decoding the panic against the exact 20G75 kernelcache (pulled
+from the 16.6 IPSW; Fileset UUID `401B4B386A710180D93346DAD30ABF68`)
+showed the fault is the base-scan `copyout` from `g_kernel_base`, and
+`0xfffffff0175f4000` is the start of the main kernel's boot-only
+`__KLDDATA` segment — unmapped at runtime.
+
+Root cause: fix32's fallback scanned the protosw and accepted any
+`is_kaddr_valid` pointer. A protosw also holds data pointers (`pr_usrreqs`
+etc.) only a few KiB from itself; accepting one put `g_kernel_base` in
+`__DATA`, and the downward scan walked into the unmapped `__KLDDATA` hole.
+
+fix33 (`kexploit_opa334.m`): new `protosw_text_ptr()` gate — a candidate is
+accepted only if it is in-window AND `|cand-proto|` is in
+`[0x180000, 0x3000000]` (real text/data-const function pointers are
+megabytes away; data pointers are KiB away). The struct-scan fallback now
+requires TWO clustered text-like pointers before trusting one; otherwise
+the walk fails cleanly instead of panicking. Applies to the iOS 15/16
+proto-walk path only.
+
+Status: built via Linux CI, device verification pending (BUG-065).
