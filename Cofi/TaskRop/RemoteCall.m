@@ -2093,7 +2093,11 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
             printf("[rc16] PAC key mismatch — resuming original state, not touching the thread (no crash)\n");
             reply_with_state(&exc, &exc.threadState);
             remote_call_note_init_failure(RemoteCallInitFailureOther, targetPid);
-            abandon_remote_call();
+            // BUG-070: the full abandon_remote_call() here crashed the app right
+            // after resuming SpringBoard (the "SpringBoard channel failed" line
+            // never printed). Resume cleanly and bail; a dedicated teardown runs
+            // on the next init_remote_call.
+            g_RC_success = false;
             return -1;
         }
         // Key matches the kernel. If the inline pacia reproduces it, the user IA

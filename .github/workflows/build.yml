@@ -102,6 +102,9 @@ jobs:
           BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
           test -f "$APP/$BIN" || { echo "FATAL: executable $BIN missing in app bundle"; exit 1; }
           cp Cofi/XPF/output/ios/libxpf.dylib "$APP/libxpf.dylib"
+          # Add the primary home-screen icon (xcodebuild's plist only has the
+          # alternate icon, so iOS shows no icon).
+          python3 scripts/patch_info_icon.py "$APP/Info.plist"
           # Mark the arm64e slice with CPU_SUBTYPE_PTRAUTH_ABI (cpusubtype
           # 0x80000002) so XNU's grade_arm64e_binary() accepts it instead of
           # falling back to the arm64 slice (where user-space pacia is a NOP and
