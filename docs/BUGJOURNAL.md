@@ -1540,3 +1540,37 @@ five real pointers.
 A fat binary that runs its arm64 slice on an arm64e device has no XPACI
 instruction; PAC stripping must be done in software (sign-extension), not
 only with the arm64e instruction.
+
+## BUG-067 — app aborts (SIGABRT) right after XPF starts (Linux build XPC shim vs real libxpc)
+
+**Manifest:** fix33c device run (iPhone 12 / 16.6 / 20G75). Proto walk and
+kernel r/w now succeed, kernelcache copies, XPF starts and resolves
+allproc/t1sz, then the app crashes with `EXC_CRASH/SIGABRT` in
+`init_xpf` → `xpc_dictionary_apply`.
+
+**Evidence (BlackSword-2026-12-09-214005.ips):**
+- faulting thread: `_dispatch_client_callout` → `std::terminate` →
+  `_objc_terminate` → `abort`.
+- `lastExceptionBacktrace`: `__exceptionPreprocess` → `objc_exception_throw`
+  → `+[NSObject _copyDescription]` → `___forwarding___` →
+  `_CF_forwarding_prep_0` → `xpc_dictionary_apply` → `init_xpf`.
+
+**Root cause:** the Linux build compiles the app against
+`scripts/xpcshim/xpc_shim.m` (an NSMutableDictionary-backed shim), but the
+prebuilt `libxpf.dylib` was built on macOS and its
+`xpf_construct_offset_dictionary` returns a **real libxpc dictionary**. The
+app's shim `xpc_dictionary_apply` then did `[d allKeys]` on a real
+`OS_xpc_dictionary` → unrecognized selector → forwarding → `_copyDescription`
+→ uncaught ObjC exception. The dump was diagnostic only; XPF resolution is
+lazy via `xpf_item_resolve`, so nothing downstream used the dictionary.
+
+**Fix (fix34):** removed the offset-dictionary dump from `init_xpf`
+(`Cofi/kpf/patchfinder.m`). Also removed the Network Diagnostics settings row
+and its `cofi_net_dump_game`/`cofi_game_pid` helpers, and fixed a doubled
+`#endif` in `kutils.h`.
+
+**Status:** FIXED-UNVERIFIED (next device run).
+
+**Lesson:** a Linux-built app that links an XPC shim must not receive objects
+from a macOS-built dylib that uses the real libxpc. Keep the XPC surface
+inside one implementation, or avoid crossing it.

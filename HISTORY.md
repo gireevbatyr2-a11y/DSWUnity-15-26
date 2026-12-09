@@ -1608,3 +1608,22 @@ still gates the call on non-PAC CPUs.
   arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
 
 Contents: fix33c PAC fallback on top of fix33b. Device verification pending.
+
+### fix34 (2026-12-09) — remove XPC dump + Network Diagnostics (Linux CI, run 48377854926)
+
+BUG-067: the fix33c run got through the proto walk, kernel r/w, kernelcache
+copy and XPF start, then aborted because `init_xpf` fed a real libxpc
+dictionary (from the prebuilt libxpf.dylib) into the Linux build's
+NSMutableDictionary XPC shim. Removed the diagnostic offset dump (lazy
+resolution unaffected) and deleted the Network Diagnostics settings row,
+handler, and `cofi_net_dump_game`/`cofi_game_pid`.
+
+`releases/BlackSword-2026-12-09-fix34.ipa` (fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `FE8F14AB-E10C-32D6-B69F-7E5EBC3BB052`,
+  arm64e `8FDA1960-F9F8-3AE6-A810-E043B53FEF7D`
+- `libxpf.dylib` (unchanged):
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-ED5-3957-B1DA-B2B0C70DD363`
+
+Contents: fix34 on top of fix33c. Device verification pending.
