@@ -2066,11 +2066,10 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
     // original state untouched (no thread corruption, no respring) and abort.
     if (gBlackSwordIOSBelow17 && gIsPACSupported && exc.threadState.__pc) {
         const struct mach_header_64 *mh = (const struct mach_header_64 *)_dyld_get_image_header(0);
-        int dbg = 0; struct kinfo_proc kp; size_t ksz = sizeof(kp);
-        int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
-        if (sysctl(mib, 4, &kp, &ksz, NULL, 0) == 0) dbg = (kp.kp_proc.p_flag & P_LTRACED) ? 1 : 0;
+        int dbg = 0;
         uint32_t csflags = 0; extern int csops(pid_t, unsigned int, void *, size_t);
         if (csops(getpid(), 0 /*CS_OPS_STATUS*/, &csflags, sizeof(csflags)) != 0) csflags = 0xdeadbeef;
+        dbg = (csflags & 0x10000000u) ? 1 : 0; // CS_DEBUGGED (get-task-allow / JIT)
         printf("[diag] slice cpusubtype=0x%x (2=arm64e,0=arm64) debuggable=%d csflags=0x%x (CS_DEBUGGED=0x10000000) pac=%d\n",
                mh ? (unsigned)mh->cpusubtype : 0xffffffffu, dbg, csflags, (int)gIsPACSupported);
         uint64_t realPc = native_strip(exc.threadState.__pc);
