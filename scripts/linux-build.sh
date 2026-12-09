@@ -128,8 +128,8 @@ cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 
 # Bundle completeness parity with the Mac CI build: loose icon PNGs,
 # PkgInfo, and the CFBundlePrimaryIcon entry Xcode normally injects.
-cp "$ROOT/Cofi/PrebuiltUI/icons/AppIcon60x60@2x.png" "$APP/"
-cp "$ROOT/Cofi/PrebuiltUI/icons/AppIcon76x76@2x~ipad.png" "$APP/"
+cp "$ROOT/Cofi/Assets.xcassets/AppIcon.appiconset/icon-ios-60x60@2x.png" "$APP/"
+cp "$ROOT/Cofi/Assets.xcassets/AppIcon.appiconset/icon-ios-76x76@2x.png" "$APP/"
 cp "$ROOT/Cofi/PrebuiltUI/icons/PkgInfo" "$APP/PkgInfo"
 cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@2x.png" "$APP/Cofi-Classic@2x.png"
 cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@3x.png" "$APP/Cofi-Classic@3x.png"
