@@ -1713,3 +1713,13 @@ header (before ldid; ldid preserves it, verified locally) and the fat arch.
 
 `releases/BlackSword-2026-12-09-fix41.ipa`: main arm64
 `AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e `DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.
+
+### fix42 (2026-12-09) — revert arm64e; overlay must be kernel-signed
+
+Forcing the Linux arm64e slice to run (fix41) crashed launch in ObjC class
+realization (no __AUTH segments -> non-genuine arm64e, BUG-069). Reverted to
+arm64 so the app launches. Overlay path forward: kcall `pmap_sign_user_ptr`
+from the kernel (works with an arm64 app + kernel r/w); the macOS xcodebuild
+build (genuine arm64e) is an alternative but currently fails on a duplicate
+Assets.car. `releases/BlackSword-2026-12-09-fix42.ipa`: main arm64
+`AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e `DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.

@@ -1678,3 +1678,15 @@ arm64, where `pacia` is a NOP -> no PAC signature -> calibration match=0.
 Fix: `scripts/patch_arm64e.py` sets the arm64e slice cpusubtype to 0x80000002
 (thin header before ldid + fat arch). Status FIXED-UNVERIFIED (build-level);
 device run should show `[diag] cpusubtype=0x2` and a signed `inlPlain`.
+
+### BUG-069 (fix42) — forcing arm64e crashed launch (non-genuine slice)
+
+Marking the Linux-built arm64e slice 0x80000002 made iOS run it, but it crashed
+at launch: EXC_BREAKPOINT (SIGTRAP) in `objc::disableEnforceClassRXPtrAuth` ->
+`readClass` -> `map_images_nolock`. The slice has no `__AUTH`/`__AUTH_CONST`
+segments (arm64 code relabeled arm64e), so ObjC class metadata is not
+PAC-authenticated and the runtime traps. Conclusion: the Linux toolchain cannot
+produce a genuine arm64e slice; the app must run arm64. Reverted (fix42). The
+over-Free-Fire overlay therefore needs kernel-side PAC signing (kcall to
+`pmap_sign_user_ptr`) rather than user-space signing. Donor: Dopamine-roothide
+`BaseBin/libjailbreak/src/kcall_arm64.c`.
