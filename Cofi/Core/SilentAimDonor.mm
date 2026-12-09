@@ -144,7 +144,7 @@ static inline bool FindStartFromSlots(uint64_t pawn, Vector3& out) {
         uint64_t p = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAimInfoSlots[i]);
         if (!validPtr(p)) continue;
         Vector3 v = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
-        if (validVec(v) && VecLen(v) > 1.0f) { out = v; return true; }
+        if (validVec(v) && Length3(v) > 1.0f) { out = v; return true; }
     }
     return false;
 }
@@ -310,9 +310,9 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         return false;
     }
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
-    if (validVec(start) && VecLen(start) > 1.0f) {
+    if (validVec(start) && Length3(start) > 1.0f) {
         s_lastOrigin = start;
-    } else if (validVec(s_lastOrigin) && VecLen(s_lastOrigin) > 1.0f) {
+    } else if (validVec(s_lastOrigin) && Length3(s_lastOrigin) > 1.0f) {
         start = s_lastOrigin;
     } else {
         // 1.132.1 leaves HitInfoStartPosition zeroed between shots, so the old
@@ -362,7 +362,7 @@ static Vector3 g_slotStart[2] = {};
 static uint64_t g_slotChangeMs[2] = {0, 0};
 static uint64_t g_lastProbeLogMs = 0;
 
-static inline float VecLen(const Vector3& v) {
+static inline float Length3(const Vector3& v) {
     return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
@@ -383,7 +383,7 @@ static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
         info[i] = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
         if (!validPtr(info[i])) continue;
         Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
-        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        if (!validVec(st) || Length3(st) <= 1.0f) continue;
         usable[i] = true;
         uint64_t packed = 0;
         memcpy(&packed, &st, sizeof(packed));
@@ -437,7 +437,7 @@ static inline int WriteAliasAimSlots(uint64_t localPawn, uint64_t chosen,
         uint64_t p = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
         if (!validPtr(p) || p == chosen) continue;
         Vector3 st = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
-        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        if (!validVec(st) || Length3(st) <= 1.0f) continue;
         if (WriteSilentDir(p, targetPos, targetVel, localVel, bulletSpeed)) written++;
     }
     return written;
