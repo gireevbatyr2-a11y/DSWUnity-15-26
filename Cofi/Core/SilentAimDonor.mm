@@ -86,6 +86,8 @@ static std::atomic<uint64_t> g_matchGen{0};
 static std::atomic<uint64_t> g_firingUntilMs{0};
 static std::atomic<uint64_t> g_aimPtr{0};
 static std::atomic<uint64_t> g_writes{0};
+static std::atomic<bool> g_aliasDue{false};
+static std::atomic<int> g_aliasSlots{0};
 static std::atomic<uint64_t> g_fails{0};
 
 struct Snapshot {
@@ -413,6 +415,25 @@ static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
 }
 
 
+// Which of the dump's aim-info fields the weapon code reads depends on the
+// mode (BR / ranked / Clash Squad / training), and only one of them is live at
+// a time. Mirror the corrected direction into every populated aim-info object
+// once per tick so the shot lands regardless of the mode.
+static inline int WriteAliasAimSlots(uint64_t localPawn, uint64_t chosen,
+                                     const Vector3& targetPos,
+                                     const Vector3& targetVel,
+                                     const Vector3& localVel, float bulletSpeed) {
+    int written = 0;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t p = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(p) || p == chosen) continue;
+        Vector3 st = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        if (WriteSilentDir(p, targetPos, targetVel, localVel, bulletSpeed)) written++;
+    }
+    return written;
+}
+
 static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
@@ -437,7 +458,13 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     }
     if (!validPtr(info)) return 0;
     g_aimPtr.store(info, std::memory_order_release);
-    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
+    bool ok = WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed);
+    if (g_aliasDue.exchange(false, std::memory_order_relaxed)) {
+        g_aliasSlots.store(WriteAliasAimSlots(localPawn, info, targetPos,
+                                              targetVel, localVel, bulletSpeed),
+                           std::memory_order_relaxed);
+    }
+    return ok ? 1 : 0;
 }
 
 static void Worker() {
@@ -625,6 +652,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     // The game rewrites RayDirection between shots, so a single write per tick
     // is overwritten before the bullet is simulated. The device-proven window
     // is a burst per tick (32 while firing, 4 idle).
+    g_aliasDue.store(true, std::memory_order_relaxed);
     const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
@@ -658,7 +686,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
-                 "why(start=%d gate=%d write=%d)\n",
+                 "slots=%d why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, posMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -666,6 +694,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  (unsigned long long)g_writes.load(std::memory_order_relaxed),
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
                  firingNow ? 1 : 0,
+                 g_aliasSlots.load(std::memory_order_relaxed),
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed));

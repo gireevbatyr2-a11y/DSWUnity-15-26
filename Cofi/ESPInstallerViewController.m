@@ -647,17 +647,7 @@ static void DSAttachPulse(UIView *view) {
         // Keep the last good snapshot through transient read failures. Clear only
         // after several confirmed empty polls (roughly 2.5 seconds).
         if (_consecutivePacketFailures >= 5) {
-            // A zeroed packet has no magic, so the renderer hides everything —
-            // including the aim FOV ring, which left the overlay completely
-            // blank outside a match and made "is it hosted at all?" untestable.
             ESPDrawPacket emptyPacket = {0};
-            [_frameBuilder fillOverlayOnlyPacket:&emptyPacket];
-            emptyPacket.showBoxes = 1;
-            emptyPacket.showLines = 1;
-            emptyPacket.showHealth = 1;
-            emptyPacket.showNames = 1;
-            emptyPacket.showDistance = 1;
-            emptyPacket.showPlayerCount = 1;
             esp_draw_overlay_update_packet(&emptyPacket);
             _consecutivePacketFailures = 0;
         }

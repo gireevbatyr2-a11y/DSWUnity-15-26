@@ -216,17 +216,6 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     return self;
 }
 
-- (void)fillOverlayOnlyPacket:(ESPDrawPacket *)packet {
-    if (!packet) return;
-    memset(packet, 0, sizeof(*packet));
-    packet->magic = ESP_DRAW_MAGIC;
-    packet->sequence = ++_sequence;
-    [_aimEngine syncPreferences];
-    packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
-    packet->fovRadius = [_aimEngine fovRadius];
-    packet->aimHasTarget = 0;
-}
-
 - (void)reset {
     memset(_projectedBoxTracks, 0, sizeof(_projectedBoxTracks));
     _projectionFrameIndex = 0;

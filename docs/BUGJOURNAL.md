@@ -1772,3 +1772,24 @@ before the bullet is simulated; the device-proven build (fix39/fix49 line,
 
 **Fix (fix37):** restored `bursts = firingNow ? 32 : 4` and kept the shot rolls
 at 100/100 (no "humanisation" — the user does not want it).
+
+## BUG-099 — window without a scene: `contextId is 0`, nothing composites
+
+`chain-20261209-092255.log` shows the chain working end to end for the first
+time (`tick=30 packet=OK count=3`, `[SILENT] ... writes=3936 fails=0`) but the
+overlay reported `Warning: contextId is 0, remote hosting failed`. With
+`_isWindowServerHostingManaged` back to YES (fix37) UIKit creates the render
+context for the window through its scene — and the window was created with
+`initWithFrame:` and only `hidden = NO`, never attached to a `UIWindowScene`
+and never made visible.
+
+**Fix (fix38):** assign the foreground-active `UIWindowScene` to the overlay
+window and call `makeKeyAndVisible` instead of `hidden = NO`.
+
+## BUG-100 — silent aim wrote one aim-info object, the mode reads another
+
+`slots`/`slot=0` (0xE50) was chosen from the nine dump fields. A shot only
+redirects when the object the weapon code reads this mode is the one written.
+**Fix (fix38):** `WriteAliasAimSlots` mirrors the corrected direction into every
+populated aim-info object once per tick (all nine fields), so BR / ranked /
+Clash Squad / training all get the write. The log now prints `slots=N`.

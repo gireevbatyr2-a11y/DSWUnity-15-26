@@ -78,14 +78,6 @@ jobs:
           python3 tools/kcverify/extract_ipa_uuids.py "build-linux/${IPA_NAME}.ipa" \
             | tee build-linux/uuids.txt
 
-      - name: Upload IPA
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: blacksword-ipa
-          path: build-linux/*.ipa
-          if-no-files-found: error
-
       # Direct .ipa download: release assets are served as the file itself,
       # while any artifact download is always wrapped in a zip.
       - name: Publish IPA release

@@ -446,6 +446,17 @@ int esp_draw_overlay_initialize_in_session(void) {
             gOverlayWindow.backgroundColor = [UIColor clearColor];
             gOverlayWindow.userInteractionEnabled = NO;
             gOverlayWindow.windowLevel = 10000010.0;
+            // iOS 13+ never creates a render context for a window that has no
+            // scene: contextId stays 0 and nothing composites. Attach the
+            // overlay to the foreground scene before making it visible.
+            if (@available(iOS 13.0, *)) {
+                for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                    if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+                    if (scene.activationState != UISceneActivationStateForegroundActive) continue;
+                    gOverlayWindow.windowScene = (UIWindowScene *)scene;
+                    break;
+                }
+            }
             gOverlayWindow.transform = CGAffineTransformIdentity;
             gOverlayWindow.layer.masksToBounds = NO;
 
@@ -532,7 +543,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             gAimLineLayer.actions = @{ @"path": [NSNull null], @"hidden": [NSNull null] };
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
-            gOverlayWindow.hidden = NO;
+            [gOverlayWindow makeKeyAndVisible];
 
             log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
                      (long)interfaceOrient, (long)deviceOrient, initialAngle,
