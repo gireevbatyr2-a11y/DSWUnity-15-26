@@ -622,7 +622,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 3 : 0;
+    // The game rewrites RayDirection between shots, so a single write per tick
+    // is overwritten before the bullet is simulated. The device-proven window
+    // is a burst per tick (32 while firing, 4 idle).
+    const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, shotPosMode);

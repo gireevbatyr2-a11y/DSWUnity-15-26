@@ -1750,3 +1750,25 @@ Evidence from `chain-20261209-020006.log`: hosting itself worked —
 (cls=0x1ebc694d8 inst=0x280c3fdc0)` — and the session never left the lobby
 (`snapshot invalid: Waiting for match` for all 38 s), so an empty roster was
 expected.
+
+## BUG-097 — the window was registered but never composited: hosting-managed was NO
+
+`HUDMainWindow` overrode `-_isWindowServerHostingManaged` to return NO, which
+tells UIKit the window renders inside our own process. SpringBoard then accepts
+`registerWindowWithContextID:atLevel:` (the log proves it: `registered context
+2485978694 at level 10000010 in-process`) and composites nothing, because the
+context it was handed is not a hosting-managed context. Every "no overlay over
+the game" report from fix34..fix36 is this flag.
+
+**Fix (fix37):** return YES. A SpringBoard-hosted window must stay
+hosting-managed.
+
+## BUG-098 — silent aim was reduced to 3 writes per tick
+
+The clean line carried `bursts = firingNow ? 3 : 0`. The game rewrites
+RayDirection between shots, so a single write per 15 Hz tick is overwritten
+before the bullet is simulated; the device-proven build (fix39/fix49 line,
+`chain-20261208-201921.log`: `writes=1088..2208`) used `32 : 4`.
+
+**Fix (fix37):** restored `bursts = firingNow ? 32 : 4` and kept the shot rolls
+at 100/100 (no "humanisation" — the user does not want it).

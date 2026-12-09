@@ -20,7 +20,10 @@
 
 @implementation HUDMainWindow
 + (BOOL)_isSystemWindow { return YES; }
-- (BOOL)_isWindowServerHostingManaged { return NO; }
+// A window that SpringBoard hosts must stay hosting-managed: with NO the
+// context renders only inside our own process, so the registration succeeds
+// and nothing ever composites over the game.
+- (BOOL)_isWindowServerHostingManaged { return YES; }
 - (BOOL)_isSecure { return YES; }
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
 - (BOOL)_ignoresHitTest { return YES; }
