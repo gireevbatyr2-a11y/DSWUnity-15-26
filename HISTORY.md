@@ -1334,6 +1334,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
 | fix38 — release asset `build-20261209-0632` / `BlackSword-2026-12-09-528409b.ipa` (CI run 48244465074) | arm64 `AF84B0B2-C415-3E1F-BA9B-040D863DEB56` / arm64e `B79425EA-B759-3DEA-8C43-DCEC3E4504A5` — **current**: overlay attached to the window scene (BUG-099) + all aim-info slots written every tick (BUG-100) |
 | fix38b — CI packaging (run 48246480317) | artifact `blacksword-ipa` carries the `.ipa` alone (no `uuids.txt`) and the same file is published as the release asset `build-20261209-0647`, so it downloads unpacked |
 | fix39 — release asset `build-20261209-0846` / `BlackSword-2026-12-09-cb85aa1.ipa` (CI run 48263895395) | arm64 `3487DE41-000D-334A-8C26-916D2306CC45` / arm64e `FD9E4262-AE64-3BD4-87F1-541ABDEAC8E4` — **current**: donor window sequence for hosting (BUG-102) + silent keeps the shot when the origin reads zero (BUG-101) |
+| fix40 — release asset `build-20261209-1705` (CI run 48357033947) | arm64 `3F289BFC-D4BC-3A9D-92C0-8667B1DA34A5` / arm64e `AA39887F-C176-3441-B53A-E3160399EADE` — **current**: crosshair target with hysteresis (BUG-103), FOV ring follows its own switch (BUG-104) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
