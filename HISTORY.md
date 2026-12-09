@@ -1504,3 +1504,14 @@ every candidate. Base discovery failure now requires all of: 5 retries +
 full-struct scan returning nothing.
 
 Status: built via Linux CI; device verification pending.
+### fix32 (2026-12-09) — device build shipped (Linux CI, run 48348337566)
+
+`releases/BlackSword-2026-12-09-fix32.ipa` (2.2 MB fat arm64):
+- main `BlackSword` LC_UUIDs (fat, cputype 0x100000c ×2):
+  arm64 `85961aa6-96dc-5d3e-8514-bd877988c558`,
+  arm64e `0d39363f-49ba-743c-86af-f26e43bf2404`
+- `libxpf.dylib`: arm64 `1bedf5bd-beca-e235-9758-50363077c0ef`,
+  arm64e `1e7f2f4f-d53e-5739-b1da-b2b0c70dd363`
+
+Contents: fix32 proto-walk hardening (BUG-064) on top of the fix31 toolchain
+build. Device verification pending.
