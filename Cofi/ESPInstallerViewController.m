@@ -476,6 +476,17 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Step 3: SpringBoard Channel
 
 - (BOOL)ensureSpringBoardChannel {
+    // BUG-068: the SpringBoard EXC_GUARD remote call is not PAC-correct on
+    // iOS 16 yet. The hijacked thread faults at __getpid entry (its user-key
+    // PAC signature is not accepted) and SpringBoard resprings. Restoring the
+    // thread uses the same signing, so any attempt can kill SpringBoard. Until
+    // a 16.x-proven remote call lands, skip the hijack entirely on <17 so
+    // activation completes with the local overlay and never resprings.
+    if (gBlackSwordIOSBelow17) {
+        log_user("[ESP] SpringBoard channel skipped on iOS <17 (remote call not PAC-safe yet, BUG-068) — local overlay only\n");
+        return NO;
+    }
+
     if (remote_call_has_local_state() && remote_call_current_success()) {
         log_user("[ESP] SpringBoard channel already open\n");
         return YES;

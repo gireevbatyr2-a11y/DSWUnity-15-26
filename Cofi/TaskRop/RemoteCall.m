@@ -1179,6 +1179,18 @@ uint64_t do_remote_call_temp_internal(int timeout, const char *name,
         g_RC_success = false;
         return 0;
     }
+    // If the thread faulted at the target function's own entry, the PAC
+    // signature was not accepted (BUG-068). Park it at the fake LR marker so
+    // the target process does not die, then fail the call cleanly (matches
+    // lara doRemoteCall's "faulted at function entry" handling).
+    if (native_strip(exc2.threadState.__pc) == pcAddr) {
+        printf("[%s:%d] %s faulted at function entry pc=0x%llx — parking\n",
+               __FUNCTION__, __LINE__, name, exc2.threadState.__pc);
+        sign_state(g_RC_trojanThreadAddr, &exc2.threadState, FAKE_LR_TROJAN_CREATOR, FAKE_LR_TROJAN_CREATOR);
+        reply_with_state(&exc2, &exc2.threadState);
+        g_RC_success = false;
+        return 0;
+    }
     uint64_t retValue = exc2.threadState.__x[0];
     reply_with_state(&exc2, &exc2.threadState);
     if (remote_call_should_log_result(name, false))
