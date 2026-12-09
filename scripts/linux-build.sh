@@ -125,6 +125,27 @@ APP_BIN="$BUILD/bin/BlackSword"
 # Bundle
 cp "$APP_BIN" "$APP/BlackSword"
 cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
+
+# Bundle completeness parity with the Mac CI build: loose icon PNGs,
+# PkgInfo, and the CFBundlePrimaryIcon entry Xcode normally injects.
+cp "$ROOT/Cofi/PrebuiltUI/icons/AppIcon60x60@2x.png" "$APP/"
+cp "$ROOT/Cofi/PrebuiltUI/icons/AppIcon76x76@2x~ipad.png" "$APP/"
+cp "$ROOT/Cofi/PrebuiltUI/icons/PkgInfo" "$APP/PkgInfo"
+cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@2x.png" "$APP/Cofi-Classic@2x.png"
+cp "$ROOT/Cofi/PrebuiltUI/icons/Cofi-Classic@3x.png" "$APP/Cofi-Classic@3x.png"
+python3 - "$APP/Info.plist" <<'PYPATCH'
+import plistlib, sys
+path = sys.argv[1]
+with open(path, 'rb') as fh:
+    pl = plistlib.load(fh)
+icons = pl.setdefault('CFBundleIcons', {})
+icons['CFBundlePrimaryIcon'] = {
+    'CFBundleIconFiles': ['AppIcon60x60'],
+    'CFBundleIconName': 'AppIcon',
+}
+with open(path, 'wb') as fh:
+    plistlib.dump(pl, fh)
+PYPATCH
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
 cp "$XPF_DYLIB" "$APP/libxpf.dylib"
