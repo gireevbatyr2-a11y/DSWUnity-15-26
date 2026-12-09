@@ -1793,3 +1793,23 @@ redirects when the object the weapon code reads this mode is the one written.
 **Fix (fix38):** `WriteAliasAimSlots` mirrors the corrected direction into every
 populated aim-info object once per tick (all nine fields), so BR / ranked /
 Clash Squad / training all get the write. The log now prints `slots=N`.
+
+## BUG-101 — silent aim rejected the shot because the origin read as zero
+
+`chain-20261209-102053.log`: `writes=7275 fails=417 slots=0 why(start=1 gate=839
+write=0)` and `start=(0.00,0.00,0.00)`. On 1.132.1 the chosen aim-info object
+leaves `HitInfoStartPosition` (+0x4C) zeroed between shots, so `WriteSilentDir`
+bailed on its "invalid origin" guard, and the 45-degree guard threw away the
+rest. Nearly every shot was dropped.
+
+**Fix (fix39):** the origin falls back to a sibling aim-info object of the same
+pawn (`FindStartFromSlots`), and the 45-degree guard is removed — every shot is
+redirected, as the user requires.
+
+## BUG-102 — the registration needs a window that is actually on screen
+
+fix37 flipped `_isWindowServerHostingManaged` to YES, which produced
+`contextId is 0` (no render context) instead of a working overlay. The working
+HUD donor keeps it at NO and instead calls `hidden = NO` + `makeKeyAndVisible`
+before reading `_contextId`. fix39 restores the donor's exact sequence: NO,
+windowScene, hidden=NO, makeKeyAndVisible, then register.

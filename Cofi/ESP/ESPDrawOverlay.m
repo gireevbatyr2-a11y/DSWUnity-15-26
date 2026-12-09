@@ -20,10 +20,10 @@
 
 @implementation HUDMainWindow
 + (BOOL)_isSystemWindow { return YES; }
-// A window that SpringBoard hosts must stay hosting-managed: with NO the
-// context renders only inside our own process, so the registration succeeds
-// and nothing ever composites over the game.
-- (BOOL)_isWindowServerHostingManaged { return YES; }
+// Matches the working HUD donor (95yd5qz4fb-gif/-exte, HUDMainWindow.mm): the
+// window keeps its own context and SpringBoard composites it once it has been
+// registered with SBSAccessibilityWindowHostingController.
+- (BOOL)_isWindowServerHostingManaged { return NO; }
 - (BOOL)_isSecure { return YES; }
 - (BOOL)_shouldCreateContextAsSecure { return YES; }
 - (BOOL)_ignoresHitTest { return YES; }
@@ -543,6 +543,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             gAimLineLayer.actions = @{ @"path": [NSNull null], @"hidden": [NSNull null] };
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
+            gOverlayWindow.hidden = NO;
             [gOverlayWindow makeKeyAndVisible];
 
             log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",

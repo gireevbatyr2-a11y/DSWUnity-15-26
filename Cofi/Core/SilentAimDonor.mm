@@ -87,6 +87,7 @@ static std::atomic<uint64_t> g_firingUntilMs{0};
 static std::atomic<uint64_t> g_aimPtr{0};
 static std::atomic<uint64_t> g_writes{0};
 static std::atomic<bool> g_aliasDue{false};
+static std::atomic<uint64_t> g_localPawn{0};
 static std::atomic<int> g_aliasSlots{0};
 static std::atomic<uint64_t> g_fails{0};
 
@@ -133,6 +134,19 @@ static inline uint64_t FireWindowEstimate(bool nowFiring) {
     uint64_t est = avg + avg / 2;
     if (est < kFireWindowMs) est = kFireWindowMs;
     return est;
+}
+
+// The pawn's aim-info objects all mirror the same shot origin, so a zeroed
+// field in the chosen object can be filled from a sibling.
+static inline bool FindStartFromSlots(uint64_t pawn, Vector3& out) {
+    if (!validPtr(pawn)) return false;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t p = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(p)) continue;
+        Vector3 v = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
+        if (validVec(v) && VecLen(v) > 1.0f) { out = v; return true; }
+    }
+    return false;
 }
 
 static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
@@ -296,13 +310,21 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         return false;
     }
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
-    if (!validVec(start)) {
-        if (!validVec(s_lastOrigin)) {
+    if (validVec(start) && VecLen(start) > 1.0f) {
+        s_lastOrigin = start;
+    } else if (validVec(s_lastOrigin) && VecLen(s_lastOrigin) > 1.0f) {
+        start = s_lastOrigin;
+    } else {
+        // 1.132.1 leaves HitInfoStartPosition zeroed between shots, so the old
+        // "bail on a bad start" guard rejected nearly every write
+        // (device log: start=1, fails=417, slots=0). Borrow the origin from a
+        // sibling aim-info object instead of dropping the shot.
+        Vector3 borrowed{};
+        if (!FindStartFromSlots(g_localPawn.load(std::memory_order_relaxed), borrowed)) {
             g_failStart.fetch_add(1, std::memory_order_relaxed);
             return false;
         }
-        start = s_lastOrigin;
-    } else {
+        start = borrowed;
         s_lastOrigin = start;
     }
     Vector3 origin = start, aim = targetPos;
@@ -323,21 +345,8 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
     float m = Length3(dir);
     if (m <= 1e-4f) return false;
-    // The 45-degree guard only exists to keep the shot plausible while the
-    // weapon is actually firing. In ranked the game leaves RayDirection stale
-    // between shots, so gating on it rejected nearly every write
-    // (gate=5.6M vs writes=3.5k).
-    if (g_silentFiring) {
-        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
-        float cm = Length3(cur);
-        if (cm > 1e-4f) {
-            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) {
-                g_failGate.fetch_add(1, std::memory_order_relaxed);
-                return false;
-            }
-        }
-    }
+    // No angle gate: the user wants every shot redirected, and the guard was
+    // rejecting most writes on this build (device log: gate=839 vs writes=7275).
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
@@ -652,6 +661,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     // The game rewrites RayDirection between shots, so a single write per tick
     // is overwritten before the bullet is simulated. The device-proven window
     // is a burst per tick (32 while firing, 4 idle).
+    g_localPawn.store(localPawn, std::memory_order_relaxed);
     g_aliasDue.store(true, std::memory_order_relaxed);
     const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
