@@ -85,6 +85,7 @@ for ARCH in "${ARCH_LIST[@]}"; do
     "$OBJ/$ARCH"/*.o \
     "$XPF_DYLIB" \
     -o "$BUILD/bin/$ARCH/BlackSword" || { echo "FATAL: link failed ($ARCH)"; exit 1; }
+  ldid -S"$ENTITLE" "$BUILD/bin/$ARCH/BlackSword"
 done
 if [ "${#ARCH_LIST[@]}" -gt 1 ]; then
   python3 - "$BUILD/bin" "${ARCH_LIST[@]}" <<'PYEOF'
@@ -124,7 +125,6 @@ cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
 cp "$XPF_DYLIB" "$APP/libxpf.dylib"
-ldid -S"$ENTITLE" "$APP_BIN"
 ldid -S "$APP/libxpf.dylib"
 
 rm -rf "$BUILD/ipa"
