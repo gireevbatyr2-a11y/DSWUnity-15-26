@@ -1682,3 +1682,15 @@ it still aborts safely before touching the thread.
 `releases/BlackSword-2026-12-09-fix37.ipa`: main arm64
 `558ABFC3-6334-3E46-A84D-C2E83B06DC89`, arm64e
 `3FAE79F9-84F9-3DA9-8EDB-3C357B8D31F5`.
+
+### fix38 (2026-12-09) — why user PAC is disabled (run 48391618193)
+
+fix37 proved user-space `pacia` is a NOP here (inline pacia returned the raw
+address; the pacThread faulted at pc=0x401 after the gadget's ret with x16
+still unsigned), and `keyB=0xfeedfacefeedfad5` (poison). So user-space PAC is
+off at EL0 — either the app runs the arm64 slice or it is debuggable/JIT
+(CS_DEBUGGED disables PAC). fix38 logs the loaded slice cpusubtype (2=arm64e,
+0=arm64) and csops CS_DEBUGGED at the calibration point to pick the fix.
+`releases/BlackSword-2026-12-09-fix38.ipa`: main arm64
+`AB73D5FD-8ADC-3452-BD7C-059246E63102`, arm64e
+`DE93F337-B58A-3BCE-B987-A6A99EA0F2FF`.

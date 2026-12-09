@@ -1658,3 +1658,12 @@ the local-thread key-copy produced no valid signature (the pacThread likely
 faults at the gadget PC, leaving x16 = input). fix37 adds `[pac] gadget/keyA/
 keyB/exc` logging and an inline-`pacia` calibration; if the inline key matches
 the kernel, `sign_state` signs directly. Outcome pending the next device run.
+
+### BUG-068 (fix38) — user PAC disabled at EL0 on 20G75
+
+Evidence (fix37): `[pac] keyB=0xfeedfacefeedfad5`, pacThread `exc=0x1
+code=[0x101 0x401] pc=0x401 lr=0x401 x16=0x1f9c5aca4` (gadget ran to ret but
+pacia did not tag x16), and inline `inlPlain==inlBlend==raw` — so `pacia` is a
+NOP. The TrollStore.entitlements carry no `get-task-allow`, so the cause is
+either the arm64 slice running or a debuggable/JIT process (CS_DEBUGGED
+disables PAC). fix38 logs `[diag] slice cpusubtype=.. csflags=..` to decide.
