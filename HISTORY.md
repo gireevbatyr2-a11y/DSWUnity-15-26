@@ -1591,3 +1591,20 @@ value is not already canonical, then falls back to `__xpaci`.
   arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
 
 Contents: fix33b PAC strip on top of fix33a. Device verification pending.
+
+### fix33c (2026-12-09) — final PAC fallback (Linux CI, run 48374703241)
+
+Belt-and-suspenders on top of fix33b: the real XPACI instruction is now
+compiled into both slices (it was `#define __xpaci(x) x` on arm64), so the
+software sign-extension has a correct final fallback too. `gIsPACSupported`
+still gates the call on non-PAC CPUs.
+
+`releases/BlackSword-2026-12-09-fix33c.ipa` (2.2 MB fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `D96FB195-B811-3F4E-9512-212091E02D5F`,
+  arm64e `12FC65F7-645B-3841-85D9-757D00258B50`
+- `libxpf.dylib` (unchanged):
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
+
+Contents: fix33c PAC fallback on top of fix33b. Device verification pending.
