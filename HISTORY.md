@@ -1540,3 +1540,16 @@ the walk fails cleanly instead of panicking. Applies to the iOS 15/16
 proto-walk path only.
 
 Status: built via Linux CI, device verification pending (BUG-065).
+
+### fix33 (2026-12-09) — device build shipped (Linux CI, run 48367643162)
+
+`releases/BlackSword-2026-12-09-fix33.ipa` (2.2 MB fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `7FBEB8C5-2B4F-3104-8172-51B3BEFFE494`,
+  arm64e `FBF49689-ACDB-3B8C-9347-D40A1D476097`
+- `libxpf.dylib`:
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
+
+Contents: fix33 proto-walk text-anchor gate (BUG-065) on top of fix32.
+Device verification pending.
