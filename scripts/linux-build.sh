@@ -36,7 +36,7 @@ rm -rf "$OBJ" "$APP"
 mkdir -p "$OBJ" "$APP"
 
 MINOS="${MINOS:-15.0}"
-IFS=',' read -ra ARCH_LIST <<< "${ARCHS:-arm64}"
+IFS=',' read -ra ARCH_LIST <<< "${ARCHS:-arm64,arm64e}"
 
 COMMON_FLAGS=(-fmessage-length=0 -Werror=return-type -fstrict-aliasing
   -fobjc-arc -fobjc-weak -fno-modules
