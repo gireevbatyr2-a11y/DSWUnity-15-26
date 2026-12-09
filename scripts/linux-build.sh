@@ -11,7 +11,8 @@
 # Env:
 #   THEOS   — theos root (default /opt/theos); needs toolchain/linux/iphone
 #             and sdks/iPhoneOS*.sdk
-#   ARCHS   — comma-separated arm64,arm64e (default: arm64)
+#   ARCHS   — comma-separated arm64,arm64e (default: arm64,arm64e — universal,
+#             same as the macOS CI product)
 #   ENTITLE — entitlements file (default Cofi/TrollStore.entitlements)
 set -euo pipefail
 
@@ -62,37 +63,67 @@ for ARCH in "${ARCH_LIST[@]}"; do
       -fvisibility=hidden -fvisibility-inlines-hidden \
       -c "$SRC" -o "$OUT" || { echo "FATAL: compile failed: $REL"; exit 1; }
   done < "$OBJ/$ARCH/sources.txt"
-  if [ "$ARCH" = "${ARCH_LIST[0]}" ]; then
-    echo "[cc] $ARCH xpc_shim.m"
-    "$CLANG" -target "$TR" -isysroot "$SDK" -x objective-c -std=gnu17 \
-      "${COMMON_FLAGS[@]}" -fvisibility=hidden \
-      -c "$ROOT/scripts/xpcshim/xpc_shim.m" -o "$OBJ/$ARCH/xpc_shim.o" \
-      || { echo "FATAL: xpc shim compile failed"; exit 1; }
-  fi
+  echo "[cc] $ARCH xpc_shim.m"
+  "$CLANG" -target "$TR" -isysroot "$SDK" -x objective-c -std=gnu17 \
+    "${COMMON_FLAGS[@]}" -fvisibility=hidden \
+    -c "$ROOT/scripts/xpcshim/xpc_shim.m" -o "$OBJ/$ARCH/xpc_shim.o" \
+    || { echo "FATAL: xpc shim compile failed"; exit 1; }
 done
 
 cd "$ROOT"
-echo "[ld] $APP/BlackSword"
-ldargs=()
+# Per-arch link (objects of different arches must never enter one link line)
+rm -rf "$BUILD/bin"; mkdir -p "$BUILD/bin"
 for ARCH in "${ARCH_LIST[@]}"; do
-  ldargs+=("$OBJ/$ARCH"/*.o)
+  echo "[ld] $ARCH"
+  "$CLANG" -target "$ARCH-apple-ios$MINOS" -isysroot "$SDK" \
+    -fobjc-link-runtime -dead_strip \
+    -framework Foundation -framework UIKit -framework CoreGraphics \
+    -framework CoreFoundation -framework QuartzCore -framework AVFAudio \
+    -framework IOSurface \
+    -Wl,-undefined,dynamic_lookup \
+    "$OBJ/$ARCH"/*.o \
+    "$XPF_DYLIB" \
+    -o "$BUILD/bin/$ARCH/BlackSword" || { echo "FATAL: link failed ($ARCH)"; exit 1; }
 done
-"$CLANG" -target "arm64-apple-ios$MINOS" -isysroot "$SDK" \
-  -fobjc-link-runtime -dead_strip \
-  -framework Foundation -framework UIKit -framework CoreGraphics \
-  -framework CoreFoundation -framework QuartzCore -framework AVFAudio \
-  -framework IOSurface \
-  -Wl,-undefined,dynamic_lookup \
-  "${ldargs[@]}" \
-  "$XPF_DYLIB" \
-  -o "$APP/BlackSword" || { echo "FATAL: link failed"; exit 1; }
+if [ "${#ARCH_LIST[@]}" -gt 1 ]; then
+  python3 - "$BUILD/bin" "${ARCH_LIST[@]}" <<'PYEOF'
+import sys, struct
+outdir = sys.argv[1]; archs = sys.argv[2:]
+bins = [open(f"{outdir}/{a}/BlackSword", 'rb').read() for a in archs]
+# fat_arch entry = 5 x uint32 (20 B): cputype, cpusubtype, offset, size, align(shift)
+entries = []
+for a, b in zip(archs, bins):
+    cputype, cpusub = {'arm64': (0x0100000C, 0), 'arm64e': (0x0100000C, 2)}[a]
+    entries.append((cputype, cpusub, b))
+align = 2**14
+offset = 4 + 20 * len(entries)
+data = bytearray()
+headers = b''
+offsets = []
+for cputype, cpusub, b in entries:
+    pad = (-offset) % align
+    offsets.append(offset + pad)
+    headers += struct.pack('>IIIII', cputype, cpusub, offset + pad, len(b), 14)
+    offset += pad + len(b)
+body = b''
+for cputype, cpusub, b in entries:
+    body += b'\x00' * ((-len(body)) % align) + b
+fat = struct.pack('>II', 0xCAFEBABE, len(entries)) + headers + body
+open(f'{outdir}/BlackSword', 'wb').write(fat)
+print('[lipo] ' + str(len(entries)) + ' slices: ' + ', '.join(f'{a}:{len(b)}B@{o}' for a, b, o in zip(archs, bins, offsets)))
+PYEOF
+else
+  cp "$BUILD/bin/${ARCH_LIST[0]}/BlackSword" "$BUILD/bin/BlackSword"
+fi
+APP_BIN="$BUILD/bin/BlackSword"
 
 # Bundle
+cp "$APP_BIN" "$APP/BlackSword"
 cp "$ROOT/Cofi/Info.plist" "$APP/Info.plist"
 cp -R "$ROOT/Cofi/PrebuiltUI/Base.lproj" "$APP/Base.lproj"
 cp "$ROOT/Cofi/PrebuiltUI/Assets.car" "$APP/Assets.car"
 cp "$XPF_DYLIB" "$APP/libxpf.dylib"
-ldid -S"$ENTITLE" "$APP/BlackSword"
+ldid -S"$ENTITLE" "$APP_BIN"
 ldid -S "$APP/libxpf.dylib"
 
 rm -rf "$BUILD/ipa"
