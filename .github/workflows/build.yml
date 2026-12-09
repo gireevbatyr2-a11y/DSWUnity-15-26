@@ -97,6 +97,11 @@ jobs:
           BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
           test -f "$APP/$BIN" || { echo "FATAL: executable $BIN missing in app bundle"; exit 1; }
           cp Cofi/XPF/output/ios/libxpf.dylib "$APP/libxpf.dylib"
+          # Mark the arm64e slice with CPU_SUBTYPE_PTRAUTH_ABI (cpusubtype
+          # 0x80000002) so XNU's grade_arm64e_binary() accepts it instead of
+          # falling back to the arm64 slice (where user-space pacia is a NOP and
+          # the SpringBoard remote-call signing fails — BUG-068).
+          python3 scripts/patch_arm64e.py "$APP/$BIN"
           ldid -S"Cofi/TrollStore.entitlements" "$APP/$BIN"
           find "$APP" -name "*.dylib" -exec ldid -S {} \;
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
