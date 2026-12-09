@@ -170,22 +170,6 @@ int init_xpf(void) {
         printf("Kernel entry: 0x%llx\n", gXPF.kernelEntry);
         //xpf_print_all_items();
 
-        char *sets[] = {
-            "translation",
-            "trustcache",
-            "physmap",
-            "struct",
-            "physrw",
-            NULL,
-            NULL,
-            NULL,
-            NULL,
-            NULL,
-            NULL,
-        };
-
-        uint32_t idx = 0;
-        while (sets[idx] != NULL) idx++;
         // Kernel-base-relative offsets for the iOS 15/16 attach fallback:
         // allproc's offset is build-independent once resolved from the cache.
         uint64_t allprocStatic = xpf_item_resolve("kernelSymbol.allproc");
@@ -206,38 +190,12 @@ int init_xpf(void) {
             }
         }
 
-        if (xpf_set_is_supported("sandbox")) {
-            sets[idx++] = "sandbox";
-        }
-        if (xpf_set_is_supported("perfkrw")) {
-            sets[idx++] = "perfkrw";
-        }
-        if (xpf_set_is_supported("devmode")) {
-            sets[idx++] = "devmode";
-        }
-        if (xpf_set_is_supported("badRecovery")) {
-            sets[idx++] = "badRecovery";
-        }
-        if (xpf_set_is_supported("arm64kcall")) {
-            sets[idx++] = "arm64kcall";
-        }
-        if (xpf_set_is_supported("trigon")) {
-            sets[idx++] = "trigon";
-        }
-
-        xpc_object_t serializedSystemInfo = xpf_construct_offset_dictionary((const char **)sets);
-        if (serializedSystemInfo) {
-            xpc_dictionary_apply(serializedSystemInfo, ^bool(const char *key, xpc_object_t value) {
-                if (xpc_get_type(value) == XPC_TYPE_UINT64) {
-                    printf("0x%016llx <- %s\n", xpc_uint64_get_value(value), key);
-                }
-                return true;
-            });
-//            xpc_release(serializedSystemInfo);
-        }
-        else {
-            printf("XPF Error: %s\n", xpf_get_error());
-        }
+        // NOTE: the offset-dictionary dump was removed. On the Linux build the
+        // app links the NSMutableDictionary XPC shim while the prebuilt
+        // libxpf.dylib returns a real libxpc dictionary; xpc_dictionary_apply
+        // on the real object sent -allKeys to an xpc object and aborted the
+        // app (BUG-067). XPF resolution is lazy (xpf_item_resolve), so this
+        // dump was diagnostic only and nothing downstream depends on it.
 
         t = clock() - t;
         double time_taken = ((double)t)/CLOCKS_PER_SEC;

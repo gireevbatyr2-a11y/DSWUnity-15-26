@@ -286,9 +286,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SettingsRow(@"power.circle", UIColor.systemOrangeColor, @"Safe Shutdown",
                     @"Restores kernel state, then exits. Do this BEFORE deleting the app.",
                     nil, SettingsRowKindAction, UIColor.systemOrangeColor),
-        SettingsRow(@"network", UIColor.systemTealColor, @"Network Diagnostics",
-                    @"Logs the game's live TCP/UDP endpoints to the chain log.",
-                    nil, SettingsRowKindAction, UIColor.systemTealColor),
     ];
 
     NSArray *menu = @[
@@ -697,11 +694,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             [self confirmCleanup];
         } else if ([title isEqualToString:@"Safe Shutdown"]) {
             settings_safe_shutdown_now();
-        } else if ([title isEqualToString:@"Network Diagnostics"]) {
-            extern void cofi_net_dump_game(void);
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                cofi_net_dump_game();
-            });
         } else if ([title isEqualToString:@"Open ESP Menu"]) {
             [self espMenuButtonTapped:nil];
         }
