@@ -1487,3 +1487,20 @@ Product: `releases/BlackSword-2026-12-09-fix31-linux.ipa`
 (universal arm64 + arm64e, LC_UUIDs arm64 `a7341d40-8822-31d6-ab8d-895
 69abbeefe`, arm64e `94c8a9ff-e3e9-3056-a0c8-f2ada1ed966e`), ldid-verified
 (`ldid -e` reads entitlements from the fat on the device).
+
+## fix32 (2026-12-09) — proto walk survives a flaky physical-window read
+
+BUG-064: the 15/16 kernel-base walk (socket → so_proto → protosw.pr_input)
+aborted activation on a single garbage pr_input sample while kernel r/w was
+already live (device log 18:53: pr_input=0x7d93d2f02264e8bc, socket+proto
+valid; same build read the field clean the run before). The read goes through
+the physical-window primitive, which is probabilistic under page-mapping
+races — a fatal branch must not key off one sample.
+
+kexploit_opa334.m: pr_input is retried up to 5× (2 ms apart), then the walk
+scans proto+0x00..0x58 in 8-byte steps for the first valid kernel-text
+pointer (pr_input/pr_ctlinput/pr_ctloutput/pr_init all qualify) and logs
+every candidate. Base discovery failure now requires all of: 5 retries +
+full-struct scan returning nothing.
+
+Status: built via Linux CI; device verification pending.

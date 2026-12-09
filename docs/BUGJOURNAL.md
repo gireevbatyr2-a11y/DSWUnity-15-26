@@ -1411,3 +1411,32 @@ for the donor path: the donor's 4-round idle refresh IS the accepted at-rest
 behavior. BUG-058's window rule stays in force for any new writer.
 Status: FIXED-UNVERIFIED. Lesson: behavioral layers validated only on paper
 must not ride along with a bug-fix build — ship one variable at a time.
+
+## BUG-064 — activation failed on a clean r/w: single flaky pr_input read killed the walk (2026-12-09 18:53)
+
+Manifest: chain log `chain-20261209-185312-c5784d19e0b3.log` (iPhone 12/16.6,
+Linux-built fix31 IPA): `[OK] Kernel memory r/w acquired`, p_comm renamed,
+controlSocketPcb resolved — then
+`proto walk: socket=0xffffffe784df7488 proto=0xfffffff0249dfcc0 pr_input=0x7d93d2f02264e8bc`
+→ `[-] proto walk produced a non-kernel pointer` → `Activation failed`.
+
+Evidence: same build, one run earlier (chain-20261208-194209), the identical
+three-read walk produced a clean kernel-text `pr_input`. socket and proto
+addresses in the failing run are both valid kernel pointers; only the field
+read is garbage (not PAC-shaped, not a small integer — random-looking qword).
+
+Root cause: the pr_input read rides the physical-window primitive; a race on
+page mapping can return junk for a single read. The walk treated one bad
+sample as fatal even though kernel r/w was already established — the base
+discovery has cheap recovery paths (re-read, then scan the proto struct:
+pr_input/pr_ctlinput/pr_ctloutput/pr_init are all kernel-text pointers in the
+same 0x60-byte span) and used none of them.
+
+Fix (fix32, kexploit_opa334.m): retry the exact field up to 5× (2 ms apart);
+if still garbage, scan proto+0x00..0x58 step 8, take the first valid kernel
+pointer, log every candidate. The full scan dump doubles as a diagnostic —
+the next failure will show the whole proto struct, not one qword.
+
+Status: FIXED-UNVERIFIED. Lesson: any read through a physical-window
+primitive is probabilistic — never gate a fatal branch on a single sample
+when the chain is already past the point where retries are free.
