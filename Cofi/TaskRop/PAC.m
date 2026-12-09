@@ -91,7 +91,7 @@ void pac_cleanup(mach_port_t pacThread, mach_port_t exceptionPort, void *stack)
         free(stack);
 }
 
-uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifier) {
+uint64_t remote_pac_ex(uint64_t address, uint64_t modifier, uint64_t keyA, uint64_t keyB) {
     if(!gIsPACSupported)
         return address;
     
@@ -106,8 +106,6 @@ uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifi
     
     address = native_strip(address);
     
-    uint64_t keyA = thread_get_rop_pid(remoteThreadAddr);
-    uint64_t keyB = thread_get_jop_pid(remoteThreadAddr);
     printf("[pac] gadget=0x%llx keyA=0x%llx keyB=0x%llx addr=0x%llx mod=0x%llx\n",
            g_RC_gadgetPacia, keyA, keyB, address, modifier);
     
@@ -192,4 +190,10 @@ uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifi
     pac_cleanup(pacThread, exceptionPort, stack);
     
     return signedAddress;
+}
+
+uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifier) {
+    return remote_pac_ex(address, modifier,
+                         thread_get_rop_pid(remoteThreadAddr),
+                         thread_get_jop_pid(remoteThreadAddr));
 }
