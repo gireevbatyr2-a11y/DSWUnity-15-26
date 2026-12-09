@@ -1706,3 +1706,7 @@ Dopamine-roothide kcall_arm64.c (the universal kernel-call donor) bails out on o
 ### fix45 (2026-12-09) — universal runtime jop_pid key scan
 
 From XNU osfmk/arm64/status.c: the kernel signs the hijacked PC with pmap_sign_user_ptr(pc, ASIA, discriminator, thread->machine.jop_pid) (per-process jop_pid key; discriminator plain "pc" or blend(userland_diversifier,"pc")). Hardcoded jop_pid offset 0x160 reads poison on 16.6/20G75. fix45 splits remote_pac into remote_pac_ex(address,mod,keyA,keyB) and, when the standard calibration fails, scans thread offsets 0x130..0x1C0 for the key that reproduces the kernel signature — device-independent, no per-device table. Falls back to safe abort if none match. releases/BlackSword-2026-12-09-fix45-macos-arm64e.ipa: arm64 CF1442CA-063B-3D0A-9D31-75C4CF58BE03, arm64e DBCC8109-435C-3464-8C7A-E71D243E7ED5.
+
+### fix46 (2026-12-09) — broadened PAC key scan
+
+fix45 scan (0x130..0x1C0) found no match. fix46 scans 0x80..0x380 of the thread struct, filters plausible keys (skip kernel VAs / poison), tries both rop/jop orders and plain+blend discriminators (capped ~110 remote_pac_ex tries). releases/BlackSword-2026-12-09-fix46-macos-arm64e.ipa: arm64 7A8CF283-CE27-3B70-8BEE-773CA64F30BF, arm64e 39EEDBCA-6175-354F-8335-9C4B86E9CB7E.
