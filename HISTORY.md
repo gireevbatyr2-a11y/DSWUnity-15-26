@@ -1630,3 +1630,22 @@ Contents: fix34 on top of fix33c. Device verification pending.
 
 > Correction (2026-12-09): in the fix34 entry above the libxpf arm64e UUID is
 > `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363` (the line dropped a character).
+
+### fix35 (2026-12-09) — stop SpringBoard respring on iOS<17 (Linux CI, run 48381988041)
+
+BUG-068: the fix34 run hijacked SpringBoard in Step 3 and the device
+respringed because the PAC-signed `__getpid` PC was rejected and the faulted
+thread was never restored. Skipped the unproven EXC_GUARD hijack on iOS <17
+(activation completes with the local overlay) and ported lara's
+fault-at-entry park as a 17+ guard. Donor diffed against `rooootdev/lara`
+(via the Dopamine-roothide HANDOFF).
+
+`releases/BlackSword-2026-12-09-fix35.ipa` (fat arm64+arm64e):
+- main `BlackSword` LC_UUIDs:
+  arm64 `AEC35A60-E619-3934-A504-108CB6DD3032`,
+  arm64e `7E86242D-A9A6-3E1D-93CB-82F53B6C8AE8`
+- `libxpf.dylib` (unchanged):
+  arm64 `BDF5ED1B-CABE-35E2-9758-50363077C0EF`,
+  arm64e `4F2F7F1E-3ED5-3957-B1DA-B2B0C70DD363`
+
+Contents: fix35 on top of fix34. Device verification pending.

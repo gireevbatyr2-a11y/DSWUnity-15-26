@@ -1574,3 +1574,54 @@ and its `cofi_net_dump_game`/`cofi_game_pid` helpers, and fixed a doubled
 **Lesson:** a Linux-built app that links an XPC shim must not receive objects
 from a macOS-built dylib that uses the real libxpc. Keep the XPC surface
 inside one implementation, or avoid crossing it.
+
+## BUG-068 — SpringBoard resprings during Step 3 (16.x remote-call PAC)
+
+**Manifest:** fix34 device run (iPhone 12 / 16.6 / 20G75). Activation got
+through kernel r/w, kernelcache copy, XPF start and the sandbox escape, then
+Step 3 hijacked SpringBoard and the device briefly respringed.
+
+**Evidence (SpringBoard-2026-12-09-215408.ips + chain log):**
+- chain: `[RemoteCall] Thread trapped — hijacking execution inside
+  SpringBoard.` then `[do_remote_call_temp_internal:1187] getpid failed`,
+  `[init_remote_call:2062] bootstrap getpid failed`.
+- SpringBoard crash: `EXC_BAD_ACCESS` / `KERN_END_INVALID_ADDRESS at
+  0x20000001d5b0b228 -> 0x1d5b0b228 (possible pointer authentication
+  failure)`, faulting frame `__getpid + 0`, main thread in `mach_msg`.
+- `0x1d5b0b228` is `__getpid` in SpringBoard's libsystem_kernel.dylib;
+  `0x20000001d5b0b228` is that address with a PAC tag.
+
+**Root cause:** the EXC_GUARD remote call signs the hijacked thread's PC with
+the user PAC key (`sign_state` → `remote_pac`: copy the target thread's
+rop/jop key context to a local thread, run a `pacia` gadget). On 16.6 the
+resulting signature is not accepted, so the thread faults at `__getpid`
+entry. Our port also lacked lara's "faulted at function entry" park/restore,
+and `abandon_remote_call` deliberately skips restoring the trojan thread, so
+SpringBoard's thread is left faulted and the device resprings.
+
+**Donor comparison:** the Dopamine-roothide HANDOFF points `TaskRop/` at
+`rooootdev/lara`. Our `signState`/`remotepac` match lara's exactly; lara
+additionally parks a fault-at-entry thread and falls back to the stripped PC
+when `remotepac` fails. On 16.6 the signature is rejected regardless, and
+restoring uses the same signing, so any attempt can kill SpringBoard.
+
+**Fix (fix35):**
+- Skip the SpringBoard EXC_GUARD hijack entirely on iOS <17 (the code already
+  documented it as "not proven on 16.x"). Activation completes with the local
+  overlay and never resprings.
+- Ported lara's fault-at-entry park into `do_remote_call_temp_internal` as a
+  defensive guard for the 17+ path.
+
+**Status:** FIXED-UNVERIFIED (respring should be gone; in-game SB-hosted
+overlay still unavailable on 16.x).
+
+**Lesson:** a PAC-signed remote PC that the kernel rejects does not "fail
+softly" — the thread faults and, because cleanup skips restoring it, takes
+the host process down. Never enable an unproven thread-hijack path by default
+on a version where its signing primitive is unverified.
+
+**Next step for 16.x in-game overlay:** need a 16.x-proven remote call. Open
+questions from the donor diff: (a) IA vs IB key for the PC signature; (b)
+whether `g_RC_trojanThreadAddr` matches the thread that actually trapped; (c)
+lara's `signState` stripped-PC fallback. Instrument `signState`/`remotepac`
+(pc_signed, keys) and capture one device log before re-enabling.
