@@ -1694,3 +1694,7 @@ over-Free-Fire overlay therefore needs kernel-side PAC signing (kcall to
 ### BUG-070 (fix44) — crash right after PAC calibration abort
 
 fix43 (macOS arm64e) ran arm64e (diag cpusubtype=0x80000002, inlPlain tagged => PAC on), but match=0 (BlackSword EL0 key != kernel key) and the app crashed right after the mismatch line (the "channel failed" line never printed) => crash in abandon_remote_call(). fix44 resumes SpringBoard and bails without the full teardown. Also added the missing primary home-screen icon (plist had only CFBundleAlternateIcons).
+
+### BUG-071 (fix44 verify) — jop_pid is per-shared-region, thread field reads poison
+
+fix44 is stable (no crash) and reads the game (roster enemies=8), but no over-FF overlay: SpringBoard channel needs the PAC signature and calibration match=0. XNU: jop_pid is found via shared_region_find_key(shared_region_id) (osfmk/kern/task.c task_get_vm_shared_region_id_and_jop_pid) — it is a per-shared-region key, and thread->machine.jop_pid reads 0xfeedfacefeedfad5 (unset poison) at thread+0x160. The kernel signs SpringBoard PC state with the EL1 IA key in machine_thread_state_convert_from_user; a user-space pacia uses the EL0 key (per process), so they cannot match. Universal fix = sign in the kernel (kcall to pmap_sign_user_ptr / the convert path), which does not depend on any per-device key offset.
