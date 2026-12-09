@@ -85,6 +85,13 @@ for ARCH in "${ARCH_LIST[@]}"; do
     "$OBJ/$ARCH"/*.o \
     "$XPF_DYLIB" \
     -o "$BUILD/bin/$ARCH/BlackSword" || { echo "FATAL: link failed ($ARCH)"; exit 1; }
+  # Mark the arm64e slice with CPU_SUBTYPE_PTRAUTH_ABI (0x80000002) before
+  # signing; otherwise XNU grade_arm64e_binary() rejects the "unversioned
+  # arm64e slice" and iOS runs arm64, where user-space pacia is a NOP
+  # (BUG-068: no valid PAC signature -> no SpringBoard channel / no overlay).
+  if [ "$ARCH" = "arm64e" ]; then
+    python3 "$(dirname "$0")/patch_arm64e.py" "$BUILD/bin/$ARCH/BlackSword"
+  fi
   ldid -S"$ENTITLE" "$BUILD/bin/$ARCH/BlackSword"
 done
 if [ "${#ARCH_LIST[@]}" -gt 1 ]; then
@@ -95,7 +102,7 @@ bins = [open(f"{outdir}/{a}/BlackSword", 'rb').read() for a in archs]
 # fat_arch entry = 5 x uint32 (20 B): cputype, cpusubtype, offset, size, align(shift)
 entries = []
 for a, b in zip(archs, bins):
-    cputype, cpusub = {'arm64': (0x0100000C, 0), 'arm64e': (0x0100000C, 2)}[a]
+    cputype, cpusub = {'arm64': (0x0100000C, 0), 'arm64e': (0x0100000C, 0x80000002)}[a]
     entries.append((cputype, cpusub, b))
 align_shift = 14  # 2^14 = 16 KB page alignment
 offset = 8 + 20 * len(entries)
