@@ -1348,6 +1348,13 @@ void hud_shared_read_draw(int *calls, int *count, int *sublayers,
     if (h) *h = gHUDPkt->win_h;
 }
 
+/* Child-side: pointer to the shared ESPDrawPacket (or NULL before attach). */
+const ESPDrawPacket *esp_draw_overlay_child_packet(void) {
+    if (!gHUDPkt) return NULL;
+    if (gHUDPkt->magic != HUDPKT_MAGIC) return NULL;
+    return &gHUDPkt->packet;
+}
+
 // Host the overlay window over other apps from inside the -hud process (donor
 // HUDMainWindow recipe): register with SBSAccessibilityWindowHostingController
 // in-process. The child runs as a SpringBoard plugin, so no remote call is
@@ -1477,154 +1484,62 @@ void hud_spawn_process(void) {
 
 #pragma mark HUD application / delegate (runs in the -hud process)
 
-@interface UIEventDispatcher : NSObject
-- (void)_installEventRunLoopSources:(CFRunLoopRef)arg1;
-@end
-@interface UIEventFetcher : NSObject
-- (void)setEventFetcherSink:(id)arg1;
-@end
-
-@interface BlackSwordHUDApp : UIApplication
-@end
-@implementation BlackSwordHUDApp
-- (instancetype)init {
-    if ((self = [super init])) {
-        // Display/event pump. The prior crash (setEventFetcherSink: ->
-        // eventFetcherDidReceiveEvents: -> CFRunLoopSourceSignal(NULL)) happened
-        // because _installEventRunLoopSources: ran BEFORE the fetcher existed, so
-        // the source was built with a nil fetcher. Correct order: create + attach
-        // the fetcher on the dispatcher FIRST, THEN install the run-loop sources
-        // (which now bind the fetcher), THEN wire the sink.
-        UIEventDispatcher *dispatcher = (UIEventDispatcher *)[self valueForKey:@"eventDispatcher"];
-        Class fetcherCls = objc_getClass("UIEventFetcher");
-        if (dispatcher && fetcherCls) {
-            UIEventFetcher *fetcher = [[fetcherCls alloc] init];
-            [dispatcher setValue:fetcher forKey:@"eventFetcher"];
-            if ([dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
-                [dispatcher _installEventRunLoopSources:CFRunLoopGetMain()];
-            }
-            if ([fetcher respondsToSelector:@selector(setEventFetcherSink:)]) {
-                [fetcher setEventFetcherSink:dispatcher];
-            } else {
-                [fetcher setValue:dispatcher forKey:@"eventFetcherSink"];
-            }
-            [self setValue:fetcher forKey:@"eventFetcher"];
-            log_user("[HUD] event pump: fetcher attached (fetcher-first order)\n");
-        } else if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
-            // No fetcher class: sources only.
-            [dispatcher _installEventRunLoopSources:CFRunLoopGetMain()];
-            log_user("[HUD] event pump: sources only (no UIEventFetcher)\n");
-        }
-    }
-    return self;
-}
-@end
-
-@interface BlackSwordHUDDelegate : UIResponder <UIApplicationDelegate>
-@end
-
-@implementation BlackSwordHUDDelegate {
-    dispatch_source_t _packetTimer;
-}
-
-- (BOOL)application:(UIApplication *)application
-        didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    (void)application; (void)launchOptions;
-    log_user("[HUD] didFinishLaunching — creating overlay window\n");
-    gHUDLandscapeWindow = YES;
-    esp_draw_overlay_initialize_in_session();
-    esp_draw_overlay_host_inprocess();
-    hud_shared_child_stage(5, 0);   /* didFinishLaunching ran, window created + host attempted */
-
-    hud_shared_attach();
-    _packetTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(_packetTimer, dispatch_time(DISPATCH_TIME_NOW, 0),
-                              NSEC_PER_SEC / 60, NSEC_PER_SEC / 120);
-    dispatch_source_set_event_handler(_packetTimer, ^{
-        if (!gHUDPkt && !hud_shared_attach()) return;
-        if (!gHUDPkt || gHUDPkt->magic != HUDPKT_MAGIC) return;
-        ESPDrawPacket pkt;
-        memcpy(&pkt, &gHUDPkt->packet, sizeof(pkt));
-        esp_draw_overlay_update_packet(&pkt);
-        static int sDrawCalls = 0;
-        sDrawCalls++;
-        int sublayers = gDrawRoot ? (int)gDrawRoot.layer.sublayers.count : -1;
-        hud_shared_publish_draw(sDrawCalls, (int)pkt.count, sublayers,
-                                gOverlayWindow.hidden ? 1 : 0,
-                                (int)(gOverlayWindow.alpha * 100.0f),
-                                (int)gOverlayWindow.frame.size.width,
-                                (int)gOverlayWindow.frame.size.height);
-    });
-    dispatch_resume(_packetTimer);
-    return YES;
-}
-@end
-
-static BlackSwordHUDDelegate *gHUDPersistentDelegate = nil;
-
-static void bsw_hud_hid_cb(void *target, void *refcon, void *service, void *event) {
-    (void)target; (void)refcon; (void)service; (void)event;
-}
+/* Donor Fl0rk stack (ported verbatim): HUDMainApplication (event pump),
+ * HUDMainApplicationDelegate (window + SBSAccessibilityWindowHostingController
+ * hosting), Fl0rkHUDWindow, ESP_View (draws the shared ESPDrawPacket). This is
+ * the device-proven over-game overlay path; a plain local window never
+ * composites over the game on 16.x. */
+extern void _HUDEventCallback(void *target, void *refcon, void *service, void *event);
+extern void SetHUDEnabled(BOOL isEnabled);
 
 int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
-    // Re-open the parent's chain log so this child's log_user output is visible.
     const char *lp = getenv("BLACKSWORD_HUD_LOG");
     if (lp && *lp) log_session_begin_path(lp);
     @autoreleasepool {
-        log_user("[HUD] process start (logpath=%s)\n", (lp && *lp) ? lp : "(none)");
-        bool att = hud_shared_attach();
-        log_user("[HUD] attach=%d\n", att ? 1 : 0);
-        hud_shared_child_stage(1, 0);   // process started
+        log_user("[HUD] process start (fl0rk stack)\n");
+        hud_shared_attach();
+        hud_shared_child_stage(1, 0);
 
-        // Donor -hud init: [UIScreen initialize] attaches the display to this
-        // process. Without it the hosted window has no screen and is never
-        // rendered — it draws into its CALayers but nothing composites.
         [UIScreen initialize];
+        CFRunLoopGetCurrent();
 
-        void (*pUIApplicationInitialize)(void) =
-            (void (*)(void))dlsym(RTLD_DEFAULT, "UIApplicationInitialize");
-        void (*pUIApplicationInstantiateSingleton)(Class) =
-            (void (*)(Class))dlsym(RTLD_DEFAULT, "UIApplicationInstantiateSingleton");
         void (*pGSInitialize)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "GSInitialize");
-        void (*pBKSDisplayServicesStart)(void) =
-            (void (*)(void))dlsym(RTLD_DEFAULT, "BKSDisplayServicesStart");
+        void (*pBKSDisplayServicesStart)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "BKSDisplayServicesStart");
+        void (*pUIApplicationInitialize)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "UIApplicationInitialize");
+        void (*pUIApplicationInstantiateSingleton)(Class) = (void (*)(Class))dlsym(RTLD_DEFAULT, "UIApplicationInstantiateSingleton");
         void (*pGSEventInitialize)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "GSEventInitialize");
-        void (*pGSEventPushRunLoopMode)(CFStringRef) =
-            (void (*)(CFStringRef))dlsym(RTLD_DEFAULT, "GSEventPushRunLoopMode");
+        void (*pGSEventPushRunLoopMode)(CFStringRef) = (void (*)(CFStringRef))dlsym(RTLD_DEFAULT, "GSEventPushRunLoopMode");
+        void (*pBKSHIDEventRegisterEventCallback)(void *) = (void (*)(void *))dlsym(RTLD_DEFAULT, "BKSHIDEventRegisterEventCallback");
 
         if (pGSInitialize) pGSInitialize();
         if (pBKSDisplayServicesStart) pBKSDisplayServicesStart();
         if (pUIApplicationInitialize) pUIApplicationInitialize();
-        log_user("[HUD] gs/display init done\n");
-        hud_shared_child_stage(2, 0);   // graphics/display init done
+        hud_shared_child_stage(2, 0);
 
-        Class appCls = objc_getClass("BlackSwordHUDApp");
-        log_user("[HUD] appCls %s\n", appCls ? "found" : "nil");
+        Class appCls = objc_getClass("HUDMainApplication");
+        log_user("[HUD] HUDMainApplication %s\n", appCls ? "found" : "nil");
         if (pUIApplicationInstantiateSingleton && appCls) pUIApplicationInstantiateSingleton(appCls);
-        log_user("[HUD] app instantiated\n");
-        hud_shared_child_stage(3, 0);   // UIApplication singleton created
+        hud_shared_child_stage(3, 0);
 
-        gHUDPersistentDelegate = [[BlackSwordHUDDelegate alloc] init];
+        Class delCls = objc_getClass("HUDMainApplicationDelegate");
+        static id<UIApplicationDelegate> appDelegate = nil;
+        if (delCls) appDelegate = [[delCls alloc] init];
         UIApplication *app = [UIApplication sharedApplication];
-        if ([app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:gHUDPersistentDelegate];
-        log_user("[HUD] delegate set\n");
+        if (appDelegate && [app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:appDelegate];
 
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
 
-        // Donor -hud init: GSEvent run-loop mode + HID event callback — the
-        // display/event pump the hosted window needs before __completeAndRunAsPlugin.
+        [NSRunLoop currentRunLoop];
+        if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)_HUDEventCallback);
         if (pGSEventInitialize) pGSEventInitialize(0);
         if (pGSEventPushRunLoopMode) pGSEventPushRunLoopMode(kCFRunLoopDefaultMode);
-        void (*pBKSHIDEventRegisterEventCallback)(void *) =
-            (void (*)(void *))dlsym(RTLD_DEFAULT, "BKSHIDEventRegisterEventCallback");
-        if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)bsw_hud_hid_cb);
 
         SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
         if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
         log_user("[HUD] __completeAndRunAsPlugin done, entering runloop\n");
-        hud_shared_child_stage(4, 0);   // plugin running, entering runloop
+        hud_shared_child_stage(4, 0);
 
         CFRunLoopRun();
     }

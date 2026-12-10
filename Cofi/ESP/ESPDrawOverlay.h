@@ -38,6 +38,7 @@ int  hud_shared_read_host_result(void);
 unsigned int hud_shared_read_host_cid(void);
 void hud_shared_publish_draw(int calls, int count, int sublayers, int hidden, int alphaX100, int w, int h);
 void hud_shared_read_draw(int *calls, int *count, int *sublayers, int *hidden, int *alphaX100, int *w, int *h);
+const ESPDrawPacket *esp_draw_overlay_child_packet(void);
 
 #ifdef __cplusplus
 }
