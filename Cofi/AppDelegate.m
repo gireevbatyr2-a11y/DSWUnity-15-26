@@ -22,6 +22,27 @@
     return YES;
 }
 
+- (void)applicationDidEnterBackground:(UIApplication *)application {
+    // The silent-aim worker runs live timers in THIS process, so the app must
+    // keep running in the background (backjump-style one-shot kernel writes
+    // survive regardless, which is why those kept working while aim stopped).
+    // Re-arm the silent audio keep-alive and hold a background task so the
+    // process is not suspended between audio revives.
+    ds_keepalive_apply_enabled([[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive]);
+    static UIBackgroundTaskIdentifier bgTask = UIBackgroundTaskInvalid;
+    if (bgTask != UIBackgroundTaskInvalid) [application endBackgroundTask:bgTask];
+    bgTask = [application beginBackgroundTaskWithExpirationHandler:^{
+        if (bgTask != UIBackgroundTaskInvalid) { [application endBackgroundTask:bgTask]; bgTask = UIBackgroundTaskInvalid; }
+    }];
+    log_user("[APP] entered background — keepalive=%d running=%d\n",
+             (int)[[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive],
+             (int)ds_keepalive_is_running());
+}
+
+- (void)applicationWillEnterForeground:(UIApplication *)application {
+    ds_keepalive_apply_enabled([[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive]);
+}
+
 - (void)logBootIdentity {
     NSBundle *b = [NSBundle mainBundle];
     NSDictionary *info = b.infoDictionary;

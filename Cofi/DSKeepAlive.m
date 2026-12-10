@@ -224,6 +224,7 @@ void ds_keepalive_apply_enabled(BOOL enabled)
 
         gKeepAliveRunning = YES;
         ds_keepalive_install_observers_once();
+        log_user("[APP] Keep Alive armed (silent audio looping; app stays alive in background).\n");
     }
 }
 
