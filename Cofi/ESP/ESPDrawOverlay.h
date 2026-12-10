@@ -32,6 +32,7 @@ void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut);
 int  hud_shared_publish(const ESPDrawPacket *packet);
 void hud_spawn_process(void);
 int  hud_process_main(int argc, char **argv);
+int  hud_shared_read_child_stage(void);
 
 #ifdef __cplusplus
 }

@@ -1164,6 +1164,8 @@ extern char **environ;
 typedef struct {
     uint32_t magic;
     uint32_t seq;
+    volatile int child_stage;   /* -hud child bootstrap progress, written by child */
+    volatile int child_errno;
     ESPDrawPacket packet;
 } HUDPacketRegion;
 
@@ -1189,13 +1191,26 @@ int hud_shared_publish(const ESPDrawPacket *packet) {
 
 static bool hud_shared_attach(void) {
     if (gHUDPkt) return true;
-    int fd = open(HUDPKT_PATH, O_RDONLY);
+    // O_RDWR so the -hud child can publish its bootstrap stage in the header.
+    int fd = open(HUDPKT_PATH, O_RDWR);
     if (fd < 0) return false;
-    void *m = mmap(NULL, sizeof(HUDPacketRegion), PROT_READ, MAP_SHARED, fd, 0);
+    void *m = mmap(NULL, sizeof(HUDPacketRegion), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     if (m == MAP_FAILED) return false;
     gHUDPkt = (HUDPacketRegion *)m;
     return (gHUDPkt->magic == HUDPKT_MAGIC);
+}
+
+void hud_shared_child_stage(int stage, int err) {
+    if (!gHUDPkt) return;
+    gHUDPkt->child_errno = err;
+    __sync_synchronize();
+    gHUDPkt->child_stage = stage;
+}
+
+int hud_shared_read_child_stage(void) {
+    if (!gHUDPkt) return 0;
+    return gHUDPkt->child_stage;
 }
 
 static pid_t gHUDChildPid = 0;
@@ -1312,7 +1327,9 @@ int hud_process_main(int argc, char **argv) {
     if (lp && *lp) log_session_begin_path(lp);
     @autoreleasepool {
         log_user("[HUD] process start (logpath=%s)\n", (lp && *lp) ? lp : "(none)");
-        hud_shared_attach();
+        bool att = hud_shared_attach();
+        log_user("[HUD] attach=%d\n", att ? 1 : 0);
+        hud_shared_child_stage(1, 0);   // process started
 
         void (*pUIApplicationInitialize)(void) =
             (void (*)(void))dlsym(RTLD_DEFAULT, "UIApplicationInitialize");
@@ -1325,19 +1342,27 @@ int hud_process_main(int argc, char **argv) {
         if (pGSInitialize) pGSInitialize();
         if (pBKSDisplayServicesStart) pBKSDisplayServicesStart();
         if (pUIApplicationInitialize) pUIApplicationInitialize();
+        log_user("[HUD] gs/display init done\n");
+        hud_shared_child_stage(2, 0);   // graphics/display init done
 
         Class appCls = objc_getClass("BlackSwordHUDApp");
+        log_user("[HUD] appCls=%p\n", (void *)appCls);
         if (pUIApplicationInstantiateSingleton && appCls) pUIApplicationInstantiateSingleton(appCls);
+        log_user("[HUD] app instantiated\n");
+        hud_shared_child_stage(3, 0);   // UIApplication singleton created
 
         gHUDPersistentDelegate = [[BlackSwordHUDDelegate alloc] init];
         UIApplication *app = [UIApplication sharedApplication];
         if ([app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:gHUDPersistentDelegate];
+        log_user("[HUD] delegate set, app=%p\n", (void *)app);
 
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
 
         SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
         if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
+        log_user("[HUD] __completeAndRunAsPlugin done, entering runloop\n");
+        hud_shared_child_stage(4, 0);   // plugin running, entering runloop
 
         CFRunLoopRun();
     }

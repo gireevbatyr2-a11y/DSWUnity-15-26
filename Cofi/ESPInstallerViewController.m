@@ -644,6 +644,7 @@ static void DSAttachPulse(UIView *view) {
         log_user("[ESP] tick=%d packet=%s count=%u failures=%d\n",
                  _rosterTickCount, packetOk ? "OK" : "FAIL",
                  packet.count, _consecutivePacketFailures);
+        log_user("[HUD] child stage=%d\n", hud_shared_read_child_stage());
     }
 
     if (packetOk) {
