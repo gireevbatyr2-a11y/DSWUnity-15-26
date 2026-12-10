@@ -1815,3 +1815,7 @@ Minimal donor run-loop pump: _installEventRunLoopSources: on the app eventDispat
 ### fix72 (2026-12-10) — landscape root VC (Fl0rk donor)
 
 Overlay root VC was plain UIViewController (portrait). Fl0rk working HUD uses HUDLandscapeContainerViewController (supportedInterfaceOrientations=Landscape, shouldAutorotate=YES). Added BlackSwordHUDLandscapeVC + use as overlay root VC so the hosted window is laid out landscape and composites. Release BlackSword-2026-12-10-fix72-landscapeVC-macos-arm64e.ipa arm64 6AE8B0FA-5D69-3385-9322-55898B38E2D5 / arm64e 19739F9D-A5E8-3377-9E95-3777F513F8C8.
+
+### fix73 (2026-12-10) — _setInterfaceOrientation + BKSHIDEventRegisterEventCallback (Fl0rk)
+
+Two donor steps we were missing: _setInterfaceOrientation: landscape on the hosted window before rotating; BKSHIDEventRegisterEventCallback in the -hud launch (display/event pump). Plus landscape root VC (fix72). Release BlackSword-2026-12-10-fix73-hidcb-orient-macos-arm64e.ipa arm64 3BDCF7B8-3392-3709-BE3F-0BDFAD25C1CC / arm64e 63A285CE-EF41-3BA0-91FE-73F59406945C.
