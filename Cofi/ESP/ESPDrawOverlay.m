@@ -1433,7 +1433,7 @@ void hud_spawn_process(void) {
 @interface BlackSwordHUDApp : UIApplication
 @end
 @implementation BlackSwordHUDApp
-@endd
+@end
 
 @interface BlackSwordHUDDelegate : UIResponder <UIApplicationDelegate>
 @end
