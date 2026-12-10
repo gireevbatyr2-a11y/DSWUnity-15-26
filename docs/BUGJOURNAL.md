@@ -1811,3 +1811,7 @@ Reverted fix67 UIEventFetcher event pump (crashed -hud child: EXC_BAD_ACCESS@0x8
 ### fix71 (2026-12-10) — install run-loop sources only (no custom fetcher)
 
 Minimal donor run-loop pump: _installEventRunLoopSources: on the app eventDispatcher (makes the child run loop pump display/event sources -> window should render), WITHOUT our own UIEventFetcher (which crashed UIKit setEventFetcherSink). Keeps silent 21ea69f + nearest-to-crosshair. Release BlackSword-2026-12-10-fix71-runloopsources-macos-arm64e.ipa arm64 DBC19A83-D2BA-374E-8072-8E72CA7F7338 / arm64e 16C13F7C-E26A-3922-95EE-00FA05807B40.
+
+### fix72 (2026-12-10) — landscape root VC (Fl0rk donor)
+
+Overlay root VC was plain UIViewController (portrait). Fl0rk working HUD uses HUDLandscapeContainerViewController (supportedInterfaceOrientations=Landscape, shouldAutorotate=YES). Added BlackSwordHUDLandscapeVC + use as overlay root VC so the hosted window is laid out landscape and composites. Release BlackSword-2026-12-10-fix72-landscapeVC-macos-arm64e.ipa arm64 6AE8B0FA-5D69-3385-9322-55898B38E2D5 / arm64e 19739F9D-A5E8-3377-9E95-3777F513F8C8.
