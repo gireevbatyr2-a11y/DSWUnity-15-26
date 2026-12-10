@@ -1791,3 +1791,7 @@ Child draw=4109 sub=579 hid=0 a=100 w=390 h=844 (drawing+visible) but not compos
 ### fix66 (2026-12-10) — donor silent worker verbatim + landscape HUD window
 
 Silent: worker = donor SilentWorker (idle 4 writes + yield, fire up to 64, NEVER exits on idle). Old 1.5s idle exit killed silent for the rest of the match after a brief target loss = "first bullets worked then dead". RunSilentAim main-burst firingNow?32:4. Overlay: child window is LANDSCAPE (maxDim x minDim) rotated -90 (donor), not portrait 390x844 (which sat off the 844x390 landscape screen -> nothing composited despite draw=46981 sub=579 hid=0). Release BlackSword-2026-12-10-fix66-donorworker-landscapewin-macos-arm64e.ipa arm64 506B6169-2506-34F7-90FF-609167BE8D01 / arm64e 41038FBA-9DF2-3CF2-BCA3-94408052D988.
+
+### fix67 (2026-12-10) — HUD app event/display pump (overlay root cause)
+
+Persistent no-overlay: child window drew (draw=57746 sub=579 hid=0 a=100) but never composited. Root cause: BlackSwordHUDApp (UIApplication subclass) was empty; donor HUDMainApplication -init installs UIEventDispatcher _installEventRunLoopSources: + a UIEventFetcher, without which the child run loop never pumps display/event sources so the window is never rendered. Ported the donor init. Release BlackSword-2026-12-10-fix67-eventpump-macos-arm64e.ipa arm64 DADFDA0A-B8F9-3F70-B50E-81B95EA1D960 / arm64e 31E1A3CA-CE06-30C7-B9A3-F2346D496285.
