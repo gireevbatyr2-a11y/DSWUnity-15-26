@@ -1751,3 +1751,7 @@ Tester (16.6) reported silent aim only worked in one mode. Root cause from chain
 ### fix54 (2026-12-10) — crash after launch on 16.6 fixed (skip rc16 on <17)
 
 User crashed on 16.6 after launch. chain-20261210-115330 ends at pthread_create_suspended_np failure (Step 3 rc16 SpringBoard hijack) — the failed hijack leaves thread/SpringBoard state broken and the app dies. The logd.diskwrites_resource .ips (bug_type 145, Action taken none) is a SYSTEM logd report (1073MB/8.5h), not this crash. Fix: on <17 skip Step 3 entirely (overlay is hosted by the separate root HUD process, no channel needed). Release BlackSword-2026-12-10-fix54-norc16-pre17-macos-arm64e.ipa arm64 EE51700E-F65C-31E8-88C8-68EB4E0A0E3D / arm64e 5E130AD2-319B-36AA-AC11-21E265E5A94D.
+
+### fix55 (2026-12-10) — HUD spawn EPERM: robust recipes + entitlements
+
+fix54 removed the crash (log confirmed: Step 3 skipped, app runs). But HUD posix_spawn returned EPERM (rc=1) so no HUD process / no overlay. fix55 tries root/persona/pgroup -> root/persona -> same-user and logs each rc, plus adds com.apple.private.persona-mgmt + com.apple.private.security.no-sandbox. Verified all offsets against dump/ob55 (dump.cs): aim slots 0xE50/0xE58 = CGKJLKPMGDJ, UGCStartFiring 0x259, AimRotation 0x614 Quaternion, hit-info RayDirection 0x40/StartPosition 0x4C/Scatter 0x5C — all match. Release BlackSword-2026-12-10-fix55-hudspawn-macos-arm64e.ipa arm64 9238B221-C183-3057-80F7-B73C1C2A4F9C / arm64e 03378DEF-0ECC-3266-86A0-42347D0ADB64.
