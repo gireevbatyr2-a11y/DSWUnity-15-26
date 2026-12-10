@@ -1719,3 +1719,7 @@ Disassembled 20G75 kernelcache (range-downloaded the 18MB kernelcache.release.ip
   movk x10,#0x7481,lsl #48 ; BLEND = diver | 0x7481000000000000
   bl pmap_sign_user_ptr(pc, ASIA(key=0), disc, jop_pid)
 Our ptrauth_string_discriminator_special returned 0x7481000000000000 for the PLAIN case -> every pacia/remote_pac signature wrong -> match=0 -> no overlay. Fix: return the 16-bit value (0x7481/0x77d3/0xcbed/0x4517), shift <<48 only in the blend wrapper; calibration picks plain/blend from whichever matched. jop_pid poison -> ml_enable falls back to ASIA, which pacia uses, so inline signing reproduces the kernel. Release BlackSword-2026-12-09-fix47-macos-arm64e.ipa arm64 9E3CACA8-1CF9-3819-9046-00692E034577 / arm64e 3395221A-5960-331D-9638-FA794C3309C2.
+
+### fix47 verified (2026-12-10) — PAC match=1, rc16 bootstrap next
+
+Device 20G75: [rc16] PAC calibrate match=1, plain=0x15021281f9c5aca4 == kernel; signer=remote_pac disc=plain. The discriminator encoding (plain=0x7481 in low bits) was the root cause of every prior match=0. Kernel key = rop_pid(0x158)=0xf420d79db453e1dd (per-process), reproduced by remote_pac (key copy); inline pacia (ASIA) does not match. REMAINING: rc16 remote-call bootstrap — getpid (dlsym shared-cache 0x1d5b0b228) faults at entry, then the 2nd trapped thread resumes at its original PC 0x1f9c5aca4 with a stale signature (tag 0x2000000) -> SpringBoard EXC_BAD_ACCESS bug_type 309 (userspace respring, NOT a kernel panic; app stable). Next: rc16 2-thread/dummy park + getpid path on 16.x.
