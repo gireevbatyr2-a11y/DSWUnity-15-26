@@ -1710,3 +1710,12 @@ From XNU osfmk/arm64/status.c: the kernel signs the hijacked PC with pmap_sign_u
 ### fix46 (2026-12-09) — broadened PAC key scan
 
 fix45 scan (0x130..0x1C0) found no match. fix46 scans 0x80..0x380 of the thread struct, filters plausible keys (skip kernel VAs / poison), tries both rop/jop orders and plain+blend discriminators (capped ~110 remote_pac_ex tries). releases/BlackSword-2026-12-09-fix46-macos-arm64e.ipa: arm64 7A8CF283-CE27-3B70-8BEE-773CA64F30BF, arm64e 39EEDBCA-6175-354F-8335-9C4B86E9CB7E.
+
+### fix47 (2026-12-10) — PAC string-discriminator ROOT CAUSE (overlay)
+
+Disassembled 20G75 kernelcache (range-downloaded the 18MB kernelcache.release.iphone13 member via ZIP64 central-dir + HTTP Range; LZFSE-decompressed; capstone). machine_thread_state_convert_to_user:
+  ldr x3,[x20,#0x160]  ; jop_pid -> offset 0x160 is CORRECT (poison = unset)
+  mov w9,#0x7481       ; PLAIN disc = 0x7481 (LOW 16 bits)
+  movk x10,#0x7481,lsl #48 ; BLEND = diver | 0x7481000000000000
+  bl pmap_sign_user_ptr(pc, ASIA(key=0), disc, jop_pid)
+Our ptrauth_string_discriminator_special returned 0x7481000000000000 for the PLAIN case -> every pacia/remote_pac signature wrong -> match=0 -> no overlay. Fix: return the 16-bit value (0x7481/0x77d3/0xcbed/0x4517), shift <<48 only in the blend wrapper; calibration picks plain/blend from whichever matched. jop_pid poison -> ml_enable falls back to ASIA, which pacia uses, so inline signing reproduces the kernel. Release BlackSword-2026-12-09-fix47-macos-arm64e.ipa arm64 9E3CACA8-1CF9-3819-9046-00692E034577 / arm64e 3395221A-5960-331D-9638-FA794C3309C2.
