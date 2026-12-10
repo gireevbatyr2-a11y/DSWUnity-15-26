@@ -242,6 +242,25 @@ void log_session_end(void) {
     pthread_mutex_unlock(&log_mutex);
 }
 
+const char *log_current_path(void) {
+    return log_file_path_c;
+}
+
+// Open a specific log path (append). Used by the -hud child process, whose
+// NSDocumentDirectory is invalid under no-container; the parent passes its own
+// chain-log path via the BLACKSWORD_HUD_LOG env var so both write one file.
+void log_session_begin_path(const char *path) {
+    if (!path || !*path) return;
+    pthread_mutex_lock(&log_mutex);
+    if (log_file) {
+        fclose(log_file);
+        log_file = NULL;
+    }
+    strlcpy(log_file_path_c, path, sizeof(log_file_path_c));
+    log_file = fopen(log_file_path_c, "a");
+    pthread_mutex_unlock(&log_mutex);
+}
+
 NSString *log_inapp_buffer_snapshot(void) {
     pthread_mutex_lock(&log_mutex);
     NSMutableString *out = [NSMutableString stringWithCapacity:log_count * 80];

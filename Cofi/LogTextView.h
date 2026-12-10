@@ -33,6 +33,12 @@ void log_user(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void log_session_begin(void);
 void log_session_end(void);
 
+// Path of the currently-open session log (empty if none). log_session_begin_path
+// opens a specific path in append mode — used by the -hud child process so it
+// writes into the parent's chain log instead of an invalid no-container path.
+const char *log_current_path(void);
+void log_session_begin_path(const char *path);
+
 // Absolute path of the most recent session log file, or nil if none exist.
 NSString * _Nullable log_most_recent_session_path(void);
 

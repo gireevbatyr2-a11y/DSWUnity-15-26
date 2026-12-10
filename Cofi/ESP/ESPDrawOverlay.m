@@ -1200,7 +1200,7 @@ static bool hud_shared_attach(void) {
 
 static pid_t gHUDChildPid = 0;
 
-static int hud_try_spawn(const char *exe, const char *const *args, bool root, bool pgroup) {
+static int hud_try_spawn(const char *exe, const char *const *args, char **env, bool root, bool pgroup) {
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
     short flags = 0;
@@ -1218,7 +1218,7 @@ static int hud_try_spawn(const char *exe, const char *const *args, bool root, bo
     if (pgroup) { posix_spawnattr_setpgroup(&attr, 0); flags |= POSIX_SPAWN_SETPGROUP; }
     if (flags) posix_spawnattr_setflags(&attr, flags);
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, NULL, &attr, (char **)args, environ);
+    int rc = posix_spawn(&pid, exe, NULL, &attr, (char **)args, env ? env : environ);
     posix_spawnattr_destroy(&attr);
     if (rc == 0) gHUDChildPid = pid;
     return rc;
@@ -1237,19 +1237,34 @@ void hud_spawn_process(void) {
     }
     const char *args[] = { exe, "-hud", NULL };
 
+    // Pass the parent's chain-log path so the -hud child (no-container, root)
+    // logs into the same file instead of an invalid NSDocumentDirectory path.
+    const char *lp = log_current_path();
+    char logenv[PATH_MAX + 64];
+    snprintf(logenv, sizeof(logenv), "BLACKSWORD_HUD_LOG=%s", (lp && *lp) ? lp : "");
+    size_t en = 0;
+    while (environ && environ[en]) en++;
+    char **env = (char **)calloc(en + 2, sizeof(char *));
+    if (env) {
+        for (size_t i = 0; i < en; i++) env[i] = environ[i];
+        env[en] = logenv;
+        env[en + 1] = NULL;
+    }
+
     // EPERM (rc=1) on the donor root/persona/pgroup recipe can come from the
     // persona/uid-0 attrs (missing persona-mgmt entitlement) or setpgroup. Try
     // progressively weaker recipes and log which one succeeds.
-    int rc = hud_try_spawn(exe, args, true, true);
+    int rc = hud_try_spawn(exe, args, env, true, true);
     log_user("[HUD] spawn root/persona/pgroup rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     if (rc != 0) {
-        rc = hud_try_spawn(exe, args, true, false);
+        rc = hud_try_spawn(exe, args, env, true, false);
         log_user("[HUD] spawn root/persona rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     }
     if (rc != 0) {
-        rc = hud_try_spawn(exe, args, false, false);
+        rc = hud_try_spawn(exe, args, env, false, false);
         log_user("[HUD] spawn same-user rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     }
+    if (env) free(env);
 }
 
 #pragma mark HUD application / delegate (runs in the -hud process)
@@ -1292,8 +1307,11 @@ static BlackSwordHUDDelegate *gHUDPersistentDelegate = nil;
 
 int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
+    // Re-open the parent's chain log so this child's log_user output is visible.
+    const char *lp = getenv("BLACKSWORD_HUD_LOG");
+    if (lp && *lp) log_session_begin_path(lp);
     @autoreleasepool {
-        log_user("[HUD] process start\n");
+        log_user("[HUD] process start (logpath=%s)\n", (lp && *lp) ? lp : "(none)");
         hud_shared_attach();
 
         void (*pUIApplicationInitialize)(void) =
