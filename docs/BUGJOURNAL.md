@@ -1831,3 +1831,7 @@ Ported Fl0rk HUDMainApplication init verbatim into the -hud child: install _inst
 ### fix76 (2026-12-11) — revert crashing fetcher, keep background keepalive
 
 fix75 (UIEventFetcher attach) crashed the -hud child: EXC_BAD_ACCESS 0x8 in CFRunLoopSourceSignal via setEventFetcherSink: -> eventFetcherDidReceiveEvents:. Reverted to sources-only install (no crash). Background keepalive (fix74) retained. Release BlackSword-2026-12-11-fix76-nocrash-keepalive-macos-arm64e.ipa arm64 0FBE6E8E-68C8-3541-B8E3-74794C5D668A / arm64e A538D080-4ACE-3E2C-B78C-BF68DC2C00ED.
+
+### fix77 (2026-12-11) — window via UIScreen _createMainWindow (Lum1na recipe)
+
+Per docs/HINTS-FOR-OVERLAY-AGENT.md §1 + .agents_tmp/PLAN.md A2: a plain initWithFrame: window is scene-less on 16.x, registerWindowWithContextID: accepts it (ret=0) but the server never composites it. Try private UIScreen _createMainWindow first; log which path won. Release BlackSword-2026-12-11-fix77-createmainwindow-macos-arm64e.ipa arm64 EF5EF4A2-D80D-39CE-A32A-2EA12530859C / arm64e 17B9E533-A40C-3649-AA0C-D4D7FE5411CE.
