@@ -1795,3 +1795,7 @@ Silent: worker = donor SilentWorker (idle 4 writes + yield, fire up to 64, NEVER
 ### fix67 (2026-12-10) — HUD app event/display pump (overlay root cause)
 
 Persistent no-overlay: child window drew (draw=57746 sub=579 hid=0 a=100) but never composited. Root cause: BlackSwordHUDApp (UIApplication subclass) was empty; donor HUDMainApplication -init installs UIEventDispatcher _installEventRunLoopSources: + a UIEventFetcher, without which the child run loop never pumps display/event sources so the window is never rendered. Ported the donor init. Release BlackSword-2026-12-10-fix67-eventpump-macos-arm64e.ipa arm64 DADFDA0A-B8F9-3F70-B50E-81B95EA1D960 / arm64e 31E1A3CA-CE06-30C7-B9A3-F2346D496285.
+
+### fix68 (2026-12-10) — restore 21ea69f silent (perfect)
+
+User-confirmed best silent = commit 21ea69f (run 48109667423). Regression: ForceWrite restricted to slot[0] 0xE50 only; aim-info lives in an ObjectPool and is often not slot 0, so wrong object written + gate=2,088,200 rejects. Restored 21ea69f SilentAimDonor.mm verbatim (ResolveAimInfo slot probe + sSlot cache + 45deg gate). Release BlackSword-2026-12-10-fix68-restore21ea69f-silent-macos-arm64e.ipa arm64 2DC78E9F-032A-30B4-854F-AEC81E6CA0F2 / arm64e D23D2D5B-38AC-3EAC-AE00-3B6BA23BA04A.
