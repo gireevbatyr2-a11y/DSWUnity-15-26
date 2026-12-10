@@ -426,15 +426,16 @@ static void Worker() {
             g_firingUntilMs.store(0, std::memory_order_release);
             return;
         }
+        if (FeatureCpuThrottled()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            continue;
+        }
         if (!g_hasData.load(std::memory_order_acquire)) {
-            // Never spin: an idle worker used to burn a full core and made
-            // every touch in the app lag.
+            // Donor worker never exits on idle: it must stay alive for the next
+            // target. Our old 1.5 s idle exit killed silent aim for the rest of
+            // the match once the target was briefly lost (first bullets worked,
+            // then dead). Sleep briefly instead of exiting; keep the thread.
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            uint64_t last = g_lastActivityMs.load(std::memory_order_acquire);
-            if (last != 0 && NowMs() - last > 1500) {
-                g_started.store(false, std::memory_order_release);
-                return;
-            }
             continue;
         }
         if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kHeartbeatMs) {
@@ -458,27 +459,24 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
-            // Donor burst model: many rapid writes per fire window so the ray is
-            // corrected before EVERY bullet's read tick, not just the first.
-            // yield() (not sleep) keeps the main thread responsive between
-            // bursts without the 1 ms gap that let later bullets slip through.
-            for (int i = 0; i < 16; i++) {
+            // Donor SilentWorker exact: up to 64 rapid writes per fire window,
+            // break after 16 once the window closes. Corrects the ray before
+            // every bullet's read tick.
+            for (int i = 0; i < 64; i++) {
                 if ((i & 7) == 0) refresh();
-                if (FeatureCpuThrottled()) break;
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+                if (i >= 16 && NowMs() >= g_firingUntilMs.load(std::memory_order_acquire)) break;
+            }
+        } else {
+            Vector3 cur;
+            extrapolate(cur);
+            for (int i = 0; i < 4; i++) {
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
             std::this_thread::yield();
-        } else {
-            for (int i = 0; i < 4; i++) {
-                Vector3 cur;
-                extrapolate(cur);
-                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
 }
@@ -592,7 +590,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = 1;
+    const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, shotPosMode);

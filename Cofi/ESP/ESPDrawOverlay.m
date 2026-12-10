@@ -328,16 +328,35 @@ static void esp_draw_overlay_update_orientation(void) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
 
-    gOverlayWindow.transform = CGAffineTransformIdentity;
-    gOverlayWindow.frame = CGRectMake(0, 0, portraitW, portraitH);
+    if (gHUDLandscapeWindow) {
+        // Donor HUDMainApplicationDelegate: a LANDSCAPE window matching the
+        // landscape game, rotated to the portrait screen. A portrait window with
+        // a rotated VC view is not composited by SBSAccessibilityWindowHosting.
+        double maxDim = fmax(screenBounds.size.width, screenBounds.size.height);
+        double minDim = fmin(screenBounds.size.width, screenBounds.size.height);
+        gOverlayWindow.transform = CGAffineTransformIdentity;
+        gOverlayWindow.frame = CGRectMake(0, 0, maxDim, minDim);
+        gOverlayWindow.center = CGPointMake(screenBounds.size.width * 0.5,
+                                            screenBounds.size.height * 0.5);
+        UIView *ov = gOverlayController.view;
+        ov.bounds = CGRectMake(0, 0, maxDim, minDim);
+        ov.layer.anchorPoint = CGPointMake(0.5f, 0.5f);
+        ov.layer.position = CGPointMake(maxDim * 0.5f, minDim * 0.5f);
+        ov.transform = CGAffineTransformIdentity;
+        if (gDrawRoot) gDrawRoot.frame = ov.bounds;
+        gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
+    } else {
+        gOverlayWindow.transform = CGAffineTransformIdentity;
+        gOverlayWindow.frame = CGRectMake(0, 0, portraitW, portraitH);
 
-    UIView *overlayView = gOverlayController.view;
-    overlayView.bounds = CGRectMake(0, 0, landscapeW, landscapeH);
-    overlayView.layer.anchorPoint = CGPointMake(0.5f, 0.5f);
-    overlayView.layer.position = CGPointMake(portraitW * 0.5f, portraitH * 0.5f);
-    overlayView.transform = CGAffineTransformMakeRotation(angle);
+        UIView *overlayView = gOverlayController.view;
+        overlayView.bounds = CGRectMake(0, 0, landscapeW, landscapeH);
+        overlayView.layer.anchorPoint = CGPointMake(0.5f, 0.5f);
+        overlayView.layer.position = CGPointMake(portraitW * 0.5f, portraitH * 0.5f);
+        overlayView.transform = CGAffineTransformMakeRotation(angle);
 
-    if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
+        if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
+    }
 
     [CATransaction commit];
 }
@@ -408,6 +427,8 @@ void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut) {
 }
 
 #pragma mark - Overlay Lifecycle
+
+static BOOL gHUDLandscapeWindow = NO;
 
 int esp_draw_overlay_initialize_in_session(void) {
     if (gDrawState == ESPDrawOverlayStateRunning && gOverlayWindow)
@@ -528,6 +549,19 @@ int esp_draw_overlay_initialize_in_session(void) {
             gAimLineLayer.actions = @{ @"path": [NSNull null], @"hidden": [NSNull null] };
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
+            if (gHUDLandscapeWindow) {
+                double maxDim = fmax(screenBounds.size.width, screenBounds.size.height);
+                double minDim = fmin(screenBounds.size.width, screenBounds.size.height);
+                gOverlayWindow.transform = CGAffineTransformIdentity;
+                gOverlayWindow.frame = CGRectMake(0, 0, maxDim, minDim);
+                gOverlayWindow.center = CGPointMake(screenBounds.size.width * 0.5,
+                                                    screenBounds.size.height * 0.5);
+                overlayView.bounds = CGRectMake(0, 0, maxDim, minDim);
+                overlayView.layer.position = CGPointMake(maxDim * 0.5f, minDim * 0.5f);
+                overlayView.transform = CGAffineTransformIdentity;
+                if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
+                gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
+            }
             gOverlayWindow.hidden = NO;
             // Donor HUDMainWindow recipe: the window must be made key+visible
             // (not just hidden=NO) before SBSAccessibilityWindowHostingController
@@ -1412,6 +1446,7 @@ void hud_spawn_process(void) {
         didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     (void)application; (void)launchOptions;
     log_user("[HUD] didFinishLaunching — creating overlay window\n");
+    gHUDLandscapeWindow = YES;
     esp_draw_overlay_initialize_in_session();
     esp_draw_overlay_host_inprocess();
     hud_shared_child_stage(5, 0);   /* didFinishLaunching ran, window created + host attempted */
