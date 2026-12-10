@@ -1747,3 +1747,7 @@ Build with the separate root HUD process (fix51) + regular aimbot selection tigh
 ### fix53 (2026-12-10) — silent aim all modes + over-game menu disabled
 
 Tester (16.6) reported silent aim only worked in one mode. Root cause from chain-20261210-135616: the aim-info probe oscillated 0xE50<->0xE58 (slot 0<->1 "switched") picking one slot, and the 45deg RayDirection gate rejected nearly all writes in other modes (stale ray: gate=5.6M vs writes=3.5k). Fix: ForceWrite writes the corrected ray to EVERY live aim-info slot; gate widened 45deg->170deg. Over-game floating menu (SB-hosted + local) disabled per user request — overlay draws only ESP+FOV, functions stay in app settings; removes the iOS 18 menu crash. Release BlackSword-2026-12-10-fix53-silentallmodes-nomenu-macos-arm64e.ipa arm64 A1DF8758-6789-3334-95CD-69E75A10E48E / arm64e E2AFF5EA-2806-324D-B8E0-265ED9F451A6.
+
+### fix54 (2026-12-10) — crash after launch on 16.6 fixed (skip rc16 on <17)
+
+User crashed on 16.6 after launch. chain-20261210-115330 ends at pthread_create_suspended_np failure (Step 3 rc16 SpringBoard hijack) — the failed hijack leaves thread/SpringBoard state broken and the app dies. The logd.diskwrites_resource .ips (bug_type 145, Action taken none) is a SYSTEM logd report (1073MB/8.5h), not this crash. Fix: on <17 skip Step 3 entirely (overlay is hosted by the separate root HUD process, no channel needed). Release BlackSword-2026-12-10-fix54-norc16-pre17-macos-arm64e.ipa arm64 EE51700E-F65C-31E8-88C8-68EB4E0A0E3D / arm64e 5E130AD2-319B-36AA-AC11-21E265E5A94D.
