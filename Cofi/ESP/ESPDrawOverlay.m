@@ -1304,7 +1304,7 @@ int esp_draw_overlay_host_inprocess(void) {
                     }
                 }
                 win.windowLevel = 10000010.0;
-                NSMethodSignature *sig = [host methodSignatureForSelector:sel];
+                NSMethodSignature *sig = [NSMethodSignature signatureWithObjCTypes:"v@:Id"];
                 NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
                 [inv setTarget:host];
                 [inv setSelector:sel];
