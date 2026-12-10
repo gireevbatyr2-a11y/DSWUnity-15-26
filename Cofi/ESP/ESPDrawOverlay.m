@@ -1433,6 +1433,22 @@ void hud_spawn_process(void) {
 @interface BlackSwordHUDApp : UIApplication
 @end
 @implementation BlackSwordHUDApp
+- (instancetype)init {
+    if ((self = [super init])) {
+        // Donor HUDMainApplication: install the UIEventDispatcher run-loop
+        // sources so the child's run loop actually pumps display/event sources.
+        // We deliberately do NOT create our own UIEventFetcher here: doing so
+        // made UIKit's own setEventFetcherSink: signal a NULL run-loop source
+        // and crash. Installing only the sources lets UIKit own the fetcher.
+        id dispatcher = [self valueForKey:@"eventDispatcher"];
+        if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+            ((void (*)(id, SEL, CFRunLoopRef))objc_msgSend)(
+                dispatcher, NSSelectorFromString(@"_installEventRunLoopSources:"),
+                CFRunLoopGetMain());
+        }
+    }
+    return self;
+}
 @end
 
 @interface BlackSwordHUDDelegate : UIResponder <UIApplicationDelegate>
