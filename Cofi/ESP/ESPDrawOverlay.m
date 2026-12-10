@@ -1433,6 +1433,36 @@ void hud_spawn_process(void) {
 @interface BlackSwordHUDApp : UIApplication
 @end
 @implementation BlackSwordHUDApp
+- (instancetype)init {
+    if ((self = [super init])) {
+        // Donor HUDMainApplication init: install the UIEventDispatcher run-loop
+        // sources + a UIEventFetcher. Without this the child's run loop never
+        // pumps display/event sources, so the hosted window is created and draws
+        // into its layers but is never rendered or composited (the exact
+        // "draw=sub=hid=0 but nothing on screen" symptom).
+        id dispatcher = [self valueForKey:@"eventDispatcher"];
+        if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+            ((void (*)(id, SEL, CFRunLoopRef))objc_msgSend)(
+                dispatcher, NSSelectorFromString(@"_installEventRunLoopSources:"),
+                CFRunLoopGetMain());
+        }
+        if (dispatcher) {
+            Class fetcherCls = NSClassFromString(@"UIEventFetcher");
+            if (fetcherCls) {
+                id fetcher = [[fetcherCls alloc] init];
+                [dispatcher setValue:fetcher forKey:@"eventFetcher"];
+                if ([fetcher respondsToSelector:@selector(setEventFetcherSink:)]) {
+                    ((void (*)(id, SEL, id))objc_msgSend)(fetcher,
+                        NSSelectorFromString(@"setEventFetcherSink:"), dispatcher);
+                } else {
+                    [fetcher setValue:dispatcher forKey:@"eventFetcherSink"];
+                }
+                [self setValue:fetcher forKey:@"eventFetcher"];
+            }
+        }
+    }
+    return self;
+}
 @end
 
 @interface BlackSwordHUDDelegate : UIResponder <UIApplicationDelegate>
