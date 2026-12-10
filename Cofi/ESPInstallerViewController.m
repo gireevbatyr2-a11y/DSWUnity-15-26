@@ -536,6 +536,14 @@ static void DSAttachPulse(UIView *view) {
         log_user("[ESP] Overlay initialization failed: %d\n", overlayResult);
         return NO;
     }
+    // Over-game overlay: on iOS <17 the SpringBoard remote channel is not
+    // usable, so the overlay runs in a separate root HUD process (donor
+    // architecture) that renders the shared packet over Free Fire.
+    if (@available(iOS 17.0, *)) {
+        // 17+ keeps the SpringBoard-hosted overlay path.
+    } else {
+        hud_spawn_process();
+    }
 
     log_user("[ESP] Memory provider initialized (overlay ready, game data %s)\n",
              base ? "ready" : "pending");
@@ -645,6 +653,7 @@ static void DSAttachPulse(UIView *view) {
             _consecutiveEmptyRosters = 0;
         }
         esp_draw_overlay_update_packet(&packet);
+        hud_shared_publish(&packet);
     } else {
         _consecutivePacketFailures++;
         // Keep the last good snapshot through transient read failures. Clear only
@@ -652,6 +661,7 @@ static void DSAttachPulse(UIView *view) {
         if (_consecutivePacketFailures >= 5) {
             ESPDrawPacket emptyPacket = {0};
             esp_draw_overlay_update_packet(&emptyPacket);
+            hud_shared_publish(&emptyPacket);
             _consecutivePacketFailures = 0;
         }
     }

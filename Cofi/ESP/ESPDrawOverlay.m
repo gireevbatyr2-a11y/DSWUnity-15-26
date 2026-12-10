@@ -1143,3 +1143,162 @@ void esp_draw_overlay_tick(void) {
     // Intentionally empty: packets arrive from the 15Hz worker via update_packet.
     // Kept for ABI compatibility with older callers.
 }
+
+#pragma mark - Separate root HUD process (over-game overlay)
+
+#import <sys/mman.h>
+#import <sys/stat.h>
+#import <spawn.h>
+#import <dlfcn.h>
+#import <mach-o/dyld.h>
+#import <notify.h>
+#import <fcntl.h>
+#import <unistd.h>
+#import <limits.h>
+
+extern char **environ;
+
+#define HUDPKT_PATH  "/var/mobile/.blacksword_hudpkt"
+#define HUDPKT_MAGIC 0x48554450u  /* "HUDP" */
+
+typedef struct {
+    uint32_t magic;
+    uint32_t seq;
+    ESPDrawPacket packet;
+} HUDPacketRegion;
+
+static HUDPacketRegion *gHUDPkt = NULL;
+
+int hud_shared_publish(const ESPDrawPacket *packet) {
+    if (!packet) return -1;
+    if (!gHUDPkt) {
+        int fd = open(HUDPKT_PATH, O_RDWR | O_CREAT, 0644);
+        if (fd < 0) return -1;
+        if (ftruncate(fd, (off_t)sizeof(HUDPacketRegion)) != 0) { close(fd); return -1; }
+        void *m = mmap(NULL, sizeof(HUDPacketRegion), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (m == MAP_FAILED) return -1;
+        gHUDPkt = (HUDPacketRegion *)m;
+        gHUDPkt->magic = HUDPKT_MAGIC;
+    }
+    memcpy(&gHUDPkt->packet, packet, sizeof(*packet));
+    __sync_synchronize();
+    gHUDPkt->seq++;
+    return 0;
+}
+
+static bool hud_shared_attach(void) {
+    if (gHUDPkt) return true;
+    int fd = open(HUDPKT_PATH, O_RDONLY);
+    if (fd < 0) return false;
+    void *m = mmap(NULL, sizeof(HUDPacketRegion), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m == MAP_FAILED) return false;
+    gHUDPkt = (HUDPacketRegion *)m;
+    return (gHUDPkt->magic == HUDPKT_MAGIC);
+}
+
+void hud_spawn_process(void) {
+    static bool sSpawned = false;
+    if (sSpawned) return;
+    sSpawned = true;
+
+    int (*set_persona)(posix_spawnattr_t *, uid_t, uint32_t) =
+        (int (*)(posix_spawnattr_t *, uid_t, uint32_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_np");
+    int (*set_uid)(posix_spawnattr_t *, uid_t) =
+        (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_uid_np");
+    int (*set_gid)(posix_spawnattr_t *, uid_t) =
+        (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_gid_np");
+
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    if (set_persona) set_persona(&attr, 99, 1 /*POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE*/);
+    if (set_uid) set_uid(&attr, 0);
+    if (set_gid) set_gid(&attr, 0);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
+
+    char exe[PATH_MAX];
+    uint32_t sz = sizeof(exe);
+    if (_NSGetExecutablePath(exe, &sz) != 0) { posix_spawnattr_destroy(&attr); return; }
+
+    const char *args[] = { exe, "-hud", NULL };
+    pid_t pid = 0;
+    int rc = posix_spawn(&pid, exe, NULL, &attr, (char **)args, environ);
+    posix_spawnattr_destroy(&attr);
+    log_user("[HUD] posix_spawn -hud rc=%d pid=%d\n", rc, (int)pid);
+}
+
+#pragma mark HUD application / delegate (runs in the -hud process)
+
+@interface BlackSwordHUDApp : UIApplication
+@end
+@implementation BlackSwordHUDApp
+@end
+
+@interface BlackSwordHUDDelegate : UIResponder <UIApplicationDelegate>
+@end
+
+@implementation BlackSwordHUDDelegate {
+    dispatch_source_t _packetTimer;
+}
+
+- (BOOL)application:(UIApplication *)application
+        didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    (void)application; (void)launchOptions;
+    log_user("[HUD] didFinishLaunching — creating overlay window\n");
+    esp_draw_overlay_initialize_in_session();
+
+    hud_shared_attach();
+    _packetTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(_packetTimer, dispatch_time(DISPATCH_TIME_NOW, 0),
+                              NSEC_PER_SEC / 60, NSEC_PER_SEC / 120);
+    dispatch_source_set_event_handler(_packetTimer, ^{
+        if (!gHUDPkt && !hud_shared_attach()) return;
+        if (!gHUDPkt || gHUDPkt->magic != HUDPKT_MAGIC) return;
+        ESPDrawPacket pkt;
+        memcpy(&pkt, &gHUDPkt->packet, sizeof(pkt));
+        esp_draw_overlay_update_packet(&pkt);
+    });
+    dispatch_resume(_packetTimer);
+    return YES;
+}
+@end
+
+static BlackSwordHUDDelegate *gHUDPersistentDelegate = nil;
+
+int hud_process_main(int argc, char **argv) {
+    (void)argc; (void)argv;
+    @autoreleasepool {
+        log_user("[HUD] process start\n");
+        hud_shared_attach();
+
+        void (*pUIApplicationInitialize)(void) =
+            (void (*)(void))dlsym(RTLD_DEFAULT, "UIApplicationInitialize");
+        void (*pUIApplicationInstantiateSingleton)(Class) =
+            (void (*)(Class))dlsym(RTLD_DEFAULT, "UIApplicationInstantiateSingleton");
+        void (*pGSInitialize)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "GSInitialize");
+        void (*pBKSDisplayServicesStart)(void) =
+            (void (*)(void))dlsym(RTLD_DEFAULT, "BKSDisplayServicesStart");
+
+        if (pGSInitialize) pGSInitialize();
+        if (pBKSDisplayServicesStart) pBKSDisplayServicesStart();
+        if (pUIApplicationInitialize) pUIApplicationInitialize();
+
+        Class appCls = objc_getClass("BlackSwordHUDApp");
+        if (pUIApplicationInstantiateSingleton && appCls) pUIApplicationInstantiateSingleton(appCls);
+
+        gHUDPersistentDelegate = [[BlackSwordHUDDelegate alloc] init];
+        UIApplication *app = [UIApplication sharedApplication];
+        if ([app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:gHUDPersistentDelegate];
+
+        SEL accSel = NSSelectorFromString(@"_accessibilityInit");
+        if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
+
+        SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
+        if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
+
+        CFRunLoopRun();
+    }
+    return 0;
+}

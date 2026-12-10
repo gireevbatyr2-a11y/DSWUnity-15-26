@@ -25,6 +25,14 @@ void esp_draw_overlay_update_packet(const ESPDrawPacket *packet);
 void esp_draw_overlay_tick(void);
 void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut);
 
+/* Separate root HUD process (over-game overlay, donor architecture):
+ * the main app publishes the ESPDrawPacket to a shared mmap file and spawns
+ * itself with "-hud" (root/persona 99). The -hud process runs as a SpringBoard
+ * plugin (HUDMainWindow) and renders the shared packet over any app. */
+int  hud_shared_publish(const ESPDrawPacket *packet);
+void hud_spawn_process(void);
+int  hud_process_main(int argc, char **argv);
+
 #ifdef __cplusplus
 }
 #endif
