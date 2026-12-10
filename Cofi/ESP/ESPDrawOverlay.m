@@ -474,7 +474,23 @@ int esp_draw_overlay_initialize_in_session(void) {
 
     void (^setupBlock)(void) = ^{
         if (!gOverlayWindow) {
-            gOverlayWindow = [[HUDMainWindow alloc] initWithFrame:CGRectMake(0, 0, portraitW, portraitH)];
+            // HINTS §1 / PLAN A2: a plain initWithFrame: window is scene-less on
+            // 16.x — registerWindowWithContextID: accepts it (ret=0) but the
+            // server never composites it. Prefer the private UIScreen main-window
+            // factory (Lum1na/valorant-tipa) that yields a server-attached window.
+            UIScreen *hudScreen = [UIScreen mainScreen];
+            SEL createMain = NSSelectorFromString(@"_createMainWindow");
+            if ([hudScreen respondsToSelector:createMain]) {
+                id created = ((id (*)(id, SEL))objc_msgSend)(hudScreen, createMain);
+                if ([created isKindOfClass:[UIWindow class]]) {
+                    gOverlayWindow = (HUDMainWindow *)created;
+                    log_user("[ESPOverlay] window via _createMainWindow\n");
+                }
+            }
+            if (!gOverlayWindow) {
+                gOverlayWindow = [[HUDMainWindow alloc] initWithFrame:CGRectMake(0, 0, portraitW, portraitH)];
+                log_user("[ESPOverlay] window via initWithFrame (fallback)\n");
+            }
             gOverlayWindow.backgroundColor = [UIColor clearColor];
             gOverlayWindow.userInteractionEnabled = NO;
             gOverlayWindow.windowLevel = 10000010.0;
