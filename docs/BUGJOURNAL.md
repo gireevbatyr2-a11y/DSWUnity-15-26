@@ -1775,3 +1775,7 @@ Child log_user never reaches the chain file. Publish host_result/host_cid + stag
 ### fix61 (2026-12-10) — ESP head-from-root + geometry counter
 
 HUD window confirmed HOSTED (host=0 cid valid) — overlay infra works. ESP count=0 because roster pawns (p=5) were all dropped at the root/head geometry gate when the head bone failed to read (build-specific bone offsets). fix61 synthesizes head=root+1.7m when root reads but head does not; adds g=0 (dGeometry) to the roster diagnostic. Release BlackSword-2026-12-10-fix61-geomhead-macos-arm64e.ipa arm64 D5A8165C-5E2D-3E66-8B7D-4E955D704317 / arm64e 1E73E0AE-1F67-3C44-AA95-A093A85C73B8.
+
+### fix62 (2026-12-10) — silent aligned to working donor + overlay makeKeyAndVisible
+
+Donor no_krw_task_for_pid/silent.mm is authoritative: write ONLY primary aim-info (0xE50, 0xE58 fallback) + ONLY RayDirection 0x40, non-normalized, no scatter. fix53 (all 9 slots) + fix59 (0x28/0x34 pair) corrupted unrelated fields -> silent landed only the first bullet and aimbot fire-mode gate broke. Overlay: HUD child window was hidden=NO but never makeKeyAndVisible -> SBSAccessibilityWindowHostingController registered (host=0) without compositing; now makeKeyAndVisible (donor recipe). Release BlackSword-2026-12-10-fix62-donorsilent-mkvisible-macos-arm64e.ipa arm64 989C054C-77A7-3AEB-871F-43DB9C0CCC91 / arm64e CADCDC59-46B7-3B54-A394-829193EA3F1F.
