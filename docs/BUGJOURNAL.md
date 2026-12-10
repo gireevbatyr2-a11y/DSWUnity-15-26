@@ -1843,3 +1843,25 @@ HINTS §5: persona 99 breaks the UIKit context on 15/16 -> hosted window never c
 ### fix79 (2026-12-11) — fetcher-first event-pump order
 
 fix75 crash was because _installEventRunLoopSources: ran before the fetcher existed (source built with nil fetcher). Reorder: create+attach UIEventFetcher on dispatcher FIRST, then _installEventRunLoopSources:, then setEventFetcherSink:. Logs which path ran. Release BlackSword-2026-12-11-fix79-fetcherfirst-macos-arm64e.ipa arm64 37CE51A9-02C4-30A7-8DDE-5CC089ACD5F4 / arm64e 8A496666-9DA4-304E-9D0E-FBDC259BA255.
+
+## BUG-061 (2026-12-10, fix80) — overlay never composites: local window path replaced by full Fl0rk HUD stack
+
+**Manifest:** -hud child draws into CALayers (`draw` grows, `sub=579`) but nothing is visible over Free Fire on 16.6; `cnt=0`, `stage=4`; `SpringBoard channel unavailable — running local overlay only`.
+
+**Root cause:** A manually created local `UIWindow` (scene-less / not SBS-hosted) is never composited over another app on 16.x. Every working donor (Fl0rk / TrollSpeed) runs a *separate* `-hud` process that boots as a SpringBoard plugin via `HUDMainApplication` + `HUDMainApplicationDelegate`, creates the window with the donor recipe, and registers it with `SBSAccessibilityWindowHostingController`.
+
+**Fix (fix80):** Ported the full Fl0rk HUD stack into `Cofi/ESP/Fl0rkHUD/` as separate files:
+- `HUDApp.mm` — `_HUDEventCallback` + `mDeviceModel` (main() removed; our `hud_process_main` is the entry).
+- `HUDMainApplication` — UIEventFetcher event pump, **verbatim** incl. the `_run` scan fallback (fix79's fetcher-first reorder was wrong vs the donor: donor installs `_installEventRunLoopSources:` first, then the fetcher).
+- `HUDMainApplicationDelegate` — window + `SBSAccessibilityWindowHostingController registerWindowWithContextID:atLevel:` at level 10000010.
+- `Fl0rkHUDWindow` (renamed from HUDMainWindow to avoid clashing with our local window).
+- `TSEventFetcher` + `HUDHelper` + KIF.
+- `ESP_View` (esp.mm) now reads OUR shared `ESPDrawPacket` (`esp_draw_overlay_child_packet()`) instead of donor GameLogic.
+
+`hud_process_main` runs the donor `-hud` init (UIScreen initialize → GSInitialize → BKSDisplayServicesStart → UIApplicationInitialize → HUDMainApplication → HUDMainApplicationDelegate → __completeAndRunAsPlugin → CFRunLoopRun). Removed our `BlackSwordHUDApp`/`BlackSwordHUDDelegate`. `-framework IOKit` added to OTHER_LDFLAGS (KIF IOHIDEvent symbols). `NOTIFY_DESTROY_HUD`/`PID_PATH` defined in HUDHelper.h (donor passed them as -D). `ROOT_PATH_NS(PID_PATH)` → `PID_PATH` (non-JB TrollStore path).
+
+**Build:** 48663130123 SUCCESS. IPA `BlackSword-2026-12-11-fix80-fl0rk-stack-macos-arm64e.ipa` (arm64 DFB8CDA6-5A78-3D5B-8B64-CEC46B70A9DD / arm64e 36CF8756-8B79-3A7B-AFBD-A35658837A91).
+
+**Status:** FIXED-UNVERIFIED (device run pending).
+
+**Lesson:** A scene-less local UIWindow cannot composite over another app on 16.x. The over-game overlay must be a separate `-hud` process running as a SpringBoard plugin (donor architecture). Port the donor stack verbatim instead of inventing a local-window variant.

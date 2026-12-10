@@ -1738,3 +1738,7 @@ xcodebuild ObjC metadata avoids the BUG-069 trap).
 ### fix44 (2026-12-09) — primary icon + no post-abort crash (macOS arm64e)
 
 macOS build runs genuine arm64e (diag cpusubtype=0x80000002, inlPlain tagged). scripts/patch_info_icon.py adds CFBundleIcons.CFBundlePrimaryIcon (no icon before). abandon_remote_call() in the calibration abort crashed the app (BUG-070) -> now resume+bail. Remaining overlay blocker: jop_pid read is poison 0xfeedfacefeedfad5 at thread+0x160 (20G75), so match stays 0 -> needs correct per-task key offset or kernel kcall. releases/BlackSword-2026-12-09-fix44-macos-arm64e.ipa: arm64 5334C823-838D-3515-BCFC-9D43BCE7F54A, arm64e 8BA84101-BC86-37E2-9E50-1F2C438916FA.
+
+## fix80 (2026-12-11) — full Fl0rk HUD stack port
+
+Replaced the local-window overlay path with the device-proven Fl0rk HUD stack (TrollSpeed-derived). `Cofi/ESP/Fl0rkHUD/` now carries HUDApp (entry helpers), HUDMainApplication (UIEventFetcher event pump, verbatim), HUDMainApplicationDelegate (window + SBSAccessibilityWindowHostingController at 10000010), Fl0rkHUDWindow, TSEventFetcher, HUDHelper, KIF. ESP_View reads our shared ESPDrawPacket. `hud_process_main` runs the donor `-hud` init. `-framework IOKit` linked. Build 48663130123 SUCCESS; IPA `BlackSword-2026-12-11-fix80-fl0rk-stack-macos-arm64e.ipa` (arm64 DFB8CDA6 / arm64e 36CF8756). Device run pending.
