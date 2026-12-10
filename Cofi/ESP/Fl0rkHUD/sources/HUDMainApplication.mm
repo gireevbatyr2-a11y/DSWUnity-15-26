@@ -15,6 +15,7 @@
 #import "../headers/UIEventFetcher.h"
 #import "../headers/UIEventDispatcher.h"
 #import "HUDMainApplication.h"
+#import "HUDHelper.h"
 #import "../headers/UIApplication+Private.h"
 
 @implementation HUDMainApplication
