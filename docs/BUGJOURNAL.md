@@ -1771,3 +1771,7 @@ HUD child reached stage 4 (plugin runloop) but window never hosted (only remote-
 ### fix60 (2026-12-10) — HUD host diagnostics in shared memory
 
 Child log_user never reaches the chain file. Publish host_result/host_cid + stage 5 (didFinishLaunching ran) in shared region; parent logs "[HUD] child stage=N host=R cid=C". Release BlackSword-2026-12-10-fix60-hudhostdiag-macos-arm64e.ipa arm64 BD147AC2-48E8-3F1F-8C86-C0C229D6AE6B / arm64e 8499A3F3-0DCF-323E-BB46-C43A45D7570D.
+
+### fix61 (2026-12-10) — ESP head-from-root + geometry counter
+
+HUD window confirmed HOSTED (host=0 cid valid) — overlay infra works. ESP count=0 because roster pawns (p=5) were all dropped at the root/head geometry gate when the head bone failed to read (build-specific bone offsets). fix61 synthesizes head=root+1.7m when root reads but head does not; adds g=0 (dGeometry) to the roster diagnostic. Release BlackSword-2026-12-10-fix61-geomhead-macos-arm64e.ipa arm64 D5A8165C-5E2D-3E66-8B7D-4E955D704317 / arm64e 1E73E0AE-1F67-3C44-AA95-A093A85C73B8.
