@@ -1458,18 +1458,19 @@ void hud_spawn_process(void) {
         env[en + 1] = NULL;
     }
 
-    // EPERM (rc=1) on the donor root/persona/pgroup recipe can come from the
-    // persona/uid-0 attrs (missing persona-mgmt entitlement) or setpgroup. Try
-    // progressively weaker recipes and log which one succeeds.
-    int rc = hud_try_spawn(exe, args, env, true, true);
-    log_user("[HUD] spawn root/persona/pgroup rc=%d pid=%d\n", rc, (int)gHUDChildPid);
+    // HINTS §5: donors do NOT use personas for the HUD child — persona 99 yields
+    // a UIKit process with a broken persona context on 15/16, so the hosted
+    // window is never composited. Try a plain same-user spawn FIRST; keep the
+    // root/persona recipes only as fallbacks.
+    int rc = hud_try_spawn(exe, args, env, false, false);
+    log_user("[HUD] spawn same-user rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     if (rc != 0) {
         rc = hud_try_spawn(exe, args, env, true, false);
         log_user("[HUD] spawn root/persona rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     }
     if (rc != 0) {
-        rc = hud_try_spawn(exe, args, env, false, false);
-        log_user("[HUD] spawn same-user rc=%d pid=%d\n", rc, (int)gHUDChildPid);
+        rc = hud_try_spawn(exe, args, env, true, true);
+        log_user("[HUD] spawn root/persona/pgroup rc=%d pid=%d\n", rc, (int)gHUDChildPid);
     }
     if (env) free(env);
 }
