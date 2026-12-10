@@ -45,15 +45,19 @@ uint64_t pacia(uint64_t ptr, uint64_t modifier)
 
 uint64_t ptrauth_blend_discriminator_wrapper(uint64_t diver, uint64_t discriminator)
 {
-    return (diver & 0xFFFFFFFFFFFFULL) | discriminator;
+    // Kernel (machine_thread_state_convert_to_user): movk x, #<disc>, lsl #48
+    return (diver & 0xFFFFFFFFULL) | (discriminator << 48);
 }
 
 uint64_t ptrauth_string_discriminator_special(const char *name)
 {
-    if (strcmp(name, "pc") == 0) return 0x7481000000000000ULL;
-    if (strcmp(name, "lr") == 0) return 0x77d3000000000000ULL;
-    if (strcmp(name, "sp") == 0) return 0xcbed000000000000ULL;
-    if (strcmp(name, "fp") == 0) return 0x4517000000000000ULL;
+    // Kernel uses the 16-bit string discriminators in the LOW bits for the plain
+    // case (mov w, #0x7481) and shifts them <<48 only when blending. Verified by
+    // disassembling 20G75 machine_thread_state_convert_to_user.
+    if (strcmp(name, "pc") == 0) return 0x7481ULL;
+    if (strcmp(name, "lr") == 0) return 0x77d3ULL;
+    if (strcmp(name, "sp") == 0) return 0xcbedULL;
+    if (strcmp(name, "fp") == 0) return 0x4517ULL;
     return 0;
 }
 
