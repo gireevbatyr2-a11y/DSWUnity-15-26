@@ -1779,3 +1779,7 @@ HUD window confirmed HOSTED (host=0 cid valid) — overlay infra works. ESP coun
 ### fix62 (2026-12-10) — silent aligned to working donor + overlay makeKeyAndVisible
 
 Donor no_krw_task_for_pid/silent.mm is authoritative: write ONLY primary aim-info (0xE50, 0xE58 fallback) + ONLY RayDirection 0x40, non-normalized, no scatter. fix53 (all 9 slots) + fix59 (0x28/0x34 pair) corrupted unrelated fields -> silent landed only the first bullet and aimbot fire-mode gate broke. Overlay: HUD child window was hidden=NO but never makeKeyAndVisible -> SBSAccessibilityWindowHostingController registered (host=0) without compositing; now makeKeyAndVisible (donor recipe). Release BlackSword-2026-12-10-fix62-donorsilent-mkvisible-macos-arm64e.ipa arm64 989C054C-77A7-3AEB-871F-43DB9C0CCC91 / arm64e CADCDC59-46B7-3B54-A394-829193EA3F1F.
+
+### fix64 (2026-12-10) — donor silent burst + overlay draw diagnostics
+
+Silent worker fire-window: 16 rapid writes + yield (donor silent.mm model) instead of 1 write/1ms, so every bullet is corrected; CPU guard breaks burst. Overlay: child draw_calls/count/sublayers/window state published to shared mem (parent logs draw/cnt/sub/hid/a/w/h). Release BlackSword-2026-12-10-fix64-silentburst-overlaydiag-macos-arm64e.ipa arm64 9E1E90AD-5743-3BC6-9C6E-71B63F165BC7 / arm64e 72047A79-B8B9-336C-824F-26667D55EA24.
