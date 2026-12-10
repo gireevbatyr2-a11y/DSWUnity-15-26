@@ -417,7 +417,10 @@ static bool AimWriteSteering(uint64_t myPawn,
     const AimWeaponData myWeapon = GetWeaponData(myPawn);
 
     const float aimFov = gAimFov;
-    const float selectRadius = aimFov * 3.0f; // reference selection window (3x drawn FOV)
+    // Aim only inside the drawn FOV circle. The old 3x window let the aimbot
+    // snap to enemies far from the crosshair (felt "off"); a small floor keeps
+    // it usable when the FOV is configured very small.
+    const float selectRadius = fmaxf(aimFov, 60.0f);
     const float selectRadiusSq = selectRadius * selectRadius;
 
     uint64_t bestTarget = 0;
