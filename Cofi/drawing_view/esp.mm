@@ -137,6 +137,7 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                                              float aimFov) {
     if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f)
         return 0;
+    (void)aimFov;
 
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     const BOOL ignoreBot = [defaults boolForKey:@"renew.aimIgnoreBot"];
@@ -174,10 +175,9 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
             const float dx = w2s.x - centerX;
             const float dy = w2s.y - centerY;
             score = dx * dx + dy * dy;
-            if (aimFov > 1.0f) {
-                const float fovSq = aimFov * aimFov;
-                if (score > fovSq * 9.0f) continue; // coarse 3x window
-            }
+            // Nearest-to-crosshair wins outright: no FOV cap. The z>0 test
+            // above already guarantees the target is in front of the camera, so
+            // the silent target is always the enemy closest to the crosshair.
         } else {
             const Vector3 to = { p.headWorld.x - myLoc.x,
                                  p.headWorld.y - myLoc.y,

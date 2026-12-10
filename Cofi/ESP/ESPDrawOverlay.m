@@ -1518,6 +1518,11 @@ int hud_process_main(int argc, char **argv) {
         log_user("[HUD] attach=%d\n", att ? 1 : 0);
         hud_shared_child_stage(1, 0);   // process started
 
+        // Donor -hud init: [UIScreen initialize] attaches the display to this
+        // process. Without it the hosted window has no screen and is never
+        // rendered — it draws into its CALayers but nothing composites.
+        [UIScreen initialize];
+
         void (*pUIApplicationInitialize)(void) =
             (void (*)(void))dlsym(RTLD_DEFAULT, "UIApplicationInitialize");
         void (*pUIApplicationInstantiateSingleton)(Class) =
@@ -1525,6 +1530,9 @@ int hud_process_main(int argc, char **argv) {
         void (*pGSInitialize)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "GSInitialize");
         void (*pBKSDisplayServicesStart)(void) =
             (void (*)(void))dlsym(RTLD_DEFAULT, "BKSDisplayServicesStart");
+        void (*pGSEventInitialize)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "GSEventInitialize");
+        void (*pGSEventPushRunLoopMode)(CFStringRef) =
+            (void (*)(CFStringRef))dlsym(RTLD_DEFAULT, "GSEventPushRunLoopMode");
 
         if (pGSInitialize) pGSInitialize();
         if (pBKSDisplayServicesStart) pBKSDisplayServicesStart();
@@ -1545,6 +1553,11 @@ int hud_process_main(int argc, char **argv) {
 
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
+
+        // Donor -hud init: GSEvent run-loop mode — the display/event pump the
+        // hosted window needs before __completeAndRunAsPlugin.
+        if (pGSEventInitialize) pGSEventInitialize(0);
+        if (pGSEventPushRunLoopMode) pGSEventPushRunLoopMode(kCFRunLoopDefaultMode);
 
         SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
         if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
