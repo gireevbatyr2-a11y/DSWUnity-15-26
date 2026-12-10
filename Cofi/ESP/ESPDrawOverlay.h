@@ -33,6 +33,7 @@ int  hud_shared_publish(const ESPDrawPacket *packet);
 void hud_spawn_process(void);
 int  hud_process_main(int argc, char **argv);
 int  hud_shared_read_child_stage(void);
+int  esp_draw_overlay_host_inprocess(void);
 
 #ifdef __cplusplus
 }

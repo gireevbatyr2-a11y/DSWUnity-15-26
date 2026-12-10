@@ -1213,6 +1213,38 @@ int hud_shared_read_child_stage(void) {
     return gHUDPkt->child_stage;
 }
 
+// Host the overlay window over other apps from inside the -hud process (donor
+// HUDMainWindow recipe): register with SBSAccessibilityWindowHostingController
+// in-process. The child runs as a SpringBoard plugin, so no remote call is
+// needed — the main app's remote registration never runs here.
+int esp_draw_overlay_host_inprocess(void) {
+    UIWindow *win = gOverlayWindow;
+    if (!win) { log_user("[HUD] host: no window\n"); return -1; }
+    if (![win respondsToSelector:@selector(_contextId)]) { log_user("[HUD] host: no _contextId\n"); return -2; }
+    uint32_t cid = (uint32_t)[win _contextId];
+    Class hostCls = NSClassFromString(@"SBSAccessibilityWindowHostingController");
+    if (!hostCls) { log_user("[HUD] host: SBSAccessibilityWindowHostingController missing\n"); return -3; }
+    SEL sel = NSSelectorFromString(@"registerWindowWithContextID:atLevel:");
+    id host = [[hostCls alloc] init];
+    if (![host respondsToSelector:sel]) { log_user("[HUD] host: register selector missing\n"); return -4; }
+    win.windowLevel = 10000010.0;
+    NSMethodSignature *sig = [host methodSignatureForSelector:sel];
+    NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+    [inv setTarget:host];
+    [inv setSelector:sel];
+    [inv setArgument:&cid atIndex:2];
+    double lvl = 10000010.0;
+    [inv setArgument:&lvl atIndex:3];
+    @try {
+        [inv invoke];
+        log_user("[HUD] hosted window cid=%u level=%.0f\n", cid, lvl);
+        return 0;
+    } @catch (NSException *e) {
+        log_user("[HUD] host exception: %s\n", e.reason.UTF8String ? e.reason.UTF8String : "?");
+        return -5;
+    }
+}
+
 static pid_t gHUDChildPid = 0;
 
 static int hud_try_spawn(const char *exe, const char *const *args, char **env, bool root, bool pgroup) {
@@ -1301,6 +1333,7 @@ void hud_spawn_process(void) {
     (void)application; (void)launchOptions;
     log_user("[HUD] didFinishLaunching — creating overlay window\n");
     esp_draw_overlay_initialize_in_session();
+    esp_draw_overlay_host_inprocess();
 
     hud_shared_attach();
     _packetTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
