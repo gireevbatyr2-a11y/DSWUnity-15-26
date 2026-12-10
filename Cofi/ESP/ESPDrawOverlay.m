@@ -1198,35 +1198,58 @@ static bool hud_shared_attach(void) {
     return (gHUDPkt->magic == HUDPKT_MAGIC);
 }
 
+static pid_t gHUDChildPid = 0;
+
+static int hud_try_spawn(const char *exe, const char *const *args, bool root, bool pgroup) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    short flags = 0;
+    if (root) {
+        int (*set_persona)(posix_spawnattr_t *, uid_t, uint32_t) =
+            (int (*)(posix_spawnattr_t *, uid_t, uint32_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_np");
+        int (*set_uid)(posix_spawnattr_t *, uid_t) =
+            (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_uid_np");
+        int (*set_gid)(posix_spawnattr_t *, uid_t) =
+            (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_gid_np");
+        if (set_persona) set_persona(&attr, 99, 1 /*POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE*/);
+        if (set_uid) set_uid(&attr, 0);
+        if (set_gid) set_gid(&attr, 0);
+    }
+    if (pgroup) { posix_spawnattr_setpgroup(&attr, 0); flags |= POSIX_SPAWN_SETPGROUP; }
+    if (flags) posix_spawnattr_setflags(&attr, flags);
+    pid_t pid = 0;
+    int rc = posix_spawn(&pid, exe, NULL, &attr, (char **)args, environ);
+    posix_spawnattr_destroy(&attr);
+    if (rc == 0) gHUDChildPid = pid;
+    return rc;
+}
+
 void hud_spawn_process(void) {
     static bool sSpawned = false;
     if (sSpawned) return;
     sSpawned = true;
 
-    int (*set_persona)(posix_spawnattr_t *, uid_t, uint32_t) =
-        (int (*)(posix_spawnattr_t *, uid_t, uint32_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_np");
-    int (*set_uid)(posix_spawnattr_t *, uid_t) =
-        (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_uid_np");
-    int (*set_gid)(posix_spawnattr_t *, uid_t) =
-        (int (*)(posix_spawnattr_t *, uid_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_gid_np");
-
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    if (set_persona) set_persona(&attr, 99, 1 /*POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE*/);
-    if (set_uid) set_uid(&attr, 0);
-    if (set_gid) set_gid(&attr, 0);
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
-    posix_spawnattr_setpgroup(&attr, 0);
-
     char exe[PATH_MAX];
     uint32_t sz = sizeof(exe);
-    if (_NSGetExecutablePath(exe, &sz) != 0) { posix_spawnattr_destroy(&attr); return; }
-
+    if (_NSGetExecutablePath(exe, &sz) != 0) {
+        log_user("[HUD] _NSGetExecutablePath failed\n");
+        return;
+    }
     const char *args[] = { exe, "-hud", NULL };
-    pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, NULL, &attr, (char **)args, environ);
-    posix_spawnattr_destroy(&attr);
-    log_user("[HUD] posix_spawn -hud rc=%d pid=%d\n", rc, (int)pid);
+
+    // EPERM (rc=1) on the donor root/persona/pgroup recipe can come from the
+    // persona/uid-0 attrs (missing persona-mgmt entitlement) or setpgroup. Try
+    // progressively weaker recipes and log which one succeeds.
+    int rc = hud_try_spawn(exe, args, true, true);
+    log_user("[HUD] spawn root/persona/pgroup rc=%d pid=%d\n", rc, (int)gHUDChildPid);
+    if (rc != 0) {
+        rc = hud_try_spawn(exe, args, true, false);
+        log_user("[HUD] spawn root/persona rc=%d pid=%d\n", rc, (int)gHUDChildPid);
+    }
+    if (rc != 0) {
+        rc = hud_try_spawn(exe, args, false, false);
+        log_user("[HUD] spawn same-user rc=%d pid=%d\n", rc, (int)gHUDChildPid);
+    }
 }
 
 #pragma mark HUD application / delegate (runs in the -hud process)
