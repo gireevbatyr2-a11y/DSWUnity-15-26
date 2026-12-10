@@ -1763,3 +1763,7 @@ fix55 spawned the HUD process (rc=0 pid=2458) but no [HUD] output: the child NSD
 ### fix57 (2026-12-10) — HUD child stage in shared memory
 
 Child still no log. Add child_stage/child_errno to HUDPacketRegion; hud_process_main writes stage 1..4 (start / gs-display init / app instantiated / plugin runloop); parent logs "[HUD] child stage=N" every 30 ticks. stage 0 = child never reached bootstrap (dyld/exec crash or -hud not parsed). Release BlackSword-2026-12-10-fix57-hudstage-macos-arm64e.ipa arm64 037A6F84-DCC6-3437-9437-E4B326A78331 / arm64e 7ADCED96-2CBE-3ED8-B1D4-0B25078452E2.
+
+### fix59 (2026-12-10) — HUD window in-process host + silent aim both ray pairs
+
+HUD child reached stage 4 (plugin runloop) but window never hosted (only remote-call hosting existed, unavailable in the child). esp_draw_overlay_host_inprocess() registers with SBSAccessibilityWindowHostingController in-process at level 10000010 (win typed HUDMainWindow*). Silent aim: OB55 CGKJLKPMGDJ carries canonical NOCPOPHMLFA ray at 0x28 start / 0x34 dir plus donor 0x40/0x4C; now writes both. Release BlackSword-2026-12-10-fix59-hudhost-silent2-macos-arm64e.ipa arm64 74C36A65-CF8C-3493-BC58-81C6DE5F9318 / arm64e 12F24F83-7A72-34B0-AD91-C70B3D52611B.
