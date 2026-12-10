@@ -1787,3 +1787,7 @@ Silent worker fire-window: 16 rapid writes + yield (donor silent.mm model) inste
 ### fix65 (2026-12-10) — HUD host register signature v@:Id
 
 Child draw=4109 sub=579 hid=0 a=100 w=390 h=844 (drawing+visible) but not composited. registerWindowWithContextID:atLevel: invoked via methodSignatureForSelector passed a wrong-size contextId (silent no-op, host=0). Use donor exact signature v@:Id. Release BlackSword-2026-12-10-fix65-hostregister-macos-arm64e.ipa arm64 CBAD17FE-015F-3B1F-8E41-FFE3A21EBCCF / arm64e B2A34E41-B0E7-3C0E-B281-64E7B65294A7.
+
+### fix66 (2026-12-10) — donor silent worker verbatim + landscape HUD window
+
+Silent: worker = donor SilentWorker (idle 4 writes + yield, fire up to 64, NEVER exits on idle). Old 1.5s idle exit killed silent for the rest of the match after a brief target loss = "first bullets worked then dead". RunSilentAim main-burst firingNow?32:4. Overlay: child window is LANDSCAPE (maxDim x minDim) rotated -90 (donor), not portrait 390x844 (which sat off the 844x390 landscape screen -> nothing composited despite draw=46981 sub=579 hid=0). Release BlackSword-2026-12-10-fix66-donorworker-landscapewin-macos-arm64e.ipa arm64 506B6169-2506-34F7-90FF-609167BE8D01 / arm64e 41038FBA-9DF2-3CF2-BCA3-94408052D988.
