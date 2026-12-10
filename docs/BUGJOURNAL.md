@@ -1743,3 +1743,7 @@ After studying donors (tipatusex/valorant-tipa/smobaKFD-tipa/Lum1na/TrollEngine-
 ### fix52 (2026-12-10) — HUD process + aimbot FOV fix
 
 Build with the separate root HUD process (fix51) + regular aimbot selection tightened from 3x-FOV to the drawn FOV circle (floor 60pt), keeping nearest-to-crosshair/lock. HUD log markers to verify on device: `[HUD] posix_spawn -hud rc=0 pid=…`, `[HUD] process start`, `[HUD] didFinishLaunching — creating overlay window`. Release BlackSword-2026-12-09-fix52-hud-aimbot-macos-arm64e.ipa arm64 E7CEAC10-1627-307D-8F7C-DD4789713071 / arm64e F1F4C8D5-69CC-3DF0-8CC3-FFF2EC26D62A.
+
+### fix53 (2026-12-10) — silent aim all modes + over-game menu disabled
+
+Tester (16.6) reported silent aim only worked in one mode. Root cause from chain-20261210-135616: the aim-info probe oscillated 0xE50<->0xE58 (slot 0<->1 "switched") picking one slot, and the 45deg RayDirection gate rejected nearly all writes in other modes (stale ray: gate=5.6M vs writes=3.5k). Fix: ForceWrite writes the corrected ray to EVERY live aim-info slot; gate widened 45deg->170deg. Over-game floating menu (SB-hosted + local) disabled per user request — overlay draws only ESP+FOV, functions stay in app settings; removes the iOS 18 menu crash. Release BlackSword-2026-12-10-fix53-silentallmodes-nomenu-macos-arm64e.ipa arm64 A1DF8758-6789-3334-95CD-69E75A10E48E / arm64e E2AFF5EA-2806-324D-B8E0-265ED9F451A6.
