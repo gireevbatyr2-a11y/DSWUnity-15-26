@@ -1803,3 +1803,7 @@ User-confirmed best silent = commit 21ea69f (run 48109667423). Regression: Force
 ### fix69 (2026-12-10) — donor -hud display init + silent crosshair priority
 
 Overlay: -hud child lacked [UIScreen initialize] + GSEventInitialize/GSEventPushRunLoopMode (donor HUDApp.mm main has them). No display attached -> window draws into layers but never renders. Ported donor display init. Silent: SelectSilentTargetDonorStyle picks nearest-to-crosshair with no FOV cap (z>0 keeps in-front). Release BlackSword-2026-12-10-fix69-displayinit-crosshair-macos-arm64e.ipa arm64 41E6E7D5-5CE2-3512-81FF-DCED80B98930 / arm64e DE548269-928C-312D-929F-9536E5A6846C. Note: fix68 run had a BlackSword EXC_BAD_ACCESS@0x8 (pid 703) crash to investigate.
+
+### fix70 (2026-12-10) — stable: silent 21ea69f + crosshair priority, event-pump crash reverted
+
+Reverted fix67 UIEventFetcher event pump (crashed -hud child: EXC_BAD_ACCESS@0x8 in setEventFetcherSink -> eventFetcherDidReceiveEvents -> CFRunLoopSourceSignal NULL; did NOT make window composite). Kept fix68 silent (21ea69f) + fix69 nearest-to-crosshair (no FOV cap). Overlay on 16.6 still not composited (window draws 579 sublayers, visible, host=0). Release BlackSword-2026-12-10-fix70-stable-silent-crosshair-macos-arm64e.ipa arm64 EA8ADE35-3C8E-31E8-992B-0F0820142C73 / arm64e 7C32F965-01BC-3F94-9780-E93A82796753.
