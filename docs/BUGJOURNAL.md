@@ -1739,3 +1739,7 @@ User-requested build (before resuming pthread_create work): ESP tick cap 30->60 
 ### fix51 (2026-12-10) — separate root HUD process (over-game overlay, donor architecture)
 
 After studying donors (tipatusex/valorant-tipa/smobaKFD-tipa/Lum1na/TrollEngine-), the over-FF overlay must be a separate root HUD process, not a SpringBoard remote call. Implemented: main.m -hud branch; shared mmap packet /var/mobile/.blacksword_hudpkt; hud_spawn_process (posix_spawn self -hud persona99 uid0); hud_process_main plugin bootstrap (GSInitialize/BKSDisplayServicesStart/UIApplicationInitialize + UIApplicationInstantiateSingleton(BlackSwordHUDApp) + __completeAndRunAsPlugin); BlackSwordHUDDelegate creates HUDMainWindow and renders shared packet at 60Hz. Spawned on iOS <17. Release BlackSword-2026-12-09-fix51-hudprocess-macos-arm64e.ipa arm64 C59BE1DB-4941-3F8B-AF6E-D6090327E153 / arm64e DE46EA83-2AA4-394A-A859-BF9589EF856E. UNTESTED on device — plugin bootstrap may need iteration.
+
+### fix52 (2026-12-10) — HUD process + aimbot FOV fix
+
+Build with the separate root HUD process (fix51) + regular aimbot selection tightened from 3x-FOV to the drawn FOV circle (floor 60pt), keeping nearest-to-crosshair/lock. HUD log markers to verify on device: `[HUD] posix_spawn -hud rc=0 pid=…`, `[HUD] process start`, `[HUD] didFinishLaunching — creating overlay window`. Release BlackSword-2026-12-09-fix52-hud-aimbot-macos-arm64e.ipa arm64 E7CEAC10-1627-307D-8F7C-DD4789713071 / arm64e F1F4C8D5-69CC-3DF0-8CC3-FFF2EC26D62A.
