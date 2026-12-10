@@ -1767,3 +1767,7 @@ Child still no log. Add child_stage/child_errno to HUDPacketRegion; hud_process_
 ### fix59 (2026-12-10) — HUD window in-process host + silent aim both ray pairs
 
 HUD child reached stage 4 (plugin runloop) but window never hosted (only remote-call hosting existed, unavailable in the child). esp_draw_overlay_host_inprocess() registers with SBSAccessibilityWindowHostingController in-process at level 10000010 (win typed HUDMainWindow*). Silent aim: OB55 CGKJLKPMGDJ carries canonical NOCPOPHMLFA ray at 0x28 start / 0x34 dir plus donor 0x40/0x4C; now writes both. Release BlackSword-2026-12-10-fix59-hudhost-silent2-macos-arm64e.ipa arm64 74C36A65-CF8C-3493-BC58-81C6DE5F9318 / arm64e 12F24F83-7A72-34B0-AD91-C70B3D52611B.
+
+### fix60 (2026-12-10) — HUD host diagnostics in shared memory
+
+Child log_user never reaches the chain file. Publish host_result/host_cid + stage 5 (didFinishLaunching ran) in shared region; parent logs "[HUD] child stage=N host=R cid=C". Release BlackSword-2026-12-10-fix60-hudhostdiag-macos-arm64e.ipa arm64 BD147AC2-48E8-3F1F-8C86-C0C229D6AE6B / arm64e 8499A3F3-0DCF-323E-BB46-C43A45D7570D.
