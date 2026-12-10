@@ -1460,22 +1460,40 @@ void hud_spawn_process(void) {
 
 #pragma mark HUD application / delegate (runs in the -hud process)
 
+@interface UIEventDispatcher : NSObject
+- (void)_installEventRunLoopSources:(CFRunLoopRef)arg1;
+@end
+@interface UIEventFetcher : NSObject
+- (void)setEventFetcherSink:(id)arg1;
+@end
+
 @interface BlackSwordHUDApp : UIApplication
 @end
 @implementation BlackSwordHUDApp
 - (instancetype)init {
     if ((self = [super init])) {
-        // Donor HUDMainApplication: install the UIEventDispatcher run-loop
-        // sources so the child's run loop actually pumps display/event sources.
-        // We deliberately do NOT create our own UIEventFetcher here: doing so
-        // made UIKit's own setEventFetcherSink: signal a NULL run-loop source
-        // and crash. Installing only the sources lets UIKit own the fetcher.
-        id dispatcher = [self valueForKey:@"eventDispatcher"];
-        if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
-            ((void (*)(id, SEL, CFRunLoopRef))objc_msgSend)(
-                dispatcher, NSSelectorFromString(@"_installEventRunLoopSources:"),
-                CFRunLoopGetMain());
-        }
+        // Fl0rk HUDMainApplication verbatim: install the UIEventDispatcher
+        // run-loop sources AND create/attach the UIEventFetcher. The fetcher is
+        // the actual display/event pump — without it the child's run loop never
+        // commits the hosted window to the render server, so it draws into its
+        // CALayers but nothing is ever composited on screen.
+        do {
+            UIEventDispatcher *dispatcher = (UIEventDispatcher *)[self valueForKey:@"eventDispatcher"];
+            if (!dispatcher) break;
+            if ([dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+                [dispatcher _installEventRunLoopSources:CFRunLoopGetMain()];
+            }
+            Class fetcherCls = objc_getClass("UIEventFetcher");
+            if (!fetcherCls) break;
+            UIEventFetcher *fetcher = [[fetcherCls alloc] init];
+            [dispatcher setValue:fetcher forKey:@"eventFetcher"];
+            if ([fetcher respondsToSelector:@selector(setEventFetcherSink:)]) {
+                [fetcher setEventFetcherSink:dispatcher];
+            } else {
+                [fetcher setValue:dispatcher forKey:@"eventFetcherSink"];
+            }
+            [self setValue:fetcher forKey:@"eventFetcher"];
+        } while (NO);
     }
     return self;
 }
