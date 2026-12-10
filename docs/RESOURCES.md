@@ -88,3 +88,12 @@ layout), start here — each entry says **what it was used for**.
   lara-based FF VN kernel TIPA (same DarkSword exploit family as ours;
   offsets/profiles: kernel-profile.json, ffvn-profile-parity.json). Audited
   2026-12-07; no new offsets needed for our bands; kept as donor reference.
+
+## 2026-12-10 — HID touch injection donors (fix33)
+- suifeng1220-smobaKFD-tipa (HID/LFVirtualDigitizer.mm) — IOHIDUserDevice virtual
+  touchscreen: descriptor, report format (7-byte, contact id 0..127), property dict.
+- 33e-mizze / MizzeKernel (sources/KIF/IOHIDEvent+KIF.m) — digitizer event-field
+  encoding reference (event masks, quality fields, hand event assembly).
+- 33e-ffvn / ffvn-kernel-tipa (sources/_0xHAPP827.mm) — HUD process main() recipe:
+  GSInitialize/BKSDisplayServicesStart/BKSHIDEventRegisterEventCallback +
+  __completeAndRunAsPlugin; AXEventRepresentation decode for incoming events.

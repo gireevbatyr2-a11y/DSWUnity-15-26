@@ -20,7 +20,7 @@
 #import "LogTextView.h"
 
 #import <mach/mach_time.h>
-#import <QuartzCore/QuartzCore.h>
+#import <QuartzCore/QuartzCore.h>#import "HIDVirtualTouch.h"
 #import <cmath>
 #import <float.h>
 
@@ -50,6 +50,124 @@ static int    gAimPosition = 0;   // 0 head · 1 neck · 2 chest · 3 upper head
 static int    gTriggerMode = 0;   // 0 always · 1 firing · 2 scoping · 3 fire|scope
 static float  gAimFov = 250.0f;
 static float  gAimSpeed = 1000.0f;
+// HID drag snap-assist: aim via synthetic touch reports instead of rotation
+// writes. Read from renew.aimHidSnap each apply pass.
+static bool   gAimHidSnap = false;
+                                     // touches, zero game-memory writes
+static float  gAimHidGain = 1.0f;    // drag delta gain (in-game sensitivity
+                                     // dependent)
+
+#pragma mark - HID snap-assist (touch-injected aim)
+
+// One synthetic finger (contact 7) drags from an anchor in the lower screen
+// toward the projected target. All motion is produced by HID reports — the
+// game's input-event correlation sees a real-looking finger, and no rotation
+// or hit-info field is ever written.
+struct AimHidState {
+    bool active;
+    float posx;    // normalized drag offset from the anchor
+    float posy;
+    uint64_t lastMoveNs;
+};
+static AimHidState gHid = {};
+static uint64_t gHidLastLogNs = 0;
+
+static uint64_t AimHidNowNs(void) {
+    return static_cast<uint64_t>(mach_absolute_time());
+}
+
+static void AimHidLift(void) {
+    if (!gHid.active) return;
+    [[HIDVirtualTouch shared] touchUp:7 x:0.0f y:0.0f];
+    gHid = {};
+}
+
+static void AimHidSteer(const CameraProjection *projection,
+                        float screenWidth, float screenHeight,
+                        Vector3 aimPoint, bool shouldAim) {
+    if (!shouldAim || !projection || screenWidth < 2.0f || screenHeight < 2.0f) {
+        AimHidLift();
+        return;
+    }
+    if (!gAimHidSnap) {
+        AimHidLift();
+        return;
+    }
+
+    HIDVirtualTouch *hid = [HIDVirtualTouch shared];
+    if (![hid ensureDevice]) return;
+
+    const CameraMatrixLayout layout = projection->layout;
+    Vector3 w2s = WorldToScreen(aimPoint, projection->matrix, layout,
+                                screenWidth, screenHeight);
+    if (!(w2s.z > 0.001f)) {
+        // Target behind the camera: release the drag instead of dragging
+        // across the screen edge (a real finger would lift too).
+        AimHidLift();
+        return;
+    }
+
+    const float cx = screenWidth * 0.5f;
+    const float cy = screenHeight * 0.5f;
+    float deltaPxX = (w2s.x - cx) * gAimHidGain;
+    float deltaPxY = (w2s.y - cy) * gAimHidGain;
+
+    const float deadzone = 0.006f * screenHeight;
+    if (fabsf(deltaPxX) < deadzone && fabsf(deltaPxY) < deadzone) {
+        // On target: hold the finger still (a human holds aim without
+        // micro-moves too). Do not lift — the user may be firing.
+        return;
+    }
+
+    // Humanized motion: ease toward the target and cap the per-tick step so
+    // the drag never teleports (max ~3.5% of screen height per tick).
+    const float ease = 0.28f;
+    float stepPxX = deltaPxX * ease;
+    float stepPxY = deltaPxY * ease;
+    const float maxStepPx = 0.035f * screenHeight;
+    const float len = sqrtf(stepPxX * stepPxX + stepPxY * stepPxY);
+    if (len > maxStepPx) {
+        const float k = maxStepPx / len;
+        stepPxX *= k;
+        stepPxY *= k;
+    }
+
+    // Micro-jitter like a finger (±1.5 px) while moving.
+    static uint32_t jitterSeed = 0x9E3779B9u;
+    jitterSeed = jitterSeed * 1664525u + 1013904223u;
+    const float jx = ((int)(jitterSeed & 0x7) - 3) * 0.5f / screenWidth;
+    const float jy = (((jitterSeed >> 3) & 0x7) - 3) * 0.5f / screenHeight;
+
+    gHid.posx += stepPxX / screenWidth;
+    gHid.posy += stepPxY / screenHeight;
+    gHid.posx = AimClamp(gHid.posx, -0.45f, 0.45f);
+    gHid.posy = AimClamp(gHid.posy, -0.35f, 0.35f);
+
+    // Anchor: right-thumb zone (center-x + 22% width, 72% height).
+    const float anchorX = cx / screenWidth + 0.22f;
+    const float anchorY = 0.72f;
+    float tx = anchorX + gHid.posx + jx;
+    float ty = anchorY + gHid.posy + jy;
+    tx = AimClamp(tx, 0.02f, 0.98f);
+    ty = AimClamp(ty, 0.02f, 0.98f);
+
+    if (!gHid.active) {
+        [hid touchDown:7 x:tx y:ty];
+        gHid.active = true;
+        gHid.posx = tx - anchorX;
+        gHid.posy = ty - anchorY;
+    } else {
+        [hid touchMove:7 x:tx y:ty];
+    }
+    gHid.lastMoveNs = AimHidNowNs();
+
+    const uint64_t nowNs = AimHidNowNs();
+    if (nowNs - gHidLastLogNs > 1000000000ULL) {
+        gHidLastLogNs = nowNs;
+        os_log(OS_LOG_DEFAULT, "[HIDSnap] steer dx=%.0f dy=%.0f reports=%llu",
+               deltaPxX, deltaPxY, (unsigned long long)hid.reportCount);
+    }
+}
 
 #pragma mark - Velocity tracker (per-pawn, reference behaviour)
 
@@ -356,6 +474,12 @@ static bool AimWriteSteering(uint64_t myPawn,
     gAimIgnoreKnock  = [d boolForKey:@"renew.aimIgnoreKnock"];
     gAimCheckVisible = [d objectForKey:@"renew.aimCheckVisible"] ? [d boolForKey:@"renew.aimCheckVisible"] : YES;
 
+    bool wasHid = gAimHidSnap;
+    gAimHidSnap  = [d boolForKey:@"renew.aimHidSnap"];
+    if (wasHid != gAimHidSnap) {
+        log_user("[HIDSnap] %s\n", gAimHidSnap ? "ON — aim via virtual touch, zero game-memory writes" : "OFF");
+    }
+
     NSInteger pos = [d integerForKey:@"renew.aimPos"];
     gAimPosition = (pos >= 0 && pos <= 3) ? static_cast<int>(pos) : 0;
 
@@ -372,8 +496,9 @@ static bool AimWriteSteering(uint64_t myPawn,
 
     // Arm the write domain only while aimbot is on. The aim pass itself runs
     // even when writes are disarmed (the FOV circle still renders), but every
-    // WriteAddr call below fails closed unless this is armed.
-    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Aim, gAimbot);
+    // WriteAddr call below fails closed unless this is armed. HID mode needs
+    // no game-memory writes at all, so the domain stays disarmed while active.
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Aim, gAimbot && !gAimHidSnap);
 }
 
 - (AimAssistOutcome)processSnapshot:(ESPFrameSnapshot *)snapshot
@@ -523,6 +648,12 @@ static bool AimWriteSteering(uint64_t myPawn,
     if (outcome.hasTarget) {
         outcome.targetPoint = bestScreen;
         outcome.targetDistance = bestDistance;
+    // HID snap-assist mode: steer a synthetic finger toward the target
+    // instead of writing any game memory. The user keeps firing manually;
+    // we only add the aiming drag. Input-event correlation (the detector
+    // that bans rotation writes with no matching touch) stays satisfied
+    // because our reports ARE touch input (HIDVirtualTouch). All memory
+    // aim writes below are skipped in this mode.
     }
 
     if (!gAimbot) return outcome;
@@ -553,6 +684,17 @@ static bool AimWriteSteering(uint64_t myPawn,
         Vector3 finalTarget = PredictTargetPosition(bestTarget, bestAimPos,
                                                     bestDistance, myWeapon);
         if (!AimIsZeroVec(finalTarget)) {
+            // HID snap mode: steer a synthetic finger instead of writing any
+            // game field. No AimWriteSteering, no forced rotation, no
+            // PriVarFire — the anticheat's write-correlation never fires.
+            if (gAimHidSnap) {
+                AimHidSteer(projection, screenWidth, screenHeight,
+                            finalTarget, true);
+                gWasScoping = scoping;
+                outcome.hidSteered = YES;
+                return outcome;
+            }
+
             Quaternion exactQ = GetRotationToLocation(finalTarget, myLoc);
 
             bool wrote = AimWriteSteering(myPawn, exactQ, firing, scoping,
@@ -600,6 +742,9 @@ static bool AimWriteSteering(uint64_t myPawn,
             gWasScoping = scoping;
         }
     } else {
+        if (gAimHidSnap) {
+            AimHidSteer(projection, screenWidth, screenHeight, myLoc, false);
+        }
         // No admissible target: keep the current rotation but continue
         // zeroing AuxAimResetTime / widening pitch limits so the next
         // acquisition is instant (reference behaviour).

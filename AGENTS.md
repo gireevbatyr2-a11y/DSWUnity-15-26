@@ -511,3 +511,22 @@ DCAppAttestService, Cydia/Substrate path probes, GGP_getFFSecurityInfo.
   throttle flag at >65% one-core CPU — hot loops must honor it.
 - **Divergence-at-rest now enforced on the live path:** the donor worker
   writes nothing outside the fire window; the game re-claims its own ray.
+
+## 2026-12-10 fix33 — Aim HID Snap + the NEVER-WRITE map (bans ≠ checksums only)
+
+Bans on the aim path predate the silent worker: the detector that bites is the
+**input/write correlation** — camera-rotation field writes with no matching
+HID touch stream. Countermeasure: aim through a **virtual digitizer**
+(`Cofi/Core/HIDVirtualTouch.m`, IOHIDUserDevice reports = indistinguishable from
+a real finger), steering a synthetic contact toward the locked target
+(`renew.aimHidSnap` menu toggle; `AimAssistEngine.AimHidSteer`). While active the
+Aim write domain stays disarmed — zero AimWriteSteering / forced-rotation /
+PriVarFire.
+
+**NEVER-WRITE map (OB55 TssSdt integrity slots — dump.cs audit, 66 refs):**
+weapon stats struct `IEHAIBNHEHC` (GJJJCAONEKM @0x30, LBFFGJDDKKM @0x40/0x48;
+embedded in Player @0x268 + CSV weapon data), vehicle/jetpack `CAECMHDMNBD`
+(5× TssSdtSmallFloat @0x20..0x40; Player @0x1B90), combat entity
+`HBIBDMMOOOK` (@0x4A8/@0x628), `MountableVehicleJumpController` (@0xB0/@0xB8),
+`LevelProjectile.LAAJFPLNKOC` (@0x30/@0x48), car steer/torque/brake rates.
+Any new writer module MUST consult this list before choosing an offset.

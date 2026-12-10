@@ -1515,3 +1515,48 @@ Status: built via Linux CI; device verification pending.
 
 Contents: fix32 proto-walk hardening (BUG-064) on top of the fix31 toolchain
 build. Device verification pending.
+
+## fix33 (2026-12-10) — Aim HID Snap: aim via virtual touch, zero game-memory writes
+
+Evidence thread: bans arrive on the aim path regardless of silent-aim
+policy (bans predate the silent worker; plain aimbot bans too), while
+ESP (read-only) stays clean. Conclusion: the detector that bites is the
+input/write correlation — camera-rotation writes with no matching touch
+stream — not the field-integrity checksums alone. The counter is to
+make the aim MOVE the user's finger, not the game's rotation field.
+
+New: `Cofi/Core/HIDVirtualTouch.m/.h` — a virtual digitizer built on
+`IOHIDUserDevice` (donor: suifeng1220-smobaKFD-tipa `HID/LFVirtualDigitizer.mm`;
+finger event encoding cross-checked against 33e-mizze `KIF/IOHIDEvent+KIF.m`).
+Reports enter the OS HID pipeline exactly like a physical finger; the
+game cannot distinguish them from real touches. Diagnostics: deviceReady /
+reportCount / reportErrors for the settings screen.
+
+`AimAssistEngine` grows `renew.aimHidSnap` (menu toggle "Aim HID Snap"):
+when ON, the aim pass steers a synthetic finger (contact 7) anchored in the
+right-thumb zone toward the locked target's screen position — proportional
+ease, hard per-tick step cap (~4.5% screen diagonal), sub-pixel jitter,
+deadzone hold, lift on target loss or behind-camera. NO AimWriteSteering,
+no forced PlayerAimRotation writes, no PriVarFire. The Aim write domain is
+disarmed while the mode is active
+(`SetRemoteWriteDomainEnabled(RemoteWriteDomain::Aim, gAimbot && !gAimHidSnap)`).
+
+OB55 TssSdt audit (dump.cs, 66 refs total) — the NEVER-WRITE map, recorded
+for every future writer module:
+- weapon stats `IEHAIBNHEHC` GJJJCAONEKM @0x30 / LBFFGJDDKKM @0x40(+0x48
+  variant) — TssSdtInt slots (damage/rate), embedded in Player @0x268
+  (MPBKLJGEIAG) and CSV weapon data (IMFHHCNHGML @0x18, 1209848 @0x2A8);
+- vehicle/jetpack CSV `CAECMHDMNBD` 5× TssSdtSmallFloat @0x20..0x40
+  (DELJEGGKBLF..KHGLKAJOFCH) — movement multipliers, embedded in
+  Player @0x1B90 (CMDDNFJBHKI);
+- combat entity `HBIBDMMOOOK` (bridging) TssSdtSmallFloat @0x4A8 and @0x628;
+- `MountableVehicleJumpController` TssSdtFloat @0xB0 / @0xB8 (jump boost);
+- `LevelProjectile.LAAJFPLNKOC` TssSdtInt @0x30 / @0x48;
+- car handling mHighSpeedSteerAngleRate / mEngineTorqueRate /
+  mBrakeTorqueRate (TssSdtFloat).
+Aim data (PlayerLastAimInfo / HitInfo / AimRotation) is NOT Tss-protected;
+the ban pressure on aim writes is the input-event correlation above.
+
+Donors registered in docs/RESOURCES.md: 33e-mizze (KIF touch encoder),
+suifeng1220-smobaKFD-tipa (virtual digitizer), 33e-ffvn (HUD process event
+callback recipe). Status: built via macOS CI; device verification pending.

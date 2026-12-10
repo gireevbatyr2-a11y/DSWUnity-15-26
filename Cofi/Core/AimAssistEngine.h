@@ -19,6 +19,7 @@ struct AimAssistOutcome {
     CGPoint targetPoint;  // Screen-space aim point of the locked target.
     float targetDistance; // 3D distance to the locked target (meters).
     BOOL firedRemote;     // At least one remote aim write was issued.
+    BOOL hidSteered;      // HID snap mode moved the virtual touch this pass.
     uint64_t targetPawn;  // Locked pawn (0 when none), consumed by Silent Aim.
 };
 
