@@ -101,6 +101,8 @@ static ESPOverlayContext gOverlay = {
 #define gLockedLandscapeAngle gOverlay.lockedLandscapeAngle
 #define gHasLockedLandscapeAngle gOverlay.hasLockedLandscapeAngle
 
+static BOOL gHUDLandscapeWindow = NO;
+
 static NSInteger esp_draw_overlay_active_interface_orientation(void) {
     SEL selector = sel_registerName("activeInterfaceOrientation");
     if (!gFBSOrientationObserver || ![gFBSOrientationObserver respondsToSelector:selector]) return 0;
@@ -427,8 +429,6 @@ void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut) {
 }
 
 #pragma mark - Overlay Lifecycle
-
-static BOOL gHUDLandscapeWindow = NO;
 
 int esp_draw_overlay_initialize_in_session(void) {
     if (gDrawState == ESPDrawOverlayStateRunning && gOverlayWindow)
