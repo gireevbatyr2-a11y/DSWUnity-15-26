@@ -1489,8 +1489,14 @@ void hud_spawn_process(void) {
  * hosting), Fl0rkHUDWindow, ESP_View (draws the shared ESPDrawPacket). This is
  * the device-proven over-game overlay path; a plain local window never
  * composites over the game on 16.x. */
-extern void _HUDEventCallback(void *target, void *refcon, void *service, void *event);
 extern void SetHUDEnabled(BOOL isEnabled);
+
+/* HID callback for the -hud child. The overlay canvas is non-interactive, so a
+ * no-op is enough to keep the event pump alive; touch re-injection (TSEventFetcher
+ * AX path) is only needed once a touchable menu is hosted. */
+static void bsw_hud_hid_cb(void *target, void *refcon, void *service, void *event) {
+    (void)target; (void)refcon; (void)service; (void)event;
+}
 
 int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -1532,7 +1538,7 @@ int hud_process_main(int argc, char **argv) {
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
 
         [NSRunLoop currentRunLoop];
-        if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)_HUDEventCallback);
+        if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)bsw_hud_hid_cb);
         if (pGSEventInitialize) pGSEventInitialize(0);
         if (pGSEventPushRunLoopMode) pGSEventPushRunLoopMode(kCFRunLoopDefaultMode);
 
