@@ -36,6 +36,8 @@ int  hud_shared_read_child_stage(void);
 int  esp_draw_overlay_host_inprocess(void);
 int  hud_shared_read_host_result(void);
 unsigned int hud_shared_read_host_cid(void);
+void hud_shared_publish_draw(int calls, int count, int sublayers, int hidden, int alphaX100, int w, int h);
+void hud_shared_read_draw(int *calls, int *count, int *sublayers, int *hidden, int *alphaX100, int *w, int *h);
 
 #ifdef __cplusplus
 }

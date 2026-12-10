@@ -1172,6 +1172,13 @@ typedef struct {
     volatile int child_errno;
     volatile int host_result;   /* return of esp_draw_overlay_host_inprocess */
     volatile uint32_t host_cid; /* window context id */
+    volatile int draw_calls;    /* child packet-timer draw invocations */
+    volatile int last_count;    /* last packet count drawn */
+    volatile int draw_sublayers;/* gDrawRoot.layer.sublayers.count */
+    volatile int win_hidden;    /* overlay window hidden flag */
+    volatile int win_alpha_x100;/* overlay window alpha * 100 */
+    volatile int win_w;         /* overlay window frame width */
+    volatile int win_h;         /* overlay window frame height */
     ESPDrawPacket packet;
 } HUDPacketRegion;
 
@@ -1236,6 +1243,31 @@ uint32_t hud_shared_read_host_cid(void) {
     return gHUDPkt->host_cid;
 }
 
+void hud_shared_publish_draw(int calls, int count, int sublayers,
+                             int hidden, int alphaX100, int w, int h) {
+    if (!gHUDPkt) return;
+    gHUDPkt->draw_calls = calls;
+    gHUDPkt->last_count = count;
+    gHUDPkt->draw_sublayers = sublayers;
+    gHUDPkt->win_hidden = hidden;
+    gHUDPkt->win_alpha_x100 = alphaX100;
+    gHUDPkt->win_w = w;
+    gHUDPkt->win_h = h;
+}
+
+/* Parent-side snapshot of the child draw diagnostics. */
+void hud_shared_read_draw(int *calls, int *count, int *sublayers,
+                          int *hidden, int *alphaX100, int *w, int *h) {
+    if (!gHUDPkt) { if (calls) *calls = 0; return; }
+    if (calls) *calls = gHUDPkt->draw_calls;
+    if (count) *count = gHUDPkt->last_count;
+    if (sublayers) *sublayers = gHUDPkt->draw_sublayers;
+    if (hidden) *hidden = gHUDPkt->win_hidden;
+    if (alphaX100) *alphaX100 = gHUDPkt->win_alpha_x100;
+    if (w) *w = gHUDPkt->win_w;
+    if (h) *h = gHUDPkt->win_h;
+}
+
 // Host the overlay window over other apps from inside the -hud process (donor
 // HUDMainWindow recipe): register with SBSAccessibilityWindowHostingController
 // in-process. The child runs as a SpringBoard plugin, so no remote call is
@@ -1259,6 +1291,18 @@ int esp_draw_overlay_host_inprocess(void) {
             if (![host respondsToSelector:sel]) {
                 ret = -4;
             } else {
+                // AGENTS fix23c: a manually created window must belong to a
+                // connected UIWindowScene to be composited. Assign the
+                // foreground-active scene before hosting.
+                if (!win.windowScene) {
+                    for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+                        if ([sc isKindOfClass:[UIWindowScene class]] &&
+                            sc.activationState == UISceneActivationStateForegroundActive) {
+                            win.windowScene = (UIWindowScene *)sc;
+                            break;
+                        }
+                    }
+                }
                 win.windowLevel = 10000010.0;
                 NSMethodSignature *sig = [host methodSignatureForSelector:sel];
                 NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
@@ -1382,6 +1426,14 @@ void hud_spawn_process(void) {
         ESPDrawPacket pkt;
         memcpy(&pkt, &gHUDPkt->packet, sizeof(pkt));
         esp_draw_overlay_update_packet(&pkt);
+        static int sDrawCalls = 0;
+        sDrawCalls++;
+        int sublayers = gDrawRoot ? (int)gDrawRoot.layer.sublayers.count : -1;
+        hud_shared_publish_draw(sDrawCalls, (int)pkt.count, sublayers,
+                                gOverlayWindow.hidden ? 1 : 0,
+                                (int)(gOverlayWindow.alpha * 100.0f),
+                                (int)gOverlayWindow.frame.size.width,
+                                (int)gOverlayWindow.frame.size.height);
     });
     dispatch_resume(_packetTimer);
     return YES;
