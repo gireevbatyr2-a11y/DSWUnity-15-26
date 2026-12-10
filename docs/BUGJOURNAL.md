@@ -1759,3 +1759,7 @@ fix54 removed the crash (log confirmed: Step 3 skipped, app runs). But HUD posix
 ### fix56 (2026-12-10) — HUD child logs into parent chain log
 
 fix55 spawned the HUD process (rc=0 pid=2458) but no [HUD] output: the child NSDocumentDirectory is invalid under no-container so log_session_begin wrote nowhere. fix56 passes the parent chain-log path via BLACKSWORD_HUD_LOG env and hud_process_main reopens it (append). Next log will show the child bootstrap (process start / GSInitialize / UIApplicationInstantiateSingleton / didFinishLaunching / window). Release BlackSword-2026-12-10-fix56-hudlog-macos-arm64e.ipa arm64 199D1DE7-7AE7-3F94-B0E8-91A0F347752F / arm64e D07D3C42-DBF5-3106-BFF4-8DB7F92274C8.
+
+### fix57 (2026-12-10) — HUD child stage in shared memory
+
+Child still no log. Add child_stage/child_errno to HUDPacketRegion; hud_process_main writes stage 1..4 (start / gs-display init / app instantiated / plugin runloop); parent logs "[HUD] child stage=N" every 30 ticks. stage 0 = child never reached bootstrap (dyld/exec crash or -hud not parsed). Release BlackSword-2026-12-10-fix57-hudstage-macos-arm64e.ipa arm64 037A6F84-DCC6-3437-9437-E4B326A78331 / arm64e 7ADCED96-2CBE-3ED8-B1D4-0B25078452E2.
