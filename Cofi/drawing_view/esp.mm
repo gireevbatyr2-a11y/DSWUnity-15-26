@@ -385,11 +385,15 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     // Silent aim must not depend on the aimbot being enabled: the aim engine
     // returns targetPawn=0 when Aimbot is off. Fall back to the nearest live
     // enemy so the silent hit-info rewrite still has a target.
-    uint64_t silentTarget = aim.targetPawn;
-    if (silentTarget == 0 && FeatureSilentAimEnabled()) {
+    // Silent aim always targets the enemy nearest to the crosshair (screen
+    // center), independent of the aimbot's scored/locked selection.
+    uint64_t silentTarget = 0;
+    if (FeatureSilentAimEnabled()) {
         silentTarget = SelectSilentTargetDonorStyle(snapshot, matrix, matrixLayout,
                                                     screenWidth, screenHeight,
                                                     aim.fovRadius);
+    } else {
+        silentTarget = aim.targetPawn;
     }
     if (silentTarget != 0 && FeatureSilentAimEnabled()) {
         // Donor guard: never write a ray at a corpse, and drop a target that

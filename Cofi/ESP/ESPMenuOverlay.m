@@ -309,7 +309,7 @@ static void esp_menu_build_rows(void) {
         { "renew.drawDistance",          "toggle", 0,    0,     0 },
         { "renew.drawPlayerCount",       "toggle", 0,    0,     0 },
         { "renew.showBones",             "toggle", 0,    0,     0 },
-        { "renew.espRateTick",           "stepper",0,    1,     30 },
+        { "renew.espRateTick",           "stepper",0,    1,     60 },
         // Aim engine (VIP standard) — same renew.* keys as the settings UI.
         { "renew.aimbot",                "toggle", 0,    0,     0 },
         { "renew.showFov",               "toggle", 0,    0,     0 },

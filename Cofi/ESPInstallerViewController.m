@@ -237,12 +237,12 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Tick-rate helper
 
 // Reads the current ESP tick rate (Hz) from NSUserDefaults, clamps into
-// [1, 30], and defaults to 30 when the key was never written.
+// [1, 60], and defaults to 60 when the key was never written.
 - (int)currentESPTickHz {
     NSNumber *raw = [[NSUserDefaults standardUserDefaults] objectForKey:kSettingsESPRateTick];
-    NSInteger hz = raw ? [raw integerValue] : 30;
+    NSInteger hz = raw ? [raw integerValue] : 60;
     if (hz < 1) hz = 1;
-    if (hz > 30) hz = 30;
+    if (hz > 60) hz = 60;
     return (int)hz;
 }
 

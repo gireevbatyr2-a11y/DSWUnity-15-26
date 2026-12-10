@@ -97,7 +97,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.aimIgnoreBot",    @"Ignore Bots",     @"toggle"],
         @[@"renew.aimIgnoreKnock",  @"Ignore Knocked",  @"toggle"],
         @[@"renew.aimCheckVisible", @"Check Visible",   @"toggle"],
-        @[@"renew.espRateTick",     @"ESP Rate",        @"slider", @1,   @30],
+        @[@"renew.espRateTick",     @"ESP Rate",        @"slider", @1,   @60],
         @[@"renew.silentAim",       @"Silent Aim",      @"toggle"],
         @[@"renew.backJump",        @"Back Jump",       @"toggle"],
         @[@"renew.telaParada",      @"Tela Parada",     @"toggle"],

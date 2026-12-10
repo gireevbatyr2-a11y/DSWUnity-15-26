@@ -50,7 +50,7 @@ void settings_register_defaults(void) {
         kSettingsKeepAlive:         @YES,
         kSettingsAutoRunExploit:    @NO,
         kSettingsSandboxEscape:     @NO,
-        kSettingsESPRateTick:       @30,
+        kSettingsESPRateTick:       @60,
         kSettingsDrawLine:          @YES,
         kSettingsDrawBox:           @YES,
         kSettingsDrawHealth:        @YES,
@@ -339,7 +339,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *espSection = @[
-        StepperRow(@"ESP Refresh Rate (Hz)", @"30 Hz max", kSettingsESPRateTick, 1, 30),
+        StepperRow(@"ESP Refresh Rate (Hz)", @"60 Hz max", kSettingsESPRateTick, 1, 60),
     ];
 
     NSArray *aimSection = @[
