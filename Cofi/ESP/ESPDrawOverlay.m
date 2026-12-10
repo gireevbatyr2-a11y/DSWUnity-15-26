@@ -1480,19 +1480,40 @@ void hud_spawn_process(void) {
 @interface UIEventDispatcher : NSObject
 - (void)_installEventRunLoopSources:(CFRunLoopRef)arg1;
 @end
+@interface UIEventFetcher : NSObject
+- (void)setEventFetcherSink:(id)arg1;
+@end
 
 @interface BlackSwordHUDApp : UIApplication
 @end
 @implementation BlackSwordHUDApp
 - (instancetype)init {
     if ((self = [super init])) {
-        // Creating/attaching a UIEventFetcher here crashes the child on 16.6
-        // (setEventFetcherSink: -> eventFetcherDidReceiveEvents: ->
-        // CFRunLoopSourceSignal(NULL)). Install only the dispatcher run-loop
-        // sources; the display path is driven elsewhere.
+        // Display/event pump. The prior crash (setEventFetcherSink: ->
+        // eventFetcherDidReceiveEvents: -> CFRunLoopSourceSignal(NULL)) happened
+        // because _installEventRunLoopSources: ran BEFORE the fetcher existed, so
+        // the source was built with a nil fetcher. Correct order: create + attach
+        // the fetcher on the dispatcher FIRST, THEN install the run-loop sources
+        // (which now bind the fetcher), THEN wire the sink.
         UIEventDispatcher *dispatcher = (UIEventDispatcher *)[self valueForKey:@"eventDispatcher"];
-        if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+        Class fetcherCls = objc_getClass("UIEventFetcher");
+        if (dispatcher && fetcherCls) {
+            UIEventFetcher *fetcher = [[fetcherCls alloc] init];
+            [dispatcher setValue:fetcher forKey:@"eventFetcher"];
+            if ([dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+                [dispatcher _installEventRunLoopSources:CFRunLoopGetMain()];
+            }
+            if ([fetcher respondsToSelector:@selector(setEventFetcherSink:)]) {
+                [fetcher setEventFetcherSink:dispatcher];
+            } else {
+                [fetcher setValue:dispatcher forKey:@"eventFetcherSink"];
+            }
+            [self setValue:fetcher forKey:@"eventFetcher"];
+            log_user("[HUD] event pump: fetcher attached (fetcher-first order)\n");
+        } else if (dispatcher && [dispatcher respondsToSelector:@selector(_installEventRunLoopSources:)]) {
+            // No fetcher class: sources only.
             [dispatcher _installEventRunLoopSources:CFRunLoopGetMain()];
+            log_user("[HUD] event pump: sources only (no UIEventFetcher)\n");
         }
     }
     return self;
