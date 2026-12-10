@@ -1783,3 +1783,7 @@ Donor no_krw_task_for_pid/silent.mm is authoritative: write ONLY primary aim-inf
 ### fix64 (2026-12-10) — donor silent burst + overlay draw diagnostics
 
 Silent worker fire-window: 16 rapid writes + yield (donor silent.mm model) instead of 1 write/1ms, so every bullet is corrected; CPU guard breaks burst. Overlay: child draw_calls/count/sublayers/window state published to shared mem (parent logs draw/cnt/sub/hid/a/w/h). Release BlackSword-2026-12-10-fix64-silentburst-overlaydiag-macos-arm64e.ipa arm64 9E1E90AD-5743-3BC6-9C6E-71B63F165BC7 / arm64e 72047A79-B8B9-336C-824F-26667D55EA24.
+
+### fix65 (2026-12-10) — HUD host register signature v@:Id
+
+Child draw=4109 sub=579 hid=0 a=100 w=390 h=844 (drawing+visible) but not composited. registerWindowWithContextID:atLevel: invoked via methodSignatureForSelector passed a wrong-size contextId (silent no-op, host=0). Use donor exact signature v@:Id. Release BlackSword-2026-12-10-fix65-hostregister-macos-arm64e.ipa arm64 CBAD17FE-015F-3B1F-8E41-FFE3A21EBCCF / arm64e B2A34E41-B0E7-3C0E-B281-64E7B65294A7.
