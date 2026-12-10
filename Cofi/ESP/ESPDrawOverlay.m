@@ -571,6 +571,21 @@ int esp_draw_overlay_initialize_in_session(void) {
                 gOverlayWindow.frame = CGRectMake(0, 0, maxDim, minDim);
                 gOverlayWindow.center = CGPointMake(screenBounds.size.width * 0.5,
                                                     screenBounds.size.height * 0.5);
+                // Donor (Fl0rk): force the window's interface orientation to
+                // landscape before rotating it, otherwise the hosted window is
+                // treated as portrait and never composites over the game.
+                SEL setOrientSel = NSSelectorFromString(@"_setInterfaceOrientation:");
+                if ([gOverlayWindow respondsToSelector:setOrientSel]) {
+                    NSMethodSignature *sig = [gOverlayWindow methodSignatureForSelector:setOrientSel];
+                    if (sig) {
+                        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+                        [inv setSelector:setOrientSel];
+                        [inv setTarget:gOverlayWindow];
+                        NSInteger orientVal = (NSInteger)UIInterfaceOrientationLandscapeRight;
+                        [inv setArgument:&orientVal atIndex:2];
+                        [inv invoke];
+                    }
+                }
                 overlayView.bounds = CGRectMake(0, 0, maxDim, minDim);
                 overlayView.layer.position = CGPointMake(maxDim * 0.5f, minDim * 0.5f);
                 overlayView.transform = CGAffineTransformIdentity;
@@ -1508,6 +1523,10 @@ void hud_spawn_process(void) {
 
 static BlackSwordHUDDelegate *gHUDPersistentDelegate = nil;
 
+static void bsw_hud_hid_cb(void *target, void *refcon, void *service, void *event) {
+    (void)target; (void)refcon; (void)service; (void)event;
+}
+
 int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
     // Re-open the parent's chain log so this child's log_user output is visible.
@@ -1555,10 +1574,13 @@ int hud_process_main(int argc, char **argv) {
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
 
-        // Donor -hud init: GSEvent run-loop mode — the display/event pump the
-        // hosted window needs before __completeAndRunAsPlugin.
+        // Donor -hud init: GSEvent run-loop mode + HID event callback — the
+        // display/event pump the hosted window needs before __completeAndRunAsPlugin.
         if (pGSEventInitialize) pGSEventInitialize(0);
         if (pGSEventPushRunLoopMode) pGSEventPushRunLoopMode(kCFRunLoopDefaultMode);
+        void (*pBKSHIDEventRegisterEventCallback)(void *) =
+            (void (*)(void *))dlsym(RTLD_DEFAULT, "BKSHIDEventRegisterEventCallback");
+        if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)bsw_hud_hid_cb);
 
         SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
         if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
