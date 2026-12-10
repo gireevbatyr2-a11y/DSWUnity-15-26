@@ -1827,3 +1827,7 @@ App had audio background mode but no lifecycle handling; backgrounded silent-aim
 ### fix75 (2026-12-10) — full Fl0rk HUDMainApplication event pump
 
 Ported Fl0rk HUDMainApplication init verbatim into the -hud child: install _installEventRunLoopSources: AND create/attach UIEventFetcher (setEventFetcherSink + app.eventFetcher). The fetcher is the display/event pump the child was missing — without it the run loop never commits the hosted window to the render server. Release BlackSword-2026-12-10-fix75-flork-eventpump-macos-arm64e.ipa arm64 9B2E4791-EB8D-3D32-A732-65FD95473382 / arm64e 6CE5E5E1-3C88-3CF6-8289-C939ECD35E9F.
+
+### fix76 (2026-12-11) — revert crashing fetcher, keep background keepalive
+
+fix75 (UIEventFetcher attach) crashed the -hud child: EXC_BAD_ACCESS 0x8 in CFRunLoopSourceSignal via setEventFetcherSink: -> eventFetcherDidReceiveEvents:. Reverted to sources-only install (no crash). Background keepalive (fix74) retained. Release BlackSword-2026-12-11-fix76-nocrash-keepalive-macos-arm64e.ipa arm64 0FBE6E8E-68C8-3541-B8E3-74794C5D668A / arm64e A538D080-4ACE-3E2C-B78C-BF68DC2C00ED.
