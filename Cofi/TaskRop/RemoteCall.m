@@ -2199,6 +2199,9 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
         printf("[%s:%d] pthread_create_suspended_np remote call failed result=%llu\n",
                __FUNCTION__, __LINE__, createResult);
         remote_call_note_init_failure(RemoteCallInitFailureOther, targetPid);
+        // Restore the hijacked thread to its original PC so a failed create does
+        // not leave SpringBoard parked/faulting (it is often the main thread).
+        restore_trojan_thread(&g_RC_originalState);
         abandon_remote_call();
         return -1;
     }
