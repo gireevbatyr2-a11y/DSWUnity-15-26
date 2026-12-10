@@ -1755,3 +1755,7 @@ User crashed on 16.6 after launch. chain-20261210-115330 ends at pthread_create_
 ### fix55 (2026-12-10) — HUD spawn EPERM: robust recipes + entitlements
 
 fix54 removed the crash (log confirmed: Step 3 skipped, app runs). But HUD posix_spawn returned EPERM (rc=1) so no HUD process / no overlay. fix55 tries root/persona/pgroup -> root/persona -> same-user and logs each rc, plus adds com.apple.private.persona-mgmt + com.apple.private.security.no-sandbox. Verified all offsets against dump/ob55 (dump.cs): aim slots 0xE50/0xE58 = CGKJLKPMGDJ, UGCStartFiring 0x259, AimRotation 0x614 Quaternion, hit-info RayDirection 0x40/StartPosition 0x4C/Scatter 0x5C — all match. Release BlackSword-2026-12-10-fix55-hudspawn-macos-arm64e.ipa arm64 9238B221-C183-3057-80F7-B73C1C2A4F9C / arm64e 03378DEF-0ECC-3266-86A0-42347D0ADB64.
+
+### fix56 (2026-12-10) — HUD child logs into parent chain log
+
+fix55 spawned the HUD process (rc=0 pid=2458) but no [HUD] output: the child NSDocumentDirectory is invalid under no-container so log_session_begin wrote nowhere. fix56 passes the parent chain-log path via BLACKSWORD_HUD_LOG env and hud_process_main reopens it (append). Next log will show the child bootstrap (process start / GSInitialize / UIApplicationInstantiateSingleton / didFinishLaunching / window). Release BlackSword-2026-12-10-fix56-hudlog-macos-arm64e.ipa arm64 199D1DE7-7AE7-3F94-B0E8-91A0F347752F / arm64e D07D3C42-DBF5-3106-BFF4-8DB7F92274C8.
