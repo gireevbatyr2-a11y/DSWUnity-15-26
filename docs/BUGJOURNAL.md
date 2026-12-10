@@ -1731,3 +1731,7 @@ After fix47 match=1, the rc16 bootstrap getpid still faulted at entry and the re
 ### fix49 (2026-12-10) — no SpringBoard respring on pthread_create failure
 
 fix48 fixed getpid (per-state disc). Chain now reaches pthread_create_suspended_np which faults at 0x1d5a1cc94 (PAC-failed pointer in libsystem_kernel); this failure path did not restore the hijacked thread (often SpringBoard main thread), so it resumed at the fault PC and respringed. fix49 restores the trojan thread before abandon. Release BlackSword-2026-12-09-fix49-macos-arm64e.ipa arm64 3B6BE898-BEEB-3D6B-B700-BB7898657215 / arm64e 2ED0CB13-5769-3E7A-9F8C-86B148F0B82F. SB channel still fails at pthread_create — next: disassemble pthread_create_suspended_np from the 20G75 dyld cache.
+
+### fix50 (2026-12-10) — ESP 60 Hz + reliable silent aim + nearest-to-crosshair
+
+User-requested build (before resuming pthread_create work): ESP tick cap 30->60 Hz (clamp/default/both menus/settings stepper); silent aim anti-detect shot randomization removed (reliable like 21ea69f) while keeping the CPU-safe 1-write/ms worker; silent target = enemy nearest the crosshair (SelectSilentTargetDonorStyle) instead of the aimbot scored/locked pick. Release BlackSword-2026-12-09-fix50-esp60-silentaim-macos-arm64e.ipa arm64 A88C94D6-4EDF-3647-B55D-FCBA208B2831 / arm64e 66745FAB-AA9C-3E36-84CE-C87888BFA39E.
