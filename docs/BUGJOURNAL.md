@@ -1823,3 +1823,7 @@ Two donor steps we were missing: _setInterfaceOrientation: landscape on the host
 ### fix74 (2026-12-10) — background keep-alive for silent aim
 
 App had audio background mode but no lifecycle handling; backgrounded silent-aim timers stalled (backjump = one-shot kernel write kept working). Added applicationDidEnterBackground (re-arm silent-audio keepalive + UIBackgroundTask), willEnterForeground re-arm, keepalive armed log. Release BlackSword-2026-12-10-fix74-background-keepalive-macos-arm64e.ipa arm64 A62648E3-AAD9-3C7F-8DBC-9ECA255933C3 / arm64e C4100E95-0E8E-367B-99FF-BD9C4367F99C.
+
+### fix75 (2026-12-10) — full Fl0rk HUDMainApplication event pump
+
+Ported Fl0rk HUDMainApplication init verbatim into the -hud child: install _installEventRunLoopSources: AND create/attach UIEventFetcher (setEventFetcherSink + app.eventFetcher). The fetcher is the display/event pump the child was missing — without it the run loop never commits the hosted window to the render server. Release BlackSword-2026-12-10-fix75-flork-eventpump-macos-arm64e.ipa arm64 9B2E4791-EB8D-3D32-A732-65FD95473382 / arm64e 6CE5E5E1-3C88-3CF6-8289-C939ECD35E9F.
