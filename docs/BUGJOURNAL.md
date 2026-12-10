@@ -1799,3 +1799,7 @@ Persistent no-overlay: child window drew (draw=57746 sub=579 hid=0 a=100) but ne
 ### fix68 (2026-12-10) — restore 21ea69f silent (perfect)
 
 User-confirmed best silent = commit 21ea69f (run 48109667423). Regression: ForceWrite restricted to slot[0] 0xE50 only; aim-info lives in an ObjectPool and is often not slot 0, so wrong object written + gate=2,088,200 rejects. Restored 21ea69f SilentAimDonor.mm verbatim (ResolveAimInfo slot probe + sSlot cache + 45deg gate). Release BlackSword-2026-12-10-fix68-restore21ea69f-silent-macos-arm64e.ipa arm64 2DC78E9F-032A-30B4-854F-AEC81E6CA0F2 / arm64e D23D2D5B-38AC-3EAC-AE00-3B6BA23BA04A.
+
+### fix69 (2026-12-10) — donor -hud display init + silent crosshair priority
+
+Overlay: -hud child lacked [UIScreen initialize] + GSEventInitialize/GSEventPushRunLoopMode (donor HUDApp.mm main has them). No display attached -> window draws into layers but never renders. Ported donor display init. Silent: SelectSilentTargetDonorStyle picks nearest-to-crosshair with no FOV cap (z>0 keeps in-front). Release BlackSword-2026-12-10-fix69-displayinit-crosshair-macos-arm64e.ipa arm64 41E6E7D5-5CE2-3512-81FF-DCED80B98930 / arm64e DE548269-928C-312D-929F-9536E5A6846C. Note: fix68 run had a BlackSword EXC_BAD_ACCESS@0x8 (pid 703) crash to investigate.
