@@ -34,6 +34,8 @@ void hud_spawn_process(void);
 int  hud_process_main(int argc, char **argv);
 int  hud_shared_read_child_stage(void);
 int  esp_draw_overlay_host_inprocess(void);
+int  hud_shared_read_host_result(void);
+unsigned int hud_shared_read_host_cid(void);
 
 #ifdef __cplusplus
 }
