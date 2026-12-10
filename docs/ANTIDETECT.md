@@ -112,3 +112,39 @@ Order of operations per write:
 - If bans persist with the policy active, the next suspect is hit *position*
   (headshot-only distribution) — switch `aimPos` to body/chest for a control
   session before touching the transport again.
+
+## 6. OB55 reverse findings (this branch, 2026-12-10)
+
+- `CGKJLKPMGDJ` (the aim-info object behind slots 0xE50/0xE58) is an
+  ObjectPool'd ray-descriptor, not a plain struct: fields
+  `0x28 HPCOJHGFEEG` (start), `0x34 DOJDNHCGFGK` (dir), `0x40 HLDECMJFKJK`
+  (ray), `0x4C EKPLMDDKOGB` (impact), `0x64 DKPDBLLJEAA` = enum
+  `LKOOALMKJND {Default=0, Head=1, Body=2}` (declared hit zone).
+  Any checker that walks this object sees our 0x40 write next to the game's
+  own 0x34 dir — they must agree within spread; that is exactly what the
+  cone-clamp in section 3 enforces.
+- Client-side kill switch: string literal `@Match.RunOneFrame(): Hacker
+  Detected...` (stringliteral @0xBC44E18) — the in-match ffantihack verdict
+  path inside `Match.RunOneFrame`. A triggered client check does not need the
+  server; it ends the match locally and reports via GGP.
+- `ffantihack.MHJKABKLFEB.NABHOBAFLPJ { Rotation = 1, ... }` — anomaly type
+  enum with Rotation as the first anomaly: view-rotation consistency is a
+  first-class client check. Silent-aim rays that diverge from
+  `PlayerAimRotation` (0x614) are its exact target.
+- `ffantihack.DKPDEMLPNOE` collects per-report flags
+  (`DCGBGHDEEIJ` Dictionary<string,bool>) and `MHJKABKLFEB.DHEHFAGCCDM`
+  ships `ReportGGPInfo` (proto: is_report_to_ggp, ggp_url, ut_flag,
+  gin_token, ...) — the report transport. Neutralizing these fields is
+  pointless (server recomputes); the only winning move is not producing
+  anomalies in the first place.
+- `TssSdtInt/Float/Long` slots store `m_value[]` XOR `m_xor_key` + rolling
+  `m_index` (TssSdtIntSlot @ dump.cs:24628). Values routed through Tss
+  CANNOT be forged by plaintext kernel writes — the getter decrypts from the
+  XOR stream and a raw write desynchronizes it (instant anomaly). Only write
+  fields the game itself reads/writes as raw memory (HitInfo ray is raw;
+  ammo/currency/score are Tss-routed).
+- Server-side: `AccountHackerTagInfo { hacker_tag, hackerpool_time,
+  ban_type }` + `GuildWarHackerPunishNtf` — bans are tag-based pools with
+  delayed punishment windows, consistent with the observed
+  "played fine, banned later" pattern. Statistical/replay validation, not
+  per-shot detection.
