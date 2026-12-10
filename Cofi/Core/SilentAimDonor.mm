@@ -323,13 +323,6 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
-    // OB55 CGKJLKPMGDJ also carries the canonical start/dir at 0x28/0x34; the
-    // 0x40/0x4C pair is a second copy. Write both so the shot is corrected
-    // whichever pair the weapon code reads.
-    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                       aimingInfo + GameOffsets::HitInfoStartPositionAlt, origin);
-    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                       aimingInfo + GameOffsets::HitInfoRayDirectionAlt, dir);
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
@@ -408,24 +401,19 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    // Write the corrected ray into EVERY live aim-info slot, not just the
-    // probed one: which slot the weapon code consumes depends on the game
-    // build/mode, so the single-slot probe kept "switching" 0xE50/0xE58 and
-    // silent aim only worked in the mode whose slot happened to match. Writing
-    // all live slots makes it work in every mode.
-    int wrote = 0;
-    uint64_t firstInfo = 0;
-    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
-        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
-        if (!validPtr(info)) continue;
-        Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-        if (!validVec(st) || Length3(st) <= 1.0f) continue;
-        if (firstInfo == 0) firstInfo = info;
-        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
+    // Donor design: the weapon reads the PRIMARY aim-info (0xE50); 0xE58 is the
+    // fallback. Writing every probed slot corrupted unrelated fields (spread /
+    // trigger state) — silent only landed the first bullet and the aimbot's
+    // fire-mode gate broke.
+    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[0]);
+    if (!validPtr(info)) {
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[1]);
+        if (!validPtr(info)) return 0;
     }
-    if (firstInfo == 0) return 0;
-    g_aimPtr.store(firstInfo, std::memory_order_release);
-    return wrote > 0 ? 1 : 0;
+    Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+    if (!validVec(st) || Length3(st) <= 1.0f) return 0;
+    g_aimPtr.store(info, std::memory_order_release);
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {

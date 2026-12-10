@@ -529,6 +529,10 @@ int esp_draw_overlay_initialize_in_session(void) {
             [gDrawRoot.layer addSublayer:gAimLineLayer];
 
             gOverlayWindow.hidden = NO;
+            // Donor HUDMainWindow recipe: the window must be made key+visible
+            // (not just hidden=NO) before SBSAccessibilityWindowHostingController
+            // will composite it over other apps.
+            [gOverlayWindow makeKeyAndVisible];
 
             log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
                      (long)interfaceOrient, (long)deviceOrient, initialAngle,
