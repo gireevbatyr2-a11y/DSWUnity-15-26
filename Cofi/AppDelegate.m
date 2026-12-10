@@ -29,7 +29,7 @@
     // Re-arm the silent audio keep-alive and hold a background task so the
     // process is not suspended between audio revives.
     ds_keepalive_apply_enabled([[NSUserDefaults standardUserDefaults] boolForKey:kSettingsKeepAlive]);
-    static UIBackgroundTaskIdentifier bgTask = UIBackgroundTaskInvalid;
+    __block UIBackgroundTaskIdentifier bgTask = UIBackgroundTaskInvalid;
     if (bgTask != UIBackgroundTaskInvalid) [application endBackgroundTask:bgTask];
     bgTask = [application beginBackgroundTaskWithExpirationHandler:^{
         if (bgTask != UIBackgroundTaskInvalid) { [application endBackgroundTask:bgTask]; bgTask = UIBackgroundTaskInvalid; }
