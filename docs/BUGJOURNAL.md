@@ -1839,3 +1839,7 @@ Per docs/HINTS-FOR-OVERLAY-AGENT.md §1 + .agents_tmp/PLAN.md A2: a plain initWi
 ### fix78 (2026-12-11) — spawn HUD child same-user first
 
 HINTS §5: persona 99 breaks the UIKit context on 15/16 -> hosted window never composited. Same-user spawn first, root/persona fallback. Release BlackSword-2026-12-11-fix78-sameuser-spawn-macos-arm64e.ipa arm64 50C4EA3A-A0DA-3E22-88CA-B4A434D26F4C / arm64e 622D4D86-72FA-3A4C-929D-E8A1C40D4D92.
+
+### fix79 (2026-12-11) — fetcher-first event-pump order
+
+fix75 crash was because _installEventRunLoopSources: ran before the fetcher existed (source built with nil fetcher). Reorder: create+attach UIEventFetcher on dispatcher FIRST, then _installEventRunLoopSources:, then setEventFetcherSink:. Logs which path ran. Release BlackSword-2026-12-11-fix79-fetcherfirst-macos-arm64e.ipa arm64 37CE51A9-02C4-30A7-8DDE-5CC089ACD5F4 / arm64e 8A496666-9DA4-304E-9D0E-FBDC259BA255.
