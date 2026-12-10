@@ -1346,7 +1346,7 @@ int hud_process_main(int argc, char **argv) {
         hud_shared_child_stage(2, 0);   // graphics/display init done
 
         Class appCls = objc_getClass("BlackSwordHUDApp");
-        log_user("[HUD] appCls=%p\n", (void *)appCls);
+        log_user("[HUD] appCls %s\n", appCls ? "found" : "nil");
         if (pUIApplicationInstantiateSingleton && appCls) pUIApplicationInstantiateSingleton(appCls);
         log_user("[HUD] app instantiated\n");
         hud_shared_child_stage(3, 0);   // UIApplication singleton created
@@ -1354,7 +1354,7 @@ int hud_process_main(int argc, char **argv) {
         gHUDPersistentDelegate = [[BlackSwordHUDDelegate alloc] init];
         UIApplication *app = [UIApplication sharedApplication];
         if ([app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:gHUDPersistentDelegate];
-        log_user("[HUD] delegate set, app=%p\n", (void *)app);
+        log_user("[HUD] delegate set\n");
 
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
