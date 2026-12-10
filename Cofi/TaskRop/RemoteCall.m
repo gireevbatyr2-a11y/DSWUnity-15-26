@@ -1091,28 +1091,32 @@ void sign_state(uint64_t signingThread, arm_thread_state64_internal *state, uint
     reap_dead_port_names_if_needed("sign_state");
 
     if(gIsPACSupported) {
-        uint64_t diver = 0;
-        diver = (uint64_t)state->__flags & __DARWIN_ARM_THREAD_STATE64_USER_DIVERSIFIER_MASK;
-        uint64_t discPC = g_RC_plainDisc
-            ? ptrauth_string_discriminator_special("pc")
-            : ptrauth_blend_discriminator_wrapper(diver, ptrauth_string_discriminator_special("pc"));
-        uint64_t discLR = g_RC_plainDisc
-            ? ptrauth_string_discriminator_special("lr")
-            : ptrauth_blend_discriminator_wrapper(diver, ptrauth_string_discriminator_special("lr"));
-
+        // The kernel's machine_thread_state_convert_from_user clears the
+        // kernel-signed flag, then picks the discriminator from the resulting
+        // flags: PC plain iff bit 0x4 (KERNEL_SIGNED_PC) or diversifier==0,
+        // else blend(diver,"pc"); LR plain iff bit 0x8 or diversifier==0. Since
+        // we clear those bits (we are supplying a user PC/LR), the discriminator
+        // MUST be computed AFTER the clear or the kernel's set_state auth fails
+        // and the target faults at function entry (the getpid bootstrap).
         if (pc) {
-            uint32_t flags = state->__flags;
-            flags &= ~__DARWIN_ARM_THREAD_STATE64_FLAGS_KERNEL_SIGNED_PC;
-            state->__flags = flags;
+            state->__flags &= ~__DARWIN_ARM_THREAD_STATE64_FLAGS_KERNEL_SIGNED_PC;
+            uint32_t f = state->__flags;
+            uint64_t d = (uint64_t)f & __DARWIN_ARM_THREAD_STATE64_USER_DIVERSIFIER_MASK;
+            uint64_t discPC = ((f & 0x4) || d == 0)
+                ? ptrauth_string_discriminator_special("pc")
+                : ptrauth_blend_discriminator_wrapper(d, ptrauth_string_discriminator_special("pc"));
             state->__pc = g_RC_inlineSign ? pacia(pc, discPC)
                           : (g_RC_pacKeyFound ? remote_pac_ex(pc, discPC, g_RC_pacKeyA, g_RC_pacKeyB)
                                               : remote_pac(signingThread, pc, discPC));
         }
         if (lr) {
-            uint32_t flags = state->__flags;
-            flags &= ~(__DARWIN_ARM_THREAD_STATE64_FLAGS_KERNEL_SIGNED_LR |
-                       __DARWIN_ARM_THREAD_STATE64_FLAGS_IB_SIGNED_LR);
-            state->__flags = flags;
+            state->__flags &= ~(__DARWIN_ARM_THREAD_STATE64_FLAGS_KERNEL_SIGNED_LR |
+                                __DARWIN_ARM_THREAD_STATE64_FLAGS_IB_SIGNED_LR);
+            uint32_t f = state->__flags;
+            uint64_t d = (uint64_t)f & __DARWIN_ARM_THREAD_STATE64_USER_DIVERSIFIER_MASK;
+            uint64_t discLR = ((f & 0x8) || d == 0)
+                ? ptrauth_string_discriminator_special("lr")
+                : ptrauth_blend_discriminator_wrapper(d, ptrauth_string_discriminator_special("lr"));
             state->__lr = g_RC_inlineSign ? pacia(lr, discLR)
                           : (g_RC_pacKeyFound ? remote_pac_ex(lr, discLR, g_RC_pacKeyA, g_RC_pacKeyB)
                                               : remote_pac(signingThread, lr, discLR));
