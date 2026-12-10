@@ -382,58 +382,18 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 #pragma mark - ESP Menu Overlay Helper
 
 - (void)espMenuButtonTapped:(UIBarButtonItem *)sender {
-    // fix19: detailed decision logging — every outcome of this button is
-    // visible in the chain log (menu mode, gate results, init ret code).
-    ESPMenuOverlayState st = esp_menu_overlay_state();
-    log_user("[MENU] button tapped: state=%d localShouldUse=%s sbChannelLocal=%s sbChannelSuccess=%s",
-             (int)st, esp_menu_local_should_use() ? "yes" : "no",
-             remote_call_has_local_state() ? "yes" : "no",
-             remote_call_current_success() ? "yes" : "no");
-    if (st == ESPMenuOverlayStateRunning) {
-        [self stopESPMenuPolling];
-        esp_menu_overlay_stop_in_session();
-        [self updateESPMenuButton];
-        log_user("[MENU] was running -> stopped");
-        return;
-    }
-
-    // The SB-channel pre-check only affects the REMOTE (SB-hosted) menu.
-    // On iOS 15/16 the menu is fully local (fix18) and the channel is
-    // legitimately down (fix8). On 17+ a down channel or a failed remote
-    // init now falls back to the local menu instead of leaving the button
-    // dead: the app is foreground here, so a plain UIWindow is valid.
-    if (!esp_menu_local_should_use() &&
-        (!remote_call_has_local_state() || !remote_call_current_success())) {
-        log_user("[MENU] SB channel down -> local menu fallback");
-    }
-
-    sender.enabled = NO;
-    __block BOOL usedLocal = NO;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        int ret = esp_menu_overlay_initialize_in_session();
-        if (ret != 0 && !esp_menu_local_should_use()) {
-            log_user("[MENU] SB-hosted init failed %d -> local menu fallback", ret);
-            esp_menu_overlay_stop_in_session();
-            ret = esp_menu_local_initialize();
-            usedLocal = (ret == 0);
-        }
-        log_user("[MENU] initialize returned %d (local=%s)", ret,
-                 usedLocal ? "yes" : "no");
-        dispatch_async(dispatch_get_main_queue(), ^{
-            sender.enabled = YES;
-            if (ret != 0) {
-                [self presentESPMenuError:
-                    [NSString stringWithFormat:@"ESP menu overlay failed to initialize: %d", ret]];
-            } else if (esp_menu_local_should_use() || usedLocal) {
-                // The local menu builds a floating trigger; open its panel
-                // immediately so the button visibly does something.
-                esp_menu_local_show_panel();
-            } else {
-                [self startESPMenuPolling];
-            }
-            [self updateESPMenuButton];
-        });
-    });
+    // The in-game floating menu is intentionally not shown over other apps:
+    // every function lives in this app's settings, and the over-game overlay
+    // draws only the ESP + FOV packet (no interactive menu). This also avoids
+    // the SB-hosted menu crash on iOS 18.
+    (void)sender;
+    log_user("[MENU] button tapped — in-game menu disabled; configure in app settings\n");
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"ESP Menu"
+                         message:@"All functions are in this app's settings. The overlay over the game shows only the ESP and FOV — there is no in-game menu."
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)updateESPMenuButton {

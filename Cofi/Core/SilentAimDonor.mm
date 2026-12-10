@@ -309,7 +309,12 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         float cm = Length3(cur);
         if (cm > 1e-4f) {
             float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) {
+            // Widen from 45deg to ~170deg. In every mode except one the game
+            // leaves RayDirection stale between shots, so the old 45deg gate
+            // rejected nearly every write (gate=5.6M vs writes=3.5k) and silent
+            // aim only worked where the ray happened to be fresh. Only reject a
+            // truly opposite (>170deg) direction now.
+            if (cosA < -0.985f) {
                 g_failGate.fetch_add(1, std::memory_order_relaxed);
                 return false;
             }
@@ -396,27 +401,24 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    // The aim-info objects come from an ObjectPool, so a cached pointer can be
-    // recycled for another weapon or player. Re-read the pointer from the slot
-    // that was chosen last time and only fall back to a full probe when that
-    // slot went away.
-    static int sSlot = -1;
-    uint64_t info = 0;
-    if (sSlot >= 0 && sSlot < GameOffsets::PlayerAimInfoSlotCount)
-        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[sSlot]);
-    if (!validPtr(info)) {
-        info = ResolveAimInfo(localPawn);
-        sSlot = -1;
-        for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
-            if (ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]) == info) {
-                sSlot = i;
-                break;
-            }
-        }
+    // Write the corrected ray into EVERY live aim-info slot, not just the
+    // probed one: which slot the weapon code consumes depends on the game
+    // build/mode, so the single-slot probe kept "switching" 0xE50/0xE58 and
+    // silent aim only worked in the mode whose slot happened to match. Writing
+    // all live slots makes it work in every mode.
+    int wrote = 0;
+    uint64_t firstInfo = 0;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(info)) continue;
+        Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || Length3(st) <= 1.0f) continue;
+        if (firstInfo == 0) firstInfo = info;
+        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) wrote++;
     }
-    if (!validPtr(info)) return 0;
-    g_aimPtr.store(info, std::memory_order_release);
-    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
+    if (firstInfo == 0) return 0;
+    g_aimPtr.store(firstInfo, std::memory_order_release);
+    return wrote > 0 ? 1 : 0;
 }
 
 static void Worker() {
