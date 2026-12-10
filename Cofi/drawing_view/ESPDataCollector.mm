@@ -337,7 +337,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
     int32_t visibilitySampleMode = -1;
     BOOL hasVisibilitySample = NO;
     int dHash = 0, dPawn = 0, dClass = 0, dTeam = 0, dId = 0, dDup = 0;
-    int dLifecycle = 0, dKnock = 0, dAvatar = 0;
+    int dLifecycle = 0, dKnock = 0, dAvatar = 0, dGeometry = 0;
     // Scan the complete dictionary backing array. Valid entries can sit beyond
     // slot 119 after deletions/collisions even when Dictionary.Count <= 120.
     int totalSlots = static_cast<int>(entryCapacity);
@@ -586,6 +586,13 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         }
         BOOL poseFromGraceCache = NO;
 
+        // Bone offsets differ across builds; if the root transform reads but the
+        // head bone does not, synthesize the head above the root so the actor
+        // still draws instead of being dropped by the root/head extent gate.
+        if (IsValidWorldPosition(root) && !IsValidWorldPosition(head)) {
+            head = root + Vector3(0.0f, 1.7f, 0.0f);
+        }
+
         if (!IsValidWorldPosition(root) || !IsValidWorldPosition(head)) {
             track->geometryMissFrames = IncrementSaturated(
                 track->geometryMissFrames);
@@ -599,6 +606,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 toe = track->toe;
                 poseFromGraceCache = YES;
             } else {
+                dGeometry++;
                 InvalidateTrackSpatialState(track);
                 continue;
             }
@@ -609,6 +617,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         float rootHeadExtent = Vector3::Distance(root, head);
         if (!isfinite(rootHeadExtent) || rootHeadExtent <= 0.05f ||
             rootHeadExtent > kMaxBodyRootExtentMeters) {
+            dGeometry++;
             InvalidateTrackSpatialState(track);
             continue;
         }
@@ -855,9 +864,9 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 visibilitySampleMode];
         } else {
             snapshot.statusMessage = [NSString stringWithFormat:
-                GX_SECURE_NS("Waiting for player positions [D n=%d cap=%d h=%d p=%d c=%d t=%d i=%d lc=%d kn=%d av=%d]"),
+                GX_SECURE_NS("Waiting for player positions [D n=%d cap=%d h=%d p=%d c=%d t=%d i=%d lc=%d kn=%d av=%d g=%d]"),
                 countValue, (int)entryCapacity,
-                dHash, dPawn, dClass, dTeam, dId, dLifecycle, dKnock, dAvatar];
+                dHash, dPawn, dClass, dTeam, dId, dLifecycle, dKnock, dAvatar, dGeometry];
         }
         snapshot.isValid = YES; // Pointer chain valid, just no enemies
         return snapshot;
