@@ -1819,3 +1819,7 @@ Overlay root VC was plain UIViewController (portrait). Fl0rk working HUD uses HU
 ### fix73 (2026-12-10) — _setInterfaceOrientation + BKSHIDEventRegisterEventCallback (Fl0rk)
 
 Two donor steps we were missing: _setInterfaceOrientation: landscape on the hosted window before rotating; BKSHIDEventRegisterEventCallback in the -hud launch (display/event pump). Plus landscape root VC (fix72). Release BlackSword-2026-12-10-fix73-hidcb-orient-macos-arm64e.ipa arm64 3BDCF7B8-3392-3709-BE3F-0BDFAD25C1CC / arm64e 63A285CE-EF41-3BA0-91FE-73F59406945C.
+
+### fix74 (2026-12-10) — background keep-alive for silent aim
+
+App had audio background mode but no lifecycle handling; backgrounded silent-aim timers stalled (backjump = one-shot kernel write kept working). Added applicationDidEnterBackground (re-arm silent-audio keepalive + UIBackgroundTask), willEnterForeground re-arm, keepalive armed log. Release BlackSword-2026-12-10-fix74-background-keepalive-macos-arm64e.ipa arm64 A62648E3-AAD9-3C7F-8DBC-9ECA255933C3 / arm64e C4100E95-0E8E-367B-99FF-BD9C4367F99C.
