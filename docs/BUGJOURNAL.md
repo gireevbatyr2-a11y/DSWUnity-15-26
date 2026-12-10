@@ -1835,3 +1835,7 @@ fix75 (UIEventFetcher attach) crashed the -hud child: EXC_BAD_ACCESS 0x8 in CFRu
 ### fix77 (2026-12-11) — window via UIScreen _createMainWindow (Lum1na recipe)
 
 Per docs/HINTS-FOR-OVERLAY-AGENT.md §1 + .agents_tmp/PLAN.md A2: a plain initWithFrame: window is scene-less on 16.x, registerWindowWithContextID: accepts it (ret=0) but the server never composites it. Try private UIScreen _createMainWindow first; log which path won. Release BlackSword-2026-12-11-fix77-createmainwindow-macos-arm64e.ipa arm64 EF5EF4A2-D80D-39CE-A32A-2EA12530859C / arm64e 17B9E533-A40C-3649-AA0C-D4D7FE5411CE.
+
+### fix78 (2026-12-11) — spawn HUD child same-user first
+
+HINTS §5: persona 99 breaks the UIKit context on 15/16 -> hosted window never composited. Same-user spawn first, root/persona fallback. Release BlackSword-2026-12-11-fix78-sameuser-spawn-macos-arm64e.ipa arm64 50C4EA3A-A0DA-3E22-88CA-B4A434D26F4C / arm64e 622D4D86-72FA-3A4C-929D-E8A1C40D4D92.
