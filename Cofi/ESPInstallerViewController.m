@@ -371,12 +371,13 @@ static void DSAttachPulse(UIView *view) {
     // foreground. Keep it non-fatal so a failed hijack still leaves the
     // direct kernel-r/w attach working.
     [self updateStep:ESPStepSpringBoardChannel];
-    if (![self ensureSpringBoardChannel]) {
-        if (gBlackSwordIOSBelow17) {
-            log_user("[ESP] SpringBoard channel unavailable on pre-17 — local overlay only\n");
-        } else {
-            return NO;
-        }
+    if (gBlackSwordIOSBelow17) {
+        // Pre-17: the overlay is hosted by the separate root HUD process, so the
+        // rc16 SpringBoard hijack is not needed — and its pthread_create failure
+        // crashes the app (chain-20261210-115330). Skip it entirely.
+        log_user("[ESP] Step 3 skipped on pre-17 (overlay via HUD process)\n");
+    } else if (![self ensureSpringBoardChannel]) {
+        return NO;
     }
 
     // Step 4: Memory provider
