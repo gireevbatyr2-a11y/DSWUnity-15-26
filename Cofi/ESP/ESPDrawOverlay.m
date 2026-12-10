@@ -103,6 +103,21 @@ static ESPOverlayContext gOverlay = {
 
 static BOOL gHUDLandscapeWindow = NO;
 
+// Donor (Fl0rk External_ESP_Free_Fire) HUDLandscapeContainerViewController:
+// the hosted window's root VC must force landscape + autorotate. With a plain
+// UIViewController the window is laid out portrait and never composites.
+@interface BlackSwordHUDLandscapeVC : UIViewController
+@end
+@implementation BlackSwordHUDLandscapeVC
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+}
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
+- (BOOL)shouldAutorotate { return YES; }
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation { return UIInterfaceOrientationLandscapeRight; }
+@end
+
 static NSInteger esp_draw_overlay_active_interface_orientation(void) {
     SEL selector = sel_registerName("activeInterfaceOrientation");
     if (!gFBSOrientationObserver || ![gFBSOrientationObserver respondsToSelector:selector]) return 0;
@@ -466,7 +481,7 @@ int esp_draw_overlay_initialize_in_session(void) {
             gOverlayWindow.transform = CGAffineTransformIdentity;
             gOverlayWindow.layer.masksToBounds = NO;
 
-            gOverlayController = [[UIViewController alloc] init];
+            gOverlayController = [[BlackSwordHUDLandscapeVC alloc] init];
             UIView *overlayView = gOverlayController.view;
             overlayView.backgroundColor = [UIColor clearColor];
             overlayView.userInteractionEnabled = NO;
