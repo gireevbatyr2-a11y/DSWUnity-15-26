@@ -4,6 +4,7 @@
 #import "MemoryUtils.h"
 #import "GameOffsets.h"
 #import "GameLogic.h"
+#import "CpuGuard.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
 
@@ -457,20 +458,27 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
-            // One write per millisecond is enough for the game's own fire tick.
-            // The old 64-write burst held the kernel lock long enough to starve
-            // the main thread and make the whole UI stutter.
-            refresh();
-            Vector3 cur;
-            extrapolate(cur);
-            if (validPtr(snap.localPawn) && validVec(cur))
+            // Donor burst model: many rapid writes per fire window so the ray is
+            // corrected before EVERY bullet's read tick, not just the first.
+            // yield() (not sleep) keeps the main thread responsive between
+            // bursts without the 1 ms gap that let later bullets slip through.
+            for (int i = 0; i < 16; i++) {
+                if ((i & 7) == 0) refresh();
+                if (FeatureCpuThrottled()) break;
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            std::this_thread::yield();
         } else {
-            Vector3 cur;
-            extrapolate(cur);
-            ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            for (int i = 0; i < 4; i++) {
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
 }
