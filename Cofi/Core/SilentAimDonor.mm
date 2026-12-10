@@ -323,6 +323,13 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    // OB55 CGKJLKPMGDJ also carries the canonical start/dir at 0x28/0x34; the
+    // 0x40/0x4C pair is a second copy. Write both so the shot is corrected
+    // whichever pair the weapon code reads.
+    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                       aimingInfo + GameOffsets::HitInfoStartPositionAlt, origin);
+    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                       aimingInfo + GameOffsets::HitInfoRayDirectionAlt, dir);
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);

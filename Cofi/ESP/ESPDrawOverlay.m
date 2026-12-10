@@ -1218,7 +1218,7 @@ int hud_shared_read_child_stage(void) {
 // in-process. The child runs as a SpringBoard plugin, so no remote call is
 // needed — the main app's remote registration never runs here.
 int esp_draw_overlay_host_inprocess(void) {
-    UIWindow *win = gOverlayWindow;
+    HUDMainWindow *win = gOverlayWindow;
     if (!win) { log_user("[HUD] host: no window\n"); return -1; }
     if (![win respondsToSelector:@selector(_contextId)]) { log_user("[HUD] host: no _contextId\n"); return -2; }
     uint32_t cid = (uint32_t)[win _contextId];
