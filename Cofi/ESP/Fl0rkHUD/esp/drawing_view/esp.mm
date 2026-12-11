@@ -1,4 +1,5 @@
 #import "esp.h"
+#import "../../../../LogTextView.h"
 
 #define sWidth  [UIScreen mainScreen].bounds.size.width
 #define sHeight [UIScreen mainScreen].bounds.size.height
@@ -101,6 +102,12 @@
 - (void)update_data
 {
     const ESPDrawPacket *pkt = esp_draw_overlay_child_packet();
+    static int sLogTick = 0;
+    if ((sLogTick++ % 60) == 0) {
+        log_user("[Fl0rk] view=%@ pkt=%p count=%u boxes=%lu\n",
+                 NSStringFromCGRect(self.bounds), pkt, pkt ? pkt->count : 0,
+                 (unsigned long)self.boxesData.count);
+    }
     if (!pkt) return;
 
     uint32_t count = pkt->count;

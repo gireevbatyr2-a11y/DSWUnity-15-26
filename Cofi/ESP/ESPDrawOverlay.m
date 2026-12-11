@@ -1502,8 +1502,10 @@ int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
     const char *lp = getenv("BLACKSWORD_HUD_LOG");
     if (lp && *lp) log_session_begin_path(lp);
+    else log_session_begin();
+    fprintf(stderr, "[Fl0rk] child start lp=%s\n", (lp && *lp) ? lp : "(none)");
     @autoreleasepool {
-        log_user("[HUD] process start (fl0rk stack)\n");
+        log_user("[HUD] process start (fl0rk stack) lp=%s\n", (lp && *lp) ? lp : "(none)");
         hud_shared_attach();
         hud_shared_child_stage(1, 0);
 

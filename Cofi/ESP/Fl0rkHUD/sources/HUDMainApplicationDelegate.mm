@@ -17,6 +17,7 @@
 
 #import "../esp/drawing_view/esp.h"
 #import "UIView+SecureView.h"
+#import "../../../LogTextView.h"
 
 
 @interface HUDLandscapeContainerViewController : UIViewController
@@ -89,6 +90,7 @@
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary <UIApplicationLaunchOptionsKey, id> *)launchOptions
 {
     //log_debug(OS_LOG_DEFAULT, "- [HUDMainApplicationDelegate application:%{public}@ didFinishLaunchingWithOptions:%{public}@]", application, launchOptions);
+    log_user("[Fl0rk] didFinishLaunching\n");
 
     HUDLandscapeContainerViewController *container = [[HUDLandscapeContainerViewController alloc] init];
 
@@ -113,6 +115,10 @@
     [self.window setRootViewController:container];
 
     UIInterfaceOrientation curOrientation = [self currentInterfaceOrientation];
+    // Free Fire is landscape-only and the -hud plugin has no UIWindowScene, so
+    // currentInterfaceOrientation falls back to portrait. Force landscape so the
+    // ESP boxes land on the game's landscape canvas, not a portrait window.
+    curOrientation = UIInterfaceOrientationLandscapeRight;
     CGRect screenBounds = [[UIScreen mainScreen] bounds];
     if (UIInterfaceOrientationIsLandscape(curOrientation)) {
         screenBounds = CGRectMake(0, 0, CGRectGetHeight(screenBounds), CGRectGetWidth(screenBounds));
@@ -176,6 +182,9 @@
     [invocation setArgument:&windowLevel atIndex:3];
     [invocation invoke];
 #pragma clang diagnostic pop
+
+    log_user("[Fl0rk] window=%@ cid=%u level=%.0f hosted\n",
+             NSStringFromCGRect(self.window.frame), _contextId, windowLevel);
 
     return YES;
 }
