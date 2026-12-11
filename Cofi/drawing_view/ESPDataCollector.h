@@ -51,6 +51,17 @@ static const float kEspAirborneDeltaMeters = 110.0f;
 @property (nonatomic, strong) NSData *umaBoneData;
 @property (nonatomic, strong) NSData *umaBoneValid;
 
+// Full runtime skeleton graph (all BoneData + parentBoneNameHash). NSData
+// keeps the ObjC interface C++-free: kFullBoneMax(64) Vector3 + 64 valid bytes
+// + 64 int16 parent indices + count.
+@property (nonatomic, strong) NSData *fullBoneData;
+@property (nonatomic, strong) NSData *fullBoneValid;
+@property (nonatomic, strong) NSData *fullBoneParent;
+@property (nonatomic, assign) int fullBoneCount;
+// Only gather the full skeleton when the Matrix Skeleton toggle is on, so
+// UMA-only collection stays cheap.
+@property (nonatomic, assign) BOOL collectFullSkeleton;
+
 // Camera projection sample (head + toe for matrix validation)
 @property (nonatomic, assign) CameraProjectionSample projectionSample;
 @end

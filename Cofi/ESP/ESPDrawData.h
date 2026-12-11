@@ -32,6 +32,12 @@ typedef struct {
     CGPoint umaBones[21];
     uint8_t umaBoneValid[21];
 
+    // Full runtime skeleton (parentBoneNameHash graph), up to 64 bones.
+    CGPoint fullBones[64];
+    uint8_t fullBoneValid[64];
+    int16_t fullBoneParent[64];
+    uint8_t fullBoneCount;
+
     float hpPercent;
     int32_t currentHP;
     int32_t maximumHP;

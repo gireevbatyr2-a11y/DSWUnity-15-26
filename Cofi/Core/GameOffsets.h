@@ -103,6 +103,7 @@ inline constexpr uint64_t UmaListItemsOffset = 0x10ULL;        // Unity List<T>:
 inline constexpr uint64_t UmaListSizeOffset = 0x18ULL;         // Unity List<T>: _size
 inline constexpr uint64_t UmaArrayItemsOffset = 0x20ULL;       // Il2CppArray: first element
 inline constexpr uint64_t UmaBoneNameHashOffset = 0x10ULL;     // BoneData: boneNameHash
+inline constexpr uint64_t UmaBoneParentHashOffset = 0x14ULL;   // BoneData: parentBoneNameHash
 inline constexpr uint64_t UmaBoneTransformOffset = 0x18ULL;    // BoneData: boneTransform
 
 inline constexpr int32_t UmaBoneHeadHash = -2111735698;

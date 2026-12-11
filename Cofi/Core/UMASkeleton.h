@@ -168,6 +168,112 @@ static inline bool ReadPositions(uint64_t player,
     return false;
 }
 
+// ---------------------------------------------------------------------------
+// Full runtime skeleton graph: read EVERY BoneData in the live UMASkeleton
+// (nameHash 0x10, parentBoneNameHash 0x14, transform 0x18), compute world
+// positions, and resolve parent indices from parentBoneNameHash. This is the
+// "better than a trimmed hash list" method — it adapts to any avatar/race and
+// uses the game's own hierarchy (no hand-made edge table).
+// ---------------------------------------------------------------------------
+static constexpr int kFullBoneMax = 64;
+
+struct FullBoneGraph {
+    std::array<uint64_t, kFullBoneMax> transforms{};
+    std::array<int32_t, kFullBoneMax> hashes{};
+    std::array<int32_t, kFullBoneMax> parents{};
+    int count = 0;
+    uint64_t resolvedFrame = 0;
+};
+
+static inline std::unordered_map<uint64_t, FullBoneGraph>& FullCache(void) {
+    static std::unordered_map<uint64_t, FullBoneGraph> values;
+    return values;
+}
+
+static inline void ClearFullCache(void) { FullCache().clear(); }
+
+static inline bool ResolveFullGraph(uint64_t player, FullBoneGraph *out) {
+    if (!out || !ValidPtr(player)) return false;
+    FullBoneGraph g{};
+    uint64_t data = ReadUmaData(player);
+    if (!ValidPtr(data)) return false;
+    uint64_t skeleton = ReadAddr<uint64_t>(data + GameOffsets::UmaSkeletonOffset);
+    uint64_t list = ValidPtr(skeleton)
+        ? ReadAddr<uint64_t>(skeleton + GameOffsets::UmaBoneListOffset) : 0;
+    if (!ValidPtr(list)) return false;
+    int32_t count = ReadAddr<int32_t>(list + GameOffsets::UmaListSizeOffset);
+    uint64_t items = ReadAddr<uint64_t>(list + GameOffsets::UmaListItemsOffset);
+    if (!ValidPtr(items) || count <= 0 || count > 256) return false;
+    int n = 0;
+    for (int32_t i = 0; i < count && n < kFullBoneMax; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset +
+            (uint64_t)i * sizeof(uint64_t));
+        if (!ValidPtr(bone)) continue;
+        int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+        int32_t phash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+        uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+        if (!ValidPtr(tr)) continue;
+        g.hashes[n] = hash;
+        g.parents[n] = phash;
+        g.transforms[n] = tr;
+        n++;
+    }
+    g.count = n;
+    if (n <= 0) return false;
+    *out = g;
+    return true;
+}
+
+static inline bool ReadFullSkeleton(uint64_t player,
+                                    std::array<Vector3, kFullBoneMax> *out,
+                                    std::array<bool, kFullBoneMax> *validOut,
+                                    std::array<int16_t, kFullBoneMax> *parentOut,
+                                    int *countOut,
+                                    uint64_t frame = 0,
+                                    uint64_t refreshInterval = 30) {
+    if (!out || !validOut || !parentOut || !countOut || !ValidPtr(player)) return false;
+    auto &entries = FullCache();
+    auto it = entries.find(player);
+    if (it == entries.end()) {
+        FullBoneGraph g{};
+        if (!ResolveFullGraph(player, &g)) return false;
+        if (entries.size() > 128) entries.clear();
+        g.resolvedFrame = frame;
+        it = entries.emplace(player, g).first;
+    } else if (refreshInterval &&
+               frame - it->second.resolvedFrame >= refreshInterval) {
+        FullBoneGraph g{};
+        if (!ResolveFullGraph(player, &g)) { entries.erase(it); return false; }
+        g.resolvedFrame = frame;
+        it->second = g;
+    }
+    const FullBoneGraph &g = it->second;
+    int n = g.count;
+    if (n <= 0) { entries.erase(it); return false; }
+
+    std::unordered_map<int32_t, int16_t> index;
+    index.reserve((size_t)n * 2);
+    for (int i = 0; i < n; i++) index[g.hashes[i]] = (int16_t)i;
+
+    bool any = false;
+    for (int i = 0; i < n; i++) {
+        (*validOut)[i] = false;
+        (*parentOut)[i] = -1;
+        auto pit = index.find(g.parents[i]);
+        if (pit != index.end()) (*parentOut)[i] = pit->second;
+        uint64_t tr = g.transforms[i];
+        if (!ValidPtr(tr)) continue;
+        Vector3 v = getPositionExt(tr);
+        if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) continue;
+        (*out)[i] = v;
+        (*validOut)[i] = true;
+        any = true;
+    }
+    *countOut = n;
+    return any;
+}
+
 } // namespace UMAExternal
 
 #endif /* UMASkeleton_h */
