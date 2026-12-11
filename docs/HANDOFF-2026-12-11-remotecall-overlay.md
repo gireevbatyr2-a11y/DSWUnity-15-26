@@ -1,0 +1,263 @@
+# HANDOFF — BlackSword ESP render + SpringBoard overlay crash (2026-12-11)
+
+> Read this top-to-bottom before touching anything. It is the full story of the
+> session that ended at HEAD `6aab370` (fix100) on branch
+> `fix/panic-20261209-resetcounter`, the exact blocker we hit, and concrete next
+> steps. Companion docs: `AGENTS.md`, `HISTORY.md`, `docs/BUGJOURNAL.md`,
+> `docs/RESOURCES.md`. All append-only.
+
+Device under test: **iPhone13,2 (iPhone 12, A14), iOS 16.6 (20G75)**, TrollStore
+install, DarkSword data-only kernel exploit (no PAC/PPL bypass).
+
+---
+
+## 0. TL;DR / current state
+
+- **Silent aim works** again (restored to the `fix68` engine: dir `0x40`,
+  start `0x4C`, 64-round fire burst). This is the known-good silent.
+- **Aimbot is fully removed** (per user): no steering, no auto-fire, no HID
+  entitlements, no menu/settings rows. FOV now belongs to Silent.
+- **ESP renderer rewritten** to a single lightweight `drawRect:` view
+  (`ESPDrawView` inside `Cofi/ESP/ESPDrawOverlay.m`) — one CoreGraphics pass,
+  no per-player CAShapeLayer×4 + UILabel×2. Big lag gone; old visual design
+  preserved.
+- **Fl0rk child HUD process removed** (`fix96/97`): `hud_spawn_process()` is a
+  no-op, `main.m` has no `-hud` entry, `Cofi/ESP/Fl0rkHUD/` deleted.
+- **BLOCKER**: mid-match **SpringBoard respring** — `SpringBoard-*.ips` =
+  `EXC_BAD_ACCESS / SIGBUS` at **`0x401`**, faulting thread `thread_start → ?+0x401`.
+  Root cause identified (see §3): **`0x401` is the RemoteCall return sentinel;
+  the exception was not caught when the SB trojan thread returned to LR=0x401,
+  so it executed 0x401 → SIGBUS.** The overlay host on <17 uses RemoteCall into
+  SpringBoard, so this is the crash source.
+
+The next agent's job: **make the RemoteCall SB-hosted overlay stable on 16.6**
+(user wants NO child process), OR (fallback) revive a *lightweight* child HUD
+(TrollSpeed/Fl0rk architecture) using the new `drawRect` renderer.
+
+---
+
+## 1. What we did this session (fix87 → fix100), in order
+
+| fix | what | outcome |
+|----|------|---------|
+| fix87 | aimbot=HID snap, silent distance/CPU tweak | — |
+| fix88 | silent = donor BrutalSilent (write on real fire flag) | silent weak |
+| fix89 | restore aimbot (HID when available, memory otherwise) + silent diag | — |
+| fix90 | HID entitlements + HID-only + silent alt-pair | HID device never created on 16.6 |
+| fix91 | silent dump pair (start 0x4C / dir 0x34) | still weak |
+| fix92 | remove aimbot + HID entitlements; FOV→silent | aimbot row still showed (wrong menu file) |
+| fix93 | actually remove Aimbot from `ESPMenuOverlay.m`; FOV follows silent; silent writes both slots | — |
+| fix94 | purge Aimbot from Settings + Aim Speed everywhere; silent start fallback | — |
+| **fix95** | **restore WORKING silent = fix68** (`git checkout c557af6 -- SilentAimDonor.mm`): dir `0x40`, start `0x4C`, 64-round fire burst | **silent works again** |
+| fix96 | drop pre-17 `hud_spawn_process()`; delete `Cofi/ESP/Fl0rkHUD/` | big lag gone |
+| fix97 | eradicate child: spawn no-op, no `-hud` entry, no stale child log | child gone |
+| fix98 | lightweight `ESPDrawView` drawRect renderer (replaces layers) | smooth-ish |
+| fix99 | restore ORIGINAL ESP design inside drawRect (corner boxes, 75px hp bar, name bg, triangle, traceline via `unity_math_info_layout`) | design back |
+| fix100 | cut drawRect allocation churn (hoist style/attr dicts out of loop) | less CPU/mem |
+
+Lesson we paid for: **we broke a working silent (fix68) chasing lag that was
+actually the ESP renderer, not silent.** `fix68` = `c557af6` = "the perfect one"
+(see `git log`). Do not regress it again.
+
+---
+
+## 2. Silent aim — current known-good (do not touch unless proven)
+
+File: `Cofi/Core/SilentAimDonor.mm` (= `c557af6` / fix68, 631 lines).
+
+- Writes `HitInfoRayDirection` (**0x40**) from `HitInfoStartPosition` (**0x4C**)
+  on the aim-info object at `Player + 0xE50` (alt `0xE58`), with a **64-round
+  burst** inside the fire window (`FireWindowEstimate` + `g_firingUntilMs`).
+- Dump truth (Player TypeDef 31767, iOS): `Player+0xE50` and `+0xE58` are two
+  `CGKJLKPMGDJ` "LastAimingInfoFromWeapon" pooled objects; inside: `0x28` pos,
+  `0x34` unit dir, `0x40` dir (used), `0x4C` start (used). `Player+0xE60 =
+  LastAimingInfoFromWeaponAdjusted`.
+- The 64-round burst is REQUIRED — the game samples the ray at an unpredictable
+  fire tick. Cutting the burst (we tried 8, then 1) is why silent regressed.
+
+---
+
+## 3. THE BLOCKER — SpringBoard SIGBUS at 0x401 (RemoteCall)
+
+Crash artefacts: `SpringBoard-2026-12-11-195538.ips` (bug_type 309) +
+`JetsamEvent-2026-12-11-195531.ips` (bug_type 298).
+
+SpringBoard exception:
+```
+exception = EXC_BAD_ACCESS, signal SIGBUS
+codes = 0x...101, 0x...401   subtype = UNKNOWN_0x101 at 0x401
+faultingThread 8:  frame0 = ? +0x401   frame1 = libsystem_pthread thread_start
+```
+
+**`0x401` is the RemoteCall return sentinel, not a random bad pointer.** From the
+public DarkSword RemoteCall analysis (shindan.io, see §6): the trojan thread's
+LR is set to `0x401`; the payload runs; when the payload `ret`s to `LR=0x401` an
+exception is generated and the controller catches it, reads the return value, and
+restores the previous thread state. Quote: *"the new exception is caught (which
+means the thread reached LR (0x401))"*.
+
+So the crash means: **the SB trojan thread returned to `0x401` but the exception
+was NOT caught in time / not delivered, so the thread actually executed at
+`0x401` → SIGBUS → SpringBoard dies → respring.** This is a RemoteCall
+exception-delivery race / PAC issue on **20G75**, not a wrong struct offset.
+
+Where the RemoteCall into SpringBoard happens for the overlay:
+- `Cofi/ESP/ESPDrawOverlay.m` — `esp_draw_overlay_host_inprocess()` /
+  `esp_draw_overlay_initialize_in_session()` register the window via
+  `SBSAccessibilityWindowHostingController` using
+  `do_remote_call_stable(200, "objc_msgSend", ...)` into SpringBoard.
+- `Cofi/TaskRop/RemoteCall.m` (2644 lines) — the RemoteCall / TaskRop engine
+  (exception ports, dummy thread, trojan mem, PAC-signed thread state).
+
+Supporting evidence it's RemoteCall (not memory/jetsam):
+- JetsamEvent: memory was tight (FreeFire ~950MB `largestProcess`, free ~56MB,
+  CPU up to 123%) but the *respring* is a SIGBUS in SpringBoard, not a jetsam
+  kill of SpringBoard.
+- The faulting frame is a pthread started via `thread_start` whose entry is the
+  `0x401` sentinel — exactly the RemoteCall trojan-thread signature.
+
+### What to check / fix in RemoteCall (next agent)
+1. **Exception-port setup & timing on 20G75**: ensure the SB trojan thread's
+   exception port is installed and the controller is blocked in `mach_msg`
+   BEFORE the thread resumes to `0x401`. A missed/racing catch ⇒ SIGBUS.
+   Look at `g_RC_firstExceptionTimeoutMS`, `stableExceptionTimeoutFloorMS`,
+   `firstExceptionPort`/`secondExceptionPort`, dummy-thread transplant in
+   `RemoteCall.m`.
+2. **PAC on the LR=0x401 sentinel**: DarkSword signs PC and LR per-thread
+   (`#signState`, `ptrauth_blend_discriminator`, string discriminators "pc"/"lr",
+   `__DARWIN_ARM_THREAD_STATE64_FLAGS_KERNEL_SIGNED_PC`). On arm64e the
+   `0x401` LR must be signed/handled exactly like upstream, or the kernel
+   faults before the exception fires. See `AntonioCiolino/DarkSword-Analysis`
+   and `OwenALL/DarkSwordIOS` (§6).
+3. **`arm_saved_state64` base**: profile uses `off_arm_saved_state64_pc = 0x100`,
+   `lr = 0xf0`. Verify against the real 20G75 kernelcache (tools/kcverify) — but
+   note the 20G75 `thread.machine` offsets already match the verified checklist
+   (`upcb 0xb0 / contextdata 0xa8 / jop_pid 0x160 / rop_pid 0x158`,
+   `t_tro 0x370 / kstackptr 0xf0 / ctid 0x418`), so the bug is more likely
+   exception-delivery/PAC than these numbers.
+
+---
+
+## 4. Render — current architecture (fix98-100)
+
+`Cofi/ESP/ESPDrawOverlay.m` now contains `ESPDrawView : UIView` with a single
+`drawRect:` that renders the whole `ESPDrawPacket` in one CoreGraphics pass
+(donor approach: `ffesp.mm` / `Overlay.m` use `drawRect:` + CADisplayLink).
+Driven by `setNeedsDisplay` on each `esp_draw_overlay_update_packet`.
+
+- Draws: corner-bracket boxes (`esp_corner_box_path`), traceline
+  (`unity_math_line_end_offset`), info triangle, 75px horizontal health bar
+  (green/orange/red), name with dark bg (`layout.nameBackground`), distance —
+  all positioned via `unity_math_info_layout`, plus FOV circle, aim line, counter.
+- Old per-player `CAShapeLayer`×4 + `UILabel`×2 and their `apply_*` functions are
+  still in the file but **no longer drive rendering** (dead code — safe to
+  delete later). `gDrawView` is the live path.
+- `esd.mm` builds the packet (`showFov = aim.showFov`, no longer gated by
+  `aim.active`). `isFovVisible` keys off `gSilentAim`.
+- Smoothness is now bound by the ESP tick rate (`renew.espRateTick`). If more
+  smoothness is needed, add a `CADisplayLink`@60 that calls `setNeedsDisplay`
+  (like the donors) instead of only per-packet.
+
+---
+
+## 5. Why the child was removed, and the real trade-off
+
+- The Fl0rk child HUD (`TrollSpeed`-derived) was heavy → lag. We deleted it
+  (`fix96/97`). Big lag gone.
+- BUT: **TrollSpeed/Fl0rk is the PROVEN external-overlay architecture.** Per
+  `Lessica/TrollSpeed` README: *"Spawn with root privileges is required.
+  Otherwise, the HUD process will be killed by SpringBoard when unlocking
+  device. A HUD app with entitlements from `assistivetouchd` to display and
+  persist global windows."* Fl0rk's `External_ESP_Free_Fire` is built on it.
+- Without the child, on iOS <17 the overlay over FreeFire requires either
+  (a) RemoteCall SB hosting (currently crashing at 0x401), or (b) a child HUD
+  process. There is **no known stable "no-child, in-process, over-game" overlay
+  on iOS 16** in the public sources we found — the norm is the child (TrollSpeed).
+- So the pragmatic path if RemoteCall can't be stabilized quickly: **revive a
+  LIGHTWEIGHT child** (TrollSpeed/Fl0rk skeleton + assistivetouchd entitlements)
+  but render with the new `ESPDrawView` drawRect (light) instead of the heavy
+  Fl0rk renderer. That gives over-game overlay + no lag + no SB RemoteCall crash.
+
+---
+
+## 6. Donors / references found this session (add to docs/RESOURCES.md)
+
+- `Lessica/TrollSpeed` — https://github.com/Lessica/TrollSpeed — child HUD
+  process, root spawn, `assistivetouchd` entitlements, persist global windows.
+  THE reference for the stable external-overlay architecture.
+- `Fl0rk/External_ESP_Free_Fire` —
+  https://github.com/Fl0rk/External_ESP_Free_Fire — external ESP on TrollSpeed
+  HUD (the stack we ported then removed). Known issues: HUD stays in background,
+  CPU/GPU overhead.
+- `shindan.io` — https://shindan.io/blog/darksword-remotecall-analysis-of-the-thread-manipulation-primitive
+  — **DarkSword RemoteCall analysis; documents the `0x401` LR sentinel** and the
+  exception-port trojan-thread mechanism. PRIMARY reference for the crash.
+- `AntonioCiolino/DarkSword-Analysis` (mirror `EasyAntiCheatSoftware/DarkSword-Analysis`)
+  — https://github.com/AntonioCiolino/DarkSword-Analysis — PAC-signed thread
+  state (`#signState`, blend discriminators, KERNEL_SIGNED_PC flag), EXC_GUARD
+  hijacking, cross-process RemoteCall into SpringBoard.
+- `OwenALL/DarkSwordIOS` — https://github.com/OwenALL/DarkSwordIOS — JOP thread
+  spawn, EXC_GUARD thread hijacking, cross-process RemoteCall stage diagram.
+- `0ff-set/Freefire-iOS-ESP-Source`, `34306/ESP_FreeFire` — jailbreak-tweak FF ESP
+  (in-game injection, Core Graphics drawRect ESP) — useful only for the drawRect
+  rendering approach, not the external transport.
+- `kvyy01391-sudo/new-darksword-` (`esp-payload/ffesp.mm` = `drawRect:` +
+  CADisplayLink) and `Tranduc1124/Minhduchehe` (`esp/Overlay.m` = `drawRect:` +
+  CADisplayLink@60) — the render approach we adopted in fix98.
+
+---
+
+## 7. File map for the next agent
+
+- `Cofi/kexploit/offsets.m` — per-band offset tables. **20G75 T8101 block ~line
+  570**: `t_tro 0x370, upcb 0xb0, contextdata 0xa8, ctid 0x418, kstackptr 0xf0,
+  mutex 0x3a0, ast 0x340, guard 0x318, task_threads_next 0x360, jop_pid 0x160,
+  rop_pid 0x158, task_extmod 0x438`. `off_arm_saved_state64_pc 0x100`, `lr 0xf0`.
+  HARD RULE: one `;`-terminated assignment per line (a `//` can swallow it).
+- `Cofi/TaskRop/RemoteCall.m` — RemoteCall/TaskRop engine (exception ports,
+  dummy thread, trojan mem, PAC-signed state). **This is where the 0x401 crash
+  lives.**
+- `Cofi/ESP/ESPDrawOverlay.m` — `ESPDrawView` drawRect renderer + overlay host
+  (`esp_draw_overlay_host_inprocess`, `do_remote_call_stable` into SpringBoard).
+- `Cofi/Core/SilentAimDonor.mm` — silent engine (fix68, do not regress).
+- `Cofi/Core/AimAssistEngine.mm` — target selection + FOV (aimbot removed).
+- `Cofi/ESP/ESPMenuOverlay.m`, `ESPMenuLocal.m`, `SettingsViewController.m` —
+  menus/settings (Aimbot + Aim Speed removed).
+- `Cofi/drawing_view/esp.mm` — builds `ESPDrawPacket`, publishes FOV/aim.
+- `Cofi/Core/GameOffsets.h`, `Cofi/ESP/ESPDrawData.h` — offsets + packet struct.
+- `tools/kcverify/` — kernelcache verification pipeline (heavy downloads run on
+  the user's machine, not the sandbox). `offsets_checklist.md` has the verified
+  20G75 thread.machine values.
+
+---
+
+## 8. Build / CI
+
+- CI: `.github/workflows/build.yml` → macOS runner, builds `libxpf.dylib`,
+  builds `BlackSword` scheme, packages IPA. GitHub hosted runners frequently
+  fail with *"job was not acquired"* (capacity) — just re-dispatch.
+- Good IPA ~2.3 MB. Latest: `releases/BlackSword-2026-12-11-fix100-allocCut.ipa`
+  (HEAD `6aab370`).
+- Branch: `fix/panic-20261209-resetcounter`. Do not push to main / open PR
+  unless the user asks.
+
+---
+
+## 9. Recommended next actions (in priority order)
+
+1. **Stabilize RemoteCall on 20G75** (user's chosen path, no child):
+   - Ensure the SB trojan-thread exception port is installed and the controller
+     is parked in `mach_msg` before resume; the thread must never actually run at
+     `0x401`. Add logging around the catch to confirm the exception fires.
+   - Verify PAC signing of the `0x401` LR sentinel per `#signState`
+     (DarkSword-Analysis). On arm64e an unsigned/short-signed LR can fault before
+     the exception is delivered.
+   - Cross-check with `tools/kcverify` against the real 20G75 kernelcache.
+2. **If RemoteCall can't be stabilized fast**: revive a lightweight child HUD
+   (TrollSpeed/Fl0rk + `assistivetouchd` entitlements) that renders with the new
+   `ESPDrawView` drawRect (light). Stable over-game overlay, no SB crash, no lag.
+3. Clean up dead code in `ESPDrawOverlay.m` (old `apply_*`/slot functions) once
+   the render path is settled.
+4. Keep silent at fix68. Do not touch the burst.
+
+— end of handoff —
