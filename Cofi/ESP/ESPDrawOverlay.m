@@ -30,6 +30,9 @@
 }
 @end
 
+static UIBezierPath *esp_corner_box_path(CGRect box);
+static CGRect esp_info_rect(UnityScreenRect rect);
+
 #pragma mark - Lightweight drawRect ESP view (donor: ffesp.mm / Overlay.m)
 
 // One UIView, one CoreGraphics pass — replaces the per-player CAShapeLayer x4 +
@@ -56,29 +59,28 @@
 - (void)drawRect:(CGRect)rect {
     if (!_hasPacket || _packet.magic != ESP_DRAW_MAGIC) return;
     const ESPDrawPacket *p = &_packet;
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
 
     if (p->showFov && isfinite(p->fovRadius) && p->fovRadius > 0.0f) {
-        CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:1.0].CGColor);
-        CGContextSetLineWidth(ctx, 1.0);
-        CGFloat r = p->fovRadius;
-        CGContextStrokeEllipseInRect(ctx, CGRectMake(W*0.5-r, H*0.5-r, r*2, r*2));
+        [[UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:1.0] setStroke];
+        UIBezierPath *c = [UIBezierPath bezierPathWithArcCenter:CGPointMake(W*0.5, H*0.5)
+                                                         radius:p->fovRadius
+                                                     startAngle:0 endAngle:M_PI*2 clockwise:YES];
+        c.lineWidth = 1.0; [c stroke];
     }
     if (p->aimHasTarget && isfinite(p->aimTargetPoint.x) && isfinite(p->aimTargetPoint.y)) {
-        CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:0.9].CGColor);
-        CGContextSetLineWidth(ctx, 0.8);
-        CGContextMoveToPoint(ctx, W*0.5, H*0.5);
-        CGContextAddLineToPoint(ctx, p->aimTargetPoint.x, p->aimTargetPoint.y);
-        CGContextStrokePath(ctx);
+        [[UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:0.9] setStroke];
+        UIBezierPath *l = [UIBezierPath bezierPath];
+        [l moveToPoint:CGPointMake(W*0.5, H*0.5)];
+        [l addLineToPoint:p->aimTargetPoint];
+        l.lineWidth = 0.8; [l stroke];
     }
 
     static const uint8_t edges[][2] = {
         {0,1},{1,2},{2,3},{3,4},{1,5},{5,6},{6,7},{7,8},{1,9},{9,10},
         {10,11},{11,12},{4,13},{13,14},{14,15},{15,16},{4,17},{17,18},{18,19},{19,20},
     };
-    NSDictionary *txt = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
-                           NSForegroundColorAttributeName: [UIColor whiteColor] };
+    CGPoint lineOrigin = CGPointMake(W*0.5f, 35.0f);
 
     for (uint32_t i = 0; i < p->count && i < ESP_MAX_DRAW_PLAYERS; i++) {
         const ESPPlayerDrawEntry *e = &p->players[i];
@@ -86,54 +88,83 @@
         CGRect box = e->box;
         if (box.size.width < 1.0 || box.size.height < 1.0) continue;
 
-        if (p->showBoxes) {
-            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
-            CGContextSetLineWidth(ctx, 0.5);
-            CGContextStrokeRect(ctx, box);
-        }
+        UnityPlayerInfoLayout layout;
+        if (!unity_math_info_layout(box.origin.x, box.origin.y, box.size.width,
+                                    box.size.height, e->currentHP, e->maximumHP, &layout))
+            continue;
+        uint32_t info = unity_math_info_visibility(p->showHealth != 0, p->showNames != 0);
+
         if (p->showLines) {
-            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
-            CGContextSetLineWidth(ctx, 0.5);
-            CGContextMoveToPoint(ctx, W*0.5, 35.0);
-            CGContextAddLineToPoint(ctx, CGRectGetMidX(box), CGRectGetMinY(box));
-            CGContextStrokePath(ctx);
+            [[UIColor whiteColor] setStroke];
+            UIBezierPath *ln = [UIBezierPath bezierPath];
+            [ln moveToPoint:lineOrigin];
+            [ln addLineToPoint:CGPointMake(CGRectGetMidX(box),
+                CGRectGetMinY(box) - unity_math_line_end_offset(p->showHealth != 0, p->showNames != 0))];
+            ln.lineWidth = 0.5; [ln stroke];
+        }
+        if (p->showBoxes) {
+            [[UIColor whiteColor] setStroke];
+            UIBezierPath *bp = esp_corner_box_path(box);
+            bp.lineWidth = 0.5; [bp stroke];
         }
         if (e->hasBones) {
-            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
-            CGContextSetLineWidth(ctx, 0.7);
+            [[UIColor whiteColor] setStroke];
+            UIBezierPath *bpath = [UIBezierPath bezierPath];
             for (size_t k = 0; k < sizeof(edges)/sizeof(edges[0]); k++) {
                 uint8_t a = edges[k][0], b = edges[k][1];
                 if (!e->umaBoneValid[a] || !e->umaBoneValid[b]) continue;
                 CGPoint pa = e->umaBones[a], pb = e->umaBones[b];
                 if (!isfinite(pa.x)||!isfinite(pa.y)||!isfinite(pb.x)||!isfinite(pb.y)) continue;
-                CGContextMoveToPoint(ctx, pa.x, pa.y);
-                CGContextAddLineToPoint(ctx, pb.x, pb.y);
+                [bpath moveToPoint:pa];
+                [bpath addLineToPoint:pb];
             }
-            CGContextStrokePath(ctx);
+            bpath.lineWidth = 0.7; [bpath stroke];
         }
-        if (p->showHealth && e->maximumHP > 0) {
-            float hr = (float)e->currentHP / (float)e->maximumHP;
-            if (hr < 0) hr = 0; if (hr > 1) hr = 1;
-            CGFloat bw = 3.0, bh = box.size.height, bx = box.origin.x - 5.0, by = box.origin.y;
-            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0 blue:0 alpha:0.8].CGColor);
-            CGContextFillRect(ctx, CGRectMake(bx, by, bw, bh));
-            UIColor *hc = hr > 0.5 ? [UIColor colorWithRed:0 green:0.9 blue:0.2 alpha:1]
-                         : hr > 0.25 ? [UIColor colorWithRed:1 green:0.7 blue:0 alpha:1]
+        if ((info & 0x1000000) != 0) {
+            [[UIColor whiteColor] setFill];
+            UIBezierPath *t = [UIBezierPath bezierPath];
+            [t moveToPoint:CGPointMake(layout.triangle[0].x, layout.triangle[0].y)];
+            [t addLineToPoint:CGPointMake(layout.triangle[1].x, layout.triangle[1].y)];
+            [t addLineToPoint:CGPointMake(layout.triangle[2].x, layout.triangle[2].y)];
+            [t closePath];
+            [t fill];
+        }
+        if ((info & 0x100) != 0) {
+            CGFloat hpRatio = layout.healthFill.width / 75.0;
+            CGRect bg = esp_info_rect(layout.healthFill);
+            bg.size.width = 75.0;
+            [[UIColor colorWithRed:0.4 green:0.0 blue:0.0 alpha:0.8] setFill];
+            UIRectFill(bg);
+            UIColor *hc = hpRatio > 0.5 ? [UIColor colorWithRed:0 green:0.9 blue:0.2 alpha:1]
+                         : hpRatio > 0.25 ? [UIColor colorWithRed:1 green:0.7 blue:0 alpha:1]
                          : [UIColor colorWithRed:1 green:0.15 blue:0.15 alpha:1];
-            CGContextSetFillColorWithColor(ctx, hc.CGColor);
-            CGContextFillRect(ctx, CGRectMake(bx, by + bh*(1-hr), bw, bh*hr));
+            [hc setFill];
+            UIRectFill(esp_info_rect(layout.healthFill));
         }
-        CGFloat ty = box.origin.y - 14.0;
-        if (p->showNames) {
+        if ((info & 1) != 0) {
+            [[UIColor colorWithWhite:0.0 alpha:0.5] setFill];
+            UIRectFill(esp_info_rect(layout.nameBackground));
             size_t n = 0; while (n < sizeof(e->name) && e->name[n]) n++;
             if (n > 0) {
                 NSString *nm = [[NSString alloc] initWithBytes:e->name length:n encoding:NSUTF8StringEncoding];
-                if (nm) [nm drawAtPoint:CGPointMake(box.origin.x, ty) withAttributes:txt];
+                if (nm) {
+                    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+                    ps.alignment = NSTextAlignmentCenter;
+                    NSDictionary *at = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
+                                          NSForegroundColorAttributeName: [UIColor whiteColor],
+                                          NSParagraphStyleAttributeName: ps };
+                    [nm drawInRect:esp_info_rect(layout.name) withAttributes:at];
+                }
             }
         }
         if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {
             NSString *d = [NSString stringWithFormat:@"[%dM]", (int)e->distanceMeters];
-            [d drawAtPoint:CGPointMake(box.origin.x, ty + 11.0) withAttributes:txt];
+            NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+            ps.alignment = NSTextAlignmentCenter;
+            NSDictionary *at = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
+                                  NSForegroundColorAttributeName: [UIColor whiteColor],
+                                  NSParagraphStyleAttributeName: ps };
+            [d drawInRect:esp_info_rect(layout.distance) withAttributes:at];
         }
     }
     if (p->showPlayerCount) {
