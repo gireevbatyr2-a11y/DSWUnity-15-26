@@ -1891,3 +1891,17 @@ fix75 crash was because _installEventRunLoopSources: ran before the fetcher exis
 **Status:** OPEN — next run's `stage=3X` value names the blocking call. If it hangs at 36 (`__completeAndRunAsPlugin`), the -hud plugin boot path is the problem (Info.plist/plugin registration), not the delegate.
 
 **Lesson:** The child stage counter is the ONLY channel that survives when the child log cannot open the parent path. Keep granular markers through every init hop.
+
+## BUG-064 (2026-12-11, fix83) — enable the 17+ SpringBoard remote-call channel on <17
+
+**Context:** chain-20261211-094557.log (fix82) shows the Fl0rk `-hud` child reaches `stage=36` and HANGS inside `__completeAndRunAsPlugin` (never returns). So the separate-process plugin boot is the wall, not the delegate.
+
+**User directive:** use the SAME path iOS 17+ uses (the `init_remote_call("SpringBoard")` TaskRop dummy-thread hijack that hosts the overlay over the game) on <17 too, with the 16.x thread offsets (fix16 profile).
+
+**Fix (fix83):** `executeActivationChain` no longer SKIPS Step 3 on pre-17. It now calls `ensureSpringBoardChannel` (non-fatal). `ensureMemoryProvider` uses the SB-hosted overlay when the channel is open on <17 (identical to 17+), and only falls back to `hud_spawn_process()` when the channel is unavailable. So on 16.6 the overlay should be SB-hosted exactly like 17+ if the hijack succeeds with the fix16 thread offsets.
+
+**Build:** 48731259032 SUCCESS. IPA `BlackSword-2026-12-11-fix83-sbchannel-pre17-macos-arm64e.ipa` (arm64 A3863B3B-8FE7-30A9-B180-7139281756A0 / arm64e 942D4DB3-036F-39E4-9BDC-B54EB6CB8983).
+
+**Status:** OPEN — device run pending. Watch for `[ESP] Step 3 (pre-17): SpringBoard channel open|unavailable` and `[ESP] overlay via SpringBoard channel (pre-17)`. If the hijack crashes (old chain-20261210-115330 pthread_create failure), the chain log's last line names the spot; the fix16 profile + BUG-068 PAC calibration are supposed to make it safe now.
+
+**Lesson:** The 17+ overlay path is the SB remote-call channel, not a separate process. The separate HUD-process path (fix80) hits a `__completeAndRunAsPlugin` wall on 16.x. Prefer the proven SB channel with per-build thread offsets.
