@@ -1905,3 +1905,28 @@ fix75 crash was because _installEventRunLoopSources: ran before the fetcher exis
 **Status:** OPEN — device run pending. Watch for `[ESP] Step 3 (pre-17): SpringBoard channel open|unavailable` and `[ESP] overlay via SpringBoard channel (pre-17)`. If the hijack crashes (old chain-20261210-115330 pthread_create failure), the chain log's last line names the spot; the fix16 profile + BUG-068 PAC calibration are supposed to make it safe now.
 
 **Lesson:** The 17+ overlay path is the SB remote-call channel, not a separate process. The separate HUD-process path (fix80) hits a `__completeAndRunAsPlugin` wall on 16.x. Prefer the proven SB channel with per-build thread offsets.
+
+## BUG-065 (2026-12-11, fix84) — silent-aim stutter: 64-round hot loop + 32-burst sync
+
+**Manifest:** chain-20261211-095327.log (fix83, SB channel open on 16.6): overlay works, but `[SILENT]` shows `writes` 4 -> 42532 over ~80 s (~530/s) and `fails` 0 -> 5528 — the user reports silent-aim stutter ("проседания").
+
+**Root cause:** `SilentAimDonor.mm` Worker fire window is `for (i<64)` with NO sleep inside and no sleep after → a hot 64-write loop per iteration (~87% of a core, the exact fix25 failure). The synchronous burst is `firingNow ? 32 : 4` (32 writes/tick while firing). The growing `fails` are the kernel-rw writes that lose the race under the hot loop.
+
+**Fix (fix84):** include `CpuGuard.h`; Worker fire window = 6 rounds + 8 ms sleep (2 rounds + 20 ms under `FeatureCpuThrottled()`); idle path sleep 1 ms (6 ms throttled); sync burst = `firingNow ? 3 : 1` (1 under throttle). This restores the fix25 budget (≤6/8 ms, sync 3/0/1).
+
+**Build:** 48733684144 SUCCESS. IPA `BlackSword-2026-12-11-fix84-silent-cpu-budget-macos-arm64e.ipa` (arm64 BCEDACB2-6765-3E49-A9EA-F42816015A99 / arm64e 8B1A9663-6A5F-35EF-BF28-517F192C310C).
+
+**Status:** FIXED-UNVERIFIED — device run pending. Expect writes/s to drop ~10x and fails to fall; confirm no cpu_resource SIGKILL.
+
+**Lesson:** The fix25 CPU budget must live in the LIVE writer (SilentAimDonor Worker), not only in dead FeatureController code. Any zero-sleep write loop is a watchdog kill waiting to happen.
+
+## BUG-066 (2026-12-11) — SB-channel version coverage & respring risk (open analysis)
+
+The fix83 SpringBoard remote-call channel opened on 16.6/20G75 (pid=33). It uses the thread offsets in `Cofi/kexploit/offsets.m`:
+- 15.x band: ctid 0x408/0x418, ast 0x37c/0x38c (donor-sourced, NOT per-build KC-verified).
+- 16.x band: ctid 0x420/0x470/0x438 + the **20G75 T8101 profile** (ctid 0x418, ast 0x340, mutex 0x3a0, task_threads_next 0x360) — this profile is KC-verified and is what made 16.6 work.
+- 17.x+ band: Cofi tables (device-proven).
+
+**Coverage answer:** proven on 16.6/20G75 (A13/A14). For 15.x and other 16.x/16.7.x builds the thread offsets are band defaults (not KC-verified per build), so the SB hijack *may* work but is unverified and carries a respring risk if a thread offset is wrong (the hijacked SpringBoard thread faults → respring). Fix17 (rc16 verify) + BUG-068 (PAC calibration) abort safely rather than crash, which limits the blast radius.
+
+**To make it universal:** run `tools/kcverify/kcverify.sh` per (device, build) and confirm the thread/task offsets, then add per-build `sysctl`-gated profiles (fix16 pattern) in `offsets.m`. Do NOT widen a profile by OS version alone.
