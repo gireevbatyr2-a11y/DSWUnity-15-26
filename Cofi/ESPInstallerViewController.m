@@ -372,10 +372,13 @@ static void DSAttachPulse(UIView *view) {
     // direct kernel-r/w attach working.
     [self updateStep:ESPStepSpringBoardChannel];
     if (gBlackSwordIOSBelow17) {
-        // Pre-17: the overlay is hosted by the separate root HUD process, so the
-        // rc16 SpringBoard hijack is not needed — and its pthread_create failure
-        // crashes the app (chain-20261210-115330). Skip it entirely.
-        log_user("[ESP] Step 3 skipped on pre-17 (overlay via HUD process)\n");
+        // Pre-17: TRY the same SpringBoard remote-call channel the 17+ path uses
+        // (user directive 2026-12-11). The 16.x thread offsets come from the
+        // fix16 profile, so the dummy-thread hijack can run here too. Keep it
+        // NON-FATAL: if the hijack fails (BUG-068 PAC calibration aborts safely),
+        // fall back to the separate HUD process below.
+        BOOL ok = [self ensureSpringBoardChannel];
+        log_user("[ESP] Step 3 (pre-17): SpringBoard channel %s\n", ok ? "open" : "unavailable — will fall back to HUD process");
     } else if (![self ensureSpringBoardChannel]) {
         return NO;
     }
@@ -542,6 +545,9 @@ static void DSAttachPulse(UIView *view) {
     // architecture) that renders the shared packet over Free Fire.
     if (@available(iOS 17.0, *)) {
         // 17+ keeps the SpringBoard-hosted overlay path.
+    } else if (remote_call_has_local_state() && remote_call_current_success()) {
+        // Pre-17 with a working SpringBoard channel: same SB-hosted overlay as 17+.
+        log_user("[ESP] overlay via SpringBoard channel (pre-17)\n");
     } else {
         hud_spawn_process();
     }
