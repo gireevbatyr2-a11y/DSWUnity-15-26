@@ -610,5 +610,18 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed));
+        // Diagnostic: dump the 4 aim-info vectors so the next log reveals which
+        // one the game mutates on fire (true ray field). Fires on the same 2s
+        // cadence as the line above.
+        {
+            uint64_t ip = g_aimPtr.load(std::memory_order_relaxed);
+            Vector3 v28 = ReadAddr<Vector3>(ip + 0x28);
+            Vector3 v34 = ReadAddr<Vector3>(ip + 0x34);
+            Vector3 v40 = ReadAddr<Vector3>(ip + 0x40);
+            Vector3 v4c = ReadAddr<Vector3>(ip + 0x4C);
+            log_user("[SILENT] V 28=(%.1f,%.1f,%.1f) 34=(%.1f,%.1f,%.1f) 40=(%.1f,%.1f,%.1f) 4C=(%.1f,%.1f,%.1f)\n",
+                     v28.x, v28.y, v28.z, v34.x, v34.y, v34.z,
+                     v40.x, v40.y, v40.z, v4c.x, v4c.y, v4c.z);
+        }
     }
 }
