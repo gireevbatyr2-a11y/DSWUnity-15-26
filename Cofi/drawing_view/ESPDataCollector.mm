@@ -816,37 +816,6 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 pData.umaBoneValid = [NSData dataWithBytes:mask
                                                     length:sizeof(mask)];
             }
-
-            // Full runtime skeleton (every BoneData, parent from
-            // parentBoneNameHash). Only when Matrix Skeleton is on.
-            if (self.collectFullSkeleton) {
-            const float maxBoneReachFull = kMaxBodyRootExtentMeters * 2.0f;
-            std::array<Vector3, UMAExternal::kFullBoneMax> fullWorld{};
-            std::array<bool, UMAExternal::kFullBoneMax> fullValid{};
-            std::array<int16_t, UMAExternal::kFullBoneMax> fullParent{};
-            int fullCount = 0;
-            if (UMAExternal::ReadFullSkeleton(pawn, &fullWorld, &fullValid,
-                                              &fullParent, &fullCount,
-                                              _frameIndex, kBoneRefreshFrames)) {
-                uint8_t fullMask[UMAExternal::kFullBoneMax] = {};
-                for (int i = 0; i < fullCount; i++) {
-                    if (!fullValid[i]) continue;
-                    Vector3 rel = fullWorld[i] - root;
-                    if (Vector3::Magnitude(rel) > maxBoneReachFull) {
-                        fullValid[i] = false;
-                        continue;
-                    }
-                    fullMask[i] = 1;
-                }
-                pData.fullBoneData = [NSData dataWithBytes:fullWorld.data()
-                                                    length:sizeof(fullWorld)];
-                pData.fullBoneValid = [NSData dataWithBytes:fullMask
-                                                     length:sizeof(fullMask)];
-                pData.fullBoneParent = [NSData dataWithBytes:fullParent.data()
-                                                      length:sizeof(fullParent)];
-                pData.fullBoneCount = fullCount;
-            }
-            }
         }
 
         // Camera projection sample

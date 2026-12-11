@@ -265,11 +265,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
 
     if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
 
-    NSUserDefaults *matrixDefaults = [NSUserDefaults standardUserDefaults];
-    BOOL matrixSkeleton = [matrixDefaults boolForKey:@"renew.matrixSkeleton"];
-    packet->showMatrixSkeleton = matrixSkeleton ? 1 : 0;
-    _collector.collectFullSkeleton = matrixSkeleton;
-    _collector.collectUMA = [matrixDefaults boolForKey:@"renew.showBones"] || matrixSkeleton;
+    _collector.collectUMA = [[NSUserDefaults standardUserDefaults] boolForKey:@"renew.showBones"];
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;
@@ -530,36 +526,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 entry->umaBoneValid[b] = 1;
                 entry->hasBones = 1;
             }
-        }
-
-        entry->fullBoneCount = 0;
-        for (int b = 0; b < 64; b++) {
-            entry->fullBoneValid[b] = 0;
-            entry->fullBoneParent[b] = -1;
-            entry->fullBones[b] = CGPointMake(NAN, NAN);
-        }
-        if (p.fullBoneData.length == sizeof(Vector3) * 64 &&
-            p.fullBoneValid.length == 64 &&
-            p.fullBoneParent.length == sizeof(int16_t) * 64) {
-            Vector3 fworld[64];
-            uint8_t fmask[64];
-            int16_t fpar[64];
-            memcpy(fworld, p.fullBoneData.bytes, sizeof(fworld));
-            memcpy(fmask, p.fullBoneValid.bytes, sizeof(fmask));
-            memcpy(fpar, p.fullBoneParent.bytes, sizeof(fpar));
-            int n = p.fullBoneCount;
-            if (n < 0) n = 0;
-            if (n > 64) n = 64;
-            for (int b = 0; b < n; b++) {
-                if (!fmask[b]) continue;
-                Vector3 s = WorldToScreen(fworld[b], matrix, matrixLayout,
-                                          screenWidth, screenHeight);
-                if (!isfinite(s.x) || !isfinite(s.y) || !(s.z > 0.001f)) continue;
-                entry->fullBones[b] = CGPointMake(s.x, s.y);
-                entry->fullBoneValid[b] = 1;
-                entry->fullBoneParent[b] = fpar[b];
-            }
-            entry->fullBoneCount = (uint8_t)n;
         }
 
         int curHp = p.currentHP;

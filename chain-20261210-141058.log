@@ -1,0 +1,395 @@
+# BlackSword chain session 2026-12-10 14:10:58
+[14:10:58.902] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:10:58.902] [ESP] Step 1: Running kernel exploit...
+[14:10:58.903] [offsets] applied 20G75 T8101 KC-verified profile
+[14:10:58.903] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[14:10:58.903] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[14:10:58.903] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[14:10:58.903] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[14:10:58.903] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[14:10:58.903] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[14:10:58.903] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[14:10:58.903] [KRW] No cached state — running fresh exploit chain.
+[14:10:58.903] [+] Running on non-A18/M4 device
+[14:10:58.903] [KRW] Racing TCP socket zone allocator...
+[14:10:58.905] [+] readFd: 5
+[14:10:58.905] [+] writeFd: 6
+[14:10:58.905] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[14:10:58.905] [i] process_marker[0]=BlackSword
+[14:10:58.905] [i] totalSearchMappingPagesNum: 0x10000
+[14:10:58.905] [i] searchMappingSize: 0x8000000
+[14:10:58.905] [i] totalSearchMappingSize: 0x40000000
+[14:10:58.905] [i] searchMappingNum: 0x8
+[14:10:58.906] [+] physicalMappingAddress: 0x115e98000
+[14:10:58.906] [+] pcObject: 20487
+[14:10:58.906] [+] pcAddress: 0x7f97d0000
+[14:10:58.918] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:10:58.941] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:10:59.625] [i] socketPortsCount: 22528
+[14:10:59.625] [i] startPcbId: 1893220
+[14:10:59.625] [i] endPcbId: 1938274
+[14:10:59.625] [i] looking in search mapping: 0
+[14:11:01.016] [+] matched PCB via process marker: BlackSword
+[14:11:01.016] [+] pcbStartOffset: 0
+[14:11:01.016] [+] targetInpGencnt: 0x1d08fc
+[14:11:01.016] [+] inpListNextPointer: 0xffffffe804a0c400
+[14:11:01.016] [+] icmp6Filter: 0xffffffeccc49dac0
+[14:11:01.016] [KRW] restore snapshot saved controlFilter=0xffffffeccc49dac0 rwFilter=0xffffffeccc49daa0
+[14:11:01.017] [+] Corrupting icmp6filter pointer...
+[14:11:01.023] [+] target corrupted: 0xffffffe804a0c550
+[14:11:01.023] [+] Found control_socket at idx: 4812
+[14:11:01.107] [+] pe_v1: post-acquire cleanup complete
+[14:11:01.107] [+] highestSuccessIdx: 490
+[14:11:01.107] [+] successReadCount: 171
+[14:11:01.120] [OK] Kernel memory r/w acquired.
+[14:11:01.120] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe805b0bd48 off=0x579)
+[14:11:01.120] [stealth] early p_comm rename at krw-ready (fix24a)
+[14:11:01.120] [+] controlSocketPcb: 0xffffffe804a0c000
+[14:11:01.120] [+] proto walk[0]: socket=0xffffffe804b4fc68 proto=0xfffffff01041fcc0
+[14:11:01.120] [+] searching for kernel Mach-O header from 0xfffffff00e08c000...
+[14:11:01.122] [+] candidate Mach-O at 0xfffffff00d04c000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[14:11:01.122] [+] candidate Mach-O at 0xfffffff00cf90000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[14:11:01.122] [+] candidate Mach-O at 0xfffffff00cf88000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[14:11:01.122] [+] found MH_FILESET header at 0xfffffff00cf88000
+[14:11:01.122] [+] kernel_base:  0xfffffff00cf88000
+[14:11:01.122] [+] kernel_slide: 0x5f84000
+[14:11:01.122] [OK] Kernel mapped at 0xfffffff00cf88000 (slide +0x5f84000).
+[14:11:01.122] early_kread64(0xfffffff00cf88000) -> 0x100000cfeedfacf
+[14:11:01.122] win??
+[14:11:02.127] [ESP] Kernel r/w established, slide=0x5f84000
+[14:11:02.187] [kc] direct copy succeeded (sandbox-free)
+[14:11:02.246] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[14:11:02.246] Kernel base: 0xfffffff007004000
+[14:11:02.246] Kernel entry: 0xfffffff007d7c540
+[14:11:02.276] [xpf] allproc offset from base: 0x34ff670
+[14:11:02.284] [xpf] t1sz_boot: 0x19
+[14:11:02.284] XPF finished in 0.037949 seconds
+[14:11:02.285] [ESP] Sandbox already escaped
+[14:11:02.285] [ESP] Step 3 skipped on pre-17 (overlay via HUD process)
+[14:11:02.285] [ESP] Step 4: Initializing DarkSword memory provider...
+[14:11:02.285] [provider] kernel name walk -> proc=0xffffffe7ffde1540
+[14:11:02.285] [provider] proc_task -> 0xffffffe7ffde1c70
+[14:11:02.285] [DarkSwordMemoryProvider] initialized: proc=0xffffffe7ffde1540 task=0xffffffe7ffde1c70 vmMap=0xffffffe7b2ef9780
+[14:11:02.285] [stealth] self proc=0xffffffe805b0bd48 pid=2847 name=nsftr p_flag=0x4004004 task=0xffffffe805b0c478
+[14:11:02.285] [stealth] target proc=0xffffffe7ffde1540 pid=2844 name=FreeFire p_flag=0x4004004 task=0xffffffe7ffde1c70
+[14:11:02.285] [stealth] p_comm nsftr -> nsftr (proc=0xffffffe805b0bd48 off=0x579)
+[14:11:02.285] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[14:11:02.285] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[14:11:02.285] [extmod] using band offset task+0x438 (self counters zero)
+[14:11:02.285] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:02.285] [extmod] FreeFire counters watched before first read
+[14:11:02.285] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[14:11:02.571] [ESP] Found moduleBase: 0x10f6fc000 (unity=0x10f6fc000, main=0x10085c000)
+[14:11:02.571] [ESPOverlay] SpringBoard channel unavailable — running local overlay only
+[14:11:02.581] [ESPOverlay] setup interface=1 device=0 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[14:11:02.582] [HUD] spawn root/persona/pgroup rc=0 pid=2851
+[14:11:02.582] [ESP] Memory provider initialized (overlay ready, game data ready)
+[14:11:02.583] [ESP] Activation complete
+[14:11:02.689] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R1/U1 V0xFFFFFDFB I1 M0]
+[14:11:02.689] [ESP] tick=1 packet=OK count=0 failures=0
+[14:11:02.689] [HUD] child stage=0
+[14:11:02.832] [ESP] tick=2 packet=OK count=0 failures=0
+[14:11:02.832] [HUD] child stage=4
+[14:11:02.980] [ESP] tick=3 packet=OK count=0 failures=0
+[14:11:02.980] [HUD] child stage=4
+[14:11:03.034] [SILENT] preference ON
+[14:11:03.044] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffe7ffde1c70
+[14:11:03.401] [ESP] tick=30 packet=OK count=0 failures=0
+[14:11:03.402] [HUD] child stage=4
+[14:11:03.902] [ESP] tick=60 packet=OK count=0 failures=0
+[14:11:03.902] [HUD] child stage=4
+[14:11:04.418] [ESP] tick=90 packet=OK count=0 failures=0
+[14:11:04.418] [HUD] child stage=4
+[14:11:04.618] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:04.701] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[14:11:04.917] [ESP] tick=120 packet=OK count=0 failures=0
+[14:11:04.918] [HUD] child stage=4
+[14:11:05.434] [ESP] tick=150 packet=OK count=0 failures=0
+[14:11:05.435] [HUD] child stage=4
+[14:11:05.935] [ESP] tick=180 packet=OK count=0 failures=0
+[14:11:05.935] [HUD] child stage=4
+[14:11:06.451] [ESP] tick=210 packet=OK count=0 failures=0
+[14:11:06.451] [HUD] child stage=4
+[14:11:06.718] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[14:11:06.785] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:06.950] [ESP] tick=240 packet=OK count=0 failures=0
+[14:11:06.950] [HUD] child stage=4
+[14:11:07.601] [ESP] tick=270 packet=OK count=0 failures=0
+[14:11:07.601] [HUD] child stage=4
+[14:11:08.138] [ESP] tick=300 packet=OK count=0 failures=0
+[14:11:08.138] [HUD] child stage=4
+[14:11:08.637] [ESP] tick=330 packet=OK count=0 failures=0
+[14:11:08.637] [HUD] child stage=4
+[14:11:08.734] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[14:11:09.100] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:09.134] [ESP] tick=360 packet=OK count=0 failures=0
+[14:11:09.134] [HUD] child stage=4
+[14:11:09.635] [ESP] tick=390 packet=OK count=0 failures=0
+[14:11:09.636] [HUD] child stage=4
+[14:11:10.137] [ESP] tick=420 packet=OK count=0 failures=0
+[14:11:10.137] [HUD] child stage=4
+[14:11:10.637] [ESP] tick=450 packet=OK count=0 failures=0
+[14:11:10.637] [HUD] child stage=4
+[14:11:10.737] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:11.137] [ESP] tick=480 packet=OK count=0 failures=0
+[14:11:11.137] [HUD] child stage=4
+[14:11:11.236] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:11.637] [ESP] tick=510 packet=OK count=0 failures=0
+[14:11:11.637] [HUD] child stage=4
+[14:11:12.134] [ESP] tick=540 packet=OK count=0 failures=0
+[14:11:12.134] [HUD] child stage=4
+[14:11:12.637] [ESP] tick=570 packet=OK count=0 failures=0
+[14:11:12.637] [HUD] child stage=4
+[14:11:12.753] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R9/U0 V0xFFFFFDFB I1 M0]
+[14:11:13.137] [ESP] tick=600 packet=OK count=0 failures=0
+[14:11:13.137] [HUD] child stage=4
+[14:11:13.368] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:13.635] [ESP] tick=630 packet=OK count=0 failures=0
+[14:11:13.635] [HUD] child stage=4
+[14:11:14.134] [ESP] tick=660 packet=OK count=0 failures=0
+[14:11:14.134] [HUD] child stage=4
+[14:11:14.653] [ESP] tick=690 packet=OK count=0 failures=0
+[14:11:14.653] [HUD] child stage=4
+[14:11:14.769] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:15.154] [ESP] tick=720 packet=OK count=0 failures=0
+[14:11:15.154] [HUD] child stage=4
+[14:11:15.532] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:15.654] [ESP] tick=750 packet=OK count=0 failures=0
+[14:11:15.654] [HUD] child stage=4
+[14:11:16.219] [ESP] tick=780 packet=OK count=0 failures=0
+[14:11:16.219] [HUD] child stage=4
+[14:11:16.717] [ESP] tick=810 packet=OK count=0 failures=0
+[14:11:16.717] [HUD] child stage=4
+[14:11:16.787] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R12/U0 V0xFFFFFDFB I1 M0]
+[14:11:17.221] [ESP] tick=840 packet=OK count=0 failures=0
+[14:11:17.221] [HUD] child stage=4
+[14:11:17.721] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:17.721] [ESP] tick=870 packet=OK count=0 failures=0
+[14:11:17.721] [HUD] child stage=4
+[14:11:18.221] [ESP] tick=900 packet=OK count=0 failures=0
+[14:11:18.221] [HUD] child stage=4
+[14:11:18.720] [ESP] tick=930 packet=OK count=0 failures=0
+[14:11:18.720] [HUD] child stage=4
+[14:11:18.802] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[14:11:19.221] [ESP] tick=960 packet=OK count=0 failures=0
+[14:11:19.221] [HUD] child stage=4
+[14:11:19.718] [ESP] tick=990 packet=OK count=0 failures=0
+[14:11:19.718] [HUD] child stage=4
+[14:11:19.851] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:20.218] [ESP] tick=1020 packet=OK count=0 failures=0
+[14:11:20.219] [HUD] child stage=4
+[14:11:20.718] [ESP] tick=1050 packet=OK count=0 failures=0
+[14:11:20.720] [HUD] child stage=4
+[14:11:20.818] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:21.219] [ESP] tick=1080 packet=OK count=0 failures=0
+[14:11:21.219] [HUD] child stage=4
+[14:11:21.733] [ESP] tick=1110 packet=OK count=0 failures=0
+[14:11:21.734] [HUD] child stage=4
+[14:11:21.987] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:22.218] [ESP] tick=1140 packet=OK count=0 failures=0
+[14:11:22.218] [HUD] child stage=4
+[14:11:22.720] [ESP] tick=1170 packet=OK count=0 failures=0
+[14:11:22.720] [HUD] child stage=4
+[14:11:22.837] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:23.217] [ESP] tick=1200 packet=OK count=0 failures=0
+[14:11:23.217] [HUD] child stage=4
+[14:11:23.721] [ESP] tick=1230 packet=OK count=0 failures=0
+[14:11:23.721] [HUD] child stage=4
+[14:11:24.135] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:24.235] [ESP] tick=1260 packet=OK count=0 failures=0
+[14:11:24.235] [HUD] child stage=4
+[14:11:24.735] [ESP] tick=1290 packet=OK count=0 failures=0
+[14:11:24.735] [HUD] child stage=4
+[14:11:24.851] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:25.235] [ESP] tick=1320 packet=OK count=0 failures=0
+[14:11:25.235] [HUD] child stage=4
+[14:11:25.737] [ESP] tick=1350 packet=OK count=0 failures=0
+[14:11:25.737] [HUD] child stage=4
+[14:11:26.235] [ESP] tick=1380 packet=OK count=0 failures=0
+[14:11:26.235] [HUD] child stage=4
+[14:11:26.268] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:26.737] [ESP] tick=1410 packet=OK count=0 failures=0
+[14:11:26.737] [HUD] child stage=4
+[14:11:26.868] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[14:11:27.237] [ESP] tick=1440 packet=OK count=0 failures=0
+[14:11:27.237] [HUD] child stage=4
+[14:11:27.737] [ESP] tick=1470 packet=OK count=0 failures=0
+[14:11:27.739] [HUD] child stage=4
+[14:11:28.237] [ESP] tick=1500 packet=OK count=0 failures=0
+[14:11:28.237] [HUD] child stage=4
+[14:11:28.403] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:28.737] [ESP] tick=1530 packet=OK count=0 failures=0
+[14:11:28.737] [HUD] child stage=4
+[14:11:28.887] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R11/U0 V0xFFFFFDFB I1 M0]
+[14:11:29.234] [ESP] tick=1560 packet=OK count=0 failures=0
+[14:11:29.234] [HUD] child stage=4
+[14:11:29.734] [ESP] tick=1590 packet=OK count=0 failures=0
+[14:11:29.735] [HUD] child stage=4
+[14:11:30.237] [ESP] tick=1620 packet=OK count=0 failures=0
+[14:11:30.237] [HUD] child stage=4
+[14:11:30.535] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:30.738] [ESP] tick=1650 packet=OK count=0 failures=0
+[14:11:30.738] [HUD] child stage=4
+[14:11:30.904] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R13/U0 V0xFFFFFDFB I1 M0]
+[14:11:31.236] [ESP] tick=1680 packet=OK count=0 failures=0
+[14:11:31.236] [HUD] child stage=4
+[14:11:31.705] [SILENT] info off=0xe50 ptr=0x147e86280 slot=0
+[14:11:31.727] [SILENT] donor target=0x1482c3000 pos=0 start=(-18.96,10.51,37.14) aim=(21.40,9.59,91.30) vel=(0.00,0.00,0.00) writes=1 fails=0 fire=0 why(start=0 gate=0 write=0)
+[14:11:32.268] [ESP] tick=1710 packet=OK count=5 failures=0
+[14:11:32.268] [HUD] child stage=4
+[14:11:32.535] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:32.801] [ESP] tick=1740 packet=OK count=4 failures=0
+[14:11:32.801] [HUD] child stage=4
+[14:11:33.302] [ESP] tick=1770 packet=FAIL count=0 failures=4
+[14:11:33.303] [HUD] child stage=4
+[14:11:33.801] [ESP] tick=1800 packet=FAIL count=0 failures=4
+[14:11:33.801] [HUD] child stage=4
+[14:11:34.303] [ESP] tick=1830 packet=FAIL count=0 failures=4
+[14:11:34.303] [HUD] child stage=4
+[14:11:34.804] [ESP] tick=1860 packet=FAIL count=0 failures=4
+[14:11:34.804] [HUD] child stage=4
+[14:11:35.301] [ESP] tick=1890 packet=FAIL count=0 failures=4
+[14:11:35.301] [HUD] child stage=4
+[14:11:35.582] [ESP] roster enemies=5 players=5 status=ESP Active
+[14:11:35.633] [SILENT] donor target=0x14843f000 pos=0 start=(-20.74,10.84,54.88) aim=(-19.24,10.54,54.91) vel=(-0.04,-0.00,0.53) writes=51 fails=0 fire=1 why(start=0 gate=0 write=0)
+[14:11:35.635] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:35.868] [ESP] tick=1920 packet=OK count=4 failures=0
+[14:11:35.868] [HUD] child stage=4
+[14:11:36.487] [ESP] tick=1950 packet=OK count=4 failures=0
+[14:11:36.487] [HUD] child stage=4
+[14:11:37.022] [ESP] tick=1980 packet=OK count=3 failures=0
+[14:11:37.022] [HUD] child stage=4
+[14:11:37.554] [ESP] tick=2010 packet=OK count=4 failures=0
+[14:11:37.554] [HUD] child stage=4
+[14:11:37.584] [ESP] roster enemies=6 players=6 status=ESP Active
+[14:11:37.604] [SILENT] donor target=0x14843f000 pos=0 start=(-9.31,10.51,42.27) aim=(-19.27,9.99,54.14) vel=(-0.07,-0.12,-0.21) writes=159 fails=0 fire=1 why(start=0 gate=0 write=0)
+[14:11:37.705] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:38.104] [ESP] tick=2040 packet=OK count=4 failures=0
+[14:11:38.104] [HUD] child stage=4
+[14:11:38.602] [ESP] tick=2070 packet=OK count=4 failures=0
+[14:11:38.602] [HUD] child stage=4
+[14:11:39.153] [ESP] tick=2100 packet=OK count=3 failures=0
+[14:11:39.153] [HUD] child stage=4
+[14:11:39.587] [ESP] roster enemies=6 players=6 status=ESP Active
+[14:11:39.620] [SILENT] donor target=0x14833b000 pos=0 start=(-16.25,10.51,46.88) aim=(-9.74,9.45,76.16) vel=(0.00,0.00,0.00) writes=273 fails=0 fire=1 why(start=0 gate=0 write=0)
+[14:11:39.670] [ESP] tick=2130 packet=OK count=4 failures=0
+[14:11:39.672] [HUD] child stage=4
+[14:11:39.770] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:40.221] [ESP] tick=2160 packet=OK count=4 failures=0
+[14:11:40.221] [HUD] child stage=4
+[14:11:40.721] [ESP] tick=2190 packet=OK count=4 failures=0
+[14:11:40.721] [HUD] child stage=4
+[14:11:41.272] [ESP] tick=2220 packet=OK count=1 failures=0
+[14:11:41.272] [HUD] child stage=4
+[14:11:41.604] [ESP] roster enemies=6 players=6 status=ESP Active
+[14:11:41.620] [SILENT] donor target=0x14843f000 pos=0 start=(-14.56,10.72,53.29) aim=(-16.63,10.48,51.16) vel=(1.67,0.11,-1.05) writes=387 fails=0 fire=1 why(start=0 gate=0 write=0)
+[14:11:41.837] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:41.837] [ESP] tick=2250 packet=OK count=1 failures=0
+[14:11:41.837] [HUD] child stage=4
+[14:11:42.321] [ESP] tick=2280 packet=OK count=3 failures=0
+[14:11:42.321] [HUD] child stage=4
+[14:11:42.875] [ESP] tick=2310 packet=OK count=3 failures=0
+[14:11:42.875] [HUD] child stage=4
+[14:11:43.371] [ESP] tick=2340 packet=OK count=7 failures=0
+[14:11:43.371] [HUD] child stage=4
+[14:11:43.634] [ESP] roster enemies=8 players=8 status=ESP Active
+[14:11:43.634] [SILENT] donor target=0x14833b000 pos=0 start=(-13.20,10.51,48.93) aim=(-10.46,9.64,77.57) vel=(0.44,0.12,1.27) writes=500 fails=0 fire=1 why(start=0 gate=17 write=0)
+[14:11:43.838] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:43.918] [ESP] tick=2370 packet=OK count=5 failures=0
+[14:11:43.918] [HUD] child stage=4
+[14:11:44.418] [ESP] tick=2400 packet=OK count=2 failures=0
+[14:11:44.419] [HUD] child stage=4
+[14:11:45.050] [ESP] tick=2430 packet=OK count=2 failures=0
+[14:11:45.051] [HUD] child stage=4
+[14:11:45.555] [ESP] tick=2460 packet=OK count=1 failures=0
+[14:11:45.555] [HUD] child stage=4
+[14:11:45.637] [ESP] roster enemies=7 players=7 status=ESP Active
+[14:11:45.637] [SILENT] donor target=0x14841a000 pos=0 start=(-5.45,10.51,45.61) aim=(-7.51,10.46,44.56) vel=(1.37,-0.04,-0.75) writes=611 fails=0 fire=1 why(start=0 gate=19 write=0)
+[14:11:45.840] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:46.104] [ESP] tick=2490 packet=OK count=1 failures=0
+[14:11:46.104] [HUD] child stage=4
+[14:11:46.605] [ESP] tick=2520 packet=OK count=0 failures=0
+[14:11:46.605] [HUD] child stage=4
+[14:11:47.154] [ESP] tick=2550 packet=OK count=2 failures=0
+[14:11:47.154] [HUD] child stage=4
+[14:11:47.637] [SILENT] donor target=0x1482e7000 pos=0 start=(-4.75,10.51,43.94) aim=(-11.61,9.59,74.43) vel=(0.12,-0.03,-0.71) writes=725 fails=0 fire=1 why(start=0 gate=19 write=0)
+[14:11:47.654] [ESP] roster enemies=6 players=6 status=ESP Active
+[14:11:47.655] [ESP] tick=2580 packet=OK count=2 failures=0
+[14:11:47.655] [HUD] child stage=4
+[14:11:47.840] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:11:48.201] [ESP] tick=2610 packet=OK count=3 failures=0
+[14:11:48.201] [HUD] child stage=4
+[14:11:48.702] [ESP] tick=2640 packet=OK count=5 failures=0
+[14:11:48.702] [HUD] child stage=4
+[14:11:49.219] [ESP] tick=2670 packet=FAIL count=0 failures=3
+[14:11:49.220] [HUD] child stage=4
+[14:11:49.718] [ESP] tick=2700 packet=FAIL count=0 failures=3
+[14:11:49.718] [HUD] child stage=4
+[14:11:50.218] [ESP] tick=2730 packet=FAIL count=0 failures=3
+[14:11:50.218] [HUD] child stage=4
+[14:11:50.718] [ESP] tick=2760 packet=FAIL count=0 failures=3
+[14:11:50.718] [HUD] child stage=4
+[14:11:51.219] [ESP] tick=2790 packet=FAIL count=0 failures=3
+[14:11:51.219] [HUD] child stage=4
+[14:11:51.718] [ESP] tick=2820 packet=FAIL count=0 failures=3
+[14:11:51.719] [HUD] child stage=4
+[14:11:52.220] [ESP] tick=2850 packet=FAIL count=0 failures=3
+[14:11:52.220] [HUD] child stage=4
+[14:11:52.720] [ESP] tick=2880 packet=FAIL count=0 failures=3
+[14:11:52.720] [HUD] child stage=4
+[14:11:53.217] [ESP] tick=2910 packet=FAIL count=0 failures=3
+[14:11:53.217] [HUD] child stage=4
+[14:11:53.718] [ESP] tick=2940 packet=FAIL count=0 failures=3
+[14:11:53.718] [HUD] child stage=4
+[14:11:54.220] [ESP] tick=2970 packet=FAIL count=0 failures=3
+[14:11:54.221] [HUD] child stage=4
+[14:11:54.720] [ESP] tick=3000 packet=FAIL count=0 failures=3
+[14:11:54.721] [HUD] child stage=4
+[14:11:55.221] [ESP] tick=3030 packet=FAIL count=0 failures=3
+[14:11:55.221] [HUD] child stage=4
+[14:11:55.720] [ESP] tick=3060 packet=FAIL count=0 failures=3
+[14:11:55.720] [HUD] child stage=4
+[14:11:56.217] [ESP] tick=3090 packet=FAIL count=0 failures=3
+[14:11:56.217] [HUD] child stage=4
+[14:11:56.718] [ESP] tick=3120 packet=FAIL count=0 failures=3
+[14:11:56.718] [HUD] child stage=4
+[14:11:57.217] [ESP] tick=3150 packet=FAIL count=0 failures=3
+[14:11:57.217] [HUD] child stage=4
+[14:11:57.717] [ESP] tick=3180 packet=FAIL count=0 failures=3
+[14:11:57.717] [HUD] child stage=4
+[14:11:58.217] [ESP] tick=3210 packet=FAIL count=0 failures=3
+[14:11:58.217] [HUD] child stage=4
+[14:11:58.718] [ESP] tick=3240 packet=FAIL count=0 failures=3
+[14:11:58.718] [HUD] child stage=4
+[14:11:59.217] [ESP] tick=3270 packet=FAIL count=0 failures=3
+[14:11:59.217] [HUD] child stage=4
+[14:11:59.718] [ESP] tick=3300 packet=FAIL count=0 failures=3
+[14:11:59.718] [HUD] child stage=4
+[14:12:00.217] [ESP] tick=3330 packet=FAIL count=0 failures=3
+[14:12:00.217] [HUD] child stage=4
+[14:12:00.718] [ESP] tick=3360 packet=FAIL count=0 failures=3
+[14:12:00.718] [HUD] child stage=4
+[14:12:01.218] [ESP] tick=3390 packet=FAIL count=0 failures=3
+[14:12:01.218] [HUD] child stage=4
+[14:12:01.717] [ESP] tick=3420 packet=FAIL count=0 failures=3
+[14:12:01.717] [HUD] child stage=4
+[14:12:02.218] [ESP] tick=3450 packet=FAIL count=0 failures=3
+[14:12:02.218] [HUD] child stage=4
+[14:12:02.718] [ESP] tick=3480 packet=FAIL count=0 failures=3
+[14:12:02.718] [HUD] child stage=4
+[14:12:03.218] [ESP] tick=3510 packet=FAIL count=0 failures=3
+[14:12:03.218] [HUD] child stage=4
+[14:12:03.718] [ESP] tick=3540 packet=FAIL count=0 failures=3
+[14:12:03.718] [HUD] child stage=4
+[14:12:04.218] [ESP] tick=3570 packet=FAIL count=0 failures=3
+[14:12:04.218] [HUD] child stage=4
+[14:12:04.717] [ESP] tick=3600 packet=FAIL count=0 failures=3
+[14:12:04.717] [HUD] child stage=4
+[14:12:05.217] [ESP] tick=3630 packet=FAIL count=0 failures=3
+[14:12:05.218] [HUD] child stage=4
+[14:12:05.717] [ESP] tick=3660 packet=FAIL count=0 failures=3
+[14:12:05.717] [HUD] child stage=4
+[14:12:06.218] [ESP] tick=3690 packet=FAIL count=0 failures=3
+[14:12:06.218] [HUD] child stage=4
+[14:12:06.717] [ESP] tick=3720 packet=FAIL count=0 failures=3
+[14:12:06.717] [HUD] child stage=4

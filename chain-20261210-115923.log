@@ -1,0 +1,250 @@
+# BlackSword chain session 2026-12-10 11:59:23
+[11:59:23.061] [KRW] not ready: missing sockets control=-1 rw=-1
+[11:59:23.062] [ESP] Step 1: Running kernel exploit...
+[11:59:23.062] [offsets] applied 20G75 T8101 KC-verified profile
+[11:59:23.062] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[11:59:23.062] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[11:59:23.062] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[11:59:23.062] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[11:59:23.062] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[11:59:23.062] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[11:59:23.062] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[11:59:23.062] [KRW] No cached state — running fresh exploit chain.
+[11:59:23.062] [+] Running on non-A18/M4 device
+[11:59:23.062] [KRW] Racing TCP socket zone allocator...
+[11:59:23.064] [+] readFd: 5
+[11:59:23.064] [+] writeFd: 6
+[11:59:23.064] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[11:59:23.064] [i] process_marker[0]=BlackSword
+[11:59:23.064] [i] totalSearchMappingPagesNum: 0x10000
+[11:59:23.064] [i] searchMappingSize: 0x8000000
+[11:59:23.064] [i] totalSearchMappingSize: 0x40000000
+[11:59:23.064] [i] searchMappingNum: 0x8
+[11:59:23.065] [+] physicalMappingAddress: 0x11da24000
+[11:59:23.065] [+] pcObject: 42251
+[11:59:23.065] [+] pcAddress: 0x6450d4000
+[11:59:23.077] [KRW] not ready: missing sockets control=-1 rw=-1
+[11:59:23.100] [KRW] not ready: missing sockets control=-1 rw=-1
+[11:59:23.937] [i] socketPortsCount: 22528
+[11:59:23.937] [i] startPcbId: 1532180
+[11:59:23.937] [i] endPcbId: 1577234
+[11:59:23.937] [i] looking in search mapping: 0
+[11:59:25.178] [+] matched PCB via process marker: BlackSword
+[11:59:25.178] [+] pcbStartOffset: 0
+[11:59:25.178] [+] targetInpGencnt: 0x179dbc
+[11:59:25.178] [+] inpListNextPointer: 0xffffffe804294400
+[11:59:25.178] [+] icmp6Filter: 0xffffffeccc0ba880
+[11:59:25.178] [KRW] restore snapshot saved controlFilter=0xffffffeccc0ba880 rwFilter=0xffffffeccc0ba860
+[11:59:25.178] [+] Corrupting icmp6filter pointer...
+[11:59:25.210] [-] physical_oob_read_mo_with_retry: giving up offset=0x6c4000 kr=0x1
+[11:59:25.210] [KRW] restoring abandoned PCB candidate at offset=0x6c4000
+[11:59:25.980] [+] matched PCB via process marker: BlackSword
+[11:59:25.980] [+] pcbStartOffset: 0
+[11:59:25.980] [+] targetInpGencnt: 0x178546
+[11:59:25.980] [+] inpListNextPointer: 0xffffffe8049d4400
+[11:59:25.980] [+] icmp6Filter: 0xffffffeccc16c0c0
+[11:59:25.980] [KRW] restore snapshot saved controlFilter=0xffffffeccc16c0c0 rwFilter=0xffffffeccc16c080
+[11:59:25.980] [+] Corrupting icmp6filter pointer...
+[11:59:25.994] [+] target corrupted: 0xffffffe8049d4550
+[11:59:25.994] [+] Found control_socket at idx: 4633
+[11:59:26.076] [+] pe_v1: post-acquire cleanup complete
+[11:59:26.076] [+] highestSuccessIdx: 494
+[11:59:26.076] [+] successReadCount: 161
+[11:59:26.089] [OK] Kernel memory r/w acquired.
+[11:59:26.089] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe8015bfd48 off=0x579)
+[11:59:26.089] [stealth] early p_comm rename at krw-ready (fix24a)
+[11:59:26.089] [+] controlSocketPcb: 0xffffffe8049d4000
+[11:59:26.089] [+] proto walk[0]: socket=0xffffffe804adbc68 proto=0xfffffff01041fcc0
+[11:59:26.089] [+] searching for kernel Mach-O header from 0xfffffff00e08c000...
+[11:59:26.091] [+] candidate Mach-O at 0xfffffff00d04c000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[11:59:26.091] [+] candidate Mach-O at 0xfffffff00cf90000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[11:59:26.091] [+] candidate Mach-O at 0xfffffff00cf88000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[11:59:26.091] [+] found MH_FILESET header at 0xfffffff00cf88000
+[11:59:26.091] [+] kernel_base:  0xfffffff00cf88000
+[11:59:26.091] [+] kernel_slide: 0x5f84000
+[11:59:26.091] [OK] Kernel mapped at 0xfffffff00cf88000 (slide +0x5f84000).
+[11:59:26.091] early_kread64(0xfffffff00cf88000) -> 0x100000cfeedfacf
+[11:59:26.091] win??
+[11:59:27.096] [ESP] Kernel r/w established, slide=0x5f84000
+[11:59:27.165] [kc] direct copy succeeded (sandbox-free)
+[11:59:27.223] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[11:59:27.223] Kernel base: 0xfffffff007004000
+[11:59:27.223] Kernel entry: 0xfffffff007d7c540
+[11:59:27.252] [xpf] allproc offset from base: 0x34ff670
+[11:59:27.261] [xpf] t1sz_boot: 0x19
+[11:59:27.261] XPF finished in 0.037936 seconds
+[11:59:27.261] [ESP] Sandbox already escaped
+[11:59:27.261] [ESP] Step 3 skipped on pre-17 (overlay via HUD process)
+[11:59:27.261] [ESP] Step 4: Initializing DarkSword memory provider...
+[11:59:27.262] [provider] kernel name walk -> proc=0xffffffe8017cfd48
+[11:59:27.262] [provider] proc_task -> 0xffffffe8017d0478
+[11:59:27.262] [DarkSwordMemoryProvider] initialized: proc=0xffffffe8017cfd48 task=0xffffffe8017d0478 vmMap=0xffffffe7b2f025c0
+[11:59:27.262] [stealth] self proc=0xffffffe8015bfd48 pid=2302 name=nsftr p_flag=0x4004004 task=0xffffffe8015c0478
+[11:59:27.262] [stealth] target proc=0xffffffe8017cfd48 pid=2182 name=FreeFire p_flag=0x4004004 task=0xffffffe8017d0478
+[11:59:27.262] [stealth] p_comm nsftr -> nsftr (proc=0xffffffe8015bfd48 off=0x579)
+[11:59:27.262] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[11:59:27.262] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[11:59:27.262] [extmod] using band offset task+0x438 (self counters zero)
+[11:59:27.262] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[11:59:27.262] [extmod] FreeFire counters watched before first read
+[11:59:27.262] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[11:59:27.636] [ESP] Found moduleBase: 0x1106fc000 (unity=0x1106fc000, main=0x100ddc000)
+[11:59:27.636] [ESPOverlay] SpringBoard channel unavailable — running local overlay only
+[11:59:27.646] [ESPOverlay] setup interface=1 device=5 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[11:59:27.650] [HUD] posix_spawn -hud rc=1 pid=0
+[11:59:27.650] [ESP] Memory provider initialized (overlay ready, game data ready)
+[11:59:27.652] [ESP] Activation complete
+[11:59:27.670] [ESP] tick=1 packet=FAIL count=0 failures=0
+[11:59:27.670] [ESP] tick=2 packet=FAIL count=0 failures=1
+[11:59:27.686] [ESP] tick=3 packet=FAIL count=0 failures=2
+[11:59:28.136] [ESP] tick=30 packet=FAIL count=0 failures=4
+[11:59:28.636] [ESP] tick=60 packet=FAIL count=0 failures=4
+[11:59:29.136] [ESP] tick=90 packet=FAIL count=0 failures=4
+[11:59:29.636] [ESP] tick=120 packet=FAIL count=0 failures=4
+[11:59:30.136] [ESP] tick=150 packet=FAIL count=0 failures=4
+[11:59:30.636] [ESP] tick=180 packet=FAIL count=0 failures=4
+[11:59:31.136] [ESP] tick=210 packet=FAIL count=0 failures=4
+[11:59:31.636] [ESP] tick=240 packet=FAIL count=0 failures=4
+[11:59:32.136] [ESP] tick=270 packet=FAIL count=0 failures=4
+[11:59:32.636] [ESP] tick=300 packet=FAIL count=0 failures=4
+[11:59:33.136] [ESP] tick=330 packet=FAIL count=0 failures=4
+[11:59:33.636] [ESP] tick=360 packet=FAIL count=0 failures=4
+[11:59:34.139] [ESP] tick=390 packet=FAIL count=0 failures=4
+[11:59:34.638] [ESP] tick=420 packet=FAIL count=0 failures=4
+[11:59:35.138] [ESP] tick=450 packet=FAIL count=0 failures=4
+[11:59:35.637] [ESP] tick=480 packet=FAIL count=0 failures=4
+[11:59:36.138] [ESP] tick=510 packet=FAIL count=0 failures=4
+[11:59:36.638] [ESP] tick=540 packet=FAIL count=0 failures=4
+[11:59:37.138] [ESP] tick=570 packet=FAIL count=0 failures=4
+[11:59:37.639] [ESP] tick=600 packet=FAIL count=0 failures=4
+[11:59:38.139] [ESP] tick=630 packet=FAIL count=0 failures=4
+[11:59:38.636] [ESP] tick=660 packet=FAIL count=0 failures=4
+[11:59:39.136] [ESP] tick=690 packet=FAIL count=0 failures=4
+[11:59:39.636] [ESP] tick=720 packet=FAIL count=0 failures=4
+[11:59:40.136] [ESP] tick=750 packet=FAIL count=0 failures=4
+[11:59:40.637] [ESP] tick=780 packet=FAIL count=0 failures=4
+[11:59:41.137] [ESP] tick=810 packet=FAIL count=0 failures=4
+[11:59:41.638] [ESP] tick=840 packet=FAIL count=0 failures=4
+[11:59:42.138] [ESP] tick=870 packet=FAIL count=0 failures=4
+[11:59:42.639] [ESP] tick=900 packet=FAIL count=0 failures=4
+[11:59:43.139] [ESP] tick=930 packet=FAIL count=0 failures=4
+[11:59:43.637] [ESP] tick=960 packet=FAIL count=0 failures=4
+[11:59:44.137] [ESP] tick=990 packet=FAIL count=0 failures=4
+[11:59:44.639] [ESP] tick=1020 packet=FAIL count=0 failures=4
+[11:59:45.139] [ESP] tick=1050 packet=FAIL count=0 failures=4
+[11:59:45.639] [ESP] tick=1080 packet=FAIL count=0 failures=4
+[11:59:46.136] [ESP] tick=1110 packet=FAIL count=0 failures=4
+[11:59:46.639] [ESP] tick=1140 packet=FAIL count=0 failures=4
+[11:59:47.139] [ESP] tick=1170 packet=FAIL count=0 failures=4
+[11:59:47.637] [ESP] tick=1200 packet=FAIL count=0 failures=4
+[11:59:48.139] [ESP] tick=1230 packet=FAIL count=0 failures=4
+[11:59:48.639] [ESP] tick=1260 packet=FAIL count=0 failures=4
+[11:59:49.138] [ESP] tick=1290 packet=FAIL count=0 failures=4
+[11:59:49.639] [ESP] tick=1320 packet=FAIL count=0 failures=4
+[11:59:50.137] [ESP] tick=1350 packet=FAIL count=0 failures=4
+[11:59:50.638] [ESP] tick=1380 packet=FAIL count=0 failures=4
+[11:59:51.137] [ESP] tick=1410 packet=FAIL count=0 failures=4
+[11:59:51.639] [ESP] tick=1440 packet=FAIL count=0 failures=4
+[11:59:52.139] [ESP] tick=1470 packet=FAIL count=0 failures=4
+[11:59:52.636] [ESP] tick=1500 packet=FAIL count=0 failures=4
+[11:59:53.139] [ESP] tick=1530 packet=FAIL count=0 failures=4
+[11:59:53.639] [ESP] tick=1560 packet=FAIL count=0 failures=4
+[11:59:54.137] [ESP] tick=1590 packet=FAIL count=0 failures=4
+[11:59:54.639] [ESP] tick=1620 packet=FAIL count=0 failures=4
+[11:59:55.139] [ESP] tick=1650 packet=FAIL count=0 failures=4
+[11:59:55.639] [ESP] tick=1680 packet=FAIL count=0 failures=4
+[11:59:56.139] [ESP] tick=1710 packet=FAIL count=0 failures=4
+[11:59:56.639] [ESP] tick=1740 packet=FAIL count=0 failures=4
+[11:59:57.139] [ESP] tick=1770 packet=FAIL count=0 failures=4
+[11:59:57.636] [ESP] tick=1800 packet=FAIL count=0 failures=4
+[11:59:58.136] [ESP] tick=1830 packet=FAIL count=0 failures=4
+[11:59:58.637] [ESP] tick=1860 packet=FAIL count=0 failures=4
+[11:59:59.137] [ESP] tick=1890 packet=FAIL count=0 failures=4
+[11:59:59.638] [ESP] tick=1920 packet=FAIL count=0 failures=4
+[12:00:00.138] [ESP] tick=1950 packet=FAIL count=0 failures=4
+[12:00:00.638] [ESP] tick=1980 packet=FAIL count=0 failures=4
+[12:00:01.139] [ESP] tick=2010 packet=FAIL count=0 failures=4
+[12:00:01.637] [ESP] tick=2040 packet=FAIL count=0 failures=4
+[12:00:02.139] [ESP] tick=2070 packet=FAIL count=0 failures=4
+[12:00:02.638] [ESP] tick=2100 packet=FAIL count=0 failures=4
+[12:00:03.138] [ESP] tick=2130 packet=FAIL count=0 failures=4
+[12:00:03.639] [ESP] tick=2160 packet=FAIL count=0 failures=4
+[12:00:04.139] [ESP] tick=2190 packet=FAIL count=0 failures=4
+[12:00:04.639] [ESP] tick=2220 packet=FAIL count=0 failures=4
+[12:00:05.138] [ESP] tick=2250 packet=FAIL count=0 failures=4
+[12:00:05.636] [ESP] tick=2280 packet=FAIL count=0 failures=4
+[12:00:06.139] [ESP] tick=2310 packet=FAIL count=0 failures=4
+[12:00:06.638] [ESP] tick=2340 packet=FAIL count=0 failures=4
+[12:00:07.137] [ESP] tick=2370 packet=FAIL count=0 failures=4
+[12:00:07.639] [ESP] tick=2400 packet=FAIL count=0 failures=4
+[12:00:08.139] [ESP] tick=2430 packet=FAIL count=0 failures=4
+[12:00:08.639] [ESP] tick=2460 packet=FAIL count=0 failures=4
+[12:00:09.140] [ESP] tick=2490 packet=FAIL count=0 failures=4
+[12:00:09.639] [ESP] tick=2520 packet=FAIL count=0 failures=4
+[12:00:10.136] [ESP] tick=2550 packet=FAIL count=0 failures=4
+[12:00:10.638] [ESP] tick=2580 packet=FAIL count=0 failures=4
+[12:00:11.139] [ESP] tick=2610 packet=FAIL count=0 failures=4
+[12:00:11.637] [ESP] tick=2640 packet=FAIL count=0 failures=4
+[12:00:12.136] [ESP] tick=2670 packet=FAIL count=0 failures=4
+[12:00:12.639] [ESP] tick=2700 packet=FAIL count=0 failures=4
+[12:00:13.137] [ESP] tick=2730 packet=FAIL count=0 failures=4
+[12:00:13.637] [ESP] tick=2760 packet=FAIL count=0 failures=4
+[12:00:14.136] [ESP] tick=2790 packet=FAIL count=0 failures=4
+[12:00:14.636] [ESP] tick=2820 packet=FAIL count=0 failures=4
+[12:00:15.137] [ESP] tick=2850 packet=FAIL count=0 failures=4
+[12:00:15.637] [ESP] tick=2880 packet=FAIL count=0 failures=4
+[12:00:16.138] [ESP] tick=2910 packet=FAIL count=0 failures=4
+[12:00:16.638] [ESP] tick=2940 packet=FAIL count=0 failures=4
+[12:00:17.137] [ESP] tick=2970 packet=FAIL count=0 failures=4
+[12:00:17.638] [ESP] tick=3000 packet=FAIL count=0 failures=4
+[12:00:18.139] [ESP] tick=3030 packet=FAIL count=0 failures=4
+[12:00:18.638] [ESP] tick=3060 packet=FAIL count=0 failures=4
+[12:00:19.138] [ESP] tick=3090 packet=FAIL count=0 failures=4
+[12:00:19.638] [ESP] tick=3120 packet=FAIL count=0 failures=4
+[12:00:20.172] [ESP] tick=3150 packet=FAIL count=0 failures=4
+[12:00:20.308] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:20.404] [SILENT] preference ON
+[12:00:20.414] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:20.414] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffe8017d0478
+[12:00:20.739] [ESP] tick=3180 packet=OK count=0 failures=0
+[12:00:21.238] [ESP] tick=3210 packet=OK count=0 failures=0
+[12:00:21.739] [ESP] tick=3240 packet=OK count=0 failures=0
+[12:00:22.239] [ESP] tick=3270 packet=OK count=0 failures=0
+[12:00:22.321] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:22.506] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:22.739] [ESP] tick=3300 packet=OK count=0 failures=0
+[12:00:23.236] [ESP] tick=3330 packet=OK count=0 failures=0
+[12:00:23.738] [ESP] tick=3360 packet=OK count=0 failures=0
+[12:00:24.238] [ESP] tick=3390 packet=OK count=0 failures=0
+[12:00:24.323] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:24.639] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:24.739] [ESP] tick=3420 packet=OK count=0 failures=0
+[12:00:25.237] [ESP] tick=3450 packet=OK count=0 failures=0
+[12:00:25.738] [ESP] tick=3480 packet=OK count=0 failures=0
+[12:00:26.236] [ESP] tick=3510 packet=OK count=0 failures=0
+[12:00:26.338] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:26.739] [ESP] tick=3540 packet=OK count=0 failures=0
+[12:00:26.772] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:27.237] [ESP] tick=3570 packet=OK count=0 failures=0
+[12:00:27.754] [ESP] tick=3600 packet=OK count=0 failures=0
+[12:00:28.254] [ESP] tick=3630 packet=OK count=0 failures=0
+[12:00:28.353] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:28.753] [ESP] tick=3660 packet=OK count=0 failures=0
+[12:00:28.920] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:29.254] [ESP] tick=3690 packet=OK count=0 failures=0
+[12:00:29.770] [ESP] tick=3720 packet=OK count=0 failures=0
+[12:00:30.270] [ESP] tick=3750 packet=OK count=0 failures=0
+[12:00:30.370] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:30.786] [ESP] tick=3780 packet=OK count=0 failures=0
+[12:00:31.086] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:31.287] [ESP] tick=3810 packet=OK count=0 failures=0
+[12:00:31.824] [ESP] tick=3840 packet=OK count=0 failures=0
+[12:00:32.304] [ESP] tick=3870 packet=OK count=0 failures=0
+[12:00:32.387] [ESP] roster enemies=0 players=0 status=Waiting for player positions [D n=5 cap=7 h=0 p=3 c=4 t=0 i=0 lc=0 kn=0 av=0]
+[12:00:32.803] [ESP] tick=3900 packet=OK count=0 failures=0
+[12:00:33.237] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[12:00:33.304] [ESP] tick=3930 packet=OK count=0 failures=0
+[12:00:33.803] [ESP] tick=3960 packet=OK count=0 failures=0
+[12:00:34.143] [ESP] Stopping ESP session...
+[12:00:34.154] [DarkSwordMemoryProvider] shutdown complete
+[12:00:34.154] [ESP] ESP session stopped

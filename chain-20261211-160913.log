@@ -1,0 +1,646 @@
+# BlackSword chain session 2026-12-11 16:09:13
+[16:09:13.532] [KRW] not ready: missing sockets control=-1 rw=-1
+[16:09:13.532] [ESP] Step 1: Running kernel exploit...
+[16:09:13.532] [offsets] applied 20G75 T8101 KC-verified profile
+[16:09:13.532] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[16:09:13.532] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[16:09:13.532] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[16:09:13.532] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[16:09:13.532] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[16:09:13.532] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[16:09:13.532] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[16:09:13.532] [KRW] No cached state — running fresh exploit chain.
+[16:09:13.533] [+] Running on non-A18/M4 device
+[16:09:13.533] [KRW] Racing TCP socket zone allocator...
+[16:09:13.535] [+] readFd: 5
+[16:09:13.535] [+] writeFd: 6
+[16:09:13.535] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[16:09:13.535] [i] process_marker[0]=BlackSword
+[16:09:13.535] [i] totalSearchMappingPagesNum: 0x10000
+[16:09:13.535] [i] searchMappingSize: 0x8000000
+[16:09:13.535] [i] totalSearchMappingSize: 0x40000000
+[16:09:13.535] [i] searchMappingNum: 0x8
+[16:09:13.536] [+] physicalMappingAddress: 0x11bb44000
+[16:09:13.537] [+] pcObject: 41479
+[16:09:13.537] [+] pcAddress: 0xac3a00000
+[16:09:13.552] [KRW] not ready: missing sockets control=-1 rw=-1
+[16:09:13.632] [KRW] not ready: missing sockets control=-1 rw=-1
+[16:09:14.319] [i] socketPortsCount: 22528
+[16:09:14.319] [i] startPcbId: 1533424
+[16:09:14.319] [i] endPcbId: 1578478
+[16:09:14.319] [i] looking in search mapping: 0
+[16:09:16.078] [+] matched PCB via process marker: BlackSword
+[16:09:16.078] [+] pcbStartOffset: 0
+[16:09:16.078] [+] targetInpGencnt: 0x17d518
+[16:09:16.079] [+] inpListNextPointer: 0xffffffde331c0400
+[16:09:16.079] [+] icmp6Filter: 0xffffffe2171f6700
+[16:09:16.079] [KRW] restore snapshot saved controlFilter=0xffffffe2171f6700 rwFilter=0xffffffe2171f66e0
+[16:09:16.079] [+] Corrupting icmp6filter pointer...
+[16:09:16.084] [+] target corrupted: 0xffffffde331c0550
+[16:09:16.084] [+] Found control_socket at idx: 14228
+[16:09:16.224] [+] pe_v1: post-acquire cleanup complete
+[16:09:16.224] [+] highestSuccessIdx: 458
+[16:09:16.224] [+] successReadCount: 286
+[16:09:16.237] [OK] Kernel memory r/w acquired.
+[16:09:16.237] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffde32083d48 off=0x579)
+[16:09:16.237] [stealth] early p_comm rename at krw-ready (fix24a)
+[16:09:16.237] [+] controlSocketPcb: 0xffffffde331c0000
+[16:09:16.237] [+] proto walk[0]: socket=0xffffffde2dae1c10 proto=0xfffffff01a1ebcc0
+[16:09:16.237] [+] searching for kernel Mach-O header from 0xfffffff017e58000...
+[16:09:16.242] [+] candidate Mach-O at 0xfffffff016e18000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[16:09:16.242] [+] candidate Mach-O at 0xfffffff016d5c000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[16:09:16.242] [+] candidate Mach-O at 0xfffffff016d54000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[16:09:16.242] [+] found MH_FILESET header at 0xfffffff016d54000
+[16:09:16.242] [+] kernel_base:  0xfffffff016d54000
+[16:09:16.242] [+] kernel_slide: 0xfd50000
+[16:09:16.242] [OK] Kernel mapped at 0xfffffff016d54000 (slide +0xfd50000).
+[16:09:16.242] early_kread64(0xfffffff016d54000) -> 0x100000cfeedfacf
+[16:09:16.242] win??
+[16:09:17.244] [ESP] Kernel r/w established, slide=0xfd50000
+[16:09:17.333] [kc] direct copy succeeded (sandbox-free)
+[16:09:17.490] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[16:09:17.490] Kernel base: 0xfffffff007004000
+[16:09:17.490] Kernel entry: 0xfffffff007d7c540
+[16:09:17.580] [xpf] allproc offset from base: 0x34ff670
+[16:09:17.607] [xpf] t1sz_boot: 0x19
+[16:09:17.607] XPF finished in 0.116920 seconds
+[16:09:17.610] [ESP] Sandbox already escaped
+[16:09:17.610] [ESP] Step 3: Opening SpringBoard channel...
+[16:09:17.614] [RemoteCall] Found SpringBoard in kernel (pid=33) — preparing EXC_GUARD thread hijack.
+[16:09:17.617] [rc16] helper staged target=0xffffffdf17f28a40 dummy mutex fake=0x10000000 original=0
+[16:09:17.830] [rc16] iter 0 stack tro replace count=1 base=0xffffffec582c0000
+[16:09:17.935] [rc16] verify exc-actions after-stack-swap: thread=0xffffffdf17f28a40 tro=0xffffffdcfe0fd060 actions=0xffffffde32298000 port=0xb4e4e3de2f9dd420 expected=0xffffffde2f9dd420 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[16:09:17.935] [rc16] helper cleanup kstack=0 success=1
+[16:09:17.936] [rc16] helper staged target=0xffffffdf1a180710 dummy mutex fake=0x10000000 original=0
+[16:09:18.152] [rc16] iter 0 stack tro replace count=1 base=0xffffffec58524000
+[16:09:18.258] [rc16] verify exc-actions after-stack-swap: thread=0xffffffdf1a180710 tro=0xffffffdcfe1ab700 actions=0xffffffde31f6dc00 port=0xe5bf4ede2f9dd420 expected=0xffffffde2f9dd420 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[16:09:18.258] [rc16] helper cleanup kstack=0 success=1
+[16:09:18.258] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[16:09:18.258] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[16:09:19.763] [diag] slice cpusubtype=0x80000002 (2=arm64e,0=arm64) debuggable=0 csflags=0x22007301 (CS_DEBUGGED=0x10000000) pac=1
+[16:09:19.774] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd2ca4 mod=0x7481
+[16:09:19.775] [pac] exc=0x1 code=[0x101 0x401] x16=0xee447901d4cd2ca4 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.775] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd2ca4 mod=0x748100000e000000
+[16:09:19.775] [pac] exc=0x1 code=[0x101 0x401] x16=0xa9090281d4cd2ca4 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.775] [rc16] PAC calibrate thread=0xffffffdf17f28a40 pc=0x1d4cd2ca4 kernel=0xee447901d4cd2ca4 plain=0xee447901d4cd2ca4 blend=0xa9090281d4cd2ca4 inlPlain=0xb43b4881d4cd2ca4 inlBlend=0x9b523781d4cd2ca4 match=1 flags=0xe00000c
+[16:09:19.775] [rc16] PAC signer=remote_pac disc=plain — proceeding
+[16:09:19.775] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x101 mod=0x748100000e000000
+[16:09:19.775] [pac] exc=0x1 code=[0x101 0x401] x16=0x4708598000000101 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.775] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d300000e000000
+[16:09:19.776] [pac] exc=0x1 code=[0x101 0x401] x16=0xfd031f0000000201 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.776] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x301 mod=0x0
+[16:09:19.776] [pac] exc=0x1 code=[0x101 0x401] x16=0x69019e8000000301 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.776] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd3228 mod=0x748100006b000000
+[16:09:19.776] [pac] exc=0x1 code=[0x101 0x401] x16=0xfe0e1e81d4cd3228 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.776] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d300006b000000
+[16:09:19.777] [pac] exc=0x1 code=[0x101 0x401] x16=0x716e2c0000000201 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.777] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1f5b57eb0 mod=0x74810000e0000000
+[16:09:19.777] [pac] exc=0x1 code=[0x101 0x401] x16=0x51480201f5b57eb0 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.777] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d30000e0000000
+[16:09:19.777] [pac] exc=0x1 code=[0x101 0x401] x16=0x54360e0000000201 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.783] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1f5b55760 mod=0x748100000a000000
+[16:09:19.783] [pac] exc=0x1 code=[0x101 0x401] x16=0xb5133e01f5b55760 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.783] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d300000a000000
+[16:09:19.783] [pac] exc=0x1 code=[0x101 0x401] x16=0x1d45f70000000201 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.990] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cda244 mod=0x74810000e0000000
+[16:09:19.990] [pac] exc=0x1 code=[0x101 0x401] x16=0x47a5281d4cda244 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.991] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d30000e0000000
+[16:09:19.991] [pac] exc=0x1 code=[0x101 0x401] x16=0x54360e0000000201 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.991] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd2ca4 mod=0x748100003f000000
+[16:09:19.991] [pac] exc=0x1 code=[0x101 0x401] x16=0x1b298801d4cd2ca4 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.992] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4ce5b74 mod=0x77d300003f000000
+[16:09:19.992] [pac] exc=0x1 code=[0x101 0x401] x16=0x2f220b81d4ce5b74 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.992] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd3228 mod=0x74810000f8000000
+[16:09:19.993] [pac] exc=0x1 code=[0x101 0x401] x16=0x81230b01d4cd3228 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.993] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000f8000000
+[16:09:19.996] [pac] exc=0x1 code=[0x101 0x401] x16=0x586c740000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.996] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=33).
+[16:09:19.996] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1d4cd4d80 mod=0x748100002c000000
+[16:09:19.997] [pac] exc=0x1 code=[0x101 0x401] x16=0x955fc701d4cd4d80 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.997] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300002c000000
+[16:09:19.997] [pac] exc=0x1 code=[0x101 0x401] x16=0x36261f0000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.997] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x1f5abb380 mod=0x748100003a000000
+[16:09:19.997] [pac] exc=0x1 code=[0x101 0x401] x16=0x1438e681f5abb380 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.997] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300003a000000
+[16:09:19.997] [pac] exc=0x1 code=[0x101 0x401] x16=0x8a2fc90000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:19.998] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[16:09:19.998] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[16:09:19.998] [extmod] using band offset task+0x438 (self counters zero)
+[16:09:19.998] [ESP] SpringBoard channel open (pid=33)
+[16:09:19.998] [ESP] Step 3 (pre-17): SpringBoard channel open
+[16:09:19.998] [ESP] Step 4: Initializing DarkSword memory provider...
+[16:09:19.998] [provider] kernel name walk -> proc=0xffffffde32338aa0
+[16:09:19.998] [provider] proc_task -> 0xffffffde323391d0
+[16:09:19.998] [DarkSwordMemoryProvider] initialized: proc=0xffffffde32338aa0 task=0xffffffde323391d0 vmMap=0xffffffdcfdfc2800
+[16:09:19.998] [stealth] self proc=0xffffffde32083d48 pid=2983 name=nsftr p_flag=0x4004004 task=0xffffffde32084478
+[16:09:19.998] [stealth] target proc=0xffffffde32338aa0 pid=2977 name=FreeFire p_flag=0x4004004 task=0xffffffde323391d0
+[16:09:19.998] [stealth] p_comm nsftr -> nsftr (proc=0xffffffde32083d48 off=0x579)
+[16:09:19.998] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:19.998] [extmod] FreeFire counters watched before first read
+[16:09:19.998] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[16:09:21.074] [ESP] Found moduleBase: 0x10fefc000 (unity=0x10fefc000, main=0x1002f4000)
+[16:09:21.077] [ESPOverlay] window via initWithFrame (fallback)
+[16:09:21.099] [ESPOverlay] setup interface=1 device=1 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[16:09:21.105] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18edaf268 mod=0x7481000027000000
+[16:09:21.105] [pac] exc=0x1 code=[0x101 0x401] x16=0xab7573818edaf268 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.106] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000027000000
+[16:09:21.106] [pac] exc=0x1 code=[0x101 0x401] x16=0x573ecd8000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.106] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x748100000a000000
+[16:09:21.106] [pac] exc=0x1 code=[0x101 0x401] x16=0xfb7f8f018eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.106] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300000a000000
+[16:09:21.106] [pac] exc=0x1 code=[0x101 0x401] x16=0x9058d78000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.106] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x74810000cf000000
+[16:09:21.106] [pac] exc=0x1 code=[0x101 0x401] x16=0x8c277b818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.106] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000cf000000
+[16:09:21.107] [pac] exc=0x1 code=[0x101 0x401] x16=0xe458720000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.107] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x74810000a7000000
+[16:09:21.107] [pac] exc=0x1 code=[0x101 0x401] x16=0x264692018ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.107] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000a7000000
+[16:09:21.107] [pac] exc=0x1 code=[0x101 0x401] x16=0x9353688000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.107] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x748100005e000000
+[16:09:21.107] [pac] exc=0x1 code=[0x101 0x401] x16=0x865d7f818ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.107] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300005e000000
+[16:09:21.107] [pac] exc=0x1 code=[0x101 0x401] x16=0xc158530000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.108] [ESPOverlay] contextId=3786355422 hostCls=0x1ec77d4d8 hostInst=0x2822f19c0
+[16:09:21.108] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x7481000089000000
+[16:09:21.108] [pac] exc=0x1 code=[0x101 0x401] x16=0xaa7d16818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.108] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000089000000
+[16:09:21.108] [pac] exc=0x1 code=[0x101 0x401] x16=0x2025fe8000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.108] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x748100008b000000
+[16:09:21.108] [pac] exc=0x1 code=[0x101 0x401] x16=0x6b103e818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.108] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300008b000000
+[16:09:21.109] [pac] exc=0x1 code=[0x101 0x401] x16=0x8e0b930000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.109] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x74810000eb000000
+[16:09:21.109] [pac] exc=0x1 code=[0x101 0x401] x16=0x606d5b018ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.109] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000eb000000
+[16:09:21.109] [pac] exc=0x1 code=[0x101 0x401] x16=0x7e15040000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.112] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18edaf268 mod=0x748100009a000000
+[16:09:21.112] [pac] exc=0x1 code=[0x101 0x401] x16=0x3b1bd5018edaf268 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.112] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300009a000000
+[16:09:21.113] [pac] exc=0x1 code=[0x101 0x401] x16=0x8d72e70000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.113] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x7481000095000000
+[16:09:21.113] [pac] exc=0x1 code=[0x101 0x401] x16=0x234247018eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.113] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000095000000
+[16:09:21.113] [pac] exc=0x1 code=[0x101 0x401] x16=0x4951778000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.113] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x7481000070000000
+[16:09:21.113] [pac] exc=0x1 code=[0x101 0x401] x16=0x7e7cfe018ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.113] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000070000000
+[16:09:21.113] [pac] exc=0x1 code=[0x101 0x401] x16=0xcc71760000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.114] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x7481000015000000
+[16:09:21.115] [pac] exc=0x1 code=[0x101 0x401] x16=0x9f2928818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.115] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000015000000
+[16:09:21.115] [pac] exc=0x1 code=[0x101 0x401] x16=0x7373738000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.115] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x748100003e000000
+[16:09:21.115] [pac] exc=0x1 code=[0x101 0x401] x16=0x84706e018ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.115] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300003e000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0x853a0d8000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x748100003e000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0x6b1574818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300003e000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0x853a0d8000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x74810000d7000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0x741c6a818ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d7000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0x9e01af0000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x748100004f000000
+[16:09:21.116] [pac] exc=0x1 code=[0x101 0x401] x16=0xc64ee0818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.116] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300004f000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0xb10c630000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x748100005f000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0xbd13bd818ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300005f000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0x8173e10000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x74810000b4000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0x53330d818ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000b4000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0xc56a558000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18eda3c2c mod=0x748100004f000000
+[16:09:21.117] [pac] exc=0x1 code=[0x101 0x401] x16=0xc64ee0818eda3c2c pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.117] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300004f000000
+[16:09:21.118] [pac] exc=0x1 code=[0x101 0x401] x16=0xb10c630000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.118] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x18ed9e800 mod=0x74810000a3000000
+[16:09:21.118] [pac] exc=0x1 code=[0x101 0x401] x16=0x9f3dc0818ed9e800 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.118] [pac] gadget=0x18fd26f8c keyA=0xc131be80041fec25 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000a3000000
+[16:09:21.118] [pac] exc=0x1 code=[0x101 0x401] x16=0x545c148000000401 pc=0x414ecd0000000401 lr=0x9d5bdb8000000401
+[16:09:21.119] [ESPOverlay] Registered context 3786355422 in SpringBoard via NSInvocation
+[16:09:21.119] [ESP] overlay via SpringBoard channel (pre-17)
+[16:09:21.119] [ESP] Memory provider initialized (overlay ready, game data ready)
+[16:09:21.120] [ESP] Activation complete
+[16:09:21.410] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R1/U0 V0xFFFFFDFB I1 M0]
+[16:09:21.410] [ESP] tick=1 packet=OK count=0 failures=0
+[16:09:21.410] [HUD] child stage=0 host=0 cid=0 draw=0 cnt=0 sub=0 hid=0 a=0 w=0 h=0
+[16:09:21.813] [ESP] tick=2 packet=OK count=0 failures=0
+[16:09:21.813] [HUD] child stage=36 host=0 cid=640606606 draw=3330685 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:22.230] [ESP] tick=3 packet=OK count=0 failures=0
+[16:09:22.230] [HUD] child stage=36 host=0 cid=640606606 draw=3262861 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:22.585] [SILENT] preference ON
+[16:09:22.611] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:22.611] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffde323391d0
+[16:09:23.318] [ESP] tick=30 packet=OK count=0 failures=0
+[16:09:23.318] [HUD] child stage=36 host=0 cid=640606606 draw=3846267 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:23.416] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R14/U0 V0xFFFFFDFB I1 M0]
+[16:09:24.318] [ESP] tick=60 packet=OK count=0 failures=0
+[16:09:24.318] [HUD] child stage=36 host=0 cid=640606606 draw=3846325 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:24.852] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:25.419] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R13/U0 V0xFFFFFDFB I1 M0]
+[16:09:25.517] [ESP] tick=90 packet=OK count=0 failures=0
+[16:09:25.517] [HUD] child stage=36 host=0 cid=640606606 draw=3330905 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:26.520] [ESP] tick=120 packet=OK count=0 failures=0
+[16:09:26.521] [HUD] child stage=36 host=0 cid=640606606 draw=3263116 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:26.984] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:27.453] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R13/U0 V0xFFFFFDFB I1 M0]
+[16:09:27.519] [ESP] tick=150 packet=OK count=0 failures=0
+[16:09:27.519] [HUD] child stage=36 host=0 cid=640606606 draw=3846517 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:28.517] [ESP] tick=180 packet=OK count=0 failures=0
+[16:09:28.517] [HUD] child stage=36 host=0 cid=640606606 draw=3263236 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:29.121] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:29.488] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R14/U0 V0xFFFFFDFB I1 M0]
+[16:09:29.520] [ESP] tick=210 packet=OK count=0 failures=0
+[16:09:29.520] [HUD] child stage=36 host=0 cid=640606606 draw=3846637 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:30.518] [ESP] tick=240 packet=OK count=0 failures=0
+[16:09:30.518] [HUD] child stage=36 host=0 cid=640606606 draw=3331205 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:31.254] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:31.521] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R14/U0 V0xFFFFFDFB I1 M0]
+[16:09:31.521] [ESP] tick=270 packet=OK count=0 failures=0
+[16:09:31.521] [HUD] child stage=36 host=0 cid=640606606 draw=3331265 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:32.520] [ESP] tick=300 packet=OK count=0 failures=0
+[16:09:32.521] [HUD] child stage=36 host=0 cid=640606606 draw=3331325 cnt=0 sub=579 hid=0 a=100 w=390 h=844
+[16:09:33.323] [SILENT] info off=0xe50 ptr=0x1475be5a0 slot=0
+[16:09:33.352] [SILENT] donor target=0x1477fb000 pos=0 start=(21.11,9.64,89.00) aim=(-8.25,9.65,62.49) vel=(0.00,0.00,0.00) writes=4 fails=0 fire=0 why(start=0 gate=0 write=0)
+[16:09:33.352] [SILENT] V 28=(21.1,9.6,95.1) 34=(-0.0,0.0,-1.0) 40=(-29.4,0.0,-26.5) 4C=(21.1,9.6,89.0)
+[16:09:33.847] [ESP] roster enemies=3 players=3 status=ESP Active
+[16:09:34.054] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:34.622] [ESP] tick=330 packet=OK count=2 failures=0
+[16:09:34.622] [HUD] child stage=36 host=0 cid=640606606 draw=3263602 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:35.221] [SILENT] donor target=0x1478fe000 pos=0 start=(12.12,9.64,87.18) aim=(-20.39,10.25,46.76) vel=(2.55,0.22,2.15) writes=164 fails=0 fire=0 why(start=0 gate=0 write=0)
+[16:09:35.221] [SILENT] V 28=(4.5,8.4,80.9) 34=(0.0,1.0,-0.0) 40=(-32.3,0.7,-40.2) 4C=(12.1,9.6,87.2)
+[16:09:35.617] [ESP] tick=360 packet=OK count=2 failures=0
+[16:09:35.617] [HUD] child stage=36 host=0 cid=640606606 draw=3263662 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:35.865] [ESP] roster enemies=3 players=3 status=ESP Active
+[16:09:36.083] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:36.617] [ESP] tick=390 packet=OK count=2 failures=0
+[16:09:36.617] [HUD] child stage=36 host=0 cid=640606606 draw=3677184 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:37.250] [SILENT] donor target=0x1478fe000 pos=0 start=(5.61,9.68,80.92) aim=(-21.07,10.83,50.06) vel=(0.44,1.42,-1.76) writes=1724 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:37.250] [SILENT] V 28=(-0.9,8.3,71.8) 34=(0.0,1.0,-0.0) 40=(-26.6,1.3,-31.0) 4C=(5.6,9.7,80.9)
+[16:09:37.619] [ESP] tick=420 packet=OK count=2 failures=0
+[16:09:37.619] [HUD] child stage=36 host=0 cid=640606606 draw=3847123 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:37.893] [ESP] roster enemies=3 players=3 status=ESP Active
+[16:09:38.086] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:38.624] [ESP] tick=450 packet=OK count=2 failures=0
+[16:09:38.624] [HUD] child stage=36 host=0 cid=640606606 draw=3677304 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:39.253] [SILENT] donor target=0x1477fb000 pos=0 start=(0.63,9.64,73.29) aim=(-14.88,10.49,43.40) vel=(-0.35,0.00,-0.04) writes=3644 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:39.254] [SILENT] V 28=(-7.1,8.3,58.5) 34=(0.0,1.0,-0.0) 40=(-15.5,0.9,-29.9) 4C=(0.6,9.6,73.3)
+[16:09:39.623] [ESP] tick=480 packet=OK count=2 failures=0
+[16:09:39.623] [HUD] child stage=36 host=0 cid=640606606 draw=3263902 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:39.919] [ESP] roster enemies=3 players=3 status=ESP Active
+[16:09:40.119] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:40.640] [ESP] tick=510 packet=OK count=2 failures=0
+[16:09:40.640] [HUD] child stage=36 host=0 cid=640606606 draw=3263963 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:41.288] [SILENT] donor target=0x1477fb000 pos=0 start=(-4.07,9.64,62.81) aim=(-19.72,10.48,45.07) vel=(-0.98,-0.09,0.05) writes=5596 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:41.288] [SILENT] V 28=(-7.4,9.0,56.5) 34=(-0.0,0.9,0.4) 40=(-15.7,0.9,-17.7) 4C=(-4.1,9.6,62.8)
+[16:09:41.620] [ESP] tick=540 packet=OK count=2 failures=0
+[16:09:41.620] [HUD] child stage=36 host=0 cid=640606606 draw=3264022 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:41.953] [ESP] roster enemies=3 players=3 status=ESP Active
+[16:09:42.120] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:42.951] [ESP] tick=570 packet=OK count=2 failures=0
+[16:09:42.952] [HUD] child stage=36 host=0 cid=640606606 draw=3331951 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:43.321] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=7196 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:43.321] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:43.985] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:44.019] [ESP] tick=600 packet=OK count=2 failures=0
+[16:09:44.019] [HUD] child stage=36 host=0 cid=640606606 draw=3978960 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:44.151] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:45.018] [ESP] tick=630 packet=OK count=2 failures=0
+[16:09:45.018] [HUD] child stage=36 host=0 cid=640606606 draw=3264222 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:45.351] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=9116 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:45.351] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:46.018] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:46.018] [ESP] tick=660 packet=OK count=2 failures=0
+[16:09:46.018] [HUD] child stage=36 host=0 cid=640606606 draw=3264282 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:46.151] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:47.019] [ESP] tick=690 packet=OK count=2 failures=0
+[16:09:47.019] [HUD] child stage=36 host=0 cid=640606606 draw=3332191 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:47.352] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=11036 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:47.352] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:48.052] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:48.052] [ESP] tick=720 packet=OK count=2 failures=0
+[16:09:48.052] [HUD] child stage=36 host=0 cid=640606606 draw=3677866 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:48.152] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:49.050] [ESP] tick=750 packet=OK count=2 failures=0
+[16:09:49.050] [HUD] child stage=36 host=0 cid=640606606 draw=3264464 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:49.351] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=12924 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:49.352] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:50.050] [ESP] tick=780 packet=OK count=2 failures=0
+[16:09:50.050] [HUD] child stage=36 host=0 cid=640606606 draw=3847863 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:50.083] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:50.153] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:51.051] [ESP] tick=810 packet=OK count=2 failures=0
+[16:09:51.051] [HUD] child stage=36 host=0 cid=640606606 draw=3847923 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:51.352] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=14844 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:51.352] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:52.078] [ESP] tick=840 packet=OK count=2 failures=0
+[16:09:52.078] [HUD] child stage=36 host=0 cid=640606606 draw=3847985 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:52.086] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:52.158] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:53.056] [ESP] tick=870 packet=OK count=2 failures=0
+[16:09:53.056] [HUD] child stage=36 host=0 cid=640606606 draw=3332553 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:53.221] [SILENT] info off=0xe50 ptr=0x1475be5a0 slot=0
+[16:09:53.355] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=16764 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:53.355] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:54.055] [ESP] tick=900 packet=OK count=2 failures=0
+[16:09:54.055] [HUD] child stage=36 host=0 cid=640606606 draw=3332613 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:54.117] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:54.186] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:55.053] [ESP] tick=930 packet=OK count=2 failures=0
+[16:09:55.053] [HUD] child stage=36 host=0 cid=640606606 draw=3264824 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:55.387] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=18716 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:55.387] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:56.051] [ESP] tick=960 packet=OK count=2 failures=0
+[16:09:56.051] [HUD] child stage=36 host=0 cid=640606606 draw=3678346 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:56.147] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:56.219] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:57.054] [ESP] tick=990 packet=OK count=2 failures=0
+[16:09:57.054] [HUD] child stage=36 host=0 cid=640606606 draw=3332793 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:57.389] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=20636 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:57.389] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:09:58.055] [ESP] tick=1020 packet=OK count=2 failures=0
+[16:09:58.055] [HUD] child stage=36 host=0 cid=640606606 draw=3265004 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:58.154] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:09:58.221] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:09:59.054] [ESP] tick=1050 packet=OK count=2 failures=0
+[16:09:59.054] [HUD] child stage=36 host=0 cid=640606606 draw=3265064 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:09:59.420] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=22588 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:09:59.421] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:00.053] [ESP] tick=1080 packet=OK count=2 failures=0
+[16:10:00.053] [HUD] child stage=36 host=0 cid=640606606 draw=3265124 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:00.187] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:00.257] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:01.051] [ESP] tick=1110 packet=OK count=2 failures=0
+[16:10:01.051] [HUD] child stage=36 host=0 cid=640606606 draw=3333033 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:01.421] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=24508 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:01.421] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:02.055] [ESP] tick=1140 packet=OK count=2 failures=0
+[16:10:02.055] [HUD] child stage=36 host=0 cid=640606606 draw=3333093 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:02.221] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:02.284] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:03.051] [ESP] tick=1170 packet=OK count=2 failures=0
+[16:10:03.051] [HUD] child stage=36 host=0 cid=640606606 draw=3799432 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:03.445] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=26428 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:03.445] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:04.055] [ESP] tick=1200 packet=OK count=2 failures=0
+[16:10:04.055] [HUD] child stage=36 host=0 cid=640606606 draw=3265364 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:04.254] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:04.289] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:05.055] [ESP] tick=1230 packet=OK count=2 failures=0
+[16:10:05.055] [HUD] child stage=36 host=0 cid=640606606 draw=3333273 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:05.513] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=28380 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:05.513] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:06.054] [ESP] tick=1260 packet=OK count=2 failures=0
+[16:10:06.054] [HUD] child stage=36 host=0 cid=640606606 draw=3265484 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:06.287] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:06.320] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:07.051] [ESP] tick=1290 packet=OK count=2 failures=0
+[16:10:07.051] [HUD] child stage=36 host=0 cid=640606606 draw=3265544 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:07.549] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=30364 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:07.549] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:08.055] [ESP] tick=1320 packet=OK count=2 failures=0
+[16:10:08.056] [HUD] child stage=36 host=0 cid=640606606 draw=3333453 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:08.318] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:08.352] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:09.052] [ESP] tick=1350 packet=OK count=2 failures=0
+[16:10:09.052] [HUD] child stage=36 host=0 cid=640606606 draw=3265664 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:09.553] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=32316 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:09.554] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:10.057] [ESP] tick=1380 packet=OK count=2 failures=0
+[16:10:10.057] [HUD] child stage=36 host=0 cid=640606606 draw=3265724 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:10.321] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:10.360] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:11.055] [ESP] tick=1410 packet=OK count=2 failures=0
+[16:10:11.055] [HUD] child stage=36 host=0 cid=640606606 draw=3679246 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:11.554] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=34236 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:11.554] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:12.052] [ESP] tick=1440 packet=OK count=2 failures=0
+[16:10:12.052] [HUD] child stage=36 host=0 cid=640606606 draw=3333693 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:12.355] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:12.386] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:13.052] [ESP] tick=1470 packet=OK count=2 failures=0
+[16:10:13.053] [HUD] child stage=36 host=0 cid=640606606 draw=3333753 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:13.253] [SILENT] info off=0xe50 ptr=0x1475be5a0 slot=0
+[16:10:13.555] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=36156 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:13.555] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:14.051] [ESP] tick=1500 packet=OK count=2 failures=0
+[16:10:14.051] [HUD] child stage=36 host=0 cid=640606606 draw=3265964 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:14.384] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:14.412] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:15.055] [ESP] tick=1530 packet=OK count=2 failures=0
+[16:10:15.055] [HUD] child stage=36 host=0 cid=640606606 draw=3333873 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:15.583] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=38108 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:15.583] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:16.052] [ESP] tick=1560 packet=OK count=2 failures=0
+[16:10:16.052] [HUD] child stage=36 host=0 cid=640606606 draw=3333933 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:16.385] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:16.419] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:17.054] [ESP] tick=1590 packet=OK count=2 failures=0
+[16:10:17.055] [HUD] child stage=36 host=0 cid=640606606 draw=3266144 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:17.587] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=40028 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:17.588] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:18.054] [ESP] tick=1620 packet=OK count=2 failures=0
+[16:10:18.054] [HUD] child stage=36 host=0 cid=640606606 draw=3679666 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:18.388] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:18.443] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:19.053] [ESP] tick=1650 packet=OK count=2 failures=0
+[16:10:19.053] [HUD] child stage=36 host=0 cid=640606606 draw=3334113 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:19.618] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=41980 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:19.619] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:20.053] [ESP] tick=1680 packet=OK count=2 failures=0
+[16:10:20.053] [HUD] child stage=36 host=0 cid=640606606 draw=3334173 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:20.418] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:20.451] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:21.050] [ESP] tick=1710 packet=OK count=2 failures=0
+[16:10:21.050] [HUD] child stage=36 host=0 cid=640606606 draw=3266384 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:21.622] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=43900 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:21.622] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:22.080] [ESP] tick=1740 packet=OK count=2 failures=0
+[16:10:22.081] [HUD] child stage=36 host=0 cid=640606606 draw=3800574 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:22.450] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:22.485] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:23.052] [ESP] tick=1770 packet=OK count=2 failures=0
+[16:10:23.052] [HUD] child stage=36 host=0 cid=640606606 draw=3334353 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:23.658] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=45852 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:23.658] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:24.055] [ESP] tick=1800 packet=OK count=2 failures=0
+[16:10:24.055] [HUD] child stage=36 host=0 cid=640606606 draw=3680026 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:24.455] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:24.488] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:25.052] [ESP] tick=1830 packet=OK count=2 failures=0
+[16:10:25.052] [HUD] child stage=36 host=0 cid=640606606 draw=3334473 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:25.687] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=47804 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:25.687] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:26.052] [ESP] tick=1860 packet=OK count=2 failures=0
+[16:10:26.052] [HUD] child stage=36 host=0 cid=640606606 draw=3334533 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:26.485] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:26.517] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:27.051] [ESP] tick=1890 packet=OK count=2 failures=0
+[16:10:27.051] [HUD] child stage=36 host=0 cid=640606606 draw=3266744 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:27.721] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=49756 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:27.721] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:28.055] [ESP] tick=1920 packet=OK count=2 failures=0
+[16:10:28.055] [HUD] child stage=36 host=0 cid=640606606 draw=3334653 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:28.488] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:28.517] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:29.052] [ESP] tick=1950 packet=OK count=2 failures=0
+[16:10:29.052] [HUD] child stage=36 host=0 cid=640606606 draw=3266864 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:29.722] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=51676 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:29.722] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:30.051] [ESP] tick=1980 packet=OK count=2 failures=0
+[16:10:30.051] [HUD] child stage=36 host=0 cid=640606606 draw=3680386 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:30.521] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:30.522] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:31.054] [ESP] tick=2010 packet=OK count=2 failures=0
+[16:10:31.054] [HUD] child stage=36 host=0 cid=640606606 draw=3334833 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:31.753] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=53628 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:31.753] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:32.053] [ESP] tick=2040 packet=OK count=2 failures=0
+[16:10:32.054] [HUD] child stage=36 host=0 cid=640606606 draw=3267044 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:32.553] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:32.553] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:33.051] [ESP] tick=2070 packet=OK count=2 failures=0
+[16:10:33.051] [HUD] child stage=36 host=0 cid=640606606 draw=3680566 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:33.287] [SILENT] info off=0xe50 ptr=0x1475be5a0 slot=0
+[16:10:33.754] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=55548 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:33.754] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:34.054] [ESP] tick=2100 packet=OK count=2 failures=0
+[16:10:34.054] [HUD] child stage=36 host=0 cid=640606606 draw=3680626 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:34.554] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:34.575] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:35.055] [ESP] tick=2130 packet=OK count=2 failures=0
+[16:10:35.055] [HUD] child stage=36 host=0 cid=640606606 draw=3267224 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:35.788] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=57500 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:35.788] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:36.050] [ESP] tick=2160 packet=OK count=2 failures=0
+[16:10:36.050] [HUD] child stage=36 host=0 cid=640606606 draw=3267284 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:36.581] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:36.585] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:37.051] [ESP] tick=2190 packet=OK count=2 failures=0
+[16:10:37.051] [HUD] child stage=36 host=0 cid=640606606 draw=3267344 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:37.820] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=59452 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:37.820] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:38.053] [ESP] tick=2220 packet=OK count=2 failures=0
+[16:10:38.053] [HUD] child stage=36 host=0 cid=640606606 draw=3267404 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:38.591] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:38.621] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:39.052] [ESP] tick=2250 packet=OK count=2 failures=0
+[16:10:39.052] [HUD] child stage=36 host=0 cid=640606606 draw=3335313 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:39.819] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=61372 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:39.819] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:40.053] [ESP] tick=2280 packet=OK count=2 failures=0
+[16:10:40.053] [HUD] child stage=36 host=0 cid=640606606 draw=3267524 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:40.642] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:40.642] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:41.054] [ESP] tick=2310 packet=OK count=2 failures=0
+[16:10:41.054] [HUD] child stage=36 host=0 cid=640606606 draw=3267584 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:41.851] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=63324 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:41.851] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:42.055] [ESP] tick=2340 packet=OK count=2 failures=0
+[16:10:42.055] [HUD] child stage=36 host=0 cid=640606606 draw=3681106 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:42.652] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:42.652] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:43.050] [ESP] tick=2370 packet=OK count=2 failures=0
+[16:10:43.051] [HUD] child stage=36 host=0 cid=640606606 draw=3681166 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:43.883] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=65276 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:43.884] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:44.051] [ESP] tick=2400 packet=OK count=2 failures=0
+[16:10:44.051] [HUD] child stage=36 host=0 cid=640606606 draw=3681226 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:44.652] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:44.687] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:45.053] [ESP] tick=2430 packet=OK count=2 failures=0
+[16:10:45.053] [HUD] child stage=36 host=0 cid=640606606 draw=3335673 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:45.911] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=67196 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:45.911] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:46.085] [ESP] tick=2460 packet=OK count=2 failures=0
+[16:10:46.085] [HUD] child stage=36 host=0 cid=640606606 draw=3681348 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:46.686] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:46.719] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:47.083] [ESP] tick=2490 packet=OK count=2 failures=0
+[16:10:47.083] [HUD] child stage=36 host=0 cid=640606606 draw=3681408 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:47.921] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=69116 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:47.921] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:48.088] [ESP] tick=2520 packet=OK count=2 failures=0
+[16:10:48.088] [HUD] child stage=36 host=0 cid=640606606 draw=3268006 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:48.698] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:48.754] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:49.083] [ESP] tick=2550 packet=OK count=2 failures=0
+[16:10:49.083] [HUD] child stage=36 host=0 cid=640606606 draw=3681528 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:49.952] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=71068 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:49.952] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:50.086] [ESP] tick=2580 packet=OK count=2 failures=0
+[16:10:50.086] [HUD] child stage=36 host=0 cid=640606606 draw=3268126 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:50.708] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:50.788] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:51.087] [ESP] tick=2610 packet=OK count=2 failures=0
+[16:10:51.087] [HUD] child stage=36 host=0 cid=640606606 draw=3336035 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:51.987] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=73020 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:51.987] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:52.109] [ESP] tick=2640 packet=OK count=2 failures=0
+[16:10:52.109] [HUD] child stage=36 host=0 cid=640606606 draw=3851587 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:52.717] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:52.819] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:53.084] [ESP] tick=2670 packet=OK count=2 failures=0
+[16:10:53.084] [HUD] child stage=36 host=0 cid=640606606 draw=3681768 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:53.317] [SILENT] info off=0xe50 ptr=0x1475be5a0 slot=0
+[16:10:54.009] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=74940 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:54.009] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:54.083] [ESP] tick=2700 packet=OK count=2 failures=0
+[16:10:54.084] [HUD] child stage=36 host=0 cid=640606606 draw=3268366 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:54.722] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:54.855] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:55.088] [ESP] tick=2730 packet=OK count=2 failures=0
+[16:10:55.088] [HUD] child stage=36 host=0 cid=640606606 draw=3336275 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:56.016] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=76892 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:56.017] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:56.084] [ESP] tick=2760 packet=OK count=2 failures=0
+[16:10:56.084] [HUD] child stage=36 host=0 cid=640606606 draw=3268486 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:56.735] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:56.885] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:57.118] [ESP] tick=2790 packet=OK count=2 failures=0
+[16:10:57.118] [HUD] child stage=36 host=0 cid=640606606 draw=3802676 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:58.021] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=78812 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:10:58.021] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:10:58.087] [ESP] tick=2820 packet=OK count=2 failures=0
+[16:10:58.087] [HUD] child stage=36 host=0 cid=640606606 draw=3268606 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:10:58.768] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:10:58.887] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:10:59.087] [ESP] tick=2850 packet=OK count=2 failures=0
+[16:10:59.087] [HUD] child stage=36 host=0 cid=640606606 draw=3336515 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:00.053] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=80764 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:11:00.053] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:11:00.088] [ESP] tick=2880 packet=OK count=2 failures=0
+[16:11:00.088] [HUD] child stage=36 host=0 cid=640606606 draw=3682188 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:00.773] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:11:00.888] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:11:01.086] [ESP] tick=2910 packet=OK count=2 failures=0
+[16:11:01.086] [HUD] child stage=36 host=0 cid=640606606 draw=3268786 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:02.088] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=82716 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:11:02.088] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:11:02.088] [ESP] tick=2940 packet=OK count=2 failures=0
+[16:11:02.088] [HUD] child stage=36 host=0 cid=640606606 draw=3336695 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:02.784] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:11:02.921] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:11:03.084] [ESP] tick=2970 packet=OK count=2 failures=0
+[16:11:03.084] [HUD] child stage=36 host=0 cid=640606606 draw=3682368 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:04.087] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=84636 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:11:04.087] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:11:04.087] [ESP] tick=3000 packet=OK count=2 failures=0
+[16:11:04.087] [HUD] child stage=36 host=0 cid=640606606 draw=3336815 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:04.788] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:11:04.954] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:11:05.088] [ESP] tick=3030 packet=OK count=2 failures=0
+[16:11:05.088] [HUD] child stage=36 host=0 cid=640606606 draw=3336875 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:06.086] [ESP] tick=3060 packet=OK count=2 failures=0
+[16:11:06.086] [HUD] child stage=36 host=0 cid=640606606 draw=3336935 cnt=2 sub=579 hid=0 a=100 w=390 h=844
+[16:11:06.120] [SILENT] donor target=0x1477fb000 pos=0 start=(-7.32,9.84,58.03) aim=(-19.13,10.40,46.51) vel=(0.00,0.00,0.00) writes=86588 fails=0 fire=1 why(start=0 gate=0 write=0)
+[16:11:06.120] [SILENT] V 28=(-14.2,9.5,50.0) 34=(1.0,0.0,0.0) 40=(-11.8,0.6,-11.5) 4C=(-7.3,9.8,58.0)
+[16:11:06.818] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[16:11:06.987] [ESP] roster enemies=4 players=4 status=ESP Active
+[16:11:07.086] [ESP] tick=3090 packet=OK count=2 failures=0
+[16:11:07.086] [HUD] child stage=36 host=0 cid=640606606 draw=3269146 cnt=2 sub=579 hid=0 a=100 w=390 h=844

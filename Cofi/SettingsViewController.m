@@ -35,7 +35,6 @@ NSString * const kSettingsAimCheckVisible    = @"renew.aimCheckVisible";
 NSString * const kSettingsAimLine            = @"renew.aimLine";
 
 NSString * const kSettingsShowBones          = @"renew.showBones";
-NSString * const kSettingsMatrixSkeleton     = @"renew.matrixSkeleton";
 NSString * const kSettingsSilentAim          = @"renew.silentAim";
 NSString * const kSettingsBackJump           = @"renew.backJump";
 NSString * const kSettingsTelaParada         = @"renew.telaParada";
@@ -71,7 +70,6 @@ void settings_register_defaults(void) {
         kSettingsAimLine:           @NO,
 
         kSettingsShowBones:         @NO,
-        kSettingsMatrixSkeleton:    @NO,
         kSettingsSilentAim:         @NO,
         kSettingsBackJump:          @NO,
         kSettingsTelaParada:        @NO,
@@ -338,7 +336,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Distance Meter", kSettingsDrawDistance),
         ToggleRow(@"Live Player Counter", kSettingsDrawPlayerCount),
         ToggleRow(@"UMA Skeleton", kSettingsShowBones),
-        ToggleRow(@"Matrix Skeleton", kSettingsMatrixSkeleton),
     ];
 
     NSArray *espSection = @[
