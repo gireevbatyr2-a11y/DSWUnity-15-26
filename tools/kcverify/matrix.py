@@ -19,7 +19,7 @@ Heavy (a few GB total); run on a roomy machine. `ipsw` must be on PATH
 import argparse, json, subprocess, sys, urllib.request
 from pathlib import Path
 
-DOPAMINE_MAX = (16, 6, 1)  # Dopamine 2.x ceiling
+DOPAMINE_MAX = (17, 3, 1)  # Dopamine 3.0.13: iOS 15.0-17.3.1 (arm64e)
 ANCHORS = [
     "_proc_find", "_procbyname", "_allproc", "_kalloc_type_view",
     "_ip_init", "_in_pcbdetach", "_soclose", "_lck_mtx_lock",
@@ -55,7 +55,8 @@ def main():
     reports.mkdir(exist_ok=True)
 
     fw = [f for f in api(args.device)["firmwares"]
-          if (f["version"].startswith("15.") or f["version"].startswith("16."))
+          if (f["version"].startswith("15.") or f["version"].startswith("16.")
+              or f["version"].startswith("17."))
           and vkey(f["version"]) <= DOPAMINE_MAX]
     fw.sort(key=lambda f: vkey(f["version"]))
     if args.max_builds:
