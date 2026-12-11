@@ -467,10 +467,11 @@ static void Worker() {
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
         } else {
-            Vector3 cur;
-            extrapolate(cur);
-            ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            // BrutalSilent behaviour: only write while actually firing. The
+            // bullet track (CGKJLKPMGDJ) is null/recycled outside the shot, so
+            // writing at rest only produced start=millions of fails and
+            // write=0 — no real damage. Rest = no writes (divergence-at-rest).
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
 }
