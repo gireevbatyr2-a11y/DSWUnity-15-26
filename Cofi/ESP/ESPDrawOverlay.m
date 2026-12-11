@@ -558,10 +558,9 @@ static void esp_draw_overlay_update_orientation(void) {
         if (gDrawRoot) gDrawRoot.frame = ov.bounds;
         gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
     } else {
-        // iOS <17: mirror the 17+ landscape-window recipe — a landscape window
-        // rotated -90° with an identity view — instead of rotating the view
-        // inside a portrait window (which desynced the projection from the game
-        // and misaligned every box/line on iOS <17).
+        // iOS <17: landscape window rotated by the LIVE `angle` (fix105 hard-coded
+        // -90°, so rotating the device 180° left the overlay upside-down and it
+        // never followed to the other landscape side). View stays identity.
         double maxDim = landscapeW;
         double minDim = landscapeH;
         gOverlayWindow.transform = CGAffineTransformIdentity;
@@ -574,7 +573,9 @@ static void esp_draw_overlay_update_orientation(void) {
                 NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
                 [inv setSelector:setOrientSel];
                 [inv setTarget:gOverlayWindow];
-                NSInteger orientVal = (NSInteger)UIInterfaceOrientationLandscapeRight;
+                NSInteger orientVal = (angle >= 0)
+                    ? (NSInteger)UIInterfaceOrientationLandscapeLeft
+                    : (NSInteger)UIInterfaceOrientationLandscapeRight;
                 [inv setArgument:&orientVal atIndex:2];
                 [inv invoke];
             }
@@ -585,7 +586,7 @@ static void esp_draw_overlay_update_orientation(void) {
         overlayView.layer.position = CGPointMake(maxDim * 0.5f, minDim * 0.5f);
         overlayView.transform = CGAffineTransformIdentity;
         if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
-        gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
+        gOverlayWindow.transform = CGAffineTransformMakeRotation(angle);
     }
 
     [CATransaction commit];
