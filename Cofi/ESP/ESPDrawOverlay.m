@@ -558,16 +558,34 @@ static void esp_draw_overlay_update_orientation(void) {
         if (gDrawRoot) gDrawRoot.frame = ov.bounds;
         gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
     } else {
+        // iOS <17: mirror the 17+ landscape-window recipe — a landscape window
+        // rotated -90° with an identity view — instead of rotating the view
+        // inside a portrait window (which desynced the projection from the game
+        // and misaligned every box/line on iOS <17).
+        double maxDim = landscapeW;
+        double minDim = landscapeH;
         gOverlayWindow.transform = CGAffineTransformIdentity;
-        gOverlayWindow.frame = CGRectMake(0, 0, portraitW, portraitH);
-
+        gOverlayWindow.frame = CGRectMake(0, 0, maxDim, minDim);
+        gOverlayWindow.center = CGPointMake(portraitW * 0.5, portraitH * 0.5);
+        SEL setOrientSel = NSSelectorFromString(@"_setInterfaceOrientation:");
+        if ([gOverlayWindow respondsToSelector:setOrientSel]) {
+            NSMethodSignature *sig = [gOverlayWindow methodSignatureForSelector:setOrientSel];
+            if (sig) {
+                NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+                [inv setSelector:setOrientSel];
+                [inv setTarget:gOverlayWindow];
+                NSInteger orientVal = (NSInteger)UIInterfaceOrientationLandscapeRight;
+                [inv setArgument:&orientVal atIndex:2];
+                [inv invoke];
+            }
+        }
         UIView *overlayView = gOverlayController.view;
-        overlayView.bounds = CGRectMake(0, 0, landscapeW, landscapeH);
+        overlayView.bounds = CGRectMake(0, 0, maxDim, minDim);
         overlayView.layer.anchorPoint = CGPointMake(0.5f, 0.5f);
-        overlayView.layer.position = CGPointMake(portraitW * 0.5f, portraitH * 0.5f);
-        overlayView.transform = CGAffineTransformMakeRotation(angle);
-
+        overlayView.layer.position = CGPointMake(maxDim * 0.5f, minDim * 0.5f);
+        overlayView.transform = CGAffineTransformIdentity;
         if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
+        gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
     }
 
     [CATransaction commit];
