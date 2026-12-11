@@ -1962,3 +1962,30 @@ xnu + anchors), 29 kernelcaches on disk (sandbox only).
 kernelcache in IDA, resolve the PAC stubs, read thread->{ctid,ast,mutex_lck_mtx_data,
 kstackptr,t_tro,jop_pid,rop_pid,guard_exc_info_code,contextdata} + task->threads, and
 add sysctl-gated per-group profiles in offsets.m (fix16 pattern).
+
+## BUG-068 (2026-12-11) — thread offsets: WORKING extraction method + first confirmed values
+
+**Method (proven):** `ipsw kernel extract <kc> com.apple.kernel -o <dir>` →
+`ipsw kernel sym` → find `thread_self_trap` → `ipsw macho disass <kc> --vaddr <addr>`
+→ locate `mrs xN, tpidr_el1` (xN = current_thread) → the following
+`ldr wK, [xN, #ctid]` is `thread->ctid` and `add xM, xN, #mutex` is
+`thread->mutex_lck_mtx_data`. This bypasses the PAC stubs (the trap body is real).
+
+**Confirmed values (manual disassembly, iPhone13,2 / A14):**
+| build | xnu | ctid | mutex_lck_mtx_data |
+|---|---|---|---|
+| 16.0 (20A362) | 8792 | **0x420** | **0x3a0** |
+| 16.6 (20G75) | 8796 | **0x418** | **0x3a0** |
+| 15.4.1 (19E258) | 8020 | (ptr 0x3d0) | **0x3c0** |
+| 15.6.1 (19G82) | 8020 | (ptr 0x3c8) | **0x3b8** |
+
+**Key finding:** ctid differs between xnu-8792 (0x420) and xnu-8796 (0x418) by 0x8
+while mutex is identical (0x3a0) — so the struct shift is LOCALIZED between mutex
+and ctid; fields before mutex (t_tro, ast, kstackptr, guard, contextdata, jop, rop)
+are the same across 16.x and equal the KC-verified 20G75 profile. The band defaults
+in offsets.m for those (e.g. ast 0x38c) are donor errors; the 20G75 values are right.
+
+**Remaining for full 5-group coverage:** run the same disassembly for the
+`ast`/`t_tro`/`kstackptr`/`guard`/`contextdata` accessors per group (each has its
+own function), then add sysctl-gated profiles. The method + tooling are in place
+(`ipsw` at /tmp, Ghidra JDK25 recipe in HANDOFF-offsets-20261211.md).
