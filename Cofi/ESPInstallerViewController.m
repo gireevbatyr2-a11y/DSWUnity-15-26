@@ -540,17 +540,11 @@ static void DSAttachPulse(UIView *view) {
         log_user("[ESP] Overlay initialization failed: %d\n", overlayResult);
         return NO;
     }
-    // Over-game overlay: on iOS <17 the SpringBoard remote channel is not
-    // usable, so the overlay runs in a separate root HUD process (donor
-    // architecture) that renders the shared packet over Free Fire.
-    if (@available(iOS 17.0, *)) {
-        // 17+ keeps the SpringBoard-hosted overlay path.
-    } else if (remote_call_has_local_state() && remote_call_current_success()) {
-        // Pre-17 with a working SpringBoard channel: same SB-hosted overlay as 17+.
-        log_user("[ESP] overlay via SpringBoard channel (pre-17)\n");
-    } else {
-        hud_spawn_process();
-    }
+    // Single in-process overlay path for ALL versions — the extended iOS 17+
+    // method (SBSAccessibilityWindowHostingController + local HUDMainWindow).
+    // The separate "-hud" child process (Fl0rk stack) is removed: it was the
+    // source of the render lag (millions of child draws / [HUD] child spam).
+    log_user("[ESP] overlay via in-process SB-hosted path (all versions)\n");
 
     log_user("[ESP] Memory provider initialized (overlay ready, game data %s)\n",
              base ? "ready" : "pending");
