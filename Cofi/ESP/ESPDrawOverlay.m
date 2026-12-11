@@ -1439,6 +1439,8 @@ static int hud_try_spawn(const char *exe, const char *const *args, char **env, b
 }
 
 void hud_spawn_process(void) {
+    // Fl0rk child process removed — never spawn; single in-process overlay.
+    return;
     static bool sSpawned = false;
     if (sSpawned) return;
     sSpawned = true;

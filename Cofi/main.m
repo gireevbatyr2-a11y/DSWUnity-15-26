@@ -11,9 +11,7 @@
 #import "ESP/ESPDrawOverlay.h"
 
 int main(int argc, char * argv[]) {
-    if (argc > 1 && strcmp(argv[1], "-hud") == 0) {
-        return hud_process_main(argc, argv);
-    }
+    // Fl0rk "-hud" child entry point removed — the overlay is single-process.
     NSString * appDelegateClassName;
     @autoreleasepool {
         // Setup code that might create autoreleased objects goes here.
