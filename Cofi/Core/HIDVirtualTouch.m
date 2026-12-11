@@ -1,5 +1,6 @@
 #import "HIDVirtualTouch.h"
 #include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
 #include <math.h>
 #include <os/log.h>
 
