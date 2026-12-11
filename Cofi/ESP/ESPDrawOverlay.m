@@ -82,6 +82,17 @@ static CGRect esp_info_rect(UnityScreenRect rect);
     };
     CGPoint lineOrigin = CGPointMake(W*0.5f, 35.0f);
 
+    // Hoisted out of the per-player loop: one style + two attribute dicts per
+    // frame instead of N*2 (kills the per-frame allocation churn / jetsam risk).
+    NSMutableParagraphStyle *centerPS = [NSMutableParagraphStyle new];
+    centerPS.alignment = NSTextAlignmentCenter;
+    NSDictionary *nameAttrs = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
+                                 NSForegroundColorAttributeName: [UIColor whiteColor],
+                                 NSParagraphStyleAttributeName: centerPS };
+    NSDictionary *distAttrs = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
+                                 NSForegroundColorAttributeName: [UIColor whiteColor],
+                                 NSParagraphStyleAttributeName: centerPS };
+
     for (uint32_t i = 0; i < p->count && i < ESP_MAX_DRAW_PLAYERS; i++) {
         const ESPPlayerDrawEntry *e = &p->players[i];
         if (!e->valid || !e->isVisible) continue;
@@ -148,23 +159,13 @@ static CGRect esp_info_rect(UnityScreenRect rect);
             if (n > 0) {
                 NSString *nm = [[NSString alloc] initWithBytes:e->name length:n encoding:NSUTF8StringEncoding];
                 if (nm) {
-                    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-                    ps.alignment = NSTextAlignmentCenter;
-                    NSDictionary *at = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
-                                          NSForegroundColorAttributeName: [UIColor whiteColor],
-                                          NSParagraphStyleAttributeName: ps };
-                    [nm drawInRect:esp_info_rect(layout.name) withAttributes:at];
+                    [nm drawInRect:esp_info_rect(layout.name) withAttributes:nameAttrs];
                 }
             }
         }
         if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {
             NSString *d = [NSString stringWithFormat:@"[%dM]", (int)e->distanceMeters];
-            NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-            ps.alignment = NSTextAlignmentCenter;
-            NSDictionary *at = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
-                                  NSForegroundColorAttributeName: [UIColor whiteColor],
-                                  NSParagraphStyleAttributeName: ps };
-            [d drawInRect:esp_info_rect(layout.distance) withAttributes:at];
+            [d drawInRect:esp_info_rect(layout.distance) withAttributes:distAttrs];
         }
     }
     if (p->showPlayerCount) {
