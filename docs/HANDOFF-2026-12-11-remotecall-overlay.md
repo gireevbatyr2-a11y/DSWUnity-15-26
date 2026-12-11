@@ -389,3 +389,40 @@ all three selectable.
 - `PetsPawn.m_Bones Dictionary<string,Transform>` (0x50) — pets only.
 
 — end of better-bone method —
+
+## 12. OpenBrMods skeleton port (separate toggle) — method + iOS mapping
+
+Donors: https://github.com/LegiteriumZ/OpenBrMods (Windows/DX11 external) and
+https://github.com/LegiteriumZ/FreeFire-SDK (header-per-class dump).
+
+OpenBrMods method (`EspLines/Offsets.hpp` + `Math/TMatrix.hpp`):
+- Bone world positions read at FIXED node offsets, then `GetNodePosition()`:
+  Head 0x49C, Root/RootBone 0x4B0, Hip 0x4A0, Spine/Neck 0x4A4, Groin 0x4AC,
+  LeftAnkle 0x4B8, RightAnkle 0x4BC, LeftFoot 0x4C0, RightFoot 0x4C4,
+  LeftShoulder 0x4D0, RightShoulder 0x4D4, LeftHand 0x4C8, RightHand 0x498,
+  LeftElbow 0x4E4, RightElbow 0x4E0, LeftWrist 0x4DC, RightWrist 0x4D8.
+- `GetNodePosition(node)`: read u64 @ node+0x8 -> transform; `GetPosition(t)` =
+  t.position + rotation*scale matrix -> world.
+- 12-bone ESP set (`Player.h`): Head, Neck, L/R Shoulder, L/R Elbow, L/R Wrist,
+  Hip, L/R Ankle, Root. `SkeletonDrawer` = ImGui lines + head circle.
+
+iOS / our build (`FreeFire-SDK/COW.GamePlay/Player.h`): bones are GETTER
+METHODS, not fixed fields — `get_HeadBoneTransform`, `get_SpineBoneTransform`,
+`get_ShoulderBoneTransform`, `get_RightLegBoneTransform`, `get_HipsBoneTransform`,
+`get_BipBoneTransform`, `GetHeadTF`, `GetHipTF`, `GetLeftAnkleTF`,
+`GetRightAnkleTF` (RVA ~0x6F2Axxx / 0x6FAExxx). So a faithful port needs a
+REMOTE CALL to invoke the getter -> Transform, then `getPositionExt(transform)`.
+
+Plan (new toggle "OpenBR Skeleton", separate from UMA):
+1. Settings toggle `renew.openbrSkeleton` (default off).
+2. Collector, when on: per pawn remote-call GetHeadTF/GetHipTF/GetLeftAnkleTF/
+   GetRightAnkleTF + get_*BoneTransform (shoulders/elbows/wrists) -> Transform
+   ptrs -> getPositionExt -> world points.
+3. Packet: 12 points + donor edge table; draw in drawRect (single pass).
+Blocker: depends on the RemoteCall PAC path being stable (the 2026-12-11 chain
+log shows `[pac] pc=0x401` loops — the user is adapting remote call). Until
+then the toggle stays off.
+Alternative without remote call: find the backing FIELDS of those getters in
+the dump and read them directly via kernel rw (needs field-offset derivation).
+
+— end of OpenBrMods port spec —
