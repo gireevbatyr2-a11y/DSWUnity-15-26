@@ -328,3 +328,64 @@ Do NOT regress: silent (fix68), the existing UMA skeleton look, or the single
 `drawRect` render path.
 
 — end of matrix-skeleton spec —
+
+---
+
+## 11. BETTER bone method found in the dump — full UMASkeleton.BoneData graph
+
+The user rejected the "21 fixed-hash" approach (matrix just recoloured it). The
+dump gives a strictly better source: **`UMASkeleton.BoneData` carries its
+PARENT hash**, so we can read the ENTIRE bone list and rebuild the true
+parent→child hierarchy — every bone, not 21.
+
+From `dump/ob55/dump.cs` (branch `dump/ob55-20261207`):
+
+```
+UMASkeleton (TypeDef 1161)
+  boneHashDataBackup : List<UMASkeleton.BoneData>   // 0x20  (== UmaBoneListOffset)
+  boneHashDataLookup : Dictionary<int,BoneData>      // 0x28
+
+UMASkeleton.BoneData (TypeDef 1160)
+  boneNameHash        : int        // 0x10  (== UmaBoneNameHashOffset)
+  parentBoneNameHash  : int        // 0x14  <-- NEW: hierarchy link
+  boneTransform       : Transform  // 0x18  (== UmaBoneTransformOffset)
+  umaTransform        : UMATransform // 0x20
+  rotation            : Quaternion // 0x28
+  position            : Vector3    // 0x38  (bind/local, not world)
+  scale               : Vector3    // 0x44
+  accessedFrame       : int        // 0x50
+```
+
+`Transform` (TypeDef 41000): `position`/`localPosition`/`parent` are native
+getters; world position is computed by the existing UMASkeleton world-pos helper
+(the same one that fills `resolved.transforms[]` today).
+
+### New collection method (replaces the fixed-hash match)
+1. Walk the `boneHashDataBackup` list (count = `UmaListSizeOffset`, items =
+   `UmaListItemsOffset`), for EVERY entry read `boneNameHash (0x10)`,
+   `parentBoneNameHash (0x14)`, `boneTransform (0x18)`.
+2. Compute each transform's world position (reuse `UMASkeleton` world-pos code).
+3. Build a node table `hash -> index`; set each node's parent index by looking up
+   its `parentBoneNameHash`. Drop nodes whose parent isn't in the set (or the
+   root). This yields the real skeleton graph.
+4. Cap at N (e.g. 64) bones for the packet.
+
+### Packet + render change
+- `ESPPlayerDrawEntry`: add `CGPoint fullBones[64]; uint8_t fullBoneValid[64];
+  int16_t fullBoneParent[64]; uint8_t fullBoneCount;` (or a compact variant).
+- `ESPDataCollector.mm`: fill them from the walk above (replace the 21-hash loop;
+  keep the existing 21 as the UMA toggle).
+- `ESPDrawView drawRect:`: for each bone with `valid && parent>=0 && valid[parent]`
+  draw a line `fullBones[parent] -> fullBones[i]`. That's the complete body with
+  fingers/toes/spine detail — no fixed edge table.
+
+This is a multi-file change (collector + packet + esp.mm + drawRect). Do it as a
+dedicated step; do NOT regress the UMA (21) toggle or the matrix toggle — keep
+all three selectable.
+
+### Other structures seen (less useful)
+- `SkinnedMeshRenderer.bones` is a native PROPERTY (`get_bones`) — needs a remote
+  getter call, not a plain offset read. Skip unless remote-call is stable.
+- `PetsPawn.m_Bones Dictionary<string,Transform>` (0x50) — pets only.
+
+— end of better-bone method —
