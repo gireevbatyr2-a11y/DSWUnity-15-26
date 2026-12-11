@@ -44,6 +44,8 @@ NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
 NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
+NSString * const kSettingsMagnetMode         = @"renew.magnetMode";
+NSString * const kSettingsUnderMode          = @"renew.underMode";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -79,6 +81,8 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
+        kSettingsMagnetMode:        @0,
+        kSettingsUnderMode:         @0,
     }];
 }
 
@@ -142,6 +146,14 @@ static NSMutableDictionary *StepperRow(NSString *title, NSString *subtitle, NSSt
     d[@"kind"] = @(SettingsRowKindStepper);
     d[@"min"] = @(min);
     d[@"max"] = @(max);
+    return d;
+}
+
+static NSMutableDictionary *StepperModesRow(NSString *title, NSString *subtitle, NSString *key,
+                                            NSInteger min, NSInteger max,
+                                            NSArray<NSString *> *names) {
+    NSMutableDictionary *d = StepperRow(title, subtitle, key, min, max);
+    if (names.count) d[@"names"] = names;
     return d;
 }
 
@@ -365,6 +377,18 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Speed Timer", kSettingsSpeedTimer),
         ToggleRow(@"High Camera", kSettingsHighCamera),
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
+        StepperModesRow(@"Magnet Mode", @"Each mode is a separate hypothesis — test one at a time.",
+                        kSettingsMagnetMode, 0, 14,
+                        @[@"off", @"ray→head", @"ray→chest", @"head/all-slots",
+                          @"head+aim-align", @"head+predictive", @"head+normalized",
+                          @"visual-pull (fake ctrl)", @"ray-from-below", @"dir-only",
+                          @"chest-ray/head-zone", @"head-ray/body-zone", @"head+hitpoint",
+                          @"full-rewrite", @"hitpoint-only"]),
+        StepperModesRow(@"Underkill Mode", @"Camera / pitch / ray variants.",
+                        kSettingsUnderMode, 0, 9,
+                        @[@"off", @"fov", @"pitch-clamp", @"cam-down",
+                          @"cam+no-collision", @"aim-pitch-down", @"ray-from-below",
+                          @"clamp+aim-pitch", @"cam+ray", @"cam-transform-drop"]),
     ];
 
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits"];
@@ -373,7 +397,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 30 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
+        @"Kernel R/W writes only. Magnet / Underkill are the ported variants — each number is a separate hypothesis about what the server consumes; test them one at a time and watch the [LAB] log."
     ];
 }
 
@@ -514,7 +538,15 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             stepper.minimumValue = [row[@"min"] doubleValue];
             stepper.maximumValue = [row[@"max"] doubleValue];
             stepper.value = [ud integerForKey:key];
-            label.text = [NSString stringWithFormat:@"%@ · %.0f Hz", row[@"title"], stepper.value];
+            NSArray<NSString *> *names = row[@"names"];
+            if (names.count) {
+                NSInteger idx = (NSInteger)stepper.value;
+                NSString *nm = (idx >= 0 && idx < (NSInteger)names.count) ? names[(NSUInteger)idx] : @"?";
+                label.text = [NSString stringWithFormat:@"%@ · %ld — %@",
+                              row[@"title"], (long)idx, nm];
+            } else {
+                label.text = [NSString stringWithFormat:@"%@ · %.0f Hz", row[@"title"], stepper.value];
+            }
             [stepper addTarget:self action:@selector(stepperChanged:) forControlEvents:UIControlEventValueChanged];
             control = stepper;
         }

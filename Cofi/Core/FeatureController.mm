@@ -3,6 +3,7 @@
 #import "GameOffsets.h"
 #import "GameLogic.h"
 #import "UnityMath.h"
+#import "VariantLab.h"
 #import "../drawing_view/ESPDataCollector.h"
 #import "../LogTextView.h"
 extern "C" {
@@ -38,6 +39,8 @@ struct FeatureState {
     bool highCamera = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
+    int  labMagnet = 0;
+    int  labUnder = 0;
     float highCameraLevel = 1.0f;
 };
 
@@ -54,6 +57,11 @@ bool sTelaWasActive = false;
 uint64_t sTelaPawn = 0;
 
 bool sBackJumpWasActive = false;
+
+// Variant Lab: last mode pushed from NSUserDefaults, so a mode set from
+// cofi_lab.txt is not overwritten by a stale default on the next sync.
+int sLastLabMagnet = -1;
+int sLastLabUnder = -1;
 
 bool sHighCameraWasActive = false;
 uint64_t sLastFollowCamera = 0;
@@ -330,7 +338,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera;
+           gPrefs.highCamera || LabAnyWriteEnabled();
 }
 
 void WriteFixedDelta(float value) {
@@ -516,6 +524,26 @@ void FeatureSyncPreferences(void) {
     if (cam > 100.0f) cam = 100.0f;
     gPrefs.highCameraLevel = cam;
 
+    // Variant Lab: the stepper writes an integer; only push it into the lab
+    // when it actually changed, so a mode set from cofi_lab.txt survives the
+    // next sync instead of being overwritten by a stale default.
+    int wantMagnet = (int)[d integerForKey:@"renew.magnetMode"];
+    if (wantMagnet < 0) wantMagnet = 0;
+    if (wantMagnet > 14) wantMagnet = 14;
+    if (wantMagnet != sLastLabMagnet) {
+        sLastLabMagnet = wantMagnet;
+        LabSetMagnetMode(wantMagnet);
+    }
+    int wantUnder = (int)[d integerForKey:@"renew.underMode"];
+    if (wantUnder < 0) wantUnder = 0;
+    if (wantUnder > 9) wantUnder = 9;
+    if (wantUnder != sLastLabUnder) {
+        sLastLabUnder = wantUnder;
+        LabSetUnderMode(wantUnder);
+    }
+    gPrefs.labMagnet = wantMagnet;
+    gPrefs.labUnder = wantUnder;
+
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, AnyWriteFeatureEnabled());
 }
 
@@ -534,6 +562,10 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickSilentAim(localPawn, targetPawn);
+
+    // Variant Lab runs last on purpose: magnet modes rewrite the aim-info ray
+    // after the donor has written it, so the lab mode is what the game samples.
+    LabTick(localPawn, targetPawn);
 }
 
 void FeatureReset(void) {
@@ -544,6 +576,11 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.silentAim = false;
+    gPrefs.labMagnet = 0;
+    gPrefs.labUnder = 0;
+    LabReset();
+    sLastLabMagnet = -1;
+    sLastLabUnder = -1;
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 
