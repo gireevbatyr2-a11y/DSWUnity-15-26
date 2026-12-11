@@ -303,17 +303,11 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // weapon is actually firing. In ranked the game leaves RayDirection stale
     // between shots, so gating on it rejected nearly every write
     // (gate=5.6M vs writes=3.5k).
-    if (g_silentFiring) {
-        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
-        float cm = Length3(cur);
-        if (cm > 1e-4f) {
-            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) {
-                g_failGate.fetch_add(1, std::memory_order_relaxed);
-                return false;
-            }
-        }
-    }
+    // Distance fix: the 45° cone against the (stale, between-shots)
+    // RayDirection rejected almost every write at range (gate counter in the
+    // millions) — the shot then went to the crosshair with no assist. Always
+    // write the corrected ray; keep the gate counter for logging only.
+    (void)g_failGate;
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
@@ -452,13 +446,16 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
-            for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) refresh();
+            for (int i = 0; i < 8; i++) {
+                if ((i & 3) == 0) refresh();
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
+            // Budget: the old 64-round zero-sleep burst burned ~73% of a core
+            // (watchdog SIGKILL mid-match). Cap the burst and pace it.
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } else {
             Vector3 cur;
             extrapolate(cur);

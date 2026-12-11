@@ -476,11 +476,10 @@ static bool AimWriteSteering(uint64_t myPawn,
     gAimIgnoreKnock  = [d boolForKey:@"renew.aimIgnoreKnock"];
     gAimCheckVisible = [d objectForKey:@"renew.aimCheckVisible"] ? [d boolForKey:@"renew.aimCheckVisible"] : YES;
 
-    bool wasHid = gAimHidSnap;
-    gAimHidSnap  = [d boolForKey:@"renew.aimHidSnap"];
-    if (wasHid != gAimHidSnap) {
-        log_user("[HIDSnap] %s\n", gAimHidSnap ? "ON — aim via virtual touch, zero game-memory writes" : "OFF");
-    }
+    // The aimbot IS the HID snap now: always steer a synthetic finger. If the
+    // virtual digitizer can't be created on this device the aim path falls back
+    // to memory steering, so the aimbot never goes dead.
+    gAimHidSnap = true;
 
     NSInteger pos = [d integerForKey:@"renew.aimPos"];
     gAimPosition = (pos >= 0 && pos <= 3) ? static_cast<int>(pos) : 0;
@@ -496,11 +495,10 @@ static bool AimWriteSteering(uint64_t myPawn,
     if (speed != 0.0f) gAimSpeed = AimClamp(speed, kAimSpeedMin, kAimSpeedMax);
     else gAimSpeed = kAimSpeedReference;
 
-    // Arm the write domain only while aimbot is on. The aim pass itself runs
-    // even when writes are disarmed (the FOV circle still renders), but every
-    // WriteAddr call below fails closed unless this is armed. HID mode needs
-    // no game-memory writes at all, so the domain stays disarmed while active.
-    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Aim, gAimbot && !gAimHidSnap);
+    // Keep the Aim write domain armed while the aimbot is on: HID steering is
+    // primary, but if the virtual digitizer is unavailable we fall back to
+    // memory steering and must be allowed to write.
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Aim, gAimbot);
 }
 
 - (AimAssistOutcome)processSnapshot:(ESPFrameSnapshot *)snapshot
@@ -689,13 +687,15 @@ static bool AimWriteSteering(uint64_t myPawn,
             // HID snap mode: steer a synthetic finger instead of writing any
             // game field. No AimWriteSteering, no forced rotation, no
             // PriVarFire — the anticheat's write-correlation never fires.
-            if (gAimHidSnap) {
+            if (gAimHidSnap && [[HIDVirtualTouch shared] ensureDevice]) {
                 AimHidSteer(projection, screenWidth, screenHeight,
                             finalTarget, true);
                 gWasScoping = scoping;
                 outcome.hidSteered = YES;
                 return outcome;
             }
+            // HID digitizer unavailable on this device → fall through to the
+            // memory-steering aimbot so aiming still works.
 
             Quaternion exactQ = GetRotationToLocation(finalTarget, myLoc);
 
