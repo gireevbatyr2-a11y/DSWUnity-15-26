@@ -6,6 +6,7 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
+#import "CpuGuard.h"
 
 #include <atomic>
 #include <chrono>
@@ -458,19 +459,25 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        // CPU budget (fix25): the old 64-round zero-sleep fire loop burned ~87% of
+        // a core and got the app SIGKILLed by the cpu_resource watchdog. Cap the
+        // fire burst at 6 rounds then sleep 8 ms; stretch further under throttle.
+        const bool throttled = FeatureCpuThrottled();
         if (fireWindow) {
-            for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) refresh();
+            int rounds = throttled ? 2 : 6;
+            for (int i = 0; i < rounds; i++) {
+                if ((i & 1) == 0) refresh();
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
+            std::this_thread::sleep_for(std::chrono::milliseconds(throttled ? 20 : 8));
         } else {
             Vector3 cur;
             extrapolate(cur);
             ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            std::this_thread::sleep_for(std::chrono::milliseconds(throttled ? 6 : 1));
         }
     }
 }
@@ -583,7 +590,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 32 : 4;
+    const int bursts = FeatureCpuThrottled() ? 1 : (firingNow ? 3 : 1);
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, posMode);
