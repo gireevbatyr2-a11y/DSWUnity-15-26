@@ -112,3 +112,25 @@ app background, `notify_post("dev.metaware.external.hud.destroy")` and/or kill `
 4. Add HUD teardown (`NOTIFY_DESTROY_HUD` post + kill child) to stop the process leak.
 5. Then the backlog: cnt=0/stage=4 (player packet to child), Network Diagnostics button
    removal, 60 Hz stability.
+
+## Update 2026-12-11 (fix82) — child HANGS at stage=3, not 4
+
+Fresh run (chain-20261211-093241.log) shows `[HUD] child stage=3` for the entire
+run — the child never reaches stage=4. So `__completeAndRunAsPlugin` (and the
+Fl0rk `didFinishLaunching`) never completes. It hangs in one of: delegate alloc,
+`setDelegate:`, `_accessibilityInit`, `NSRunLoop currentRunLoop`,
+`BKSHIDEventRegisterEventCallback`, `GSEventInitialize`, `GSEventPushRunLoopMode`,
+or `__completeAndRunAsPlugin` itself. fix82 adds stage markers 31..36 + a child
+log at `<Documents>/fl0rk-child.log`. Next run: read the last `stage=3X` from the
+parent chain log to name the blocking call.
+
+## On "get offsets from public firmware like lara"
+YES — that path already exists and is documented in `tools/kcverify/README.md`:
+`kcverify.sh --device iPhone13,2 --version 16.6 --build 20G75` downloads the IPSW
+(blacktop/ipsw), extracts the kernelcache, symbolicates it, and
+`verify_checklist.py` + `offsets_checklist.md` drive per-build offset
+confirmation — the same kernelcache-verified method lara/FFKRW uses. BUT: offsets
+are NOT the current blocker. The exploit already resolves kernel base, allproc,
+proc_task, vm_map and the provider transport is `kernel-rw` (see the chain log).
+The failure is purely the **over-game UI window not being composited** (a
+SpringBoard/UIKit hosting problem), which kernelcache offsets cannot fix.

@@ -1879,3 +1879,15 @@ fix75 crash was because _installEventRunLoopSources: ran before the fetcher exis
 **Status:** OPEN — device run pending; new logs will localise the break (didFinishLaunching? landscape? hosting? packet read?).
 
 **Lesson:** When a port "compiles + boots to stage N" but nothing renders, the stage counter must be written by the code path that actually creates the window. Our `stage=4` came from `hud_process_main`, not the Fl0rk delegate — it proves nothing. Log the exact delegate + hosting + packet-read hops.
+
+## BUG-063 (2026-12-11, fix82) — fix81 child hangs at stage=3 (before __completeAndRunAsPlugin)
+
+**Manifest:** chain-20261211-093241.log shows `[HUD] child stage=3 …` for the whole 2.5-min run (never 4). No `[Fl0rk]` lines in the chain log (child log never reached it). No crash/panic. `cnt=0` (game not in a match), `sub=579`/`draw` growing = MAIN process local overlay only.
+
+**Root cause (localised):** the child passes stage=3 (`UIApplicationInstantiateSingleton(HUDMainApplication)` returned) then HANGS somewhere between stage=3 and stage=4 — i.e. in delegate alloc / `setDelegate:` / `_accessibilityInit` / `NSRunLoop currentRunLoop` / `BKSHIDEventRegisterEventCallback` / `GSEventInitialize` / `GSEventPushRunLoopMode` / `__completeAndRunAsPlugin`. We could not tell which because the child's `log_user` never reached the parent chain log.
+
+**Fix (fix82):** added granular `child_stage` markers 31..36 around each init hop (so the parent's `[HUD] child stage=N` line in the chain log pinpoints the exact hang), and the child now logs to `<Documents>/fl0rk-child.log` (own file, not the parent chain log). Build 48729639239 SUCCESS. IPA `BlackSword-2026-12-11-fix82-stage-markers-macos-arm64e.ipa` (arm64 6FEE98F8-E976-3D9B-8375-C4C3D885E444 / arm64e 3220FDA2-B0C4-38F2-BE10-589D89A47ED2).
+
+**Status:** OPEN — next run's `stage=3X` value names the blocking call. If it hangs at 36 (`__completeAndRunAsPlugin`), the -hud plugin boot path is the problem (Info.plist/plugin registration), not the delegate.
+
+**Lesson:** The child stage counter is the ONLY channel that survives when the child log cannot open the parent path. Keep granular markers through every init hop.
