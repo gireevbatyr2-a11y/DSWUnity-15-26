@@ -30,6 +30,125 @@
 }
 @end
 
+#pragma mark - Lightweight drawRect ESP view (donor: ffesp.mm / Overlay.m)
+
+// One UIView, one CoreGraphics pass — replaces the per-player CAShapeLayer x4 +
+// UILabel x2 (hundreds of layers) that caused the render lag. Everything (box,
+// traceline, UMA bones, health, name, distance, FOV, aim line, counter) is drawn
+// in a single drawRect driven by setNeedsDisplay on each packet update.
+@interface ESPDrawView : UIView {
+@public
+    ESPDrawPacket _packet;
+    BOOL _hasPacket;
+}
+- (void)setPacketPtr:(const ESPDrawPacket *)p;
+@end
+
+@implementation ESPDrawView
+
+- (void)setPacketPtr:(const ESPDrawPacket *)p {
+    if (!p) { _hasPacket = NO; [self setNeedsDisplay]; return; }
+    _packet = *p;
+    _hasPacket = YES;
+    [self setNeedsDisplay];
+}
+
+- (void)drawRect:(CGRect)rect {
+    if (!_hasPacket || _packet.magic != ESP_DRAW_MAGIC) return;
+    const ESPDrawPacket *p = &_packet;
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
+
+    if (p->showFov && isfinite(p->fovRadius) && p->fovRadius > 0.0f) {
+        CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:1.0].CGColor);
+        CGContextSetLineWidth(ctx, 1.0);
+        CGFloat r = p->fovRadius;
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(W*0.5-r, H*0.5-r, r*2, r*2));
+    }
+    if (p->aimHasTarget && isfinite(p->aimTargetPoint.x) && isfinite(p->aimTargetPoint.y)) {
+        CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0.9 blue:0.75 alpha:0.9].CGColor);
+        CGContextSetLineWidth(ctx, 0.8);
+        CGContextMoveToPoint(ctx, W*0.5, H*0.5);
+        CGContextAddLineToPoint(ctx, p->aimTargetPoint.x, p->aimTargetPoint.y);
+        CGContextStrokePath(ctx);
+    }
+
+    static const uint8_t edges[][2] = {
+        {0,1},{1,2},{2,3},{3,4},{1,5},{5,6},{6,7},{7,8},{1,9},{9,10},
+        {10,11},{11,12},{4,13},{13,14},{14,15},{15,16},{4,17},{17,18},{18,19},{19,20},
+    };
+    NSDictionary *txt = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
+                           NSForegroundColorAttributeName: [UIColor whiteColor] };
+
+    for (uint32_t i = 0; i < p->count && i < ESP_MAX_DRAW_PLAYERS; i++) {
+        const ESPPlayerDrawEntry *e = &p->players[i];
+        if (!e->valid || !e->isVisible) continue;
+        CGRect box = e->box;
+        if (box.size.width < 1.0 || box.size.height < 1.0) continue;
+
+        if (p->showBoxes) {
+            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
+            CGContextSetLineWidth(ctx, 0.5);
+            CGContextStrokeRect(ctx, box);
+        }
+        if (p->showLines) {
+            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
+            CGContextSetLineWidth(ctx, 0.5);
+            CGContextMoveToPoint(ctx, W*0.5, 35.0);
+            CGContextAddLineToPoint(ctx, CGRectGetMidX(box), CGRectGetMinY(box));
+            CGContextStrokePath(ctx);
+        }
+        if (e->hasBones) {
+            CGContextSetStrokeColorWithColor(ctx, [UIColor whiteColor].CGColor);
+            CGContextSetLineWidth(ctx, 0.7);
+            for (size_t k = 0; k < sizeof(edges)/sizeof(edges[0]); k++) {
+                uint8_t a = edges[k][0], b = edges[k][1];
+                if (!e->umaBoneValid[a] || !e->umaBoneValid[b]) continue;
+                CGPoint pa = e->umaBones[a], pb = e->umaBones[b];
+                if (!isfinite(pa.x)||!isfinite(pa.y)||!isfinite(pb.x)||!isfinite(pb.y)) continue;
+                CGContextMoveToPoint(ctx, pa.x, pa.y);
+                CGContextAddLineToPoint(ctx, pb.x, pb.y);
+            }
+            CGContextStrokePath(ctx);
+        }
+        if (p->showHealth && e->maximumHP > 0) {
+            float hr = (float)e->currentHP / (float)e->maximumHP;
+            if (hr < 0) hr = 0; if (hr > 1) hr = 1;
+            CGFloat bw = 3.0, bh = box.size.height, bx = box.origin.x - 5.0, by = box.origin.y;
+            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:0.4 green:0 blue:0 alpha:0.8].CGColor);
+            CGContextFillRect(ctx, CGRectMake(bx, by, bw, bh));
+            UIColor *hc = hr > 0.5 ? [UIColor colorWithRed:0 green:0.9 blue:0.2 alpha:1]
+                         : hr > 0.25 ? [UIColor colorWithRed:1 green:0.7 blue:0 alpha:1]
+                         : [UIColor colorWithRed:1 green:0.15 blue:0.15 alpha:1];
+            CGContextSetFillColorWithColor(ctx, hc.CGColor);
+            CGContextFillRect(ctx, CGRectMake(bx, by + bh*(1-hr), bw, bh*hr));
+        }
+        CGFloat ty = box.origin.y - 14.0;
+        if (p->showNames) {
+            size_t n = 0; while (n < sizeof(e->name) && e->name[n]) n++;
+            if (n > 0) {
+                NSString *nm = [[NSString alloc] initWithBytes:e->name length:n encoding:NSUTF8StringEncoding];
+                if (nm) [nm drawAtPoint:CGPointMake(box.origin.x, ty) withAttributes:txt];
+            }
+        }
+        if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {
+            NSString *d = [NSString stringWithFormat:@"[%dM]", (int)e->distanceMeters];
+            [d drawAtPoint:CGPointMake(box.origin.x, ty + 11.0) withAttributes:txt];
+        }
+    }
+    if (p->showPlayerCount) {
+        NSString *c = [NSString stringWithFormat:@"%u", p->count];
+        NSDictionary *ca = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:24.0],
+                              NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.15 blue:0.15 alpha:1] };
+        CGSize cs = [c sizeWithAttributes:ca];
+        [c drawAtPoint:CGPointMake((W-cs.width)*0.5, 22.0) withAttributes:ca];
+    }
+}
+
+@end
+
+static ESPDrawView *gDrawView = nil;
+
 #pragma mark - Player slot views
 
 typedef struct {
@@ -534,17 +653,13 @@ int esp_draw_overlay_initialize_in_session(void) {
             overlayView.transform = CGAffineTransformMakeRotation(initialAngle);
             gOverlayWindow.rootViewController = gOverlayController;
 
-            // UIView root hosts CAShapeLayer + UILabel — no bitmap fallback.
-            gDrawRoot = [[UIView alloc] initWithFrame:overlayView.bounds];
-            gDrawRoot.backgroundColor = [UIColor clearColor];
-            gDrawRoot.userInteractionEnabled = NO;
-            gDrawRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-            [overlayView addSubview:gDrawRoot];
-
-            // Static slots start empty; teardown releases each ARC reference.
-            for (NSUInteger i = 0; i < ESP_MAX_DRAW_PLAYERS; i++) {
-                esp_draw_overlay_ensure_player_slot(i, gDrawRoot);
-            }
+            // Single lightweight drawRect view (donor: ffesp.mm / Overlay.m).
+            gDrawView = [[ESPDrawView alloc] initWithFrame:overlayView.bounds];
+            gDrawView.backgroundColor = [UIColor clearColor];
+            gDrawView.userInteractionEnabled = NO;
+            gDrawView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            gDrawRoot = gDrawView;
+            [overlayView addSubview:gDrawView];
 
             gCountLabel = [[UILabel alloc] initWithFrame:CGRectZero];
             gCountLabel.font = [UIFont boldSystemFontOfSize:24.0f];
@@ -1151,31 +1266,15 @@ static void esp_draw_overlay_apply_aim_overlay(const ESPDrawPacket *packet,
     }
 }
 
+static BOOL esp_draw_overlay_packet_header_is_valid(const ESPDrawPacket *packet);
+
 static void esp_draw_overlay_render_packet_internal(const ESPDrawPacket *packet) {
-    if (gDrawState != ESPDrawOverlayStateRunning || !gDrawRoot)
+    if (gDrawState != ESPDrawOverlayStateRunning || !gDrawView) return;
+    if (!esp_draw_overlay_packet_header_is_valid(packet)) {
+        [gDrawView setPacketPtr:NULL];
         return;
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-
-    CGFloat width = (CGFloat)gDrawScreenWidth;
-    CGFloat height = (CGFloat)gDrawScreenHeight;
-    // Publish-frame line buffer uses y=35; subtract info offset at target.
-    CGPoint lineOrigin = CGPointMake(width * 0.5f, 35.0f);
-    BOOL validPacket = esp_draw_overlay_packet_header_is_valid(packet);
-    uint32_t visible = 0;
-    if (validPacket) {
-        for (uint32_t i = 0; i < packet->count && i < ESP_MAX_DRAW_PLAYERS; i++) {
-            if (esp_draw_overlay_apply_player(i, packet, lineOrigin)) visible++;
-        }
-        esp_draw_overlay_hide_slots_from(packet->count);
-    } else {
-        esp_draw_overlay_hide_slots_from(0);
     }
-    esp_draw_overlay_apply_counter(visible, width, validPacket && packet->showPlayerCount);
-    esp_draw_overlay_apply_aim_overlay(packet, width, height, validPacket);
-
-    [CATransaction commit];
+    [gDrawView setPacketPtr:packet];
 }
 
 static BOOL esp_draw_overlay_packet_header_is_valid(const ESPDrawPacket *packet) {
