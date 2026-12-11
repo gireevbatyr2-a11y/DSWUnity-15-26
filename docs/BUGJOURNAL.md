@@ -1989,3 +1989,21 @@ in offsets.m for those (e.g. ast 0x38c) are donor errors; the 20G75 values are r
 `ast`/`t_tro`/`kstackptr`/`guard`/`contextdata` accessors per group (each has its
 own function), then add sysctl-gated profiles. The method + tooling are in place
 (`ipsw` at /tmp, Ghidra JDK25 recipe in HANDOFF-offsets-20261211.md).
+
+## BUG-069 (2026-12-11) — ctid per xnu group (auto, fileset-entry fix)
+
+`ipsw macho disass` on the FILESET needs `--fileset-entry com.apple.kernel` or the
+vaddr resolves to garbage (that was why the first script saw nothing). After the fix,
+`thread_self_trap` → `mrs xN,tpidr_el1` → first `ldr wK,[xN,#ctid]`:
+
+| xnu group | builds | thread->ctid |
+|---|---|---|
+| xnu-8792 | 16.0–16.3.1 | **0x420** |
+| xnu-8796 | 16.4–16.6.1 | **0x418** |
+| xnu-10002 | 17.0–17.3.1 | **0x418** (17.0) / **0x428** (17.3.1) |
+
+16.0 (0x420) and 16.6 (0x418) verified manually (raw disass). mutex_lck_mtx_data
+= 0x3a0 for both 16.0 and 16.6 (manual); the auto-detector false-matches a 0x300
+`add` on 16.4+/17.x (not mutex). 15.x uses a different trap shape (ctid not caught
+by the simple `ldr w` heuristic). => ctid is the solid auto-extractable field;
+mutex/ast/t_tro/kstackptr/guard/contextdata still need per-build manual disassembly.
