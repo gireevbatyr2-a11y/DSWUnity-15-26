@@ -20,9 +20,15 @@
 #import "LogTextView.h"
 
 #import <mach/mach_time.h>
-#import <QuartzCore/QuartzCore.h>#import "HIDVirtualTouch.h"
+#import <QuartzCore/QuartzCore.h>
+#import "HIDVirtualTouch.h"
+#import <os/log.h>
 #import <cmath>
 #import <float.h>
+
+static inline float AimClamp(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
 
 #pragma mark - Tunables (reference defaults)
 
