@@ -1500,12 +1500,21 @@ static void bsw_hud_hid_cb(void *target, void *refcon, void *service, void *even
 
 int hud_process_main(int argc, char **argv) {
     (void)argc; (void)argv;
-    const char *lp = getenv("BLACKSWORD_HUD_LOG");
-    if (lp && *lp) log_session_begin_path(lp);
-    else log_session_begin();
-    fprintf(stderr, "[Fl0rk] child start lp=%s\n", (lp && *lp) ? lp : "(none)");
+    // Always log the child to a fixed file in the app's Documents so we are
+    // never blind again (the parent's chain-log path often can't be opened by
+    // the child). Fall back to the parent path if Documents is unavailable.
+    NSString *docs = [[[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] firstObject].path;
+    if (docs) {
+        NSString *p = [docs stringByAppendingPathComponent:@"fl0rk-child.log"];
+        log_session_begin_path(p.UTF8String);
+    } else {
+        const char *lp0 = getenv("BLACKSWORD_HUD_LOG");
+        if (lp0 && *lp0) log_session_begin_path(lp0); else log_session_begin();
+    }
     @autoreleasepool {
-        log_user("[HUD] process start (fl0rk stack) lp=%s\n", (lp && *lp) ? lp : "(none)");
+        const char *lp = getenv("BLACKSWORD_HUD_LOG");
+        log_user("[Fl0rk] child start pid=%d docs=%s lp=%s\n",
+                 getpid(), docs ? docs.UTF8String : "(nil)", (lp && *lp) ? lp : "(none)");
         hud_shared_attach();
         hud_shared_child_stage(1, 0);
 
@@ -1520,33 +1529,48 @@ int hud_process_main(int argc, char **argv) {
         void (*pGSEventPushRunLoopMode)(CFStringRef) = (void (*)(CFStringRef))dlsym(RTLD_DEFAULT, "GSEventPushRunLoopMode");
         void (*pBKSHIDEventRegisterEventCallback)(void *) = (void (*)(void *))dlsym(RTLD_DEFAULT, "BKSHIDEventRegisterEventCallback");
 
+        log_user("[Fl0rk] step: gs/display init\n");
         if (pGSInitialize) pGSInitialize();
         if (pBKSDisplayServicesStart) pBKSDisplayServicesStart();
         if (pUIApplicationInitialize) pUIApplicationInitialize();
         hud_shared_child_stage(2, 0);
 
         Class appCls = objc_getClass("HUDMainApplication");
-        log_user("[HUD] HUDMainApplication %s\n", appCls ? "found" : "nil");
+        log_user("[Fl0rk] step: instantiate singleton (%s)\n", appCls ? "found" : "nil");
         if (pUIApplicationInstantiateSingleton && appCls) pUIApplicationInstantiateSingleton(appCls);
         hud_shared_child_stage(3, 0);
 
         Class delCls = objc_getClass("HUDMainApplicationDelegate");
+        log_user("[Fl0rk] step: delegate alloc (%s)\n", delCls ? "found" : "nil");
         static id<UIApplicationDelegate> appDelegate = nil;
         if (delCls) appDelegate = [[delCls alloc] init];
+        hud_shared_child_stage(31, 0);
+
         UIApplication *app = [UIApplication sharedApplication];
         if (appDelegate && [app respondsToSelector:@selector(setDelegate:)]) [app setDelegate:appDelegate];
+        log_user("[Fl0rk] step: setDelegate done\n");
+        hud_shared_child_stage(32, 0);
 
         SEL accSel = NSSelectorFromString(@"_accessibilityInit");
         if ([app respondsToSelector:accSel]) ((void (*)(id, SEL))objc_msgSend)(app, accSel);
+        log_user("[Fl0rk] step: _accessibilityInit done\n");
+        hud_shared_child_stage(33, 0);
 
         [NSRunLoop currentRunLoop];
         if (pBKSHIDEventRegisterEventCallback) pBKSHIDEventRegisterEventCallback((void *)bsw_hud_hid_cb);
+        log_user("[Fl0rk] step: BKSHID register done\n");
+        hud_shared_child_stage(34, 0);
+
         if (pGSEventInitialize) pGSEventInitialize(0);
         if (pGSEventPushRunLoopMode) pGSEventPushRunLoopMode(kCFRunLoopDefaultMode);
+        log_user("[Fl0rk] step: GSEvent init done\n");
+        hud_shared_child_stage(35, 0);
 
         SEL pluginSel = NSSelectorFromString(@"__completeAndRunAsPlugin");
+        log_user("[Fl0rk] step: __completeAndRunAsPlugin ->\n");
+        hud_shared_child_stage(36, 0);
         if ([app respondsToSelector:pluginSel]) ((void (*)(id, SEL))objc_msgSend)(app, pluginSel);
-        log_user("[HUD] __completeAndRunAsPlugin done, entering runloop\n");
+        log_user("[Fl0rk] step: __completeAndRunAsPlugin done, entering runloop\n");
         hud_shared_child_stage(4, 0);
 
         CFRunLoopRun();
