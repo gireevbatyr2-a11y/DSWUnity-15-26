@@ -1865,3 +1865,17 @@ fix75 crash was because _installEventRunLoopSources: ran before the fetcher exis
 **Status:** FIXED-UNVERIFIED (device run pending).
 
 **Lesson:** A scene-less local UIWindow cannot composite over another app on 16.x. The over-game overlay must be a separate `-hud` process running as a SpringBoard plugin (donor architecture). Port the donor stack verbatim instead of inventing a local-window variant.
+
+## BUG-062 (2026-12-11, fix81) — fix80 Fl0rk child boots to stage=4 but draws nothing
+
+**Manifest:** after fix80, `-hud` child reaches `stage=4` (`__completeAndRunAsPlugin`) with `cid` set, but nothing is visible over Free Fire ("нету рисовки никакой"). Chain log shows the shared `cid/draw/sub/w/h` numbers are the MAIN process's local overlay (390x844 PORTRAIT window, canvas 844x390), not the child.
+
+**Root cause (suspected, per docs/HANDOFF-fix80-overlay.md):** (1) `HUDMainApplicationDelegate.didFinishLaunching` may not run in the -hud plugin context, or the window is portrait (game is landscape), or SBS hosting did not composite; (2) the child's `log_user` never reached the chain log, so we were debugging blind; (3) `stage=5` was removed with `BlackSwordHUDDelegate`, so `stage=4` proves nothing about the window.
+
+**Fix (fix81):** force landscape in `HUDMainApplicationDelegate.didFinishLaunching` (Free Fire is landscape-only; `-hud` has no UIWindowScene so `currentInterfaceOrientation` falls back to portrait); add `log_user` at `didFinishLaunching` entry + after `registerWindowWithContextID:atLevel:` (`[Fl0rk] window=… cid=… hosted`); throttled `[Fl0rk] view=… pkt=… count=… boxes=…` in `ESP_View.update_data`; `hud_process_main` prints `[Fl0rk] child start lp=…` to stderr + falls back to `log_session_begin()` when `BLACKSWORD_HUD_LOG` is empty. Full problem statement in `docs/HANDOFF-fix80-overlay.md`.
+
+**Build:** 48728560471 SUCCESS. IPA `BlackSword-2026-12-11-fix81-landscape-logs-macos-arm64e.ipa` (arm64 CBC85D08-0542-39FC-BC3B-8F6B5FE64A09 / arm64e CEA46A66-8A70-3677-9CBD-464C56077953).
+
+**Status:** OPEN — device run pending; new logs will localise the break (didFinishLaunching? landscape? hosting? packet read?).
+
+**Lesson:** When a port "compiles + boots to stage N" but nothing renders, the stage counter must be written by the code path that actually creates the window. Our `stage=4` came from `hud_process_main`, not the Fl0rk delegate — it proves nothing. Log the exact delegate + hosting + packet-read hops.
