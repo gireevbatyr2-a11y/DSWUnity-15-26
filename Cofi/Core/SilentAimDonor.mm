@@ -6,12 +6,10 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
-#import "CpuGuard.h"
 
 #include <atomic>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <pthread/qos.h>
@@ -43,17 +41,6 @@ static constexpr float    kBoneVelMaxDiff = 8.0f;
 static constexpr bool     kNormalizeDir  = false;
 static constexpr bool     kWriteScatter  = false;
 static constexpr bool     kWriteAltAimInfo = false;
-
-// Anti-ban write policy (docs/anticheat-handoff/ANTIDETECT.md §3). The donor's
-// raw "aim - origin" ray can point 90°+ away from the game's own sampled ray;
-// replay analysis flags that as an aimbot. Clamp the written ray to a small
-// cone around the game ray, add spread, allow misses, and rate-limit writes.
-static constexpr float    kConeMaxDeg = 8.0f;    // written ray stays within this of the game ray
-static constexpr float    kJitterDeg  = 0.6f;    // per-write random yaw/pitch perturbation
-static constexpr float    kMissDeg    = 2.5f;    // pre-clamp deviation above which a miss may be allowed
-static constexpr float    kMissRate   = 0.12f;   // probability of skipping such a write (server must see misses)
-static constexpr uint64_t kMinWriteIntervalMs = 3; // min spacing between real ray writes
-static std::atomic<uint64_t> g_missSkips{0}, g_restores{0};
 
 static inline uint64_t NowMs() {
     using namespace std::chrono;
@@ -275,12 +262,6 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
 
 static std::atomic<bool> g_silentFiring{false};
-// End-of-fire restore (ANTIDETECT.md §3.6): snapshot the game's own ray on the
-// first write of a burst, put it back once when firing ends so no corrected ray
-// is left resident after the shot cadence stops.
-static Vector3 g_fireSnap = {};
-static uint64_t g_fireSnapMs = 0;
-static std::atomic<bool> g_fireSnapValid{false};
 
 static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
@@ -318,64 +299,19 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
     float m = Length3(dir);
     if (m <= 1e-4f) return false;
-
-    // --- anti-ban write policy (ANTIDETECT.md §3) ---
-    // Rate limit: the game samples the ray once per shot; faster writes are churn.
-    {
-        static thread_local uint64_t s_lastWriteMs = 0;
-        uint64_t nowMs = NowMs();
-        if (s_lastWriteMs && nowMs - s_lastWriteMs < kMinWriteIntervalMs) return false;
-        s_lastWriteMs = nowMs;
-    }
+    // The 45-degree guard only exists to keep the shot plausible while the
+    // weapon is actually firing. In ranked the game leaves RayDirection stale
+    // between shots, so gating on it rejected nearly every write
+    // (gate=5.6M vs writes=3.5k).
     if (g_silentFiring) {
         Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
         float cm = Length3(cur);
         if (cm > 1e-4f) {
-            if (!g_fireSnapValid.load(std::memory_order_relaxed)) {
-                g_fireSnap = cur; g_fireSnapMs = NowMs();
-                g_fireSnapValid.store(true, std::memory_order_relaxed);
-            }
-            Vector3 d = { dir.x / m, dir.y / m, dir.z / m };
-            Vector3 c = { cur.x / cm, cur.y / cm, cur.z / cm };
-            float dot = c.x * d.x + c.y * d.y + c.z * d.z;
-            if (dot > 1.0f) dot = 1.0f; else if (dot < -1.0f) dot = -1.0f;
-            float preDeg = acosf(dot) * 57.29578f;
-            // Miss budget: a player whose every corrected bullet lands is loud.
-            if (preDeg > kMissDeg && (rand() % 100) < (int)(kMissRate * 100.0f)) {
-                g_missSkips.fetch_add(1, std::memory_order_relaxed);
+            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
+            if (cosA < 0.70710678f) {
+                g_failGate.fetch_add(1, std::memory_order_relaxed);
                 return false;
             }
-            // Cone clamp: rotate the game ray toward the target dir by at most
-            // kConeMaxDeg, so the written ray is always a plausible small drag.
-            if (preDeg > kConeMaxDeg) {
-                float ca = cosf(kConeMaxDeg * 0.0174533f);
-                float sa = sinf(kConeMaxDeg * 0.0174533f);
-                Vector3 perp = { d.x - c.x * dot, d.y - c.y * dot, d.z - c.z * dot };
-                float pm = Length3(perp);
-                if (pm > 1e-5f) {
-                    perp.x /= pm; perp.y /= pm; perp.z /= pm;
-                    Vector3 r = { c.x * ca + perp.x * sa,
-                                  c.y * ca + perp.y * sa,
-                                  c.z * ca + perp.z * sa };
-                    dir = { r.x * m, r.y * m, r.z * m };
-                }
-            }
-        }
-    }
-    // Jitter: <= kJitterDeg so two shots never carry a bit-identical direction.
-    {
-        float jr = kJitterDeg * 0.0174533f;
-        float jy = (((rand() % 2001) - 1000) / 1000.0f) * jr;
-        float jp = (((rand() % 2001) - 1000) / 1000.0f) * jr;
-        float dm = Length3(dir);
-        if (dm > 1e-4f) {
-            Vector3 side = { -dir.z, 0.0f, dir.x };
-            float sm = Length3(side);
-            if (sm > 1e-4f) {
-                dir.x += (side.x / sm) * jy * dm;
-                dir.z += (side.z / sm) * jy * dm;
-            }
-            dir.y += jp * dm;
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
@@ -522,25 +458,19 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
-        // CPU budget (fix25): the old 64-round zero-sleep fire loop burned ~87% of
-        // a core and got the app SIGKILLed by the cpu_resource watchdog. Cap the
-        // fire burst at 6 rounds then sleep 8 ms; stretch further under throttle.
-        const bool throttled = FeatureCpuThrottled();
         if (fireWindow) {
-            int rounds = throttled ? 2 : 6;
-            for (int i = 0; i < rounds; i++) {
-                if ((i & 1) == 0) refresh();
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) refresh();
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(throttled ? 20 : 8));
         } else {
             Vector3 cur;
             extrapolate(cur);
             ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(throttled ? 6 : 1));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 }
@@ -564,19 +494,7 @@ void SilentAimDonorReset(void) {
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match) {
     using namespace donor_silent;
-    bool wasFiring = g_silentFiring.exchange(firing, std::memory_order_relaxed);
-    if (wasFiring && !firing) {
-        // End-of-fire restore: put the game's own ray back once so no corrected
-        // ray stays resident after the shot cadence stops (ANTIDETECT.md §3.6).
-        uint64_t ap = g_aimPtr.load(std::memory_order_relaxed);
-        if (g_fireSnapValid.load(std::memory_order_relaxed) && ap &&
-            NowMs() - g_fireSnapMs < 2000) {
-            WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                               ap + GameOffsets::HitInfoRayDirection, g_fireSnap);
-            g_restores.fetch_add(1, std::memory_order_relaxed);
-        }
-        g_fireSnapValid.store(false, std::memory_order_relaxed);
-    }
+    g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
         return;
@@ -665,7 +583,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = FeatureCpuThrottled() ? 1 : (firingNow ? 3 : 1);
+    const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             Vector3 liveBone = ResolveAimBone(target, posMode);
@@ -698,7 +616,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
-                 "why(start=%d gate=%d write=%d) miss=%llu rest=%llu\n",
+                 "why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, posMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -708,8 +626,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  firingNow ? 1 : 0,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
-                 g_failWrite.load(std::memory_order_relaxed),
-                 (unsigned long long)g_missSkips.load(std::memory_order_relaxed),
-                 (unsigned long long)g_restores.load(std::memory_order_relaxed));
+                 g_failWrite.load(std::memory_order_relaxed));
     }
 }
