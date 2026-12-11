@@ -261,3 +261,70 @@ Driven by `setNeedsDisplay` on each `esp_draw_overlay_update_packet`.
 4. Keep silent at fix68. Do not touch the burst.
 
 — end of handoff —
+
+---
+
+## 10. NEXT FEATURE — "Matrix skeleton" (detailed behind-wall body/pose), spec
+
+Goal (user): a richer, "matrix"-style skeleton than the current 21-bone UMA one —
+more joints (full body: spine chain, upper/lower arms, forearms, hands, thighs,
+shins, feet), so enemy pose/movement is visible behind walls. Must render in the
+SAME single `ESPDrawView drawRect:` pass (no layers → no lag) and be an ADDITIVE
+toggle (do not change the existing UMA skeleton design).
+
+### Current data path (what exists)
+- `Cofi/Core/UMASkeleton.h` — `namespace UMAExternal { kUmaBoneCount = 21;
+  hashes[21] = { Head, Neck, Spine, Hips, L/RHand, L/RFoot, ... } }`; resolves
+  each bone via the skeleton's `boneHashDataBackup`
+  (`GameOffsets::UmaBoneListOffset = 0x20`, `UmaBoneNameHashOffset = 0x10`,
+  `UmaBoneTransformOffset = 0x18`).
+- Bone hashes live in `Cofi/Core/GameOffsets.h` (`UmaBoneHeadHash = -2111735698`,
+  `UmaBoneNeckHash = 96688289`, `UmaBoneSpineHash`, `UmaBoneHipsHash`,
+  `UmaBoneLeftHandHash`, `UmaBoneRightHandHash`, ...).
+- `Cofi/drawing_view/ESPDataCollector.mm` reads the bone block
+  (SpineBone `0x970`..HipsBone) + resolves `kUmaBoneCount` world positions into
+  `world[]`/`valid[]` (batch mask read around line 794-805).
+- `Cofi/ESP/ESPDrawData.h` — `ESPPlayerDrawEntry.umaBones[21]` +
+  `umaBoneValid[21]` + `hasBones`.
+- `Cofi/drawing_view/esp.mm` fills `entry->umaBones[b]` / `hasBones`.
+- Renderer: `ESPDrawView drawRect:` in `Cofi/ESP/ESPDrawOverlay.m` draws the
+  current 20-edge bone graph.
+
+### Dump (source of truth for more bones)
+- Branch `origin/dump/ob55-20261207`: `dump/ob55/dump.cs` (~82 MB IL2CPP dump),
+  `dump/ob55/script.json.gz`, `dump/ob55/stringliteral.json`. A working copy also
+  sits at `/tmp/ob55/dump.cs` in the dev sandbox.
+- Use it to find the full UMA skeleton bone-name set (search `UMAExternal`,
+  `UMASkeleton`, `boneNameHash`, `SpineBone`, `HipsBone`, and the bone-name
+  strings) and confirm the hash values for the extra joints. The hash values are
+  the SAME int32 the game stores in `BoneData.boneNameHash`; only add a bone
+  whose hash you can verify (a wrong hash = garbage joint).
+- `DarkLQ` (dungleioshax-droid/DarkLQ): no usable bone-name→hash table found
+  (obfuscated / base64 noise); not a source for hashes.
+
+### Implementation steps
+1. **Extend bone hashes** — add the new `UmaBone*Hash` constants to
+   `GameOffsets.h` (one per joint) verified from the dump.
+2. **Extend UMASkeleton.h** — bump `kUmaBoneCount` and add the new hashes to the
+   `hashes[]` array IN THE SAME ORDER as the render edge graph expects.
+3. **Extend the packet** — enlarge `umaBones[]`/`umaBoneValid[]` in
+   `ESPDrawData.h` (`ESPPlayerDrawEntry`) to the new count; update the magic/ABI
+   note.
+4. **Extend the collector** — `ESPDataCollector.mm` batch mask read + resolve
+   loop must cover the new count (keep the fix26 detached-bone sanity check).
+5. **Extend the renderer** — add the new bone edges to the `edges[][2]` graph in
+   `ESPDrawView drawRect:` (`ESPDrawOverlay.m`). Keep it ONE path stroke per
+   player. Optionally draw joint dots + a short motion vector (position delta)
+   for the "matrix" look, gated by a new `showMatrixSkeleton` toggle.
+6. **Toggle + menu** — add `renew.matrixSkeleton` to `SettingsViewController.m`,
+   `ESPMenuOverlay.m`, `ESPMenuLocal.m`; thread it into `ESPDrawPacket`
+   (`showBones` already exists — add a separate field so the UMA design is
+   unchanged unless the matrix toggle is on).
+7. **Verify** — build, then on device confirm joints track the model with no
+   lag (single drawRect). Keep `ESP_MAX_DRAW_PLAYERS` and the per-frame
+   allocation discipline from fix100.
+
+Do NOT regress: silent (fix68), the existing UMA skeleton look, or the single
+`drawRect` render path.
+
+— end of matrix-skeleton spec —
