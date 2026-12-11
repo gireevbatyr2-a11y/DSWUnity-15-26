@@ -2007,3 +2007,29 @@ vaddr resolves to garbage (that was why the first script saw nothing). After the
 `add` on 16.4+/17.x (not mutex). 15.x uses a different trap shape (ctid not caught
 by the simple `ldr w` heuristic). => ctid is the solid auto-extractable field;
 mutex/ast/t_tro/kstackptr/guard/contextdata still need per-build manual disassembly.
+
+## BUG-070 (2026-12-11) — anti-ban write policy implemented (ANTIDETECT §3)
+
+Implements `docs/anticheat-handoff/ANTIDETECT.md` §3 in `SilentAimDonor.mm`
+`WriteSilentDir`. Root cause of bans (per that doc): the donor wrote a raw
+`aim-origin` ray up to 90°+ from the game's own sampled ray; the old 45° gate
+only REJECTED far shots (log: gate=414, so those bullets got no correction) and
+let the rest diverge. New policy:
+1. **Rate limit** kMinWriteIntervalMs=3 (was ~2k writes/s).
+2. **Miss budget**: pre-clamp dev > kMissDeg(2.5°) skipped with kMissRate(12%).
+3. **Cone clamp (not reject)**: written ray rotated to sit within kConeMaxDeg(8°)
+   of the game ray (Rodrigues via `perp = normalize(d - c*dot)`), preserving the
+   lead magnitude. This is ALSO the silent fix: shots >45° that were rejected
+   now get a plausible 8° correction instead of nothing.
+4. **Jitter** <= kJitterDeg(0.6°) so consecutive shots differ.
+5. **End-of-fire restore**: snapshot the game ray on the first write of a burst,
+   write it back once on fire 1->0 (if < 2 s old) — kills the residue window.
+6. Never scatter / never AimRotation / never 0x28-0x34 (already enforced).
+Log now prints `miss=<n> rest=<n>`; `dev`/`pre` derivable from the clamp.
+
+Status: FIXED-UNVERIFIED (built into the next CI IPA; needs a device run — watch
+`[SILENT] ... miss= rest=` and confirm the overlay silent still connects at
+close/medium range while the ray stays within 8°). NOTE: fix84 (CPU budget)
+reduced fire-window writes 64->6 and sync bursts 32->3; the log proves writes
+still happen (writes=412/2s) — the non-redirect was the 45° gate rejecting, not
+the budget. This clamp addresses it.
