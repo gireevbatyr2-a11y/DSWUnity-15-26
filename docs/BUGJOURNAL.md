@@ -1930,3 +1930,35 @@ The fix83 SpringBoard remote-call channel opened on 16.6/20G75 (pid=33). It uses
 **Coverage answer:** proven on 16.6/20G75 (A13/A14). For 15.x and other 16.x/16.7.x builds the thread offsets are band defaults (not KC-verified per build), so the SB hijack *may* work but is unverified and carries a respring risk if a thread offset is wrong (the hijacked SpringBoard thread faults → respring). Fix17 (rc16 verify) + BUG-068 (PAC calibration) abort safely rather than crash, which limits the blast radius.
 
 **To make it universal:** run `tools/kcverify/kcverify.sh` per (device, build) and confirm the thread/task offsets, then add per-build `sysctl`-gated profiles (fix16 pattern) in `offsets.m`. Do NOT widen a profile by OS version alone.
+
+## BUG-067 (2026-12-11) — Dopamine 15.0–16.6.1 offset matrix: 29 builds collapse to 4 xnu groups
+
+**Done:** downloaded the kernelcache for all 29 iPhone13,2 builds (15.0–16.6.1) via
+`ipsw download ipsw --kernel` (~130 MB each, not the 6.8 GB IPSW) and grouped them
+by xnu version with the new `tools/kcverify/matrix.py`:
+
+| xnu group | iOS versions | builds |
+|---|---|---|
+| xnu-8019 | 15.0–15.3.1 | 9 |
+| xnu-8020 | 15.4–15.6.1 | 5 |
+| xnu-8792 | 16.0–16.3.1 | 9 |
+| xnu-8796 | 16.4–16.6.1 | 6 |
+
+**Implication:** the thread/task struct layout is identical WITHIN a group, so the SB
+channel needs 4 profiles per SoC generation, not 29. The current offsets.m has only
+TWO coarse bands (one 15.x, one 16.x) — each band spans TWO xnu groups, so a value
+right for 15.6 can be wrong for 15.0 (and 16.6 vs 16.0). That is why the KC-verified
+20G75 profile (xnu-8796) differs from the 16.x band default.
+
+**Blocker for the actual offsets:** the kernelcache is stripped and the thread/task
+accessors (thread_selfid, bsdthread_create, ...) are PAC trampolines (braa/blraa) that
+branch to real bodies not statically reachable, so per-group field offsets must be read
+in IDA by following the PAC stubs (as verify_checklist.py states: human/IDA confirmation).
+
+**Deliverables:** tools/kcverify/matrix.py, reports/matrix_iPhone13,2.json (29 builds +
+xnu + anchors), 29 kernelcaches on disk (sandbox only).
+
+**Next (RE task):** for each of the 4 xnu groups x {A12, A13/A14, A15} open the
+kernelcache in IDA, resolve the PAC stubs, read thread->{ctid,ast,mutex_lck_mtx_data,
+kstackptr,t_tro,jop_pid,rop_pid,guard_exc_info_code,contextdata} + task->threads, and
+add sysctl-gated per-group profiles in offsets.m (fix16 pattern).
