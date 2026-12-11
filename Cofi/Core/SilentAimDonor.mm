@@ -271,13 +271,7 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         g_failStart.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    // Dump-mapped (Player TypeDef 31767 -> CGKJLKPMGDJ aim-info):
-    //   0x4C = gun-tip start (log `start=` matches), 0x34 = normalized ray dir
-    //   (log V shows 0x34 == normalize(target-start)). Write dir 0x34 from
-    //   start 0x4C, always unit length.
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
-    if (!validVec(start))
-        start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPositionAlt);
     if (!validVec(start)) {
         if (!validVec(s_lastOrigin)) {
             g_failStart.fetch_add(1, std::memory_order_relaxed);
@@ -309,14 +303,20 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // weapon is actually firing. In ranked the game leaves RayDirection stale
     // between shots, so gating on it rejected nearly every write
     // (gate=5.6M vs writes=3.5k).
-    // Distance fix: the 45° cone against the (stale, between-shots)
-    // RayDirection rejected almost every write at range (gate counter in the
-    // millions) — the shot then went to the crosshair with no assist. Always
-    // write the corrected ray; keep the gate counter for logging only.
-    (void)g_failGate;
-    dir.x /= m; dir.y /= m; dir.z /= m;
+    if (g_silentFiring) {
+        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+        float cm = Length3(cur);
+        if (cm > 1e-4f) {
+            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
+            if (cosA < 0.70710678f) {
+                g_failGate.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
+        }
+    }
+    if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                 aimingInfo + GameOffsets::HitInfoRayDirectionAlt, dir);
+                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
@@ -395,24 +395,27 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
                              const Vector3& targetVel, const Vector3& localVel,
                              float bulletSpeed) {
     if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
-    // fix86: the aim-info object is `CGKJLKPMGDJ : ObjectPoolCallbackBase` and
-    // `Player : IReusableObjectOwner` — BOTH pooled. The engine reads the LIVE
-    // handle at Player+0xE50 every frame (get_LastAimingInfoFromWeapon). Re-read
-    // that primary slot on EVERY write (no cached pointer, no "most-recently-
-    // changed" hysteresis) so a recycled object can never go stale — that lag is
-    // exactly the intermittent silent-aim "sag".
-    // Write the corrected direction to BOTH aim-info slots (0xE50 + 0xE58):
-    // which one the weapon code consumes depends on build/aim-mode, and the
-    // direction is re-derived by the game, so hitting both removes the
-    // slot-mismatch no-op.
-    int ok = 0;
-    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
-        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
-        if (!validPtr(info)) continue;
-        g_aimPtr.store(info, std::memory_order_release);
-        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) ok = 1;
+    // The aim-info objects come from an ObjectPool, so a cached pointer can be
+    // recycled for another weapon or player. Re-read the pointer from the slot
+    // that was chosen last time and only fall back to a full probe when that
+    // slot went away.
+    static int sSlot = -1;
+    uint64_t info = 0;
+    if (sSlot >= 0 && sSlot < GameOffsets::PlayerAimInfoSlotCount)
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[sSlot]);
+    if (!validPtr(info)) {
+        info = ResolveAimInfo(localPawn);
+        sSlot = -1;
+        for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+            if (ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]) == info) {
+                sSlot = i;
+                break;
+            }
+        }
     }
-    return ok;
+    if (!validPtr(info)) return 0;
+    g_aimPtr.store(info, std::memory_order_release);
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {
@@ -454,17 +457,21 @@ static void Worker() {
             out.y = snap.rawPos.y + snap.vel.y * dt;
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
-        (void)refresh;
-        // Donor port (OpenBrMods BrutalSilent): the corrected ray must land on
-        // the exact frame the GAME fires the bullet. Gate on the game's own
-        // firing flag (PlayerUGCStartFiring) and write ONE ray per tick — the
-        // old timer-estimated burst missed ~99% of shots. No writes at rest.
-        if (IsLocalFiring(snap.localPawn)) {
+        const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (fireWindow) {
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) refresh();
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            }
+        } else {
             Vector3 cur;
             extrapolate(cur);
             ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
@@ -620,18 +627,5 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed));
-        // Diagnostic: dump the 4 aim-info vectors so the next log reveals which
-        // one the game mutates on fire (true ray field). Fires on the same 2s
-        // cadence as the line above.
-        {
-            uint64_t ip = g_aimPtr.load(std::memory_order_relaxed);
-            Vector3 v28 = ReadAddr<Vector3>(ip + 0x28);
-            Vector3 v34 = ReadAddr<Vector3>(ip + 0x34);
-            Vector3 v40 = ReadAddr<Vector3>(ip + 0x40);
-            Vector3 v4c = ReadAddr<Vector3>(ip + 0x4C);
-            log_user("[SILENT] V 28=(%.1f,%.1f,%.1f) 34=(%.1f,%.1f,%.1f) 40=(%.1f,%.1f,%.1f) 4C=(%.1f,%.1f,%.1f)\n",
-                     v28.x, v28.y, v28.z, v34.x, v34.y, v34.z,
-                     v40.x, v40.y, v40.z, v4c.x, v4c.y, v4c.z);
-        }
     }
 }
