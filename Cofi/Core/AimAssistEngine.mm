@@ -234,10 +234,6 @@ static inline bool AimIsZeroVec(const Vector3 &v) {
     return v.x == 0.0f && v.y == 0.0f && v.z == 0.0f;
 }
 
-static inline float AimClamp(float v, float lo, float hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-
 static double AimMediaTime(void) {
     return CACurrentMediaTime();
 }
