@@ -820,6 +820,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             // Full runtime skeleton (every BoneData, parent from
             // parentBoneNameHash). Only when Matrix Skeleton is on.
             if (self.collectFullSkeleton) {
+            const float maxBoneReachFull = kMaxBodyRootExtentMeters * 2.0f;
             std::array<Vector3, UMAExternal::kFullBoneMax> fullWorld{};
             std::array<bool, UMAExternal::kFullBoneMax> fullValid{};
             std::array<int16_t, UMAExternal::kFullBoneMax> fullParent{};
@@ -831,7 +832,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 for (int i = 0; i < fullCount; i++) {
                     if (!fullValid[i]) continue;
                     Vector3 rel = fullWorld[i] - root;
-                    if (Vector3::Magnitude(rel) > maxBoneReach) {
+                    if (Vector3::Magnitude(rel) > maxBoneReachFull) {
                         fullValid[i] = false;
                         continue;
                     }
