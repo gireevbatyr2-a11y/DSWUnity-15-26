@@ -444,24 +444,17 @@ static void Worker() {
             out.y = snap.rawPos.y + snap.vel.y * dt;
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
-        const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
-        if (fireWindow) {
-            for (int i = 0; i < 8; i++) {
-                if ((i & 3) == 0) refresh();
-                Vector3 cur;
-                extrapolate(cur);
-                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            }
-            // Budget: the old 64-round zero-sleep burst burned ~73% of a core
-            // (watchdog SIGKILL mid-match). Cap the burst and pace it.
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        } else {
+        (void)refresh;
+        // Donor port (OpenBrMods BrutalSilent): the corrected ray must land on
+        // the exact frame the GAME fires the bullet. Gate on the game's own
+        // firing flag (PlayerUGCStartFiring) and write ONE ray per tick — the
+        // old timer-estimated burst missed ~99% of shots. No writes at rest.
+        if (IsLocalFiring(snap.localPawn)) {
             Vector3 cur;
             extrapolate(cur);
             ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
