@@ -399,14 +399,18 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     // that primary slot on EVERY write (no cached pointer, no "most-recently-
     // changed" hysteresis) so a recycled object can never go stale — that lag is
     // exactly the intermittent silent-aim "sag".
-    uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimInfo);
-    if (!validPtr(info) && GameOffsets::PlayerAimInfoSlotCount > 1)
-        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[1]);
-    if (!validPtr(info))
-        info = ResolveAimInfo(localPawn);   // full probe only as last resort
-    if (!validPtr(info)) return 0;
-    g_aimPtr.store(info, std::memory_order_release);
-    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
+    // Write the corrected direction to BOTH aim-info slots (0xE50 + 0xE58):
+    // which one the weapon code consumes depends on build/aim-mode, and the
+    // direction is re-derived by the game, so hitting both removes the
+    // slot-mismatch no-op.
+    int ok = 0;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(info)) continue;
+        g_aimPtr.store(info, std::memory_order_release);
+        if (WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed)) ok = 1;
+    }
+    return ok;
 }
 
 static void Worker() {

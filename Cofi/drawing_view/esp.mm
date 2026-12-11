@@ -422,7 +422,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         }
     }
     FeatureTick(snapshot.localPlayer, silentTarget);
-    packet->showFov = aim.active && aim.showFov ? 1 : 0;
+    packet->showFov = aim.showFov ? 1 : 0;   // FOV follows Silent, not aimbot
     packet->fovRadius = aim.fovRadius;
     packet->aimHasTarget = (aim.hasTarget && aim.showLine) ? 1 : 0;
     packet->aimTargetPoint = aim.targetPoint;
