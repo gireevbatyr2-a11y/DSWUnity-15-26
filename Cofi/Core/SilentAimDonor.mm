@@ -271,7 +271,11 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         g_failStart.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+    // Log-verified: the PRIMARY pair is a no-op — 0x40 already equals
+    // (target - start) every frame, so writing it changes nothing. The ALT pair
+    // (start 0x28, dir 0x34) holds a normalized unit vector (the real ray the
+    // game consumes). Use it and always write a unit direction.
+    Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPositionAlt);
     if (!validVec(start)) {
         if (!validVec(s_lastOrigin)) {
             g_failStart.fetch_add(1, std::memory_order_relaxed);
@@ -308,9 +312,9 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // millions) — the shot then went to the crosshair with no assist. Always
     // write the corrected ray; keep the gate counter for logging only.
     (void)g_failGate;
-    if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
+    dir.x /= m; dir.y /= m; dir.z /= m;
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+                                 aimingInfo + GameOffsets::HitInfoRayDirectionAlt, dir);
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
