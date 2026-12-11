@@ -87,7 +87,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.drawDistance",    @"ESP Distance",    @"toggle"],
         @[@"renew.drawPlayerCount", @"Player Count",    @"toggle"],
         @[@"renew.showBones",       @"UMA Skeleton",    @"toggle"],
-        @[@"renew.aimbot",          @"Aimbot",          @"toggle"],
         @[@"renew.showFov",         @"Show FOV",        @"toggle"],
         @[@"renew.aimLine",         @"Aim Line",        @"toggle"],
         @[@"renew.aimFov",          @"Aim FOV",         @"slider", @5,   @500],

@@ -451,7 +451,7 @@ static bool AimWriteSteering(uint64_t myPawn,
 }
 
 - (BOOL)isFovVisible {
-    return gAimbot && gShowFov;
+    return gSilentAim && gShowFov;
 }
 
 - (float)fovRadius {
@@ -684,78 +684,12 @@ static bool AimWriteSteering(uint64_t myPawn,
         Vector3 finalTarget = PredictTargetPosition(bestTarget, bestAimPos,
                                                     bestDistance, myWeapon);
         if (!AimIsZeroVec(finalTarget)) {
-            // HID snap mode: steer a synthetic finger instead of writing any
-            // game field. No AimWriteSteering, no forced rotation, no
-            // PriVarFire — the anticheat's write-correlation never fires.
-            if (gAimHidSnap && [[HIDVirtualTouch shared] ensureDevice]) {
-                AimHidSteer(projection, screenWidth, screenHeight,
-                            finalTarget, true);
-                gWasScoping = scoping;
-                outcome.hidSteered = YES;
-                return outcome;
-            }
-            // HID digitizer not creatable on this device → memory steering so the
-            // aimbot still locks (the donor's collider path needs iOS backing
-            // offsets the dump doesn't expose; this is the reliable fallback).
-
-            Quaternion exactQ = GetRotationToLocation(finalTarget, myLoc);
-
-            bool wrote = AimWriteSteering(myPawn, exactQ, firing, scoping,
-                                          /*instant=*/false);
-            outcome.firedRemote |= wrote;
-
-            // Single-shot weapons (AWM/M590): snap precisely onto the
-            // velocity-extrapolated point before the trigger lands.
-            if (myWeapon.isSingleShot) {
-                Vector3 targetVel = SampleTargetVelocity(bestTarget, bestAimPos);
-                float travelTime = bestDistance / myWeapon.fullDamageDistance;
-                if (travelTime > myWeapon.fireInterval) travelTime = myWeapon.fireInterval;
-                if (travelTime < 0.0f) travelTime = 0.0f;
-
-                Vector3 preciseTarget = bestAimPos + targetVel * travelTime;
-                Quaternion preciseQ = GetRotationToLocation(preciseTarget, myLoc);
-                wrote = AimWriteSteering(myPawn, preciseQ, firing, scoping,
-                                         /*instant=*/true);
-                outcome.firedRemote |= wrote;
-            }
-
-            // While firing, force the exact rotation (reference hard-write).
-            if (firing) {
-                Quaternion q = Quaternion::Normalized(exactQ);
-                bool forced =
-                    AimWrite(myPawn + GameOffsets::PlayerAimRotation, q) ||
-                    AimWrite(myPawn + GameOffsets::PlayerAimRotationAux, q);
-                outcome.firedRemote |= forced;
-            }
-
-            // Auto-fire for trigger modes that hold the trigger for the user.
-            if (gTriggerMode == 1 || (gTriggerMode == 3 && firing)) {
-                uint16_t fireState = 2;
-                ++gWriteCalls;
-                bool fired = TrySetDataUInt16(myPawn, GameOffsets::PriVarFire, fireState);
-                if (!fired) ++gWriteFails;
-                outcome.firedRemote |= fired;
-                if (fired) {
-                    Quaternion q = Quaternion::Normalized(exactQ);
-                    AimWrite(myPawn + GameOffsets::PlayerAimRotation, q);
-                    AimWrite(myPawn + GameOffsets::PlayerAimRotationAux, q);
-                }
-            }
-
+            // Aimbot removed (per request): no steering, no forced rotation, no
+            // auto-fire. Silent aim (SilentAimDonor) owns the shot direction;
+            // the aim engine only supplies the target + FOV for the overlay.
             gWasScoping = scoping;
         }
     } else {
-        if (gAimHidSnap) {
-            AimHidSteer(projection, screenWidth, screenHeight, myLoc, false);
-        }
-        // No admissible target: keep the current rotation but continue
-        // zeroing AuxAimResetTime / widening pitch limits so the next
-        // acquisition is instant (reference behaviour).
-        Quaternion currentRot = ReadAddr<Quaternion>(myPawn + GameOffsets::PlayerAimRotation);
-        bool wrote = AimWriteSteering(myPawn, currentRot, firing, scoping,
-                                      /*instant=*/false);
-        outcome.firedRemote |= wrote;
-
         if (gAimLockTarget) {
             gAimLockTarget = 0;
             gAimLockLostFrames = 0;
