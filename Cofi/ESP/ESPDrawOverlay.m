@@ -119,7 +119,11 @@ static CGRect esp_info_rect(UnityScreenRect rect);
             bp.lineWidth = 0.5; [bp stroke];
         }
         if (e->hasBones) {
-            [[UIColor whiteColor] setStroke];
+            BOOL matrix = p->showMatrixSkeleton != 0;
+            UIColor *boneColor = matrix
+                ? [UIColor colorWithRed:0.20 green:1.0 blue:0.80 alpha:1.0]
+                : [UIColor whiteColor];
+            [boneColor setStroke];
             UIBezierPath *bpath = [UIBezierPath bezierPath];
             for (size_t k = 0; k < sizeof(edges)/sizeof(edges[0]); k++) {
                 uint8_t a = edges[k][0], b = edges[k][1];
@@ -129,7 +133,17 @@ static CGRect esp_info_rect(UnityScreenRect rect);
                 [bpath moveToPoint:pa];
                 [bpath addLineToPoint:pb];
             }
-            bpath.lineWidth = 0.7; [bpath stroke];
+            bpath.lineWidth = matrix ? 1.4 : 0.7;
+            [bpath stroke];
+            if (matrix) {
+                [boneColor setFill];
+                for (int j = 0; j < 21; j++) {
+                    if (!e->umaBoneValid[j]) continue;
+                    CGPoint pj = e->umaBones[j];
+                    if (!isfinite(pj.x) || !isfinite(pj.y)) continue;
+                    UIRectFill(CGRectMake(pj.x - 1.5, pj.y - 1.5, 3.0, 3.0));
+                }
+            }
         }
         if ((info & 0x1000000) != 0) {
             [[UIColor whiteColor] setFill];

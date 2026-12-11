@@ -265,8 +265,10 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
 
     if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
 
-    _collector.collectUMA = [[NSUserDefaults standardUserDefaults]
-                                boolForKey:@"renew.showBones"];
+    NSUserDefaults *matrixDefaults = [NSUserDefaults standardUserDefaults];
+    BOOL matrixSkeleton = [matrixDefaults boolForKey:@"renew.matrixSkeleton"];
+    packet->showMatrixSkeleton = matrixSkeleton ? 1 : 0;
+    _collector.collectUMA = [matrixDefaults boolForKey:@"renew.showBones"] || matrixSkeleton;
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;

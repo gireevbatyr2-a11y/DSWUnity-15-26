@@ -49,6 +49,7 @@ typedef struct {
     uint8_t showHealth;
     uint8_t showNames;
     uint8_t showDistance;
+    uint8_t showMatrixSkeleton; // separate toggle: neon detailed skeleton
     uint8_t showPlayerCount;
     // Aim overlay bundle (filled by the frame builder from AimAssistEngine):
     uint8_t showFov;       // draw the aim FOV circle
