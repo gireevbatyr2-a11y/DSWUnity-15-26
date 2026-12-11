@@ -9,6 +9,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #import <os/lock.h>
+#include <pthread.h>
 
 #pragma mark - HUDMainWindow Subclass
 
@@ -41,19 +42,60 @@ static CGRect esp_info_rect(UnityScreenRect rect);
 // in a single drawRect driven by setNeedsDisplay on each packet update.
 @interface ESPDrawView : UIView {
 @public
-    ESPDrawPacket _packet;
+    ESPDrawPacket _packet;         // last applied snapshot (drawRect reads this)
+    ESPDrawPacket _pendingPacket;  // newest snapshot from the data thread
     BOOL _hasPacket;
+    BOOL _pendingHasData;
+    uint64_t _pendingGen;
+    uint64_t _appliedGen;
+    CADisplayLink *_displayLink;
+    pthread_mutex_t _pktMtx;
 }
 - (void)setPacketPtr:(const ESPDrawPacket *)p;
+- (void)invalidate;
 @end
 
 @implementation ESPDrawView
 
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        pthread_mutex_init(&_pktMtx, NULL);
+        _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
+        [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+    return self;
+}
+
+- (void)invalidate {
+    [_displayLink invalidate];
+    _displayLink = nil;
+    pthread_mutex_destroy(&_pktMtx);
+}
+
+// DarkLQ scheme: the data thread only publishes a pending snapshot; a 60 Hz
+// CADisplayLink swaps the latest one into the draw buffer. Decouples render
+// cadence from data-collection jitter (smoother, no stutter).
 - (void)setPacketPtr:(const ESPDrawPacket *)p {
-    if (!p) { _hasPacket = NO; [self setNeedsDisplay]; return; }
-    _packet = *p;
-    _hasPacket = YES;
-    [self setNeedsDisplay];
+    pthread_mutex_lock(&_pktMtx);
+    if (p) { _pendingPacket = *p; _pendingHasData = YES; }
+    else { _pendingHasData = NO; }
+    _pendingGen++;
+    pthread_mutex_unlock(&_pktMtx);
+}
+
+- (void)displayTick:(CADisplayLink *)link {
+    (void)link;
+    BOOL changed = NO;
+    pthread_mutex_lock(&_pktMtx);
+    if (_pendingGen != _appliedGen) {
+        _packet = _pendingPacket;
+        _hasPacket = _pendingHasData;
+        _appliedGen = _pendingGen;
+        changed = YES;
+    }
+    pthread_mutex_unlock(&_pktMtx);
+    if (changed) [self setNeedsDisplay];
 }
 
 - (void)drawRect:(CGRect)rect {
@@ -443,6 +485,8 @@ static void esp_draw_overlay_destroy_slots(void) {
     gFovLayer = nil;
     [gAimLineLayer removeFromSuperlayer];
     gAimLineLayer = nil;
+    [gDrawView invalidate];
+    gDrawView = nil;
     [gDrawRoot removeFromSuperview];
     gDrawRoot = nil;
 }
