@@ -687,13 +687,16 @@ static bool AimWriteSteering(uint64_t myPawn,
             // HID snap mode: steer a synthetic finger instead of writing any
             // game field. No AimWriteSteering, no forced rotation, no
             // PriVarFire — the anticheat's write-correlation never fires.
-            if (gAimHidSnap) {
+            if (gAimHidSnap && [[HIDVirtualTouch shared] ensureDevice]) {
                 AimHidSteer(projection, screenWidth, screenHeight,
                             finalTarget, true);
                 gWasScoping = scoping;
                 outcome.hidSteered = YES;
                 return outcome;
             }
+            // HID digitizer not creatable on this device → memory steering so the
+            // aimbot still locks (the donor's collider path needs iOS backing
+            // offsets the dump doesn't expose; this is the reliable fallback).
 
             Quaternion exactQ = GetRotationToLocation(finalTarget, myLoc);
 
