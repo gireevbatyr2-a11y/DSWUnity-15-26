@@ -314,7 +314,6 @@ static void esp_menu_build_rows(void) {
         { "renew.showFov",               "toggle", 0,    0,     0 },
         { "renew.aimLine",               "toggle", 0,    0,     0 },
         { "renew.aimFov",                "slider", 0,    5,     500 },
-        { "renew.aimSpeed",              "slider", 0,    100,   2000 },
         { "renew.aimPos",                "segmented", 4, 0,     0 },
         { "renew.aimTrigger",            "segmented", 4, 0,     0 },
         { "renew.aimIgnoreBot",          "toggle", 0,    0,     0 },

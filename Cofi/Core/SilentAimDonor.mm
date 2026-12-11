@@ -276,6 +276,8 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     //   (log V shows 0x34 == normalize(target-start)). Write dir 0x34 from
     //   start 0x4C, always unit length.
     Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+    if (!validVec(start))
+        start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPositionAlt);
     if (!validVec(start)) {
         if (!validVec(s_lastOrigin)) {
             g_failStart.fetch_add(1, std::memory_order_relaxed);

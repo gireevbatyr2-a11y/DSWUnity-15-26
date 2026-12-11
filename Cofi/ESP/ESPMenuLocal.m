@@ -90,7 +90,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.showFov",         @"Show FOV",        @"toggle"],
         @[@"renew.aimLine",         @"Aim Line",        @"toggle"],
         @[@"renew.aimFov",          @"Aim FOV",         @"slider", @5,   @500],
-        @[@"renew.aimSpeed",        @"Aim Speed",       @"slider", @100, @2000],
         @[@"renew.aimPos",          @"Aim Position",    @"slider", @0,   @3],
         @[@"renew.aimTrigger",      @"Aim Trigger",     @"slider", @0,   @3],
         @[@"renew.aimIgnoreBot",    @"Ignore Bots",     @"toggle"],

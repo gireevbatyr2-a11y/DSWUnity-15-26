@@ -343,11 +343,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *aimSection = @[
-        ToggleRow(@"Aimbot", kSettingsAimbot),
         ToggleRow(@"Draw FOV Circle", kSettingsShowFov),
         ToggleRow(@"Draw Aim Lock Line", kSettingsAimLine),
         SliderRow(@"FOV Radius", @"Aim circle size", kSettingsAimFov, 5.0f, 500.0f, @"px"),
-        SliderRow(@"Aim Speed", @"Rotation smoothing", kSettingsAimSpeed, 100.0f, 2000.0f, @""),
         SegmentedRow(@"Aim Position", @"Target bone", kSettingsAimPos,
                      @[@"Head", @"Neck", @"Chest", @"U.Head"]),
         SegmentedRow(@"Trigger Mode", @"When to aim", kSettingsAimTrigger,
