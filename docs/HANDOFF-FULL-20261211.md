@@ -94,3 +94,37 @@ false-matches a 0x300 `add` on 16.4+/17.x. Run: `ipsw` on PATH, kernelcaches in
 ## FULL JOURNAL
 See docs/BUGJOURNAL.md BUG-065..069 (fix84, SB coverage analysis, matrix, ctid per
 group, fileset-entry fix). All append-only.
+
+## STATUS BY VERSION RANGE (read this first)
+### iOS 17.0 – 26.0.1 — ALREADY DONE (nothing to do here)
+`offsets.m` 17.0+ band (`SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"17.0")`) is the
+ORIGINAL **device-proven Cofi thread table**. It already carries every field the
+SB channel needs, e.g.: `off_thread_t_tro=0x358`, `off_thread_ctid=0x408`,
+`off_thread_mutex_lck_mtx_data=0x388`, `off_thread_machine_kstackptr=0xe8`,
+`off_thread_guard_exc_info_code=0x308`, `off_thread_ast=0x37c`,
+`off_thread_machine_contextdata=0xa8`, `off_thread_task_threads_next=0x58`,
+`off_thread_ro_tro_proc=0x10`, `off_thread_ro_tro_task=0x20` (values shown are the
+A12 column; the table has per-SoC columns A12/A13+/A15+/A17/M4/A10). The fix83 SB
+channel uses exactly these globals, so on 17.0+ it is already fully wired.
+
+### iOS <17.0 (15.0–16.7.x) — TO DO (the actual task)
+The 15.x and 16.x bands are **donor-sourced, NOT device-proven per build**. The SB
+channel needs the SAME thing that 17.0+ already has: a complete, verified thread
+offset set per (xnu group x SoC). Today only 16.6/20G75/A14 is KC-verified (fix16
+profile); everything else in the <17.0 bands is a donor guess.
+
+**Do for <17.0 exactly what was done for 17.0+ / for the 20G75 profile:**
+1. For each xnu group {xnu-8019, xnu-8020, xnu-8792, xnu-8796} x SoC {A12, A13/A14,
+   A15}, extract the thread offsets (`ctid, t_tro, machine_kstackptr, ast, mutex,
+   guard, contextdata, jop, rop, task_threads_next`) — ctid is already done (see
+   the table above); the rest via `ipsw macho disass --fileset-entry com.apple.kernel`
+   on the accessor functions, or Ghidra (JDK25).
+2. Add a `sysctl`-gated profile block per (xnu group x SoC) in `offsets.m` — the
+   fix16 pattern (the 20G75 block) is the template: gate on `kern.osversion` +
+   `hw.machine`, apply LAST so it overrides the band default.
+3. Keep 17.0+ band untouched (it is already correct).
+4. Verify on device: log `SpringBoard channel open|unavailable` + overlay visible;
+   a wrong offset must abort safely (fix17/BUG-068), never respring.
+
+Net: **17.0+ = done; the entire remaining work is the <17.0 per-group thread
+tables, built the same way the 17.0+ Cofi tables / the 20G75 profile were built.**
