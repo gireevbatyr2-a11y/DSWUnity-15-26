@@ -58,9 +58,6 @@ static const float kEspAirborneDeltaMeters = 110.0f;
 @property (nonatomic, strong) NSData *fullBoneValid;
 @property (nonatomic, strong) NSData *fullBoneParent;
 @property (nonatomic, assign) int fullBoneCount;
-// Only gather the full skeleton when the Matrix Skeleton toggle is on, so
-// UMA-only collection stays cheap.
-@property (nonatomic, assign) BOOL collectFullSkeleton;
 
 // Camera projection sample (head + toe for matrix validation)
 @property (nonatomic, assign) CameraProjectionSample projectionSample;
@@ -97,6 +94,9 @@ extern uint64_t ModuleBase;
 @property (nonatomic, assign) BOOL collectNames;
 @property (nonatomic, assign) BOOL collectSkeleton;
 @property (nonatomic, assign) BOOL collectUMA;
+// Only gather the full runtime skeleton when the Matrix Skeleton toggle is on,
+// so UMA-only collection stays cheap.
+@property (nonatomic, assign) BOOL collectFullSkeleton;
 - (ESPFrameSnapshot *)collectFrame:(CGSize)overlaySize;
 // Silent-aim fallback: same roster, but the model/PVS visibility gate is
 // bypassed so a target behind cover still gets a hit-info ray. Never used for
