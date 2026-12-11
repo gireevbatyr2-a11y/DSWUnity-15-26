@@ -426,3 +426,44 @@ Alternative without remote call: find the backing FIELDS of those getters in
 the dump and read them directly via kernel rw (needs field-offset derivation).
 
 — end of OpenBrMods port spec —
+
+## 13. UnderCam ("underkill") + ban/detect findings (2026-12-11)
+
+**UnderCam** (OpenBrMods `Exploits/Camera/UnderCam.cpp`) — the "underkill"
+function:
+```
+cam = Read(localPlayer + Offsets::FollowCamera);          // camera object
+default = Read(cam + 0x48);                                // Phase1CameraEulerAnglesY
+Write(cam + 0x48, 2.0f);                                   // ON  (look under)
+Write(cam + 0x48, default);                                // OFF (restore)
+```
+It just writes the camera Euler-Y to 2.0. Portable to our iOS external IF we
+have our build's `FollowCamera` offset (derive from the iOS dump; the SDK
+`COW.GamePlay/Player.h` has `get_*Camera*` / `GetRuntimeMainCameraTransform`).
+Needs device verification; gate behind a toggle and restore on off.
+
+**CamRigth** (same folder): same pattern on `Offsets::RightcameraOffset`
+(=sAim3) + a vision-hack offset.
+
+**Ban / detection bypass:** OpenBrMods has NONE (grep for
+ban/detect/bypass/hwid/spoof/integrity/anticheat → 0 hits). It is a PC external
+with no anti-cheat layer. `FF PLAYSTORE EXTERNAL.sh` is actually an **Android
+ARM ELF** (ImGui + libcurl + OpenSSL, Spanish cheat family like OpenBrMods); its
+only anti-hide trick is an Android-only device-node recreate:
+```
+for dir in /proc/*/; do ... grep -qE '^/data/[a-z]{6}$' ...
+  link == "/dev/<comm> (deleted)" -> mknod "/dev/<comm>" c <major> 0
+```
+i.e. re-create a deleted /dev node so a watcher can't see the process. This is
+Android-specific and does NOT apply to our iOS kernel-rw external (different
+detection surface). No portable ban-bypass exists in either donor.
+
+**Orientation status (2026-12-11 22:04 run):** the log shows
+`[ESP] tick=... packet=FAIL count=0` — the ESP is not drawing ANY packet that
+run (0 players), so orientation can't be judged from it. fix105 changed the
+<17 path to the landscape-window recipe; a verdict needs a run where ESP
+actually renders (packet OK) plus the `[ESPOverlay] setup` line after a
+rotation. If still misaligned, try the opposite window rotation sign (+M_PI_2
+vs -M_PI_2) — the game may be landscape-left on the test device.
+
+— end of UnderCam / detection notes —
