@@ -547,25 +547,28 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         }
         int32_t weaponId = 0;
         if (p.pawn) {
-            uint64_t inv   = ReadAddr<uint64_t>(p.pawn + 0x740);           // Player inventory (disasm-confirmed)
-            uint64_t itemA = inv ? ReadAddr<uint64_t>(inv + 0xA0) : 0;     // on-hand weapon
-            uint64_t itemB = inv ? ReadAddr<uint64_t>(inv + 0xA8) : 0;     // alt slot
-            uint64_t repA  = itemA ? ReadAddr<uint64_t>(itemA + 0x768) : 0; // weapon -> UGCWeaponRepItem
-            uint64_t repB  = itemB ? ReadAddr<uint64_t>(itemB + 0x768) : 0;
-            #define ESP_WID(v) (((v) > 0 && (v) < 400) ? (int32_t)(v) : 0)
-            int32_t c1 = itemA ? ESP_WID(ReadAddr<int32_t>(itemA + 0x270)) : 0;
-            int32_t c2 = itemA ? ESP_WID(ReadAddr<int32_t>(itemA + 0x21C)) : 0;
-            int32_t c3 = repA  ? ESP_WID(ReadAddr<int32_t>(repA  + 0x270)) : 0;
-            int32_t c4 = repA  ? ESP_WID(ReadAddr<int32_t>(repA  + 0x21C)) : 0;
-            int32_t c5 = itemB ? ESP_WID(ReadAddr<int32_t>(itemB + 0x270)) : 0;
-            int32_t c6 = repB  ? ESP_WID(ReadAddr<int32_t>(repB  + 0x270)) : 0;
-            weaponId = c1 ? c1 : (c2 ? c2 : (c3 ? c3 : (c4 ? c4 : (c5 ? c5 : c6))));
-            static int wl = 0;
-            if (wl < 6) { wl++;
-                log_user("[WEAPON] pawn=%llx inv=%llx A=%llx rA=%llx B=%llx rB=%llx c=%d,%d,%d,%d,%d,%d -> %d",
-                    (unsigned long long)p.pawn,(unsigned long long)inv,(unsigned long long)itemA,
-                    (unsigned long long)repA,(unsigned long long)itemB,(unsigned long long)repB,
-                    c1,c2,c3,c4,c5,c6, weaponId);
+            uint64_t inv = ReadAddr<uint64_t>(p.pawn + 0x740);
+            if (inv) {
+                uint64_t arr = ReadAddr<uint64_t>(inv + 0x88); // CDMMCIIFHGM[] item array
+                if (arr) {
+                    int32_t len = ReadAddr<int32_t>(arr + 0x18);
+                    if (len > 0 && len < 64) {
+                        for (int k = 0; k < len; k++) {
+                            uint64_t item = ReadAddr<uint64_t>(arr + 0x20 + k * 8);
+                            if (!item) continue;
+                            uint64_t rep = ReadAddr<uint64_t>(item + 0x768); // Weapon rep
+                            if (!rep) continue;
+                            int32_t wt = ReadAddr<int32_t>(rep + 0x270);     // OriginWeaponType
+                            if (wt > 0 && wt < 400) { weaponId = wt; break; }
+                        }
+                    }
+                }
+                if (!weaponId) {
+                    uint64_t item = ReadAddr<uint64_t>(inv + 0xA0);
+                    uint64_t rep = item ? ReadAddr<uint64_t>(item + 0x768) : 0;
+                    int32_t wt = rep ? ReadAddr<int32_t>(rep + 0x270) : 0;
+                    if (wt > 0 && wt < 400) weaponId = wt;
+                }
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
