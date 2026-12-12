@@ -561,13 +561,11 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         if (name.length == 0) {
             name = [NSString stringWithFormat:@"Enemy_%ld", (long)(i + 1)];
         }
-        int32_t weaponId = 0;
-        uint64_t weaponCfg = 0;
+        int32_t weaponId = -1;
         int32_t weaponCat = -1;
         if (p.pawn) {
             uint64_t inv = ReadAddr<uint64_t>(p.pawn + 0x740);
             if (inv) {
-                // Candidates: on-hand item first, then the inventory item array.
                 uint64_t cand[65];
                 int nc = 0;
                 uint64_t onhand = ReadAddr<uint64_t>(inv + 0xA0);
@@ -584,65 +582,33 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                         }
                     }
                 }
-                {
-                    static int diag = 0;
-                    if (diag < 6 && nc > 0) {
-                        diag++;
-                        uint64_t it = cand[0];
-                        uint64_t dcfg = ReadAddr<uint64_t>(it + 0x98);
-                        NSString *s770 = EspReadCString(ReadAddr<uint64_t>(it+0x770));
-                        NSString *s778 = EspReadCString(ReadAddr<uint64_t>(it+0x778));
-                        NSString *s780 = EspReadCString(ReadAddr<uint64_t>(it+0x780));
-                        NSString *s7B0 = EspReadCString(ReadAddr<uint64_t>(it+0x7B0));
-                        NSString *s7B8 = EspReadCString(ReadAddr<uint64_t>(it+0x7B8));
-                        NSString *s7C8 = EspReadCString(ReadAddr<uint64_t>(it+0x7C8));
-                        printf("[WSTR] '%s' id=%d cat=%d | 770=\"%s\" 778=\"%s\" 780=\"%s\" 7B0=\"%s\" 7B8=\"%s\" 7C8=\"%s\"\n",
-                            name.UTF8String ?: "?",
-                            dcfg?ReadAddr<int32_t>(dcfg+0x68):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC8):-1,
-                            s770.UTF8String ?: "", s778.UTF8String ?: "", s780.UTF8String ?: "",
-                            s7B0.UTF8String ?: "", s7B8.UTF8String ?: "", s7C8.UTF8String ?: "");
-                    }
-                }
                 for (int c = 0; c < nc; c++) {
                     uint64_t cfg = ReadAddr<uint64_t>(cand[c] + 0x98); // weapon config IOKEALMHBKN
                     if (!cfg) continue;
-                    int32_t wt = ReadAddr<int32_t>(cfg + 0x68);         // weapon id = config GetId (ldr w0,[x19,#0x68])
-                    if (wt > 0 && wt < 100000) {
-                        weaponId = wt; weaponCfg = cfg;
-                        weaponCat = ReadAddr<int32_t>(cfg + 0xC8);      // category (ELNCBDCJNLC)
-                        break;
-                    }
+                    int32_t cat = ReadAddr<int32_t>(cfg + 0xC8);       // category ELNCBDCJNLC (0..36)
+                    if (cat < 0 || cat > 36) continue;
+                    weaponId = ReadAddr<int32_t>(cfg + 0x68);          // weapon id = config GetId (id 0 = AK47)
+                    weaponCat = cat;
+                    break;
                 }
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
-        if (weaponId && wmode != 0) {
-            char cfgName[40] = {0};
-            if (weaponCfg) {
-                NSString *cs = EspReadCString(ReadAddr<uint64_t>(weaponCfg + 0x10)); // CNBJFHBPFDI
-                const char *u = cs.UTF8String;
-                if (u && u[0]) {
-                    bool ok = true; int cnt = 0;
-                    for (const char *q = u; *q && cnt < 24; ++q, ++cnt) {
-                        unsigned char ch = (unsigned char)*q;
-                        if (ch < 0x20 || ch > 0x7E) { ok = false; break; }
-                    }
-                    if (ok && cnt >= 1) strncpy(cfgName, u, sizeof(cfgName) - 1);
-                }
-            }
-            static int wl = 0;
-            if (wl < 8) { wl++; log_user("[WID] id=%d cat=%d cfg=\"%s\"", weaponId, weaponCat, cfgName); }
+        if (wmode != 0 && weaponCat >= 0) {
             if (wmode == 2 || wmode == 3) {
                 int32_t g = esp_weapon_glyph(weaponId);
-                if (g == 0 && weaponCat >= 0) g = esp_category_glyph(weaponCat);
+                if (g == 0) g = esp_category_glyph(weaponCat);
                 entry->weaponGlyph = g;
             }
             if (wmode == 1 || wmode == 3) {
-                const char *nm = cfgName[0] ? cfgName : esp_weapon_name(weaponId);
-                if (nm) {
-                    strncpy(entry->weaponName, nm, sizeof(entry->weaponName) - 1);
+                const char *nm = esp_weapon_name(weaponId);
+                NSString *wn = nm ? [NSString stringWithUTF8String:nm]
+                                  : [NSString stringWithFormat:@"Weapon #%d", weaponId];
+                const char *u = wn.UTF8String;
+                if (u) {
+                    strncpy(entry->weaponName, u, sizeof(entry->weaponName) - 1);
                     entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
                 }
             }

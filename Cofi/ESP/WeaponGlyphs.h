@@ -1,4 +1,4 @@
-// Auto-generated from OpenBrMods NameGun.cpp: weapon id -> glyph codepoint (weapon_icons.ttf)
+// Auto-generated from OpenBrMods GunData (weapon id -> glyph codepoint). Single source with WeaponNames.h.
 #ifndef WeaponGlyphs_h
 #define WeaponGlyphs_h
 
@@ -15,6 +15,7 @@ static inline int32_t esp_weapon_glyph(int32_t id) {
         case 6: return 0xE074;
         case 7: return 0xE063;
         case 8: return 0xE061;
+        case 9: return 0xE051;
         case 10: return 0xE052;
         case 11: return 0xE079;
         case 12: return 0xE078;
@@ -105,6 +106,7 @@ static inline int32_t esp_weapon_glyph(int32_t id) {
         case 230: return 0xE06D;
         case 601: return 0xE080;
         case 602: return 0xE082;
+        case 603: return 0xE086;
         case 608: return 0xE083;
         case 1201: return 0xE081;
         case 1204: return 0xE081;
@@ -114,4 +116,4 @@ static inline int32_t esp_weapon_glyph(int32_t id) {
     }
 }
 
-#endif
+#endif /* WeaponGlyphs_h */

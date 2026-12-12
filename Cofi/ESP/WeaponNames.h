@@ -1,4 +1,4 @@
-// Auto-generated from OpenBrMods NameGun.cpp (weapon id -> name)
+// Auto-generated from OpenBrMods GunData (weapon id -> name). Single source with WeaponGlyphs.h.
 #ifndef WeaponNames_h
 #define WeaponNames_h
 
@@ -6,6 +6,8 @@
 
 static inline const char *esp_weapon_name(int32_t id) {
     switch (id) {
+        case -15524: return "Mini Drone de cura";
+        case -15521: return "Mini Drone de cura (1 USO)";
         case 0: return "AK47";
         case 1: return "Punho";
         case 2: return "M4A1";
@@ -15,6 +17,7 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 6: return "AK47";
         case 7: return "UMP";
         case 8: return "MP5";
+        case 9: return "guia do Deserto";
         case 10: return "G18";
         case 11: return "M14";
         case 12: return "SCAR";
@@ -31,7 +34,7 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 24: return "FAMAS";
         case 25: return "M500";
         case 26: return "SVD";
-        case 27: return "Bast\\xe3o";
+        case 27: return "Basto";
         case 28: return "XM8";
         case 29: return "SPAS12";
         case 30: return "M60";
@@ -93,7 +96,7 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 129: return "Kar98K-III";
         case 130: return "FAMAS-II";
         case 131: return "FAMAS-III";
-        case 150: return "Bis\\xe3o";
+        case 150: return "Biso";
         case 178: return "SCAR-I";
         case 179: return "SCAR-II";
         case 180: return "SCAR-III";
@@ -112,7 +115,7 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 230: return "MAC10-III";
         case 601: return "Granada";
         case 602: return "Granada De Luz";
-        case 603: return "Granada de fuma\\xE7";
+        case 603: return "Granada de fumaa";
         case 608: return "Bomba Congelante";
         case 617: return "Quebra-Gel";
         case 1006: return "Mini Drone";
@@ -121,8 +124,6 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 1204: return "Parede de Gel";
         case 1401: return "Minas Terrestres";
         case 6016: return "CHAMAR AIRDROP";
-        case 9476: return "Mini Drone de cura";
-        case 9479: return "Mini Drone de cura (1 USO)";
         case 10006: return "DROP CAMINHO";
         case 21001: return "Pistoleta de cura";
         case 21002: return "M590";
