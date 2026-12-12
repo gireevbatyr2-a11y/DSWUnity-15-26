@@ -127,6 +127,12 @@ static inline const char *esp_weapon_name(int32_t id) {
         case 10006: return "DROP CAMINHO";
         case 21001: return "Pistoleta de cura";
         case 21002: return "M590";
+        case 809: return "M7";
+        case 814: return "Scorp";
+        case 815: return "RPK";
+        case 21006: return "Winchester";
+        case 21020: return "Thompson-X";
+        case 21022: return "Thompson";
         default: return 0;
     }
 }

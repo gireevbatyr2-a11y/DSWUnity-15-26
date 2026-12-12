@@ -289,44 +289,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) return NO;
-    // [SELF] weapon probe (active draw path): log the local player's equipped
-    // weapon id once/sec so the weapon table can be filled by equipping guns.
-    {
-        static NSTimeInterval sLastSelfW = 0;
-        NSTimeInterval nowS = [NSDate timeIntervalSinceReferenceDate];
-        if (nowS - sLastSelfW > 1.0) {
-            sLastSelfW = nowS;
-            uint64_t sp = snapshot.localPlayer;
-            uint64_t sinv = sp ? ReadAddr<uint64_t>(sp + 0x740) : 0;
-            int snc = 0; int32_t swid = -999, scat = -1;
-            if (sinv) {
-                uint64_t sc[65];
-                uint64_t soh = ReadAddr<uint64_t>(sinv + 0xA0);
-                uint64_t sw2 = ReadAddr<uint64_t>(sinv + 0x118);
-                if (soh) sc[snc++] = soh;
-                if (sw2) sc[snc++] = sw2;
-                uint64_t sa = ReadAddr<uint64_t>(sinv + 0x88);
-                if (sa) {
-                    int32_t sl = ReadAddr<int32_t>(sa + 0x18);
-                    if (sl > 0 && sl < 64) {
-                        for (int k = 0; k < sl && snc < 65; k++) {
-                            uint64_t it = ReadAddr<uint64_t>(sa + 0x20 + k * 8);
-                            if (it) sc[snc++] = it;
-                        }
-                    }
-                }
-                for (int c = 0; c < snc; c++) {
-                    uint64_t cfg = ReadAddr<uint64_t>(sc[c] + 0x98);
-                    if (!cfg) continue;
-                    int32_t cat = ReadAddr<int32_t>(cfg + 0xC8);
-                    if (cat < 0 || cat > 36) continue;
-                    swid = ReadAddr<int32_t>(cfg + 0x68); scat = cat; break;
-                }
-            }
-            printf("[SELF] inv=0x%llx n=%d id=%d cat=%d\n",
-                   (unsigned long long)sinv, snc, swid, scat);
-        }
-    }
     // 20G75 reports the model/PVS field as 0xFFFFFFFB for every actor, so the
     // strict gate can reject the whole roster even in a live match. Fall back
     // to the visibility-bypassed pass so ESP/aim keep a roster; the silent
@@ -632,17 +594,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
-        {
-            static int32_t seen[96]; static int nseen = 0;
-            if (weaponCat >= 0) {
-                bool known = false;
-                for (int z = 0; z < nseen; z++) if (seen[z] == weaponId) { known = true; break; }
-                if (!known && nseen < 96) {
-                    seen[nseen++] = weaponId;
-                    printf("[WID] id=%d cat=%d nick=\"%s\"\n", weaponId, weaponCat, name.UTF8String ?: "");
-                }
-            }
-        }
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
         if (wmode != 0 && weaponCat >= 0) {

@@ -112,6 +112,12 @@ static inline int32_t esp_weapon_glyph(int32_t id) {
         case 1204: return 0xE081;
         case 21001: return 0xE066;
         case 21002: return 0xE084;
+        case 809: return 0xE1FC;
+        case 814: return 0xE1F8;
+        case 815: return 0xE1FD;
+        case 21006: return 0xE1F4;
+        case 21020: return 0xE06B;
+        case 21022: return 0xE06B;
         default: return 0;
     }
 }
