@@ -55,6 +55,7 @@ void settings_register_defaults(void) {
         kSettingsDrawBox:           @YES,
         kSettingsDrawHealth:        @YES,
         kSettingsDrawName:          @YES,
+        @"renew.weaponDisplay":     @1,
         kSettingsDrawDistance:      @YES,
         kSettingsDrawPlayerCount:   @YES,
 
@@ -333,6 +334,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"2D Box", kSettingsDrawBox),
         ToggleRow(@"Health Bar", kSettingsDrawHealth),
         ToggleRow(@"Player Nickname", kSettingsDrawName),
+        SegmentedRow(@"Weapon", @"Show weapon as name or icon", @"renew.weaponDisplay", @[@"Off", @"Name", @"Icon"]),
         ToggleRow(@"Distance Meter", kSettingsDrawDistance),
         ToggleRow(@"Live Player Counter", kSettingsDrawPlayerCount),
         ToggleRow(@"UMA Skeleton", kSettingsShowBones),

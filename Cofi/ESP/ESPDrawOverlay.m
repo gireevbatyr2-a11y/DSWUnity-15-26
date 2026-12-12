@@ -3,6 +3,8 @@
 #import "../Core/UnityMath.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../LogTextView.h"
+#import <CoreText/CoreText.h>
+#import "WeaponIconFontData.h"
 
 
 #import <UIKit/UIKit.h>
@@ -10,6 +12,29 @@
 #import <objc/message.h>
 #import <os/lock.h>
 #include <pthread.h>
+
+static UIFont *weapon_icon_font(void) {
+    static UIFont *f = nil;
+    static BOOL tried = NO;
+    if (tried) return f;
+    tried = YES;
+    CGDataProviderRef dp = CGDataProviderCreateWithData(NULL, weapon_icon_font_ttf,
+                                                        sizeof(weapon_icon_font_ttf), NULL);
+    if (!dp) return nil;
+    CGFontRef cg = CGFontCreateWithDataProvider(dp);
+    if (!cg) { CGDataProviderRelease(dp); return nil; }
+    CFErrorRef err = NULL;
+    CTFontManagerRegisterGraphicsFont(cg, &err);
+    CTFontRef ct = CTFontCreateWithGraphicsFont(cg, 20.0, NULL, NULL);
+    if (ct) {
+        CFStringRef ps = CTFontCopyPostScriptName(ct);
+        if (ps) { f = [UIFont fontWithName:(__bridge NSString *)ps size:20.0]; CFRelease(ps); }
+        CFRelease(ct);
+    }
+    CGFontRelease(cg);
+    CGDataProviderRelease(dp);
+    return f;
+}
 
 #pragma mark - HUDMainWindow Subclass
 
@@ -203,6 +228,18 @@ static CGRect esp_info_rect(UnityScreenRect rect);
                 if (nm) {
                     [nm drawInRect:esp_info_rect(layout.name) withAttributes:nameAttrs];
                 }
+            }
+        }
+        if (e->weaponGlyph > 0) {
+            UIFont *wf = weapon_icon_font();
+            if (wf) {
+                NSString *gs = [NSString stringWithFormat:@"%C", (unichar)e->weaponGlyph];
+                CGRect gr = CGRectMake(CGRectGetMidX(e->box) - 12.0,
+                                       CGRectGetMinY(e->box) - 24.0, 24.0, 24.0);
+                [gs drawInRect:gr withAttributes:@{
+                    NSFontAttributeName: wf,
+                    NSForegroundColorAttributeName: [UIColor whiteColor]
+                }];
             }
         }
         if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {

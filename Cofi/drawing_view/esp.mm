@@ -7,6 +7,7 @@
 #import "../Core/FeatureController.h"
 #import "../LogTextView.h"
 #import "../ESP/WeaponNames.h"
+#import "../ESP/WeaponGlyphs.h"
 
 #include <cmath>
 #include <cstring>
@@ -554,10 +555,12 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 }
             }
         }
-        const char *wname = weaponId ? esp_weapon_name(weaponId) : 0;
+        int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
+        const char *wname = (wmode == 1 && weaponId) ? esp_weapon_name(weaponId) : 0;
         if (wname) {
             name = [NSString stringWithFormat:@"%@ · %s", name, wname];
         }
+        entry->weaponGlyph = (wmode == 2 && weaponId) ? esp_weapon_glyph(weaponId) : 0;
         const char *utf8 = name.UTF8String ?: "";
         strncpy(entry->name, utf8, sizeof(entry->name) - 1);
         entry->name[sizeof(entry->name) - 1] = '\0';
