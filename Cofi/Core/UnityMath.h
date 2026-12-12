@@ -20,6 +20,7 @@ typedef struct {
     UnityScreenRect name;
     UnityScreenPoint triangle[3];
     UnityScreenRect distance;
+    UnityScreenRect weapon; // in-hand weapon icon + name (below the box)
 } UnityPlayerInfoLayout;
 
 bool unity_math_info_layout(double x, double y, double width, double height,

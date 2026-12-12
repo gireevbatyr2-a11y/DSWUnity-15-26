@@ -43,6 +43,7 @@ typedef struct {
     int32_t maximumHP;
     float distanceMeters;
     int32_t weaponGlyph; // PUA glyph codepoint for in-hand weapon icon (0 = none)
+    char weaponName[32]; // in-hand weapon name (empty = none)
     char name[64];
 } ESPPlayerDrawEntry;
 

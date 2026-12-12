@@ -21,11 +21,12 @@ bool unity_math_info_layout(double x, double y, double width, double height,
     out->panel = (UnityScreenRect){left, top + 10.0, 75.0, 22.0};
     out->nameBackground = (UnityScreenRect){left, top + 10.0, 75.0, 15.0};
     out->healthFill = (UnityScreenRect){left, top + 25.0, ratio * 75.0, 2.0};
-    out->name = (UnityScreenRect){left + 12.5, (top + 10.0) + 2.0, 50.0, 12.0};
+    out->name = (UnityScreenRect){left + 2.0, (top + 10.0) + 2.0, 46.0, 12.0};
     out->triangle[0] = (UnityScreenPoint){center - 5.0, top + 27.0};
     out->triangle[1] = (UnityScreenPoint){center, (top + 27.0) + 5.0};
     out->triangle[2] = (UnityScreenPoint){center + 5.0, top + 27.0};
-    out->distance = (UnityScreenRect){left, (y + height) + 4.0, 75.0, 12.0};
+    out->distance = (UnityScreenRect){left + 48.0, top + 11.0, 27.0, 13.0};
+    out->weapon = (UnityScreenRect){left, (y + height) + 3.0, 75.0, 15.0};
     return true;
 }
 

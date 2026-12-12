@@ -230,16 +230,23 @@ static CGRect esp_info_rect(UnityScreenRect rect);
                 }
             }
         }
-        if (e->weaponGlyph > 0) {
-            UIFont *wf = weapon_icon_font();
-            if (wf) {
-                NSString *gs = [NSString stringWithFormat:@"%C", (unichar)e->weaponGlyph];
-                CGRect gr = CGRectMake(CGRectGetMidX(e->box) - 12.0,
-                                       CGRectGetMinY(e->box) - 24.0, 24.0, 24.0);
-                [gs drawInRect:gr withAttributes:@{
-                    NSFontAttributeName: wf,
-                    NSForegroundColorAttributeName: [UIColor whiteColor]
-                }];
+        {
+            size_t wn = 0; while (wn < sizeof(e->weaponName) && e->weaponName[wn]) wn++;
+            NSString *wnameStr = (wn > 0) ? [[NSString alloc] initWithBytes:e->weaponName length:wn encoding:NSUTF8StringEncoding] : nil;
+            if (e->weaponGlyph > 0 || wnameStr.length > 0) {
+                CGRect wr = esp_info_rect(layout.weapon);
+                UIFont *gf = weapon_icon_font() ?: [UIFont systemFontOfSize:11.0];
+                NSDictionary *gAttrs = @{ NSFontAttributeName: gf, NSForegroundColorAttributeName: [UIColor whiteColor] };
+                NSDictionary *nAttrs = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0], NSForegroundColorAttributeName: [UIColor whiteColor] };
+                NSString *g = (e->weaponGlyph > 0) ? [NSString stringWithFormat:@"%C", (unichar)e->weaponGlyph] : nil;
+                CGFloat gw = g ? [g sizeWithAttributes:gAttrs].width : 0.0;
+                CGFloat nw = wnameStr ? [wnameStr sizeWithAttributes:nAttrs].width : 0.0;
+                CGFloat gap = (g && wnameStr) ? 3.0 : 0.0;
+                CGFloat total = gw + gap + nw;
+                CGFloat sx = wr.origin.x + (wr.size.width - total) * 0.5;
+                CGFloat cy = wr.origin.y + (wr.size.height - 14.0) * 0.5;
+                if (g) { [g drawAtPoint:CGPointMake(sx, cy) withAttributes:gAttrs]; sx += gw + gap; }
+                if (wnameStr) { [wnameStr drawAtPoint:CGPointMake(sx, cy) withAttributes:nAttrs]; }
             }
         }
         if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {

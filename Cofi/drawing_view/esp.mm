@@ -573,11 +573,16 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
-        const char *wname = (wmode == 1 && weaponId) ? esp_weapon_name(weaponId) : 0;
-        if (wname) {
-            name = [NSString stringWithFormat:@"%@ · %s", name, wname];
+        entry->weaponGlyph = 0;
+        entry->weaponName[0] = '\0';
+        if (weaponId && wmode != 0) {
+            entry->weaponGlyph = esp_weapon_glyph(weaponId);
+            const char *wname = esp_weapon_name(weaponId);
+            if (wname) {
+                strncpy(entry->weaponName, wname, sizeof(entry->weaponName) - 1);
+                entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
+            }
         }
-        entry->weaponGlyph = (wmode == 2 && weaponId) ? esp_weapon_glyph(weaponId) : 0;
         const char *utf8 = name.UTF8String ?: "";
         strncpy(entry->name, utf8, sizeof(entry->name) - 1);
         entry->name[sizeof(entry->name) - 1] = '\0';
