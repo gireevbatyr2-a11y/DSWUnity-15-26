@@ -257,12 +257,13 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     memset(packet, 0, sizeof(*packet));
     packet->magic = ESP_DRAW_MAGIC;
     packet->sequence = ++_sequence;
-    packet->showBoxes = 1;
-    packet->showLines = 1;
-    packet->showHealth = 1;
-    packet->showNames = 1;
-    packet->showDistance = 1;
-    packet->showPlayerCount = 1;
+    NSUserDefaults *espDefaults = [NSUserDefaults standardUserDefaults];
+    packet->showBoxes = [espDefaults boolForKey:@"renew.drawBox"];
+    packet->showLines = [espDefaults boolForKey:@"renew.drawLine"];
+    packet->showHealth = [espDefaults boolForKey:@"renew.drawHealth"];
+    packet->showNames = [espDefaults boolForKey:@"renew.drawName"];
+    packet->showDistance = [espDefaults boolForKey:@"renew.drawDistance"];
+    packet->showPlayerCount = [espDefaults boolForKey:@"renew.drawPlayerCount"];
 
     if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
 
