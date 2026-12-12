@@ -567,8 +567,8 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 for (int c = 0; c < nc; c++) {
                     uint64_t cfg = ReadAddr<uint64_t>(cand[c] + 0x98); // weapon config IOKEALMHBKN
                     if (!cfg) continue;
-                    int32_t wt = ReadAddr<int32_t>(cfg + 0xC8);        // weaponType (disasm-confirmed JBHDCDGJDPK)
-                    if (wt > 0 && wt < 400) { weaponId = wt; break; }
+                    int32_t wt = ReadAddr<int32_t>(cfg + 0x68);         // weapon id = config GetId (ldr w0,[x19,#0x68])
+                    if (wt > 0 && wt < 100000) { weaponId = wt; break; }
                 }
             }
         }
@@ -576,11 +576,15 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
         if (weaponId && wmode != 0) {
-            entry->weaponGlyph = esp_weapon_glyph(weaponId);
-            const char *wname = esp_weapon_name(weaponId);
-            if (wname) {
-                strncpy(entry->weaponName, wname, sizeof(entry->weaponName) - 1);
-                entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
+            bool showName = (wmode == 1 || wmode == 3);
+            bool showIcon = (wmode == 2 || wmode == 3);
+            if (showIcon) entry->weaponGlyph = esp_weapon_glyph(weaponId);
+            if (showName) {
+                const char *wname = esp_weapon_name(weaponId);
+                if (wname) {
+                    strncpy(entry->weaponName, wname, sizeof(entry->weaponName) - 1);
+                    entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
+                }
             }
         }
         const char *utf8 = name.UTF8String ?: "";
