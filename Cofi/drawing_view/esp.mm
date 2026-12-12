@@ -594,6 +594,17 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
+        {
+            static int32_t seen[96]; static int nseen = 0;
+            if (weaponCat >= 0) {
+                bool known = false;
+                for (int z = 0; z < nseen; z++) if (seen[z] == weaponId) { known = true; break; }
+                if (!known && nseen < 96) {
+                    seen[nseen++] = weaponId;
+                    printf("[WID] id=%d cat=%d nick=\"%s\"\n", weaponId, weaponCat, name.UTF8String ?: "");
+                }
+            }
+        }
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
         if (wmode != 0 && weaponCat >= 0) {
