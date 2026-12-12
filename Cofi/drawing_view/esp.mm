@@ -549,25 +549,26 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         if (p.pawn) {
             uint64_t inv = ReadAddr<uint64_t>(p.pawn + 0x740);
             if (inv) {
+                // Candidates: on-hand item first, then the inventory item array.
+                uint64_t cand[65];
+                int nc = 0;
+                uint64_t onhand = ReadAddr<uint64_t>(inv + 0xA0);
+                if (onhand) cand[nc++] = onhand;
                 uint64_t arr = ReadAddr<uint64_t>(inv + 0x88); // CDMMCIIFHGM[] item array
                 if (arr) {
                     int32_t len = ReadAddr<int32_t>(arr + 0x18);
                     if (len > 0 && len < 64) {
-                        for (int k = 0; k < len; k++) {
-                            uint64_t item = ReadAddr<uint64_t>(arr + 0x20 + k * 8);
-                            if (!item) continue;
-                            uint64_t rep = ReadAddr<uint64_t>(item + 0x768); // Weapon rep
-                            if (!rep) continue;
-                            int32_t wt = ReadAddr<int32_t>(rep + 0x270);     // OriginWeaponType
-                            if (wt > 0 && wt < 400) { weaponId = wt; break; }
+                        for (int k = 0; k < len && nc < 65; k++) {
+                            uint64_t it = ReadAddr<uint64_t>(arr + 0x20 + k * 8);
+                            if (it) cand[nc++] = it;
                         }
                     }
                 }
-                if (!weaponId) {
-                    uint64_t item = ReadAddr<uint64_t>(inv + 0xA0);
-                    uint64_t rep = item ? ReadAddr<uint64_t>(item + 0x768) : 0;
-                    int32_t wt = rep ? ReadAddr<int32_t>(rep + 0x270) : 0;
-                    if (wt > 0 && wt < 400) weaponId = wt;
+                for (int c = 0; c < nc; c++) {
+                    uint64_t cfg = ReadAddr<uint64_t>(cand[c] + 0x98); // weapon config IOKEALMHBKN
+                    if (!cfg) continue;
+                    int32_t wt = ReadAddr<int32_t>(cfg + 0xC8);        // weaponType (disasm-confirmed JBHDCDGJDPK)
+                    if (wt > 0 && wt < 400) { weaponId = wt; break; }
                 }
             }
         }
