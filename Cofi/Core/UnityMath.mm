@@ -971,3 +971,17 @@ NSString *GetNickName(uint64_t PawnObject) {
     NSString *result = [NSString stringWithUTF8String:(const char *)PlayerName];
     return result ?: @"";
 }
+
+NSString *EspReadCString(uint64_t strObj) {
+    if (!isValidPtr(strObj)) return nil;
+    UTF8 out[96] = {0};
+    UTF16 buf16[48] = {0};
+    int32_t len = ReadAddr<int32_t>(strObj + GameOffsets::StringLength);
+    if (len <= 0 || len > 48) return nil;
+    int32_t n = len < 47 ? len : 47;
+    if (!_read(strObj + GameOffsets::StringFirstChar, buf16, n * sizeof(UTF16))) return nil;
+    buf16[n] = 0;
+    Utf16_To_Utf8(buf16, out, sizeof(out) - 1, lenientConversion);
+    out[sizeof(out) - 1] = '\0';
+    return [NSString stringWithUTF8String:(const char *)out];
+}

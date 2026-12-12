@@ -11,6 +11,22 @@
 #import "../ESP/WeaponGlyphs.h"
 
 #include <cmath>
+
+// Category fallback icon (HBIBDMMOOOK.ELNCBDCJNLC) for weapons missing from the id table.
+static int32_t esp_category_glyph(int32_t cat) {
+    switch (cat) {
+        case 0:  return 0xE074; // Rifle
+        case 1:  return 0xE04F; // Sniper
+        case 2:  return 0xE04E; // HandGun
+        case 3:  return 0xE005; // Knife
+        case 4:  return 0xE059; // ShotGun
+        case 6:  return 0xE063; // SubMachineGun
+        case 5:  return 0xE061; // Grenade
+        case 7:  return 0xE081; // GrenadeLauncher
+        case 13: return 0xE081; // HeavyWeapon
+        default: return 0;
+    }
+}
 #include <cstring>
 
 // Screen-space box stabiliser keyed by pawn address. Small pose jitter is
@@ -546,6 +562,8 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             name = [NSString stringWithFormat:@"Enemy_%ld", (long)(i + 1)];
         }
         int32_t weaponId = 0;
+        uint64_t weaponCfg = 0;
+        int32_t weaponCat = -1;
         if (p.pawn) {
             uint64_t inv = ReadAddr<uint64_t>(p.pawn + 0x740);
             if (inv) {
@@ -568,7 +586,11 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                     uint64_t cfg = ReadAddr<uint64_t>(cand[c] + 0x98); // weapon config IOKEALMHBKN
                     if (!cfg) continue;
                     int32_t wt = ReadAddr<int32_t>(cfg + 0x68);         // weapon id = config GetId (ldr w0,[x19,#0x68])
-                    if (wt > 0 && wt < 100000) { weaponId = wt; break; }
+                    if (wt > 0 && wt < 100000) {
+                        weaponId = wt; weaponCfg = cfg;
+                        weaponCat = ReadAddr<int32_t>(cfg + 0xC8);      // category (ELNCBDCJNLC)
+                        break;
+                    }
                 }
             }
         }
@@ -576,13 +598,30 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
         if (weaponId && wmode != 0) {
-            bool showName = (wmode == 1 || wmode == 3);
-            bool showIcon = (wmode == 2 || wmode == 3);
-            if (showIcon) entry->weaponGlyph = esp_weapon_glyph(weaponId);
-            if (showName) {
-                const char *wname = esp_weapon_name(weaponId);
-                if (wname) {
-                    strncpy(entry->weaponName, wname, sizeof(entry->weaponName) - 1);
+            char cfgName[40] = {0};
+            if (weaponCfg) {
+                NSString *cs = EspReadCString(ReadAddr<uint64_t>(weaponCfg + 0x10)); // CNBJFHBPFDI
+                const char *u = cs.UTF8String;
+                if (u && u[0]) {
+                    bool ok = true; int cnt = 0;
+                    for (const char *q = u; *q && cnt < 24; ++q, ++cnt) {
+                        unsigned char ch = (unsigned char)*q;
+                        if (ch < 0x20 || ch > 0x7E) { ok = false; break; }
+                    }
+                    if (ok && cnt >= 1) strncpy(cfgName, u, sizeof(cfgName) - 1);
+                }
+            }
+            static int wl = 0;
+            if (wl < 8) { wl++; log_user("[WID] id=%d cat=%d cfg=\"%s\"", weaponId, weaponCat, cfgName); }
+            if (wmode == 2 || wmode == 3) {
+                int32_t g = esp_weapon_glyph(weaponId);
+                if (g == 0 && weaponCat >= 0) g = esp_category_glyph(weaponCat);
+                entry->weaponGlyph = g;
+            }
+            if (wmode == 1 || wmode == 3) {
+                const char *nm = cfgName[0] ? cfgName : esp_weapon_name(weaponId);
+                if (nm) {
+                    strncpy(entry->weaponName, nm, sizeof(entry->weaponName) - 1);
                     entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
                 }
             }

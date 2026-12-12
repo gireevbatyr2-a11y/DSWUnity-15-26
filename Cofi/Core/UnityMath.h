@@ -114,6 +114,8 @@ Vector3 getPositionExtUncached(uint64_t transObj2);
 void GXBeginTransformReadFrame(void);
 
 NSString *GetNickName(uint64_t PawnObject);
+// Reads a System.String object pointer (len at +0x10, UTF-16 chars at +0x14).
+NSString *EspReadCString(uint64_t strObj);
 
 #endif /* __cplusplus */
 
