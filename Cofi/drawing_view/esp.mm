@@ -6,6 +6,7 @@
 #import "../Core/AimAssistEngine.h"
 #import "../Core/FeatureController.h"
 #import "../LogTextView.h"
+#import "../ESP/WeaponNames.h"
 
 #include <cmath>
 #include <cstring>
@@ -540,6 +541,21 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         NSString *name = p.name;
         if (name.length == 0) {
             name = [NSString stringWithFormat:@"Enemy_%ld", (long)(i + 1)];
+        }
+        int32_t weaponId = 0;
+        if (p.pawn) {
+            uint64_t inv = ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerInventoryManager);
+            if (inv) {
+                uint64_t item = ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand);
+                if (item) {
+                    uint64_t rep = ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem);
+                    if (rep) weaponId = ReadAddr<int32_t>(rep + GameOffsets::WeaponItemID);
+                }
+            }
+        }
+        const char *wname = weaponId ? esp_weapon_name(weaponId) : 0;
+        if (wname) {
+            name = [NSString stringWithFormat:@"%@ · %s", name, wname];
         }
         const char *utf8 = name.UTF8String ?: "";
         strncpy(entry->name, utf8, sizeof(entry->name) - 1);

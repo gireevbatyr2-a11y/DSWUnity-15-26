@@ -1,0 +1,133 @@
+// Auto-generated from OpenBrMods NameGun.cpp (weapon id -> name)
+#ifndef WeaponNames_h
+#define WeaponNames_h
+
+#include <stdint.h>
+
+static inline const char *esp_weapon_name(int32_t id) {
+    switch (id) {
+        case 0: return "AK47";
+        case 1: return "Punho";
+        case 2: return "M4A1";
+        case 3: return "USP";
+        case 4: return "AWM";
+        case 5: return "M1014";
+        case 6: return "AK47";
+        case 7: return "UMP";
+        case 8: return "MP5";
+        case 10: return "G18";
+        case 11: return "M14";
+        case 12: return "SCAR";
+        case 13: return "VSS";
+        case 14: return "GROZA";
+        case 15: return "MP40";
+        case 16: return "Panela";
+        case 17: return "Machete";
+        case 18: return "SKS";
+        case 19: return "M249";
+        case 20: return "M1873";
+        case 21: return "Kar98K";
+        case 23: return "M79";
+        case 24: return "FAMAS";
+        case 25: return "M500";
+        case 26: return "SVD";
+        case 27: return "Bast\\xe3o";
+        case 28: return "XM8";
+        case 29: return "SPAS12";
+        case 30: return "M60";
+        case 32: return "P90";
+        case 33: return "AN94";
+        case 34: return "Katana";
+        case 35: return "CG15";
+        case 36: return "RGS-50";
+        case 39: return "Plasma";
+        case 41: return "M1887";
+        case 43: return "Thompson";
+        case 45: return "M82B";
+        case 46: return "AUG";
+        case 47: return "Parafal";
+        case 48: return "Carapina";
+        case 49: return "Vector";
+        case 50: return "MAG-7";
+        case 51: return "Foice";
+        case 53: return "Faca FF";
+        case 54: return "Kord";
+        case 55: return "M1917";
+        case 56: return "USP-2";
+        case 57: return "Atiradeira";
+        case 58: return "Mini Uzi";
+        case 60: return "MP5-I";
+        case 61: return "M60-I";
+        case 62: return "VSS-I";
+        case 63: return "M14-I";
+        case 64: return "Kar98K-I";
+        case 65: return "AWM-Y";
+        case 67: return "FAMAS-I";
+        case 69: return "Double-Vector";
+        case 70: return "GROZA-X";
+        case 71: return "M249-X";
+        case 72: return "SVD-Y";
+        case 73: return "G36-ASSALTO";
+        case 74: return "G36-ALCANCE";
+        case 75: return "M24";
+        case 78: return "FP DE CURA";
+        case 80: return "M4A1-I";
+        case 81: return "M4A1-II";
+        case 82: return "M4A1-III";
+        case 86: return "Carga Extra";
+        case 88: return "MAC10";
+        case 89: return "AC80";
+        case 93: return "Pistola de Cura";
+        case 99: return "Arma De Escudo";
+        case 100: return "Lana-Chamas";
+        case 119: return "M1887-X";
+        case 120: return "MP5-II";
+        case 121: return "MP5-III";
+        case 122: return "M60-II";
+        case 123: return "M60-III";
+        case 124: return "VSS-II";
+        case 125: return "VSS-III";
+        case 126: return "M14-II";
+        case 127: return "M14-III";
+        case 128: return "Kar98K-II";
+        case 129: return "Kar98K-III";
+        case 130: return "FAMAS-II";
+        case 131: return "FAMAS-III";
+        case 150: return "Bis\\xe3o";
+        case 178: return "SCAR-I";
+        case 179: return "SCAR-II";
+        case 180: return "SCAR-III";
+        case 181: return "Trogon-Espingarda";
+        case 182: return "Trogon-Granada";
+        case 184: return "M1014-I";
+        case 185: return "M1014-II";
+        case 186: return "M1014-III";
+        case 193: return "AUG-I";
+        case 194: return "AUG-II";
+        case 195: return "AUG-III";
+        case 196: return "FGL-24";
+        case 197: return "VSK94";
+        case 228: return "MAC10-I";
+        case 229: return "MAC10-II";
+        case 230: return "MAC10-III";
+        case 601: return "Granada";
+        case 602: return "Granada De Luz";
+        case 603: return "Granada de fuma\\xE7";
+        case 608: return "Bomba Congelante";
+        case 617: return "Quebra-Gel";
+        case 1006: return "Mini Drone";
+        case 1015: return "Caixote de Suprimentos";
+        case 1201: return "Parede De Gel";
+        case 1204: return "Parede de Gel";
+        case 1401: return "Minas Terrestres";
+        case 6016: return "CHAMAR AIRDROP";
+        case 9476: return "Mini Drone de cura";
+        case 9479: return "Mini Drone de cura (1 USO)";
+        case 10006: return "DROP CAMINHO";
+        case 21001: return "Pistoleta de cura";
+        case 21002: return "M590";
+        default: return 0;
+    }
+}
+
+#endif /* WeaponNames_h */

@@ -185,6 +185,7 @@ inline constexpr uint64_t HitInfoRayDirectionAlt = 0x34ULL;
 inline constexpr uint64_t PlayerInventoryManager = 0x740ULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x768ULL;
+inline constexpr uint64_t WeaponItemID = 0x21CULL;             // int32 — UGCWeaponRepItem weapon id
 inline constexpr uint64_t WeaponRange = 0x1F4ULL;              // float — effective range (m)
 inline constexpr uint64_t WeaponFireInterval = 0x1F8ULL;       // float — seconds between shots
 inline constexpr uint64_t WeaponFullDamageDistance = 0x208ULL; // float — range where damage falls off
