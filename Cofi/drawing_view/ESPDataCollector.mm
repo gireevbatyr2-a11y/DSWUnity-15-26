@@ -268,8 +268,10 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         if (nowTs - lastSelfLog > 1.0) {
             lastSelfLog = nowTs;
             uint64_t selfInv = ReadAddr<uint64_t>(localPlayer + 0x740);
+            int nc = 0;
+            int32_t swid = -999, scat = -1;
             if (selfInv) {
-                uint64_t cand[65]; int nc = 0;
+                uint64_t cand[65];
                 uint64_t onhand = ReadAddr<uint64_t>(selfInv + 0xA0);
                 uint64_t w118 = ReadAddr<uint64_t>(selfInv + 0x118);
                 if (onhand) cand[nc++] = onhand;
@@ -287,13 +289,15 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 for (int c = 0; c < nc; c++) {
                     uint64_t scfg = ReadAddr<uint64_t>(cand[c] + 0x98);
                     if (!scfg) continue;
-                    int32_t scat = ReadAddr<int32_t>(scfg + 0xC8);
-                    if (scat < 0 || scat > 36) continue;
-                    int32_t swid = ReadAddr<int32_t>(scfg + 0x68);
-                    printf("[SELF] id=%d cat=%d\n", swid, scat);
+                    int32_t cat = ReadAddr<int32_t>(scfg + 0xC8);
+                    if (cat < 0 || cat > 36) continue;
+                    swid = ReadAddr<int32_t>(scfg + 0x68);
+                    scat = cat;
                     break;
                 }
             }
+            printf("[SELF] inv=0x%llx n=%d id=%d cat=%d\n",
+                   (unsigned long long)selfInv, nc, swid, scat);
         }
     }
 
