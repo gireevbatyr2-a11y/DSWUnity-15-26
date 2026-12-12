@@ -2,6 +2,7 @@
 #import "../Core/UMASkeleton.h"
 
 #include <climits>
+#include <cstdio>
 
 // String literals stay in the clear; the app doesn't rely on the external
 // obfuscation macro that the original module used.
@@ -258,6 +259,43 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             return snapshot;
         }
     snapshot.localPlayer = localPlayer;
+
+    // [SELF] weapon probe: log the local player's equipped weapon id once/sec
+    // so the weapon table can be filled by equipping each gun in-game.
+    {
+        static NSTimeInterval lastSelfLog = 0;
+        NSTimeInterval nowTs = [NSDate timeIntervalSinceReferenceDate];
+        if (nowTs - lastSelfLog > 1.0) {
+            lastSelfLog = nowTs;
+            uint64_t selfInv = ReadAddr<uint64_t>(localPlayer + 0x740);
+            if (selfInv) {
+                uint64_t cand[65]; int nc = 0;
+                uint64_t onhand = ReadAddr<uint64_t>(selfInv + 0xA0);
+                uint64_t w118 = ReadAddr<uint64_t>(selfInv + 0x118);
+                if (onhand) cand[nc++] = onhand;
+                if (w118) cand[nc++] = w118;
+                uint64_t sarr = ReadAddr<uint64_t>(selfInv + 0x88);
+                if (sarr) {
+                    int32_t slen = ReadAddr<int32_t>(sarr + 0x18);
+                    if (slen > 0 && slen < 64) {
+                        for (int k = 0; k < slen && nc < 65; k++) {
+                            uint64_t it = ReadAddr<uint64_t>(sarr + 0x20 + k * 8);
+                            if (it) cand[nc++] = it;
+                        }
+                    }
+                }
+                for (int c = 0; c < nc; c++) {
+                    uint64_t scfg = ReadAddr<uint64_t>(cand[c] + 0x98);
+                    if (!scfg) continue;
+                    int32_t scat = ReadAddr<int32_t>(scfg + 0xC8);
+                    if (scat < 0 || scat > 36) continue;
+                    int32_t swid = ReadAddr<int32_t>(scfg + 0x68);
+                    printf("[SELF] id=%d cat=%d\n", swid, scat);
+                    break;
+                }
+            }
+        }
+    }
 
     uint64_t localPlayerClass = 0;
     if (!TryReadAddr(localPlayer, &localPlayerClass) ||
