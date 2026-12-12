@@ -547,43 +547,25 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         }
         int32_t weaponId = 0;
         if (p.pawn) {
-            uint64_t inv = ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerInventoryManager);
-            uint64_t item = inv ? ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand) : 0;
-            uint64_t rep = item ? ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem) : 0;
-            int32_t widA = rep ? ReadAddr<int32_t>(rep + GameOffsets::WeaponItemID) : 0;
-            uint64_t wptr = ReadAddr<uint64_t>(p.pawn + 0x434);
-            int32_t widB = wptr ? (int32_t)ReadAddr<int16_t>(wptr + 0x54) : 0;
-            // Chain C: OpenBrMods poolObj+0x20 -> weaponptr -> +0x54 (our 'item' == poolObj)
-            uint64_t wptrC = item ? ReadAddr<uint64_t>(item + 0x20) : 0;
-            int32_t widC = wptrC ? (int32_t)ReadAddr<int16_t>(wptrC + 0x54) : 0;
-            // Chain D: HBIBDMMOOOK (player component) UGCWeaponRepItem @ 0x768
-            uint64_t repD = ReadAddr<uint64_t>(p.pawn + 0x768);
-            int32_t dmg    = repD ? ReadAddr<int32_t>(repD + 0x1F0) : 0; // Damage
-            int32_t widItm = repD ? ReadAddr<int32_t>(repD + 0x21C) : 0; // WeaponItemID
-            int32_t owt    = repD ? ReadAddr<int32_t>(repD + 0x270) : 0; // OriginWeaponType
-            int32_t skin   = repD ? ReadAddr<int32_t>(repD + 0x258) : 0; // WeaponSkinID
-            int32_t ammo   = repD ? ReadAddr<int32_t>(repD + 0x254) : 0; // AmmoInClip
-            weaponId = owt ? owt : (widItm ? widItm : (widA ? widA : (widC ? widC : widB)));
-            static int wlog = 0;
-            if (wlog < 8) {
-                wlog++;
-                log_user("[WEAPON] pawn=%llx rep=%llx dmg=%d wid=%d owt=%d skin=%d ammo=%d -> %d",
-                         (unsigned long long)p.pawn, (unsigned long long)repD,
-                         dmg, widItm, owt, skin, ammo, weaponId);
-            }
-            static int vdump = 0;
-            if (vdump < 3) {
-                vdump++;
-                log_user("[VARS] pawn=%llx", (unsigned long long)p.pawn);
-                for (int vid = 0; vid < 48; vid++) {
-                    uint16_t v16 = 0; uint32_t v32 = 0;
-                    bool ok16 = TryGetDataUInt16(p.pawn, vid, &v16);
-                    bool ok32 = TryGetDataUInt32(p.pawn, vid, &v32);
-                    if ((ok16 && v16) || (ok32 && v32))
-                        log_user("[VARS] vid=%d u16=%u%s u32=%u%s", vid,
-                                 (unsigned)v16, ok16 ? "" : "(x)",
-                                 (unsigned)v32, ok32 ? "" : "(x)");
-                }
+            uint64_t inv   = ReadAddr<uint64_t>(p.pawn + 0x740);           // Player inventory (disasm-confirmed)
+            uint64_t itemA = inv ? ReadAddr<uint64_t>(inv + 0xA0) : 0;     // on-hand weapon
+            uint64_t itemB = inv ? ReadAddr<uint64_t>(inv + 0xA8) : 0;     // alt slot
+            uint64_t repA  = itemA ? ReadAddr<uint64_t>(itemA + 0x768) : 0; // weapon -> UGCWeaponRepItem
+            uint64_t repB  = itemB ? ReadAddr<uint64_t>(itemB + 0x768) : 0;
+            #define ESP_WID(v) (((v) > 0 && (v) < 400) ? (int32_t)(v) : 0)
+            int32_t c1 = itemA ? ESP_WID(ReadAddr<int32_t>(itemA + 0x270)) : 0;
+            int32_t c2 = itemA ? ESP_WID(ReadAddr<int32_t>(itemA + 0x21C)) : 0;
+            int32_t c3 = repA  ? ESP_WID(ReadAddr<int32_t>(repA  + 0x270)) : 0;
+            int32_t c4 = repA  ? ESP_WID(ReadAddr<int32_t>(repA  + 0x21C)) : 0;
+            int32_t c5 = itemB ? ESP_WID(ReadAddr<int32_t>(itemB + 0x270)) : 0;
+            int32_t c6 = repB  ? ESP_WID(ReadAddr<int32_t>(repB  + 0x270)) : 0;
+            weaponId = c1 ? c1 : (c2 ? c2 : (c3 ? c3 : (c4 ? c4 : (c5 ? c5 : c6))));
+            static int wl = 0;
+            if (wl < 6) { wl++;
+                log_user("[WEAPON] pawn=%llx inv=%llx A=%llx rA=%llx B=%llx rB=%llx c=%d,%d,%d,%d,%d,%d -> %d",
+                    (unsigned long long)p.pawn,(unsigned long long)inv,(unsigned long long)itemA,
+                    (unsigned long long)repA,(unsigned long long)itemB,(unsigned long long)repB,
+                    c1,c2,c3,c4,c5,c6, weaponId);
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
