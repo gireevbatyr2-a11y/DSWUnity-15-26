@@ -44,8 +44,6 @@ NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
 NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
-NSString * const kSettingsMagnet             = @"renew.magnet";
-NSString * const kSettingsExtremeDamage      = @"renew.extremeDamage";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -80,8 +78,6 @@ void settings_register_defaults(void) {
         kSettingsSpeedLiteLevel:    @3.0,
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
-        kSettingsMagnet:            @NO,
-        kSettingsExtremeDamage:     @NO,
         kSettingsHighCameraLevel:   @1.0,
     }];
 }
@@ -368,8 +364,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"Speed Lite Level", @"0 - 10", kSettingsSpeedLiteLevel, 0.0f, 10.0f, @""),
         ToggleRow(@"Speed Timer", kSettingsSpeedTimer),
         ToggleRow(@"High Camera", kSettingsHighCamera),
-        ToggleRow(@"Magnet (real damage)", kSettingsMagnet),
-        ToggleRow(@"Extreme Damage (one-shot)", kSettingsExtremeDamage),
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
     ];
 

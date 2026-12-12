@@ -188,11 +188,6 @@ inline constexpr uint64_t WeaponRepItem = 0x768ULL;
 inline constexpr uint64_t WeaponRange = 0x1F4ULL;              // float — effective range (m)
 inline constexpr uint64_t WeaponFireInterval = 0x1F8ULL;       // float — seconds between shots
 inline constexpr uint64_t WeaponFullDamageDistance = 0x208ULL; // float — range where damage falls off
-inline constexpr uint64_t WeaponDamage           = 0x1F0ULL; // float — base damage (UGCWeaponRepItem)
-inline constexpr uint64_t WeaponBiteArmor        = 0x204ULL; // float — armour penetration
-inline constexpr uint64_t WeaponMinDamage        = 0x210ULL; // float — falloff damage
-inline constexpr uint64_t WeaponArmordestroy     = 0x22CULL; // float — armour destroy
-inline constexpr uint64_t WeaponDamageRatioHead  = 0x238ULL; // float — headshot multiplier
 inline constexpr uint64_t WeaponIsSingleShot = 0x27CULL;       // bool  — AWM/M590 style weapons
 
 inline constexpr uint64_t DictionaryEntries = 0x18ULL;
