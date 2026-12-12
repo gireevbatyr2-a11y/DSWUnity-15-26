@@ -547,12 +547,18 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         int32_t weaponId = 0;
         if (p.pawn) {
             uint64_t inv = ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerInventoryManager);
-            if (inv) {
-                uint64_t item = ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand);
-                if (item) {
-                    uint64_t rep = ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem);
-                    if (rep) weaponId = ReadAddr<int32_t>(rep + GameOffsets::WeaponItemID);
-                }
+            uint64_t item = inv ? ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand) : 0;
+            uint64_t rep = item ? ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem) : 0;
+            int32_t widA = rep ? ReadAddr<int32_t>(rep + GameOffsets::WeaponItemID) : 0;
+            uint64_t wptr = ReadAddr<uint64_t>(p.pawn + 0x434);
+            int32_t widB = wptr ? (int32_t)ReadAddr<int16_t>(wptr + 0x54) : 0;
+            weaponId = widA ? widA : widB;
+            static int wlog = 0;
+            if (wlog < 6) {
+                wlog++;
+                log_user("[WEAPON] pawn=%llx A(inv=%llx item=%llx rep=%llx wid=%d) B(wptr=%llx wid=%d)",
+                         (unsigned long long)p.pawn, (unsigned long long)inv, (unsigned long long)item,
+                         (unsigned long long)rep, widA, (unsigned long long)wptr, widB);
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
