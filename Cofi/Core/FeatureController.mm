@@ -3,7 +3,7 @@
 #import "GameOffsets.h"
 #import "GameLogic.h"
 #import "UnityMath.h"
-#import "VariantLab.h"
+#import "MagnetTarget.h"
 #import "../drawing_view/ESPDataCollector.h"
 #import "../LogTextView.h"
 extern "C" {
@@ -37,10 +37,9 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
+    bool magnet = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
-    int  labMagnet = 0;
-    int  labUnder = 0;
     float highCameraLevel = 1.0f;
 };
 
@@ -57,11 +56,6 @@ bool sTelaWasActive = false;
 uint64_t sTelaPawn = 0;
 
 bool sBackJumpWasActive = false;
-
-// Variant Lab: last mode pushed from NSUserDefaults, so a mode set from
-// cofi_lab.txt is not overwritten by a stale default on the next sync.
-int sLastLabMagnet = -1;
-int sLastLabUnder = -1;
 
 bool sHighCameraWasActive = false;
 uint64_t sLastFollowCamera = 0;
@@ -338,7 +332,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || LabAnyWriteEnabled();
+           gPrefs.highCamera || gPrefs.magnet;
 }
 
 void WriteFixedDelta(float value) {
@@ -512,6 +506,8 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
+    gPrefs.magnet      = [d boolForKey:@"renew.magnet"];
+    MagnetTargetSetEnabled(gPrefs.magnet);
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -524,27 +520,28 @@ void FeatureSyncPreferences(void) {
     if (cam > 100.0f) cam = 100.0f;
     gPrefs.highCameraLevel = cam;
 
-    // Variant Lab: the stepper writes an integer; only push it into the lab
-    // when it actually changed, so a mode set from cofi_lab.txt survives the
-    // next sync instead of being overwritten by a stale default.
-    int wantMagnet = (int)[d integerForKey:@"renew.magnetMode"];
-    if (wantMagnet < 0) wantMagnet = 0;
-    if (wantMagnet > 14) wantMagnet = 14;
-    if (wantMagnet != sLastLabMagnet) {
-        sLastLabMagnet = wantMagnet;
-        LabSetMagnetMode(wantMagnet);
-    }
-    int wantUnder = (int)[d integerForKey:@"renew.underMode"];
-    if (wantUnder < 0) wantUnder = 0;
-    if (wantUnder > 9) wantUnder = 9;
-    if (wantUnder != sLastLabUnder) {
-        sLastLabUnder = wantUnder;
-        LabSetUnderMode(wantUnder);
-    }
-    gPrefs.labMagnet = wantMagnet;
-    gPrefs.labUnder = wantUnder;
-
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, AnyWriteFeatureEnabled());
+}
+
+static void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
+    if (!gPrefs.magnet) return;
+    if (!localPawn || !targetPawn) return;
+
+    int firing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+
+    float range = 0.0f, full = 0.0f;
+    uint64_t inv = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
+    if (inv) {
+        uint64_t item = ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand);
+        if (item) {
+            uint64_t rep = ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem);
+            if (rep) {
+                range = ReadAddr<float>(rep + GameOffsets::WeaponRange);
+                full  = ReadAddr<float>(rep + GameOffsets::WeaponFullDamageDistance);
+            }
+        }
+    }
+    MagnetTargetTick(localPawn, targetPawn, gPrefs.aimPos, firing, range, full);
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
@@ -562,10 +559,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickSilentAim(localPawn, targetPawn);
-
-    // Variant Lab runs last on purpose: magnet modes rewrite the aim-info ray
-    // after the donor has written it, so the lab mode is what the game samples.
-    LabTick(localPawn, targetPawn);
+    TickMagnet(localPawn, targetPawn);
 }
 
 void FeatureReset(void) {
@@ -576,11 +570,8 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.silentAim = false;
-    gPrefs.labMagnet = 0;
-    gPrefs.labUnder = 0;
-    LabReset();
-    sLastLabMagnet = -1;
-    sLastLabUnder = -1;
+    gPrefs.magnet = false;
+    MagnetTargetReset();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 
