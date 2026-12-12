@@ -586,19 +586,21 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 }
                 {
                     static int diag = 0;
-                    if (diag < 8 && nc > 0) {
+                    if (diag < 6 && nc > 0) {
                         diag++;
-                        for (int z = 0; z < nc && z < 3; z++) {
-                            uint64_t it = cand[z];
-                            uint64_t dcfg = ReadAddr<uint64_t>(it + 0x98);
-                            printf("[WDIAG] '%s' z=%d i50=%d i54=%d i58=%d i5C=%d i60=%d i64=%d i68=%d i70=%d | id=%d cat=%d c28=%d c38=%d c40=%d c44=%d c64=%d cB8=%d cC4=%d cCC=%d cD0=%d\n",
-                                name.UTF8String ?: "?", z,
-                                ReadAddr<int32_t>(it+0x50), ReadAddr<int32_t>(it+0x54), ReadAddr<int32_t>(it+0x58), ReadAddr<int32_t>(it+0x5C),
-                                ReadAddr<int32_t>(it+0x60), ReadAddr<int32_t>(it+0x64), ReadAddr<int32_t>(it+0x68), ReadAddr<int32_t>(it+0x70),
-                                dcfg?ReadAddr<int32_t>(dcfg+0x68):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC8):-1,
-                                dcfg?ReadAddr<int32_t>(dcfg+0x28):-1, dcfg?ReadAddr<int32_t>(dcfg+0x38):-1, dcfg?ReadAddr<int32_t>(dcfg+0x40):-1, dcfg?ReadAddr<int32_t>(dcfg+0x44):-1,
-                                dcfg?ReadAddr<int32_t>(dcfg+0x64):-1, dcfg?ReadAddr<int32_t>(dcfg+0xB8):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC4):-1, dcfg?ReadAddr<int32_t>(dcfg+0xCC):-1, dcfg?ReadAddr<int32_t>(dcfg+0xD0):-1);
-                        }
+                        uint64_t it = cand[0];
+                        uint64_t dcfg = ReadAddr<uint64_t>(it + 0x98);
+                        NSString *s770 = EspReadCString(ReadAddr<uint64_t>(it+0x770));
+                        NSString *s778 = EspReadCString(ReadAddr<uint64_t>(it+0x778));
+                        NSString *s780 = EspReadCString(ReadAddr<uint64_t>(it+0x780));
+                        NSString *s7B0 = EspReadCString(ReadAddr<uint64_t>(it+0x7B0));
+                        NSString *s7B8 = EspReadCString(ReadAddr<uint64_t>(it+0x7B8));
+                        NSString *s7C8 = EspReadCString(ReadAddr<uint64_t>(it+0x7C8));
+                        printf("[WSTR] '%s' id=%d cat=%d | 770=\"%s\" 778=\"%s\" 780=\"%s\" 7B0=\"%s\" 7B8=\"%s\" 7C8=\"%s\"\n",
+                            name.UTF8String ?: "?",
+                            dcfg?ReadAddr<int32_t>(dcfg+0x68):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC8):-1,
+                            s770.UTF8String ?: "", s778.UTF8String ?: "", s780.UTF8String ?: "",
+                            s7B0.UTF8String ?: "", s7B8.UTF8String ?: "", s7C8.UTF8String ?: "");
                     }
                 }
                 for (int c = 0; c < nc; c++) {
