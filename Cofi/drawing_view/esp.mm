@@ -555,13 +555,16 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             // Chain C: OpenBrMods poolObj+0x20 -> weaponptr -> +0x54 (our 'item' == poolObj)
             uint64_t wptrC = item ? ReadAddr<uint64_t>(item + 0x20) : 0;
             int32_t widC = wptrC ? (int32_t)ReadAddr<int16_t>(wptrC + 0x54) : 0;
-            weaponId = widA ? widA : (widC ? widC : widB);
+            // Chain D: HBIBDMMOOOK (player component) UGCWeaponRepItem @ 0x768 -> WeaponItemID 0x21C
+            uint64_t repD = ReadAddr<uint64_t>(p.pawn + 0x768);
+            int32_t widD = repD ? ReadAddr<int32_t>(repD + 0x21C) : 0;
+            weaponId = widD ? widD : (widA ? widA : (widC ? widC : widB));
             static int wlog = 0;
             if (wlog < 6) {
                 wlog++;
-                log_user("[WEAPON] pawn=%llx A(inv=%llx item=%llx rep=%llx wid=%d) B(wid=%d) C(wptr=%llx wid=%d) -> %d",
-                         (unsigned long long)p.pawn, (unsigned long long)inv, (unsigned long long)item,
-                         (unsigned long long)rep, widA, widB, (unsigned long long)wptrC, widC, weaponId);
+                log_user("[WEAPON] pawn=%llx A(wid=%d) B(wid=%d) C(wid=%d) D(rep=%llx wid=%d) -> %d",
+                         (unsigned long long)p.pawn, widA, widB, widC,
+                         (unsigned long long)repD, widD, weaponId);
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
