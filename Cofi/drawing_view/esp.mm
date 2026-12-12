@@ -5,6 +5,7 @@
 #import "../Core/MemoryUtils.h"
 #import "../Core/AimAssistEngine.h"
 #import "../Core/FeatureController.h"
+#import "../Core/GameLogic.h"
 #import "../LogTextView.h"
 #import "../ESP/WeaponNames.h"
 #import "../ESP/WeaponGlyphs.h"
@@ -570,18 +571,18 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                          (unsigned long long)p.pawn, (unsigned long long)repD,
                          dmg, widItm, owt, skin, ammo, weaponId);
             }
-            static int wdump = 0;
-            if (repD && wdump < 3) {
-                wdump++;
-                log_user("[REPDUMP] pawn=%llx rep=%llx", (unsigned long long)p.pawn, (unsigned long long)repD);
-                for (int off = 0x1E0; off < 0x2E0; off += 0x20) {
-                    char line[256]; int lp = 0;
-                    lp += snprintf(line+lp, sizeof(line)-lp, "[REPDUMP] +%03x:", off);
-                    for (int k = 0; k < 0x20; k += 4) {
-                        int32_t v = ReadAddr<int32_t>(repD + off + k);
-                        lp += snprintf(line+lp, sizeof(line)-lp, " %08x", (uint32_t)v);
-                    }
-                    log_user("%s", line);
+            static int vdump = 0;
+            if (vdump < 3) {
+                vdump++;
+                log_user("[VARS] pawn=%llx", (unsigned long long)p.pawn);
+                for (int vid = 0; vid < 48; vid++) {
+                    uint16_t v16 = 0; uint32_t v32 = 0;
+                    bool ok16 = TryGetDataUInt16(p.pawn, vid, &v16);
+                    bool ok32 = TryGetDataUInt32(p.pawn, vid, &v32);
+                    if ((ok16 && v16) || (ok32 && v32))
+                        log_user("[VARS] vid=%d u16=%u%s u32=%u%s", vid,
+                                 (unsigned)v16, ok16 ? "" : "(x)",
+                                 (unsigned)v32, ok32 ? "" : "(x)");
                 }
             }
         }
