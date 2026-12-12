@@ -571,19 +571,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 uint64_t cand[65];
                 int nc = 0;
                 uint64_t onhand = ReadAddr<uint64_t>(inv + 0xA0);
-                {
-                    static int diag = 0;
-                    if (diag < 6 && onhand) {
-                        diag++;
-                        uint64_t dcfg = ReadAddr<uint64_t>(onhand + 0x98);
-                        int32_t id68 = dcfg ? ReadAddr<int32_t>(dcfg + 0x68) : -1;
-                        int32_t cat = dcfg ? ReadAddr<int32_t>(dcfg + 0xC8) : -1;
-                        int32_t f54 = ReadAddr<int32_t>(onhand + 0x54);
-                        NSString *nm = dcfg ? EspReadCString(ReadAddr<uint64_t>(dcfg + 0x10)) : nil;
-                        printf("[WDIAG] onhand=0x%llx f54=%d cfg=0x%llx id68=%d cat=%d name=\"%s\"\n",
-                               (unsigned long long)onhand, f54, (unsigned long long)dcfg, id68, cat, nm.UTF8String ?: "");
-                    }
-                }
                 if (onhand) cand[nc++] = onhand;
                 uint64_t arr = ReadAddr<uint64_t>(inv + 0x88); // CDMMCIIFHGM[] item array
                 if (arr) {
@@ -592,6 +579,21 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                         for (int k = 0; k < len && nc < 65; k++) {
                             uint64_t it = ReadAddr<uint64_t>(arr + 0x20 + k * 8);
                             if (it) cand[nc++] = it;
+                        }
+                    }
+                }
+                {
+                    static int diag = 0;
+                    if (diag < 6 && nc > 0) {
+                        diag++;
+                        for (int z = 0; z < nc && z < 4; z++) {
+                            uint64_t dcfg = ReadAddr<uint64_t>(cand[z] + 0x98);
+                            int32_t id68 = dcfg ? ReadAddr<int32_t>(dcfg + 0x68) : -1;
+                            int32_t cat = dcfg ? ReadAddr<int32_t>(dcfg + 0xC8) : -1;
+                            int32_t f54 = ReadAddr<int32_t>(cand[z] + 0x54);
+                            NSString *nm = dcfg ? EspReadCString(ReadAddr<uint64_t>(dcfg + 0x10)) : nil;
+                            printf("[WDIAG] nc=%d z=%d f54=%d cfg=0x%llx id68=%d cat=%d name=\"%s\"\n",
+                                   nc, z, f54, (unsigned long long)dcfg, id68, cat, nm.UTF8String ?: "");
                         }
                     }
                 }
