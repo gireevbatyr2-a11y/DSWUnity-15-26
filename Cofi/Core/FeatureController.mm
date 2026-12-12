@@ -38,6 +38,7 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     bool magnet = false;
+    bool extremeDamage = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -332,7 +333,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.magnet;
+           gPrefs.highCamera || gPrefs.magnet || gPrefs.extremeDamage;
 }
 
 void WriteFixedDelta(float value) {
@@ -507,6 +508,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
     gPrefs.magnet      = [d boolForKey:@"renew.magnet"];
+    gPrefs.extremeDamage = [d boolForKey:@"renew.extremeDamage"];
     MagnetTargetSetEnabled(gPrefs.magnet);
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
@@ -521,6 +523,51 @@ void FeatureSyncPreferences(void) {
     gPrefs.highCameraLevel = cam;
 
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, AnyWriteFeatureEnabled());
+}
+
+static uint64_t ResolveWeaponRep(uint64_t localPawn) {
+    if (!localPawn) return 0;
+    uint64_t inv = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
+    if (!inv) return 0;
+    uint64_t item = ReadAddr<uint64_t>(inv + GameOffsets::InventoryItemOnHand);
+    if (!item) return 0;
+    return ReadAddr<uint64_t>(item + GameOffsets::WeaponRepItem);
+}
+
+struct DamageBackup { uint64_t rep; float dmg, minDmg, headRatio, bite, armor; bool valid; };
+static DamageBackup gDmgBk = {0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false};
+
+static void RestoreDamage(void) {
+    if (!gDmgBk.valid || !gDmgBk.rep) return;
+    WriteAddr<float>(RemoteWriteDomain::Feature, gDmgBk.rep + GameOffsets::WeaponDamage, gDmgBk.dmg);
+    WriteAddr<float>(RemoteWriteDomain::Feature, gDmgBk.rep + GameOffsets::WeaponMinDamage, gDmgBk.minDmg);
+    WriteAddr<float>(RemoteWriteDomain::Feature, gDmgBk.rep + GameOffsets::WeaponDamageRatioHead, gDmgBk.headRatio);
+    WriteAddr<float>(RemoteWriteDomain::Feature, gDmgBk.rep + GameOffsets::WeaponBiteArmor, gDmgBk.bite);
+    WriteAddr<float>(RemoteWriteDomain::Feature, gDmgBk.rep + GameOffsets::WeaponArmordestroy, gDmgBk.armor);
+    gDmgBk.valid = false;
+    gDmgBk.rep = 0;
+}
+
+static void TickDamage(uint64_t localPawn) {
+    if (!gPrefs.extremeDamage) { RestoreDamage(); return; }
+    uint64_t rep = ResolveWeaponRep(localPawn);
+    if (!rep) return;
+    if (!gDmgBk.valid || gDmgBk.rep != rep) {
+        RestoreDamage();
+        gDmgBk.rep = rep;
+        gDmgBk.dmg = ReadAddr<float>(rep + GameOffsets::WeaponDamage);
+        gDmgBk.minDmg = ReadAddr<float>(rep + GameOffsets::WeaponMinDamage);
+        gDmgBk.headRatio = ReadAddr<float>(rep + GameOffsets::WeaponDamageRatioHead);
+        gDmgBk.bite = ReadAddr<float>(rep + GameOffsets::WeaponBiteArmor);
+        gDmgBk.armor = ReadAddr<float>(rep + GameOffsets::WeaponArmordestroy);
+        gDmgBk.valid = true;
+        log_user("[DAMAGE] weapon rep=%p dmg=%.1f -> 9999\n", (void *)rep, gDmgBk.dmg);
+    }
+    WriteAddr<float>(RemoteWriteDomain::Feature, rep + GameOffsets::WeaponDamage, 9999.0f);
+    WriteAddr<float>(RemoteWriteDomain::Feature, rep + GameOffsets::WeaponMinDamage, 9999.0f);
+    WriteAddr<float>(RemoteWriteDomain::Feature, rep + GameOffsets::WeaponDamageRatioHead, 50.0f);
+    WriteAddr<float>(RemoteWriteDomain::Feature, rep + GameOffsets::WeaponBiteArmor, 9999.0f);
+    WriteAddr<float>(RemoteWriteDomain::Feature, rep + GameOffsets::WeaponArmordestroy, 9999.0f);
 }
 
 static void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
@@ -560,6 +607,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickSilentAim(localPawn, targetPawn);
     TickMagnet(localPawn, targetPawn);
+    TickDamage(localPawn);
 }
 
 void FeatureReset(void) {
@@ -571,7 +619,9 @@ void FeatureReset(void) {
     gPrefs.highCamera = false;
     gPrefs.silentAim = false;
     gPrefs.magnet = false;
+    gPrefs.extremeDamage = false;
     MagnetTargetReset();
+    RestoreDamage();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 

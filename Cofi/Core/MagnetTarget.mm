@@ -48,7 +48,7 @@ constexpr int32_t  kZoneHead          = 1;
 constexpr int32_t  kZoneBody          = 2;
 
 static std::atomic<bool>     g_enabled{false};
-static std::atomic<bool>     g_syncAim{true};
+static std::atomic<bool>     g_syncAim{false};
 static std::atomic<bool>     g_rangeGate{true};
 
 static uint64_t g_zoneAimInfo = 0;      // object whose zone we modified
