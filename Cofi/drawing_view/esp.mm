@@ -604,12 +604,13 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             }
             if (wmode == 1 || wmode == 3) {
                 const char *nm = esp_weapon_name(weaponId);
-                NSString *wn = nm ? [NSString stringWithUTF8String:nm]
-                                  : [NSString stringWithFormat:@"Weapon #%d", weaponId];
-                const char *u = wn.UTF8String;
-                if (u) {
-                    strncpy(entry->weaponName, u, sizeof(entry->weaponName) - 1);
-                    entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
+                if (nm) {
+                    NSString *wn = [NSString stringWithUTF8String:nm];
+                    const char *u = wn.UTF8String;
+                    if (u) {
+                        strncpy(entry->weaponName, u, sizeof(entry->weaponName) - 1);
+                        entry->weaponName[sizeof(entry->weaponName) - 1] = '\0';
+                    }
                 }
             }
         }
