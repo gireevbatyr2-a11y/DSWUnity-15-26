@@ -555,16 +555,20 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             // Chain C: OpenBrMods poolObj+0x20 -> weaponptr -> +0x54 (our 'item' == poolObj)
             uint64_t wptrC = item ? ReadAddr<uint64_t>(item + 0x20) : 0;
             int32_t widC = wptrC ? (int32_t)ReadAddr<int16_t>(wptrC + 0x54) : 0;
-            // Chain D: HBIBDMMOOOK (player component) UGCWeaponRepItem @ 0x768 -> WeaponItemID 0x21C
+            // Chain D: HBIBDMMOOOK (player component) UGCWeaponRepItem @ 0x768
             uint64_t repD = ReadAddr<uint64_t>(p.pawn + 0x768);
-            int32_t widD = repD ? ReadAddr<int32_t>(repD + 0x21C) : 0;
-            weaponId = widD ? widD : (widA ? widA : (widC ? widC : widB));
+            int32_t dmg    = repD ? ReadAddr<int32_t>(repD + 0x1F0) : 0; // Damage
+            int32_t widItm = repD ? ReadAddr<int32_t>(repD + 0x21C) : 0; // WeaponItemID
+            int32_t owt    = repD ? ReadAddr<int32_t>(repD + 0x270) : 0; // OriginWeaponType
+            int32_t skin   = repD ? ReadAddr<int32_t>(repD + 0x258) : 0; // WeaponSkinID
+            int32_t ammo   = repD ? ReadAddr<int32_t>(repD + 0x254) : 0; // AmmoInClip
+            weaponId = owt ? owt : (widItm ? widItm : (widA ? widA : (widC ? widC : widB)));
             static int wlog = 0;
-            if (wlog < 6) {
+            if (wlog < 8) {
                 wlog++;
-                log_user("[WEAPON] pawn=%llx A(wid=%d) B(wid=%d) C(wid=%d) D(rep=%llx wid=%d) -> %d",
-                         (unsigned long long)p.pawn, widA, widB, widC,
-                         (unsigned long long)repD, widD, weaponId);
+                log_user("[WEAPON] pawn=%llx rep=%llx dmg=%d wid=%d owt=%d skin=%d ammo=%d -> %d",
+                         (unsigned long long)p.pawn, (unsigned long long)repD,
+                         dmg, widItm, owt, skin, ammo, weaponId);
             }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
