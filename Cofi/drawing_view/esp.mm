@@ -570,6 +570,20 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                          (unsigned long long)p.pawn, (unsigned long long)repD,
                          dmg, widItm, owt, skin, ammo, weaponId);
             }
+            static int wdump = 0;
+            if (repD && wdump < 3) {
+                wdump++;
+                log_user("[REPDUMP] pawn=%llx rep=%llx", (unsigned long long)p.pawn, (unsigned long long)repD);
+                for (int off = 0x1E0; off < 0x2E0; off += 0x20) {
+                    char line[256]; int lp = 0;
+                    lp += snprintf(line+lp, sizeof(line)-lp, "[REPDUMP] +%03x:", off);
+                    for (int k = 0; k < 0x20; k += 4) {
+                        int32_t v = ReadAddr<int32_t>(repD + off + k);
+                        lp += snprintf(line+lp, sizeof(line)-lp, " %08x", (uint32_t)v);
+                    }
+                    log_user("%s", line);
+                }
+            }
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
         const char *wname = (wmode == 1 && weaponId) ? esp_weapon_name(weaponId) : 0;
