@@ -571,7 +571,9 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 uint64_t cand[65];
                 int nc = 0;
                 uint64_t onhand = ReadAddr<uint64_t>(inv + 0xA0);
+                uint64_t w118 = ReadAddr<uint64_t>(inv + 0x118);
                 if (onhand) cand[nc++] = onhand;
+                if (w118) cand[nc++] = w118;
                 uint64_t arr = ReadAddr<uint64_t>(inv + 0x88); // CDMMCIIFHGM[] item array
                 if (arr) {
                     int32_t len = ReadAddr<int32_t>(arr + 0x18);
@@ -584,16 +586,18 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 }
                 {
                     static int diag = 0;
-                    if (diag < 6 && nc > 0) {
+                    if (diag < 8 && nc > 0) {
                         diag++;
-                        for (int z = 0; z < nc && z < 4; z++) {
-                            uint64_t dcfg = ReadAddr<uint64_t>(cand[z] + 0x98);
-                            int32_t id68 = dcfg ? ReadAddr<int32_t>(dcfg + 0x68) : -1;
-                            int32_t cat = dcfg ? ReadAddr<int32_t>(dcfg + 0xC8) : -1;
-                            int32_t f54 = ReadAddr<int32_t>(cand[z] + 0x54);
-                            NSString *nm = dcfg ? EspReadCString(ReadAddr<uint64_t>(dcfg + 0x10)) : nil;
-                            printf("[WDIAG] nc=%d z=%d f54=%d cfg=0x%llx id68=%d cat=%d name=\"%s\"\n",
-                                   nc, z, f54, (unsigned long long)dcfg, id68, cat, nm.UTF8String ?: "");
+                        for (int z = 0; z < nc && z < 3; z++) {
+                            uint64_t it = cand[z];
+                            uint64_t dcfg = ReadAddr<uint64_t>(it + 0x98);
+                            printf("[WDIAG] '%s' z=%d i50=%d i54=%d i58=%d i5C=%d i60=%d i64=%d i68=%d i70=%d | id=%d cat=%d c28=%d c38=%d c40=%d c44=%d c64=%d cB8=%d cC4=%d cCC=%d cD0=%d\n",
+                                name.UTF8String ?: "?", z,
+                                ReadAddr<int32_t>(it+0x50), ReadAddr<int32_t>(it+0x54), ReadAddr<int32_t>(it+0x58), ReadAddr<int32_t>(it+0x5C),
+                                ReadAddr<int32_t>(it+0x60), ReadAddr<int32_t>(it+0x64), ReadAddr<int32_t>(it+0x68), ReadAddr<int32_t>(it+0x70),
+                                dcfg?ReadAddr<int32_t>(dcfg+0x68):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC8):-1,
+                                dcfg?ReadAddr<int32_t>(dcfg+0x28):-1, dcfg?ReadAddr<int32_t>(dcfg+0x38):-1, dcfg?ReadAddr<int32_t>(dcfg+0x40):-1, dcfg?ReadAddr<int32_t>(dcfg+0x44):-1,
+                                dcfg?ReadAddr<int32_t>(dcfg+0x64):-1, dcfg?ReadAddr<int32_t>(dcfg+0xB8):-1, dcfg?ReadAddr<int32_t>(dcfg+0xC4):-1, dcfg?ReadAddr<int32_t>(dcfg+0xCC):-1, dcfg?ReadAddr<int32_t>(dcfg+0xD0):-1);
                         }
                     }
                 }
