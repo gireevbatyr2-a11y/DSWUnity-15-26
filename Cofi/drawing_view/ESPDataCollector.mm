@@ -260,47 +260,6 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         }
     snapshot.localPlayer = localPlayer;
 
-    // [SELF] weapon probe: log the local player's equipped weapon id once/sec
-    // so the weapon table can be filled by equipping each gun in-game.
-    {
-        static NSTimeInterval lastSelfLog = 0;
-        NSTimeInterval nowTs = [NSDate timeIntervalSinceReferenceDate];
-        if (nowTs - lastSelfLog > 1.0) {
-            lastSelfLog = nowTs;
-            uint64_t selfInv = ReadAddr<uint64_t>(localPlayer + 0x740);
-            int nc = 0;
-            int32_t swid = -999, scat = -1;
-            if (selfInv) {
-                uint64_t cand[65];
-                uint64_t onhand = ReadAddr<uint64_t>(selfInv + 0xA0);
-                uint64_t w118 = ReadAddr<uint64_t>(selfInv + 0x118);
-                if (onhand) cand[nc++] = onhand;
-                if (w118) cand[nc++] = w118;
-                uint64_t sarr = ReadAddr<uint64_t>(selfInv + 0x88);
-                if (sarr) {
-                    int32_t slen = ReadAddr<int32_t>(sarr + 0x18);
-                    if (slen > 0 && slen < 64) {
-                        for (int k = 0; k < slen && nc < 65; k++) {
-                            uint64_t it = ReadAddr<uint64_t>(sarr + 0x20 + k * 8);
-                            if (it) cand[nc++] = it;
-                        }
-                    }
-                }
-                for (int c = 0; c < nc; c++) {
-                    uint64_t scfg = ReadAddr<uint64_t>(cand[c] + 0x98);
-                    if (!scfg) continue;
-                    int32_t cat = ReadAddr<int32_t>(scfg + 0xC8);
-                    if (cat < 0 || cat > 36) continue;
-                    swid = ReadAddr<int32_t>(scfg + 0x68);
-                    scat = cat;
-                    break;
-                }
-            }
-            printf("[SELF] inv=0x%llx n=%d id=%d cat=%d\n",
-                   (unsigned long long)selfInv, nc, swid, scat);
-        }
-    }
-
     uint64_t localPlayerClass = 0;
     if (!TryReadAddr(localPlayer, &localPlayerClass) ||
         !isValidPtr(localPlayerClass)) {
