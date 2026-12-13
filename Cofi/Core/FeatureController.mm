@@ -1207,8 +1207,9 @@ constexpr int kGlooSlots = 8;
 
 struct GlooSlot {
     uint64_t wall = 0;
-    int off = -1;          // rotation slot inside the native transform
-    Quaternion lastQ;      // value we wrote last time
+    Quaternion lastRef;    // orientation we flipped from
+    Quaternion lastQ;      // value we wrote
+    bool hasRef = false;
     bool used = false;
 };
 
@@ -1296,66 +1297,89 @@ bool ObjectClassName(uint64_t obj, char *out, int max) {
     return ReadKStr(name, out, max);
 }
 
+// A native Unity Transform does not store the world rotation in its header -
+// it lives in TransformHierarchy, reachable from the transform or one of its
+// direct children. Look for the slot that holds exactly the wall's own rotation
+// and rewrite that one; no match means "layout unknown" and nothing is written.
+bool FlipMatchingQuat(uint64_t base, const Quaternion &ref, uint64_t *hit,
+                      Quaternion *written) {
+    for (int off = 0; off + 16 <= 0x60; off += 4) {
+        Quaternion q = ReadAddr<Quaternion>(base + off);
+        float norm = Quaternion::Norm(q);
+        if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
+        if (fabsf(Quaternion::Dot(q, ref)) < 0.9999f) continue;
+        Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+        FeatureWrite<Quaternion>(base + off, flipped);
+        *hit = base + off;
+        *written = flipped;
+        return true;
+    }
+    return false;
+}
+
 void FlipOneWall(uint64_t wall) {
-    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(managedTf)) return;
-    uint64_t nativeTf = ReadAddr<uint64_t>(managedTf + 0x10);
-    if (!isValidPtr(nativeTf)) return;
+    GlooSlot *slot = GlooFind(wall);
+    if (!slot) slot = GlooAdd(wall);
+    if (!slot) return;
 
     Quaternion ref = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
     float refNorm = Quaternion::Norm(ref);
     bool haveRef = std::isfinite(refNorm) && fabsf(refNorm - 1.0f) < 0.05f;
 
-    GlooSlot *slot = GlooFind(wall);
-    int off = slot ? slot->off : -1;
-    if (off < 0) {
-        off = FindRotOffset(nativeTf, ref, haveRef);
-        if (off < 0) {
-            static uint64_t lastSkip = 0;
-            uint64_t now = SilentNowMs();
-            if (now - lastSkip > 5000) {
-                lastSkip = now;
-                log_user("[GLOO] wall=0x%llx tf=0x%llx no rot slot (skip)\n",
-                         (unsigned long long)wall, (unsigned long long)nativeTf);
-            }
-            static bool dumpedTf = false;
-            if (!dumpedTf) {
-                dumpedTf = true;
-                log_user("[GLOO] cacheq=%.3f,%.3f,%.3f,%.3f tf dump 0x%llx\n",
-                         ref.x, ref.y, ref.z, ref.w, (unsigned long long)nativeTf);
-                for (int i = 0; i < 0x140; i += 0x20) {
-                    log_user("[GLOO]  +%03x %016llx %016llx %016llx %016llx\n", i,
-                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i),
-                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 8),
-                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x10),
-                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x18));
-                }
-            }
-            return;
+    // Same orientation as last time means we already handled this wall; a
+    // preview that the game re-aims produces a new ref and gets flipped again.
+    if (haveRef && slot->hasRef && Quaternion::Dot(ref, slot->lastRef) > 0.9999f) return;
+
+    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
+    uint64_t nativeTf = isValidPtr(managedTf) ? ReadAddr<uint64_t>(managedTf + 0x10) : 0;
+    uint64_t hit = 0;
+    Quaternion written;
+    bool ok = false;
+
+    if (haveRef && isValidPtr(nativeTf)) {
+        ok = FlipMatchingQuat(nativeTf, ref, &hit, &written);
+        for (int po = 0x08; !ok && po <= 0x48; po += 8) {
+            uint64_t child = ReadAddr<uint64_t>(nativeTf + po);
+            if (!isValidPtr(child)) continue;
+            ok = FlipMatchingQuat(child, ref, &hit, &written);
         }
     }
-
-    Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
-    float norm = Quaternion::Norm(q);
-    if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-2f) return;
-    // The game rewrites the preview every frame; a placed wall keeps our value.
-    if (slot && Quaternion::Dot(q, slot->lastQ) > 0.9999f) return;
-
-    // 180 degrees about X.
-    Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
-    FeatureWrite<Quaternion>(nativeTf + off, flipped);
-    if (!slot) slot = GlooAdd(wall);
-    if (slot) {
-        slot->off = off;
-        slot->lastQ = flipped;
+    if (!ok) {
+        // Fall back to BaseLevelObject's own Quaternion (+0x104).
+        Quaternion q = ReadAddr<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation);
+        float norm = Quaternion::Norm(q);
+        if (std::isfinite(norm) && fabsf(norm - 1.0f) < 0.05f) {
+            written = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+            FeatureWrite<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation, written);
+            hit = wall + GameOffsets::BaseLevelObjectRotation;
+            ok = true;
+        }
     }
+    if (!ok) {
+        static uint64_t lastSkip = 0;
+        uint64_t now = SilentNowMs();
+        if (now - lastSkip > 5000) {
+            lastSkip = now;
+            log_user("[GLOO] wall=0x%llx tf=0x%llx ref=(%.3f,%.3f,%.3f,%.3f) no slot\n",
+                     (unsigned long long)wall, (unsigned long long)nativeTf,
+                     ref.x, ref.y, ref.z, ref.w);
+        }
+        return;
+    }
+
+    slot->lastRef = ref;
+    slot->hasRef = true;
+    slot->lastQ = written;
 
     static uint64_t lastLog = 0;
     uint64_t now = SilentNowMs();
-    if (now - lastLog > 1000) {
+    if (now - lastLog > 2000) {
         lastLog = now;
-        log_user("[GLOO] wall=0x%llx tf=0x%llx rot @+0x%x flipped\n",
-                 (unsigned long long)wall, (unsigned long long)nativeTf, off);
+        log_user("[GLOO] wall=0x%llx ref=(%.3f,%.3f,%.3f,%.3f) -> "
+                 "(%.3f,%.3f,%.3f,%.3f) @0x%llx\n",
+                 (unsigned long long)wall, ref.x, ref.y, ref.z, ref.w,
+                 written.x, written.y, written.z, written.w,
+                 (unsigned long long)hit);
     }
 }
 
