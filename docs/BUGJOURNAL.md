@@ -2113,3 +2113,19 @@ RPK/Kord/Gatling -> `0xE024` (LMG), M200 -> `0xE009` (bolt sniper), launchers ->
 within one class (launchers, blades, LMGs).
 
 Status: FIXED-UNVERIFIED (device run of the fix85 build pending).
+
+### BUG-083 follow-up (2026-12-13, fix86) — fix85's family icons were still guesses
+
+Manifest: the user compared the fix85 icons with real pictures of the guns and
+they did not match. Correct call: the glyph font has no names, so any codepoint
+picked for a family OpenBrMods never had is a guess.
+
+Fix (fix86 = fix84 state): `WeaponGlyphs.h` is the OpenBrMods table only (106
+ids); `gen_glyph_table.py`/`glyphs_seed.tsv` deleted so the guessing path cannot
+come back. A weapon without an entry shows its name alone.
+
+Status: FIXED-UNVERIFIED (device run of the fix86 build pending).
+
+Lesson: a picture nobody can name is worse than no picture. Only ship icon
+assignments that are read from a named source (OpenBrMods GunData) or from the
+game's own art.
