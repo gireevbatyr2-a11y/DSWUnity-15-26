@@ -52,6 +52,26 @@ inline constexpr uint64_t PlayerLastSmartFireTime = 0xDF0ULL;   // float
 inline constexpr uint64_t PlayerLastFireBtnDownTime = 0x183CULL; // float
 // FollowCamera.HDGHBGGKHEA — the only quaternion on the camera controller.
 inline constexpr uint64_t FollowCameraAimQuaternion = 0x150ULL;
+// CameraControllerBase.JONOGBJJGEH (LFLGLDIPIOE) — the camera shake state.
+inline constexpr uint64_t FollowCameraShakeState = 0x48ULL;
+// LFLGLDIPIOE: amplitude @0x10, direction Vector2 @0x14, active @0x29.
+inline constexpr uint64_t ShakeAmplitude = 0x10ULL;
+inline constexpr uint64_t ShakeDirection = 0x14ULL;
+inline constexpr uint64_t ShakeActive = 0x29ULL;
+// HBIBDMMOOOK: WeaponSkinData @0x518; skin hit-shake block @0x28 (NBMIIFKHHLM).
+inline constexpr uint64_t WeaponSkinData = 0x518ULL;
+inline constexpr uint64_t SkinHitShakeEnabled = 0x28ULL;
+inline constexpr uint64_t SkinHitShakeDirection = 0x2CULL;
+// HBIBDMMOOOK.GKANJJMBGLH — the FPP recoil accumulator written by LAAFGLCFHEH.
+inline constexpr uint64_t WeaponFPPRecoilAccum = 0x644ULL;
+inline constexpr uint64_t WeaponRecoilTssSdt = 0x628ULL;
+// HBIBDMMOOOK legacy recoil state, right after the (never created) gun-feel
+// calculator: IGOGDOBHJNE TssSdt @0x4A8 plus four plain floats.
+inline constexpr uint64_t WeaponRecoilTssSdtAccum = 0x4A8ULL;
+inline constexpr uint64_t WeaponRecoilFloat0 = 0x4B0ULL;
+inline constexpr uint64_t WeaponRecoilFloat1 = 0x4B4ULL;
+inline constexpr uint64_t WeaponRecoilFloat2 = 0x4B8ULL;
+inline constexpr uint64_t WeaponRecoilFloat3 = 0x4BCULL;
 inline constexpr uint64_t PlayerAimRotationAux = 0x628ULL;
 inline constexpr uint64_t PlayerModelVisibilityState = 0xAD0ULL;
 inline constexpr uint64_t PlayerIsKnockedDownBleed = 0x1258ULL;

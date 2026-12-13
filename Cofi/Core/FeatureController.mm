@@ -651,37 +651,59 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
 }
 
 // Read-only recoil probe. No writes at all, so the camera is never touched.
-// A shot is detected from Player.LastSmartFireTime / LastFireBtnDownTime; on
-// each one the aim quaternion, the camera aim copy and the camera's own
-// quaternion are printed, so the field that carries the kick shows up as a
-// before/after pair instead of a guess.
-static uint8_t sWeaponPrev[0x900];
-static bool sWeaponPrevValid = false;
-static uint64_t sWeaponPrevBase = 0;
-static uint8_t sAimBlockPrev[0x40];
-static bool sAimBlockPrevValid = false;
-static uint8_t sCameraPrev[0x200];
-static bool sCameraPrevValid = false;
-static uint64_t sCameraPrevBase = 0;
-static uint64_t sDiffLastMs = 0;
-static float sLastSmartFire = 0.0f;
-static float sLastFireBtn = 0.0f;
-static uint64_t sShotCount = 0;
+//
+// The provider rejects a whole read when any page in it fails to map, so a
+// 0x900-byte weapon read silently produced nothing before. Every region is now
+// read page by page and only the pages that resolved are compared.
+static constexpr uint64_t kProbePage = 0x1000;
 
-static void DiffDwords(const char *tag, uint64_t base, int size, uint8_t *prev, bool *valid,
-                       int budget) {
-    if (!isValidPtr(base) || size <= 0 || size > (int)sizeof(sWeaponPrev)) return;
+static size_t ReadRegionPartial(uint64_t base, uint8_t *out, size_t size) {
+    if (!isValidPtr(base) || !out || size == 0) return 0;
+    size_t done = 0;
+    while (done < size) {
+        uint64_t addr = base + done;
+        size_t offsetInPage = (size_t)(addr & (kProbePage - 1));
+        size_t chunk = kProbePage - offsetInPage;
+        if (chunk > size - done) chunk = size - done;
+        if (!phantom_read_bytes(addr, out + done, chunk)) {
+            memset(out + done, 0, chunk);
+            break;
+        }
+        done += chunk;
+    }
+    return done;
+}
+
+struct ProbeRegion {
+    uint8_t prev[0x900];
+    bool valid;
+    uint64_t base;
+};
+
+static ProbeRegion sWeaponProbe = {};
+static ProbeRegion sPlayerProbe = {};
+static ProbeRegion sCameraProbe = {};
+static ProbeRegion sShakeProbe = {};
+static ProbeRegion sPostProbe = {};
+
+static void DiffRegion(const char *tag, ProbeRegion *region, uint64_t base, int size, int budget) {
+    if (!isValidPtr(base)) return;
+    if (region->base != base) {
+        region->base = base;
+        region->valid = false;
+    }
     uint8_t current[0x900];
-    if (!phantom_read_bytes(base, current, (size_t)size)) return;
-    if (!*valid) {
-        memcpy(prev, current, (size_t)size);
-        *valid = true;
+    size_t got = ReadRegionPartial(base, current, (size_t)size);
+    if (got == 0) return;
+    if (!region->valid) {
+        memcpy(region->prev, current, (size_t)size);
+        region->valid = true;
         return;
     }
     int left = budget;
     for (int off = 0; off + 4 <= size && left > 0; off += 4) {
         uint32_t before = 0, after = 0;
-        memcpy(&before, prev + off, 4);
+        memcpy(&before, region->prev + off, 4);
         memcpy(&after, current + off, 4);
         if (before == after) continue;
         float fBefore = 0.0f, fAfter = 0.0f;
@@ -691,7 +713,7 @@ static void DiffDwords(const char *tag, uint64_t base, int size, uint8_t *prev, 
                  fBefore, fAfter);
         left--;
     }
-    memcpy(prev, current, (size_t)size);
+    memcpy(region->prev, current, (size_t)size);
 }
 
 static void LogQuat(const char *tag, uint64_t base, uint64_t offset) {
@@ -699,11 +721,15 @@ static void LogQuat(const char *tag, uint64_t base, uint64_t offset) {
     log_user("[SHOT] %s %.5f %.5f %.5f %.5f\n", tag, q.x, q.y, q.z, q.w);
 }
 
-// No recoil. The gun-feel calculator (weapon+0x498) is null on this build, so
-// the kick does not come through ABMDCDGBDGO. This build only measures.
+// No recoil. weapon+0x498 (the gun-feel calculator) is null on this build, so
+// the kick cannot come through ABMDCDGBDGO. This build only measures.
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
     static uint64_t sLastWeapon = 0;
+    static uint64_t sDiffLastMs = 0;
+    static float sLastSmartFire = 0.0f;
+    static float sLastFireBtn = 0.0f;
+    static uint64_t sShotCount = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -713,13 +739,14 @@ void TickNoRecoil(uint64_t localPawn) {
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);
-    uint64_t feel = 0, profileA = 0, profileB = 0;
+    uint64_t feel = 0, profileA = 0, profileB = 0, skin = 0;
     uint64_t owner = 0;
     bool patched = false;
 
     if (isValidPtr(weapon)) {
         owner = ReadAddr<uint64_t>(weapon + 0x60);
         feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
+        skin = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponSkinData);
         if (isValidPtr(feel)) {
             profileA = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary);
             profileB = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary);
@@ -733,9 +760,10 @@ void TickNoRecoil(uint64_t localPawn) {
     if (weapon != sLastWeapon) {
         sLastWeapon = weapon;
         if (isValidPtr(weapon)) {
-            log_user("[NORECOIL] weapon=0x%llx owner=0x%llx ownerIsLocal=%d feel=0x%llx\n",
+            log_user("[NORECOIL] weapon=0x%llx owner=0x%llx ownerIsLocal=%d feel=0x%llx skin=0x%llx\n",
                      (unsigned long long)weapon, (unsigned long long)owner,
-                     owner == localPawn ? 1 : 0, (unsigned long long)feel);
+                     owner == localPawn ? 1 : 0, (unsigned long long)feel,
+                     (unsigned long long)skin);
         }
     }
 
@@ -749,10 +777,9 @@ void TickNoRecoil(uint64_t localPawn) {
         sLastFireBtn = fireBtn;
 
         uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
-        if (camera != sCameraPrevBase) {
-            sCameraPrevValid = false;
-            sCameraPrevBase = camera;
-        }
+        uint64_t shake = isValidPtr(camera)
+                             ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
+                             : 0;
 
         if (shot) {
             sShotCount++;
@@ -766,26 +793,56 @@ void TickNoRecoil(uint64_t localPawn) {
                          ReadAddr<float>(camera + 0x80), ReadAddr<float>(camera + 0xA8),
                          ReadAddr<float>(camera + 0xAC));
             }
+            if (isValidPtr(weapon)) {
+                log_user("[SHOT] w4b0..bc %.5f %.5f %.5f %.5f tss4a8=0x%llx\n",
+                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat0),
+                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat1),
+                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat2),
+                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat3),
+                         (unsigned long long)ReadAddr<uint64_t>(
+                             weapon + GameOffsets::WeaponRecoilTssSdtAccum));
+                log_user("[SHOT] w644=%.5f w628obj=0x%llx skin=0x%llx hitShake=%d\n",
+                         ReadAddr<float>(weapon + GameOffsets::WeaponFPPRecoilAccum),
+                         (unsigned long long)ReadAddr<uint64_t>(
+                             weapon + GameOffsets::WeaponRecoilTssSdt),
+                         (unsigned long long)skin,
+                         isValidPtr(skin)
+                             ? ReadAddr<uint8_t>(skin + GameOffsets::SkinHitShakeEnabled) : -1);
+            }
+            if (isValidPtr(shake)) {
+                log_user("[SHOT] shake=0x%llx active=%d amp=%.4f dir=%.4f,%.4f\n",
+                         (unsigned long long)shake,
+                         ReadAddr<uint8_t>(shake + GameOffsets::ShakeActive),
+                         ReadAddr<float>(shake + GameOffsets::ShakeAmplitude),
+                         ReadAddr<float>(shake + GameOffsets::ShakeDirection),
+                         ReadAddr<float>(shake + GameOffsets::ShakeDirection + 4));
+            }
         }
 
-        if (weapon != sWeaponPrevBase) {
-            sWeaponPrevValid = false;
-            sWeaponPrevBase = weapon;
-        }
-        DiffDwords("wpn", weapon, 0x900, sWeaponPrev, &sWeaponPrevValid, 3);
-        DiffDwords("aim", localPawn + 0x1A80, 0x40, sAimBlockPrev, &sAimBlockPrevValid, 3);
-        DiffDwords("cam", camera, 0x200, sCameraPrev, &sCameraPrevValid, 3);
+        DiffRegion("wpn", &sWeaponProbe, weapon, 0x900, 4);
+        DiffRegion("plr", &sPlayerProbe, localPawn + 0x1A60, 0xC0, 3);
+        DiffRegion("ppu", &sPostProbe, localPawn + 0x400, 0x60, 2);
+        DiffRegion("cam", &sCameraProbe, camera, 0x200, 3);
+        DiffRegion("shk", &sShakeProbe, shake, 0x80, 3);
     }
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
+        uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
+        uint64_t shake = isValidPtr(camera)
+                             ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
+                             : 0;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d recoil=%d visual=%d "
-                 "shots=%llu\n",
+                 "w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel, patched ? 1 : 0,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableVisualRecoil) : -1,
+                 ReadAddr<float>(weapon + GameOffsets::WeaponFPPRecoilAccum),
+                 (unsigned long long)shake,
+                 isValidPtr(shake) ? ReadAddr<uint8_t>(shake + GameOffsets::ShakeActive) : -1,
+                 isValidPtr(shake) ? ReadAddr<float>(shake + GameOffsets::ShakeAmplitude) : 0.0f,
                  (unsigned long long)sShotCount);
     }
 }
