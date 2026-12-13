@@ -2217,3 +2217,31 @@ with `cd=1.00/1.00` reading back — so `ActiveSkillCdReduction` **does** hold
 our 1.0; the skill still refuses to cast, i.e. the gate is not this field.
 
 | 2026-12-13 fix115 | `releases/BlackSword-2026-12-13-fix115.ipa` (run 49159243232) | arm64 `DFC6C07E-A031-319C-9EE8-CF8E6E445F88` | arm64e `A73991AE-2204-3737-8FB2-FB89EBF2AD9D` | gloo wall signature fix |
+
+## fix116 (2026-12-13) — binary verdicts: IceWall lives at 0x90, skill CD is a budget
+
+`chain-20261213-232950.log`: `hops ent=23 ice=0` (with the quaternion signature)
+and the wall still did not turn. Re-read the dump/binary (branch
+`dump/ob55-20261207`, il2cpp v31 / Unity 2022.3):
+
+- `IceWall : AttackableEntity` (TypeDefIndex 32943) — `BELHEHNHPPA` wrapper at
+  **0x88**, `LevelIceWall` at **0x90**. So `entity+0x90` was correct all along;
+  what failed was every *signature* we tried (IceWall[] self-ref, then the
+  0x1F0 quaternion cache — that cache is only written when something reads
+  `transform.rotation`, so an un-queried wall holds zeros).
+- Entities are now classified by `klass->name` (`obj+0x00` → Il2CppClass,
+  `+0x10` → name) and only `IceWall` entries are flipped. The first six class
+  names go to the log, so the next run proves what the dict actually holds.
+- `LevelIceWall.PIFBCLOACIJ` (+0x1F0) really is only a cache: `0x5DD1950/0x5DD1970`
+  call `Transform.get_position/get_rotation` and store into 0x1E4/0x1F0. The
+  only external lever is the native `Transform` behind `m_CachedTransform`
+  (+0x58) → `m_CachedPtr` (+0x10); the flip now falls back to a
+  single-unit-quaternion scan there and refuses to write when the scan finds
+  more than one candidate.
+- **Skill CD**: `PlayerAttributes.ActiveSkillCdReduction` (0x1E8) has exactly
+  one reader in the entire binary — `CDIMLIICANB.OnUpdate` @0x6572898:
+  `attrs[0x1E8] -= skill[0x1AC]` after a successful cast (via
+  `Player.get_Attributes`, 0x560e488). It is a reduction **budget in seconds**,
+  not a 0..1 ratio; 1.0 only bought one second. Now 600.0.
+
+| 2026-12-13 fix116 | `releases/BlackSword-2026-12-13-fix116.ipa` (run 49161056019) | arm64 `5F3A9AE6-1583-3BB4-A8EB-EED8DE016B82` | arm64e `CC004CBD-134F-3E7A-AECA-C55DC0CD36B6` | class-name wall pick, CD budget |
