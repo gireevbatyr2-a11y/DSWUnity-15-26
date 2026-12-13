@@ -1128,14 +1128,13 @@ void TickAttributes(uint64_t localPawn) {
                   true, &sA_IceWall, gPrefs.attrIceWall);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesPreIceWall,
                   true, &sA_PreIceWall, gPrefs.attrIceWall);
-    // ActiveSkillCdReduction is a 0..1 fraction of the base cooldown that gets
-    // removed: writing 600 produced a 20.9M second cooldown, i.e. the game does
-    // `cd = base * (1 - reduction)` and went negative. 1.0 removes the whole
-    // client cooldown.
+    // The field scales the base cooldown: 600 gave 35000 * 600 = 21.0M, and
+    // 1.0 is simply the untouched 35 s, which is why "1.0" looked like the
+    // skill still did not work. 0.05 leaves ~1.7 s.
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesPetSkillCD,
                    1.0f, &sA_PetCD, gPrefs.attrSkillCD);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
-                   1.0f, &sA_SkillCD, gPrefs.attrSkillCD);
+                   0.05f, &sA_SkillCD, gPrefs.attrSkillCD);
 
     static uint64_t lastProbeMs = 0;
     uint64_t now = SilentNowMs();
@@ -1318,6 +1317,19 @@ void FlipOneWall(uint64_t wall) {
                 lastSkip = now;
                 log_user("[GLOO] wall=0x%llx tf=0x%llx no rot slot (skip)\n",
                          (unsigned long long)wall, (unsigned long long)nativeTf);
+            }
+            static bool dumpedTf = false;
+            if (!dumpedTf) {
+                dumpedTf = true;
+                log_user("[GLOO] cacheq=%.3f,%.3f,%.3f,%.3f tf dump 0x%llx\n",
+                         ref.x, ref.y, ref.z, ref.w, (unsigned long long)nativeTf);
+                for (int i = 0; i < 0x140; i += 0x20) {
+                    log_user("[GLOO]  +%03x %016llx %016llx %016llx %016llx\n", i,
+                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i),
+                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 8),
+                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x10),
+                             (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x18));
+                }
             }
             return;
         }
