@@ -1982,3 +1982,19 @@ fix90:
 - gun-feel profile scaling kept as a bonus when 0x4A0 validates.
 
 | 2026-12-13 fix90 | `releases/BlackSword-2026-12-13-fix90-norecoil-openbrmods.ipa` | run 49102729627 | arm64 `AF0F38E7-31C1-3D2F-9D47-4C306643DEED` / arm64e `758CA1C5-28F3-3A9D-B710-87896983AB42` | OpenBrMods no-recoil flag + scatter slider |
+
+## fix91 — no recoil on iOS: freeze the aim quaternion (legacy shake path)
+
+fix90's log ended with `weapon=0x156e88000 id=1 flag0=1`: the OpenBrMods flag is
+already 1 on iOS, so that port was inert. A call-site scan of the iOS
+`UnityFramework` (RVAs from the OB55 dump, `bl` decoder over __TEXT) shows
+`StartGunFeelSpringRecoil` has 0 callers and `StartCameraShake` has 3 — the
+build runs the legacy shake path, and the gun-feel profile object is never
+created (0x4A0/0x498 null).
+
+fix91: while `PlayerUGCStartFiring` is set, write the pre-burst quaternion back
+to `Player.m_CurrentAimRotation` (0x1A8C), `PlayerAimRotation` (0x614) and
+`PlayerAimRotationAux` (0x628). Logs `[NORECOIL] freeze q=…` and
+`burst end writes=N`. Spread slider still scales `HitInfo` scatter (0x5C).
+
+| 2026-12-13 fix91 | `releases/BlackSword-2026-12-13-fix91-norecoil-freeze.ipa` | run 49104013416 | arm64 `A2A20F29-78F4-3671-8F59-6E7550733C29` / arm64e `255CFC50-A481-377E-B18E-4EF169FF1196` | aim-freeze no recoil + scatter slider |

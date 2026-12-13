@@ -2208,3 +2208,26 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: when a dump field is null at runtime, the feature is off in that build —
 port the flag the working external uses instead of forcing the disabled path.
+
+## BUG-087 — OpenBrMods offsets are Android; the iOS build takes the legacy shake path
+
+Manifest: fix90 found the gun (id=1) and logged `flag0=1` — the byte at
+`weapon+0x548` was already 1, so writing it changed nothing and recoil stayed.
+
+Evidence (iOS binary `/tmp/ffbin/.../UnityFramework`, RVAs from the OB55 dump):
+`CameraControllerBase.StartGunFeelSpringRecoil` (0x58DD114) has **zero** direct
+call sites, while `StartCameraShake` (0x58DCEF4) has three (0x56C0C0C,
+0x56C378C, 0x62F795C). So this build never runs the gun-feel path (which is why
+`weapon+0x4A0`/`+0x498` are null) and the kick is the legacy camera shake.
+OpenBrMods is a BlueStacks/Android menu, so its 0x548/0x4A8/0xC values do not
+transfer.
+
+Fix (fix91): freeze the player's aim quaternion for the duration of the burst —
+`Player.m_CurrentAimRotation` (0x1A8C) plus the 0x614/0x628 backing fields are
+written back to their value on the fire edge while `PlayerUGCStartFiring` is
+set. `weapon+0x548` is no longer written. Spread slider unchanged (scatter 0x5C).
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: port donors only after checking their platform and version; verify a
+code path exists in *our* binary (call-site scan) before writing any offset.

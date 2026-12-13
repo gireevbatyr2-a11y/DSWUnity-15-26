@@ -679,3 +679,17 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   reliable.
 - Spread slider = multiplier on the live `HitInfo` scatter (`+0x5C`), captured
   and restored per slot.
+
+## 2026-12-13 fix91 — iOS takes the legacy shake path; no recoil = aim freeze
+
+- The iOS OB55 build never runs gun feel: `StartGunFeelSpringRecoil` has zero
+  call sites in `UnityFramework`, `StartCameraShake` has three. `weapon+0x4A0`
+  (profile) and `+0x498` (runtime) are null; `weapon+0x548` is a constant 1.
+- No recoil is therefore implemented by holding the aim quaternion
+  (`Player.m_CurrentAimRotation` 0x1A8C + 0x614/0x628) at its pre-burst value
+  while `PlayerUGCStartFiring` (0x259) is set.
+- OpenBrMods is an Android/BlueStacks menu — its offsets must never be copied
+  into the iOS path without a call-site/offset check against our own binary.
+- `tools/`-less call-site scanning recipe: decode `bl` (0x94000000, imm26
+  sign-extended) over __TEXT; `__TEXT vmaddr = 0` in this dylib so RVA == file
+  offset.
