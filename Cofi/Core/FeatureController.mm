@@ -630,6 +630,24 @@ void TickNoRecoil(uint64_t localPawn) {
     }
 
     if (!GunFeelLooksLikeProfile(profile)) {
+        static uint64_t sDumpedWeapon = 0;
+        if (isValidPtr(weapon) && weapon != sDumpedWeapon) {
+            // One 16-byte-row dump per weapon object: the gun-feel pointer sits
+            // in this window (dump says 0x4A0/0x498) and the rows make a wrong
+            // offset obvious from the log.
+            sDumpedWeapon = weapon;
+            for (uint64_t off = 0x460; off < 0x540; off += 0x10) {
+                uint64_t q0 = ReadAddr<uint64_t>(weapon + off);
+                uint64_t q1 = ReadAddr<uint64_t>(weapon + off + 8);
+                float f0 = ReadAddr<float>(weapon + off);
+                float f1 = ReadAddr<float>(weapon + off + 4);
+                float f2 = ReadAddr<float>(weapon + off + 8);
+                float f3 = ReadAddr<float>(weapon + off + 12);
+                log_user("[NORECOIL] w+0x%llx: %016llx %016llx f=%.3f %.3f %.3f %.3f\n",
+                         (unsigned long long)off, (unsigned long long)q0,
+                         (unsigned long long)q1, f0, f1, f2, f3);
+            }
+        }
         if (now - sLastDiagMs >= 1000) {
             sLastDiagMs = now;
             uint64_t repItem = isValidPtr(weapon)
