@@ -2145,3 +2145,5 @@ slot holding exactly the cached world quaternion (unit norm, |dot| > 0.9999)
 and write `flip(0,1,0,0) * rot` there. Nothing is written unless the value
 matches, so an unexpected native layout degrades to "no effect" instead of a
 stray write. The 0x1F0 cache write stays only as the no-match fallback.
+
+| 2026-12-13 fix112a | `releases/BlackSword-2026-12-13-fix112.ipa` (run 49151345886, 2.4 MB) | arm64 `7E897E12-1198-32FA-B1FB-F366C000B5E7` | arm64e `EBCFACC7-DAD9-3AB9-A244-58F8F2010E23` | native-Transform gloo flip + fire speed, built and packaged |
