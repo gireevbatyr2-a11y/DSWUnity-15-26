@@ -643,7 +643,12 @@ static bool DisableRecoilProfile(uint64_t profile) {
 }
 
 static uint64_t ResolveWeapon(uint64_t localPawn) {
-    uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
+    // The donor (silenttipa WeaponOnHand) patches Player.ActiveUISightingWeapon
+    // at 0x600, not the 0x17E8 entity: 0x17E8's fire component carries a zero
+    // tangent on this build, so writing it was a no-op.
+    uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveSightingWeapon);
+    if (isValidPtr(weapon)) return weapon;
+    weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
     if (isValidPtr(weapon)) return weapon;
     uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
     if (!isValidPtr(inventory)) return 0;
@@ -899,7 +904,7 @@ void TickNoRecoil(uint64_t localPawn) {
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
-                 "recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
+                 "w600=0x%llx recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel,
                  isValidPtr(weapon)
                      ? (unsigned long long)ReadAddr<uint64_t>(
@@ -908,6 +913,8 @@ void TickNoRecoil(uint64_t localPawn) {
                  isValidPtr(weapon)
                      ? ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag) : -1,
                  gPrefs.recoilControl,
+                 (unsigned long long)ReadAddr<uint64_t>(
+                     localPawn + GameOffsets::PlayerActiveSightingWeapon),
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
