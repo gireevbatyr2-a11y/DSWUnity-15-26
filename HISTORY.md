@@ -2377,3 +2377,17 @@ Also noted from the same session: one enemy missing from the ESP for a whole
 round is an entity-visibility/PVS issue, not a gloo one — separate task.
 
 | 2026-12-14 fix123 | `releases/BlackSword-2026-12-14-fix123.ipa` (run 49171801789) | arm64 `00B99242-21C1-36B9-A3C3-7AE3CF6C98DB` | arm64e `30670386-5CD9-3E81-906E-D85317663A2B` | hierarchy slot match |
+
+## fix124 (2026-12-14) — the flip is a Y turn; nothing lives in the transform header
+
+The wall's own cache tracks the aim and stays a pure Y rotation
+`(0,0.077,0,-0.997)` -> `(0,0.847,0,-0.531)`, so "поставить на 180" is a **Y**
+turn, not X. Axis switched back to Y.
+
+Matching that value still finds nothing in the Transform header or its direct
+children, which means the wall model is parented and its *local* rotation
+differs from the world one. One wall, its header and the first six child
+pointers are now dumped (0x000..0x120 / 0x000..0x080 / 0x000..0x040) so the
+local rotation slot can be pinned exactly instead of guessed.
+
+| 2026-12-14 fix124 | `releases/BlackSword-2026-12-14-fix124.ipa` (run 49173325489) | arm64 `C3251A7A-5AEB-3814-A81A-A8C1B234111F` | arm64e `6E2CFE14-5116-3AB7-BE3B-E05DB6CFFC53` | Y axis + tree dump |
