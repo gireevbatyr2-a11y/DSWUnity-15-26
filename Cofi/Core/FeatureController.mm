@@ -635,6 +635,30 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
     return isValidPtr(item) ? item : 0;
 }
 
+// The player's own look drag is the only thing allowed to move the aim while
+// no recoil is on: UserControlAxisData carries m_IsTouched (0x4B) plus the axis
+// Direction (0x10) per axis element. The fire button is not an axis, so holding
+// it never counts as look input.
+static bool PlayerIsLooking(uint64_t localPawn) {
+    uint64_t userControl = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerUserControl);
+    if (!isValidPtr(userControl)) return true;
+    uint64_t array = ReadAddr<uint64_t>(userControl + GameOffsets::UserControlAxisData);
+    if (!isValidPtr(array)) return true;
+    int32_t count = ReadAddr<int32_t>(array + 0x18);
+    if (count <= 0 || count > 8) return true;
+    for (int32_t i = 0; i < count; i++) {
+        uint64_t axis = ReadAddr<uint64_t>(array + GameOffsets::ArrayItems + (uint64_t)i * 8);
+        if (!isValidPtr(axis)) continue;
+        if (ReadAddr<uint8_t>(axis + GameOffsets::AxisDataIsTouched) == 0) continue;
+        float dx = ReadAddr<float>(axis + 0x10);
+        float dy = ReadAddr<float>(axis + 0x14);
+        if (isfinite(dx) && isfinite(dy) && (fabsf(dx) > 0.02f || fabsf(dy) > 0.02f)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // No recoil, iOS port of OpenBrMods' weapon-recoil write: the weapon class keeps
 // the accumulated kick in a plain float (HBIBDMMOOOK.GKANJJMBGLH, 0x644) that is
 // decayed through a TssSdt-protected float (KJBCPFKJCGF, 0x628). Both are held at
@@ -673,33 +697,49 @@ void TickNoRecoil(uint64_t localPawn) {
         sZeroed++;
     }
 
+    // Revert every aim change that did not come from the player's drag: that is
+    // the recoil kick. Big jumps are left alone so map/spectate transitions are
+    // not blocked.
+    static Quaternion sPreviousAim = {0.0f, 0.0f, 0.0f, 1.0f};
+    static bool sHavePreviousAim = false;
+    static uint64_t sReverts = 0;
+
     Quaternion input = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
-    Quaternion current = ReadAddr<Quaternion>(
-        localPawn + GameOffsets::PlayerCurrentAimRotation);
     float lenIn = sqrtf(input.x * input.x + input.y * input.y +
                         input.z * input.z + input.w * input.w);
-    float lenCur = sqrtf(current.x * current.x + current.y * current.y +
-                         current.z * current.z + current.w * current.w);
+    bool validInput = isfinite(lenIn) && lenIn > 0.5f && lenIn < 1.5f;
+    bool looking = PlayerIsLooking(localPawn);
     float angle = -1.0f;
-    if (isfinite(lenIn) && isfinite(lenCur) && lenIn > 0.5f && lenIn < 1.5f &&
-        lenCur > 0.5f && lenCur < 1.5f) {
-        float dot = fabsf(input.x * current.x + input.y * current.y +
-                          input.z * current.z + input.w * current.w);
-        if (dot > 1.0f) dot = 1.0f;
-        angle = 2.0f * acosf(dot) * (180.0f / (float)M_PI);
-        if (angle > 0.02f && angle < 30.0f) {
-            FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
-                                     input);
+
+    if (validInput) {
+        if (!sHavePreviousAim) {
+            sPreviousAim = input;
+            sHavePreviousAim = true;
+        } else {
+            float dot = fabsf(input.x * sPreviousAim.x + input.y * sPreviousAim.y +
+                              input.z * sPreviousAim.z + input.w * sPreviousAim.w);
+            if (dot > 1.0f) dot = 1.0f;
+            angle = 2.0f * acosf(dot) * (180.0f / (float)M_PI);
+            if (!looking && angle > 0.02f && angle < 10.0f) {
+                FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotation,
+                                         sPreviousAim);
+                FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotationAux,
+                                         sPreviousAim);
+                sReverts++;
+            } else {
+                sPreviousAim = input;
+            }
         }
     }
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
-        log_user("[NORECOIL] w=0x%llx acc=%.4f slot=%s%.4f scale=%.4f angle=%.2f z=%llu\n",
+        log_user("[NORECOIL] w=0x%llx acc=%.4f slot=%s%.4f look=%d angle=%.2f "
+                 "revert=%llu z=%llu\n",
                  (unsigned long long)weapon,
                  haveAccumulator ? accumulator : -1.0f,
                  haveProtected ? "" : "?", haveProtected ? protectedValue : -1.0f,
-                 isfinite(scale) ? scale : -1.0f, angle,
+                 looking ? 1 : 0, angle, (unsigned long long)sReverts,
                  (unsigned long long)sZeroed);
     }
 }
