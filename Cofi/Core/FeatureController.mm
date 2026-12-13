@@ -650,20 +650,51 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
     return isValidPtr(item) ? item : 0;
 }
 
-// No recoil. The recoil lives in the weapon's gun-feel calculator
-// (HBIBDMMOOOK.FLLGFKCHPAJ, 0x498): ABMDCDGBDGO keeps its profile refs at
-// +0x18/+0x20, and every per-shot kick path checks profile.enableRecoil before
-// it runs. Clearing that byte on both profiles (plus the visual/legacy-shake
-// flags) removes the kick at the source, so nothing reaches the camera or the
-// gun model. The aim-quaternion revert stays only as a fallback for builds
-// where the calculator cannot be reached.
+// Read-only memory diff: the recoil field is whichever dword changes on a shot.
+// Nothing is written here, so the camera is never touched while probing.
+static uint8_t sWeaponPrev[0x700];
+static bool sWeaponPrevValid = false;
+static uint64_t sWeaponPrevBase = 0;
+static uint8_t sPlayerPrev[0x40];
+static bool sPlayerPrevValid = false;
+static uint8_t sCameraPrev[0xC0];
+static bool sCameraPrevValid = false;
+static uint64_t sCameraPrevBase = 0;
+static uint64_t sDiffLastMs = 0;
+
+static void DiffDwords(const char *tag, uint64_t base, int size, uint8_t *prev, bool *valid,
+                       int *budget) {
+    if (!isValidPtr(base) || size <= 0 || size > (int)sizeof(sWeaponPrev)) return;
+    uint8_t current[0x700];
+    if (!phantom_read_bytes(base, current, (size_t)size)) return;
+    if (!*valid) {
+        memcpy(prev, current, (size_t)size);
+        *valid = true;
+        return;
+    }
+    for (int off = 0; off + 4 <= size && *budget > 0; off += 4) {
+        uint32_t before = 0, after = 0;
+        memcpy(&before, prev + off, 4);
+        memcpy(&after, current + off, 4);
+        if (before == after) continue;
+        float fBefore = 0.0f, fAfter = 0.0f;
+        memcpy(&fBefore, &before, 4);
+        memcpy(&fAfter, &after, 4);
+        log_user("[RDIFF] %s +0x%03x %08x->%08x  f %.4f->%.4f\n", tag, off, before, after,
+                 fBefore, fAfter);
+        (*budget)--;
+    }
+    memcpy(prev, current, (size_t)size);
+}
+
+// No recoil. The gun-feel calculator (weapon+0x498) is the only recoil source
+// found in the binary, but it is null on this build, so the probe below records
+// which dwords actually change on a shot instead of guessing. No writes happen
+// unless the calculator and its profile are reachable.
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
     static uint64_t sWrites = 0;
-    static uint64_t sReverts = 0;
     static uint64_t sLastWeapon = 0;
-    static Quaternion sPreviousAim = {0.0f, 0.0f, 0.0f, 1.0f};
-    static bool sHavePreviousAim = false;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -674,9 +705,11 @@ void TickNoRecoil(uint64_t localPawn) {
 
     uint64_t weapon = ResolveWeapon(localPawn);
     uint64_t feel = 0, profileA = 0, profileB = 0;
+    uint64_t owner = 0;
     bool patched = false;
 
     if (isValidPtr(weapon)) {
+        owner = ReadAddr<uint64_t>(weapon + 0x60);
         feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
         if (isValidPtr(feel)) {
             profileA = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary);
@@ -692,50 +725,39 @@ void TickNoRecoil(uint64_t localPawn) {
     if (weapon != sLastWeapon) {
         sLastWeapon = weapon;
         if (isValidPtr(weapon)) {
-            log_user("[NORECOIL] weapon=0x%llx feel=0x%llx profileA=0x%llx "
-                     "profileB=0x%llx\n",
-                     (unsigned long long)weapon, (unsigned long long)feel,
-                     (unsigned long long)profileA, (unsigned long long)profileB);
+            log_user("[NORECOIL] weapon=0x%llx owner=0x%llx ownerIsLocal=%d feel=0x%llx\n",
+                     (unsigned long long)weapon, (unsigned long long)owner,
+                     owner == localPawn ? 1 : 0, (unsigned long long)feel);
         }
     }
 
-    if (!patched) {
-        // Fallback: revert aim changes the player's drag did not cause.
-        Quaternion input = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
-        float lenIn = sqrtf(input.x * input.x + input.y * input.y +
-                            input.z * input.z + input.w * input.w);
-        if (isfinite(lenIn) && lenIn > 0.5f && lenIn < 1.5f) {
-            if (!sHavePreviousAim) {
-                sPreviousAim = input;
-                sHavePreviousAim = true;
-            } else {
-                float dot = fabsf(input.x * sPreviousAim.x + input.y * sPreviousAim.y +
-                                  input.z * sPreviousAim.z + input.w * sPreviousAim.w);
-                if (dot > 1.0f) dot = 1.0f;
-                float angle = 2.0f * acosf(dot) * (180.0f / (float)M_PI);
-                if (angle > 0.02f && angle < 10.0f) {
-                    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotation,
-                                             sPreviousAim);
-                    sReverts++;
-                } else {
-                    sPreviousAim = input;
-                }
-            }
+    if (now - sDiffLastMs >= 100) {
+        sDiffLastMs = now;
+        int budget = 3;
+        if (weapon != sWeaponPrevBase) {
+            sWeaponPrevValid = false;
+            sWeaponPrevBase = weapon;
         }
+        DiffDwords("wpn", weapon, 0x700, sWeaponPrev, &sWeaponPrevValid, &budget);
+        DiffDwords("plr", localPawn + 0x600, 0x40, sPlayerPrev, &sPlayerPrevValid, &budget);
+        uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
+        if (camera != sCameraPrevBase) {
+            sCameraPrevValid = false;
+            sCameraPrevBase = camera;
+        }
+        DiffDwords("cam", camera, 0xC0, sCameraPrev, &sCameraPrevValid, &budget);
     }
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d recoil=%d visual=%d "
-                 "shake=%d writes=%llu revert=%llu\n",
+                 "writes=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel, patched ? 1 : 0,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableVisualRecoil) : -1,
-                 isValidPtr(profileA)
-                     ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableLegacyCameraShake) : -1,
-                 (unsigned long long)sWrites, (unsigned long long)sReverts);
+                 (unsigned long long)sWrites);
     }
 }
 
