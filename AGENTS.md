@@ -667,3 +667,15 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   content-validated scan matched random heap objects and corrupted them (lost
   fire button, crash on weapon switch, BUG-085). A content check may only veto
   a dump-verified pointer.
+
+## 2026-12-13 fix90 — no recoil = weapon+0x548 (OpenBrMods), profile is dead here
+
+- `WeaponGunFeelProfileData` at `weapon+0x4A0` is **null on this build**
+  (gun-feel disabled) — scaling it does nothing. The working switch is the bool
+  at `weapon+0x548` (`NoRecoilFlag` in LegiteriumZ/OpenBrMods, `public bool` in
+  the OB55 dump). `weapon+0x4A8` is the TssSdt weapon-info object.
+- Resolve the gun with the ESP chain (`config +0x98`, `category +0xC8`,
+  `id +0x68`); `Player+0x17E8` alone and the inventory item alone are not
+  reliable.
+- Spread slider = multiplier on the live `HitInfo` scatter (`+0x5C`), captured
+  and restored per slot.

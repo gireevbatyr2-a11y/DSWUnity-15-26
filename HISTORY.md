@@ -1962,3 +1962,23 @@ Fix: gun = `Player+0x17E8` (`Player.FCKONEHNLHP`, TypeDefIndex 31767, typed
 weapon dump are deleted; writes need a strictly validated profile.
 
 | 2026-12-13 fix89 | `releases/BlackSword-2026-12-13-fix89-norecoil-safe.ipa` | run 49101234595 | arm64 `74F187A4-C92E-3C1C-B391-C3F5E65A7C46` / arm64e `AB78AC85-FC08-318D-A026-5BF360D0A543` | No Recoil on the dump-verified gun path, scan removed |
+
+## fix90 — No Recoil ported from OpenBrMods (weapon+0x548 flag)
+
+fix89's log proved the gun-feel profile is never populated on this build
+(`weapon=0x0`, and the fix88 window dump had 0x4A0 = 0 while 0x4A8 held the
+TssSdt info object). Donor `LegiteriumZ/OpenBrMods` (open-source FF internal,
+`EspLines/Offsets.hpp`) declares `NoRecoilFlag = 0x548`,
+`UnkPlayerWeaponInfoClass = 0x4A8`, `WeaponRecoil = 0xC`; the OB55 dump has a
+`public bool` at 0x548 on `HBIBDMMOOOK` and the TssSdt slot at 0x4A8, so the
+port is exact.
+
+fix90:
+- gun resolved with the ESP candidate chain (config +0x98, category +0xC8,
+  id +0x68), `Player+0x17E8` first, inventory item/array as fallbacks;
+- `weapon+0x548 = 1` while No Recoil is on, captured byte restored when off;
+  the write is refused unless the byte reads 0/1;
+- spread slider scales the live `HitInfo` scatter (0x5C) and restores it;
+- gun-feel profile scaling kept as a bonus when 0x4A0 validates.
+
+| 2026-12-13 fix90 | `releases/BlackSword-2026-12-13-fix90-norecoil-openbrmods.ipa` | run 49102729627 | arm64 `AF0F38E7-31C1-3D2F-9D47-4C306643DEED` / arm64e `758CA1C5-28F3-3A9D-B710-87896983AB42` | OpenBrMods no-recoil flag + scatter slider |

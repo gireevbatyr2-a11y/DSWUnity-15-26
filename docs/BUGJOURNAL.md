@@ -2180,3 +2180,31 @@ installing: the corrupted state from the fix88 run lives in that process only.
 Lesson: never write through a pointer found by heuristic scanning. A profile
 object must come from a dump-verified chain, and the content check is only a
 veto, never a finder.
+
+## BUG-086 — gun-feel profile is null at runtime; port the OpenBrMods flag instead
+
+Manifest: fix89 logged `[NORECOIL] no profile pawn=0x14a35d000 weapon=0x0
+profile=0x0` for a whole match — no write happened, no effect.
+
+Evidence: the fix88 window dump already showed `weapon+0x4A0 == 0` on a live
+gun while `weapon+0x4A8` held a pointer. The OB55 dump agrees: 0x4A8 is the
+`TssSdtSmallFloat` weapon-info object and 0x4A0 is the `WeaponGunFeelProfileData`
+that this build simply does not populate (gun-feel disabled), so scaling the
+profile could never work.
+
+Donor: `LegiteriumZ/OpenBrMods` (open-source FF internal for BlueStacks),
+`EspLines/Offsets.hpp`: `NoRecoilFlag = 0x548`, `UnkPlayerWeaponInfoClass =
+0x4A8`, `WeaponRecoil = 0xC`. Their 0x548 matches the OB55 dump exactly
+(`public bool NBLAHOMKIBK; // 0x548` on `HBIBDMMOOOK`), and 0x4A8 matches the
+TssSdt slot.
+
+Fix (fix90): resolve the gun with the ESP's proven candidate chain (config
++0x98, category +0xC8, id +0x68), then write the boolean at `weapon+0x548`
+while No Recoil is on and restore the captured byte when off. Writes are
+refused unless that byte reads 0/1 (layout guard). The spread slider now scales
+the live `HitInfo` scatter (0x5C) — 0% = no spread, 100% = untouched.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: when a dump field is null at runtime, the feature is off in that build —
+port the flag the working external uses instead of forcing the disabled path.
