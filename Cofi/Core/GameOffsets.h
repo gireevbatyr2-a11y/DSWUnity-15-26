@@ -191,6 +191,37 @@ inline constexpr uint64_t WeaponFireInterval = 0x1F8ULL;       // float — seco
 inline constexpr uint64_t WeaponFullDamageDistance = 0x208ULL; // float — range where damage falls off
 inline constexpr uint64_t WeaponIsSingleShot = 0x27CULL;       // bool  — AWM/M590 style weapons
 
+// Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 11548).
+// Chain: weapon (HBIBDMMOOOK) + 0x4A0 -> profile object. The engine reads the
+// recoil/spread numbers from here on every shot, so scaling them is the
+// no-recoil path that never touches the TssSdt-protected weapon stats at
+// 0x4A8/0x628.
+inline constexpr uint64_t WeaponGunFeelProfile = 0x4A0ULL;
+inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
+inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
+// recoil scales / maxima (pitch and yaw, hip and ADS)
+inline constexpr uint64_t GunFeelHipRecoilPitchScale = 0x1E8ULL;
+inline constexpr uint64_t GunFeelHipRecoilYawScale = 0x0E4ULL;
+inline constexpr uint64_t GunFeelAdsRecoilPitchScale = 0x1A8ULL;
+inline constexpr uint64_t GunFeelAdsRecoilYawScale = 0x1D8ULL;
+inline constexpr uint64_t GunFeelHipRecoilPitchMax = 0x0BCULL;
+inline constexpr uint64_t GunFeelHipRecoilYawMax = 0x1B4ULL;
+inline constexpr uint64_t GunFeelAdsRecoilPitchMax = 0x19CULL;
+inline constexpr uint64_t GunFeelAdsRecoilYawMax = 0x1E0ULL;
+// spread (start / limit / step per shot / step per second / clamp)
+inline constexpr uint64_t GunFeelHipSpreadStart = 0x170ULL;
+inline constexpr uint64_t GunFeelHipSpreadLimit = 0x16CULL;
+inline constexpr uint64_t GunFeelHipSpreadStepPerShot = 0x168ULL;
+inline constexpr uint64_t GunFeelHipSpreadStepPerSecond = 0x160ULL;
+inline constexpr uint64_t GunFeelHipSpreadClampMax = 0x158ULL;
+inline constexpr uint64_t GunFeelHipSpreadClampMin = 0x15CULL;
+inline constexpr uint64_t GunFeelAdsSpreadStart = 0x144ULL;
+inline constexpr uint64_t GunFeelAdsSpreadLimit = 0x140ULL;
+inline constexpr uint64_t GunFeelAdsSpreadStepPerShot = 0x13CULL;
+inline constexpr uint64_t GunFeelAdsSpreadStepPerSecond = 0x138ULL;
+inline constexpr uint64_t GunFeelAdsSpreadClampMax = 0x12CULL;
+inline constexpr uint64_t GunFeelAdsSpreadClampMin = 0x130ULL;
+
 inline constexpr uint64_t DictionaryEntries = 0x18ULL;
 inline constexpr uint64_t DictionaryCount = 0x20ULL;
 inline constexpr uint64_t ArrayLength = 0x18ULL;

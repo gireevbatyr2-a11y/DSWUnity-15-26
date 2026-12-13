@@ -44,6 +44,8 @@ NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
 NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
+NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
+NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -358,6 +360,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *exploitSection = @[
+        ToggleRow(@"No Recoil", kSettingsNoRecoil),
+        SliderRow(@"Spread", @"0% = no spread, 100% = default", kSettingsNoRecoilSpread,
+                  0.0f, 100.0f, @"%"),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Back Jump", kSettingsBackJump),
         ToggleRow(@"Tela Parada (auto dash)", kSettingsTelaParada),
@@ -375,7 +380,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 30 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
     ];
 }
 

@@ -36,9 +36,11 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
+    bool noRecoil = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
+    float spreadScale = 1.0f;
 };
 
 FeatureState gPrefs;
@@ -57,6 +59,61 @@ bool sBackJumpWasActive = false;
 
 bool sHighCameraWasActive = false;
 uint64_t sLastFollowCamera = 0;
+
+// ---------------------------------------------------------------------------
+// Gun feel: no recoil + spread scale
+//
+// WeaponGunFeelProfileData is the per-weapon CSV object the engine samples on
+// every shot (recoil pitch/yaw scales and the spread curve values). The profile
+// pointer hangs off the live weapon object at +0x4A0. We snapshot the numbers
+// the first time a profile is seen and write scaled copies while the toggle is
+// on; turning it off writes the originals back.
+// ---------------------------------------------------------------------------
+constexpr int kGunFeelSlots = 6;
+constexpr int kGunFeelSpreadCount = 12;
+constexpr int kGunFeelRecoilCount = 8;
+constexpr uint64_t kGunFeelReapplyMs = 400;
+
+struct GunFeelOrigin {
+    uint64_t profile = 0;
+    float spread[kGunFeelSpreadCount] = {};
+    float recoil[kGunFeelRecoilCount] = {};
+    bool enableRecoil = true;
+    bool enableVisualRecoil = true;
+    bool used = false;
+};
+
+GunFeelOrigin gGunFeel[kGunFeelSlots];
+int gGunFeelCursor = 0;
+uint64_t gGunFeelLastProfile = 0;
+uint64_t gGunFeelLastApplyMs = 0;
+float gGunFeelLastScale = -1.0f;
+
+const uint64_t kGunFeelSpreadOffsets[kGunFeelSpreadCount] = {
+    GameOffsets::GunFeelHipSpreadStart,
+    GameOffsets::GunFeelHipSpreadLimit,
+    GameOffsets::GunFeelHipSpreadStepPerShot,
+    GameOffsets::GunFeelHipSpreadStepPerSecond,
+    GameOffsets::GunFeelHipSpreadClampMax,
+    GameOffsets::GunFeelHipSpreadClampMin,
+    GameOffsets::GunFeelAdsSpreadStart,
+    GameOffsets::GunFeelAdsSpreadLimit,
+    GameOffsets::GunFeelAdsSpreadStepPerShot,
+    GameOffsets::GunFeelAdsSpreadStepPerSecond,
+    GameOffsets::GunFeelAdsSpreadClampMax,
+    GameOffsets::GunFeelAdsSpreadClampMin,
+};
+
+const uint64_t kGunFeelRecoilOffsets[kGunFeelRecoilCount] = {
+    GameOffsets::GunFeelHipRecoilPitchScale,
+    GameOffsets::GunFeelHipRecoilYawScale,
+    GameOffsets::GunFeelAdsRecoilPitchScale,
+    GameOffsets::GunFeelAdsRecoilYawScale,
+    GameOffsets::GunFeelHipRecoilPitchMax,
+    GameOffsets::GunFeelHipRecoilYawMax,
+    GameOffsets::GunFeelAdsRecoilPitchMax,
+    GameOffsets::GunFeelAdsRecoilYawMax,
+};
 
 // ---------------------------------------------------------------------------
 // Silent aim
@@ -330,7 +387,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera;
+           gPrefs.highCamera || gPrefs.noRecoil;
 }
 
 void WriteFixedDelta(float value) {
@@ -470,6 +527,84 @@ void TickHighCamera(uint64_t localPawn) {
                         gPrefs.highCameraLevel);
 }
 
+GunFeelOrigin *GunFeelSlotFor(uint64_t profile) {
+    for (int i = 0; i < kGunFeelSlots; i++) {
+        if (gGunFeel[i].used && gGunFeel[i].profile == profile) return &gGunFeel[i];
+    }
+    GunFeelOrigin *slot = &gGunFeel[gGunFeelCursor];
+    gGunFeelCursor = (gGunFeelCursor + 1) % kGunFeelSlots;
+
+    slot->profile = profile;
+    slot->used = true;
+    for (int i = 0; i < kGunFeelSpreadCount; i++) {
+        slot->spread[i] = ReadAddr<float>(profile + kGunFeelSpreadOffsets[i]);
+    }
+    for (int i = 0; i < kGunFeelRecoilCount; i++) {
+        slot->recoil[i] = ReadAddr<float>(profile + kGunFeelRecoilOffsets[i]);
+    }
+    slot->enableRecoil = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil) != 0;
+    slot->enableVisualRecoil =
+        ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil) != 0;
+    return slot;
+}
+
+void GunFeelRestoreAll(void) {
+    for (int s = 0; s < kGunFeelSlots; s++) {
+        GunFeelOrigin &slot = gGunFeel[s];
+        if (!slot.used) continue;
+        if (isValidPtr(slot.profile)) {
+            for (int i = 0; i < kGunFeelSpreadCount; i++) {
+                FeatureWrite<float>(slot.profile + kGunFeelSpreadOffsets[i], slot.spread[i]);
+            }
+            for (int i = 0; i < kGunFeelRecoilCount; i++) {
+                FeatureWrite<float>(slot.profile + kGunFeelRecoilOffsets[i], slot.recoil[i]);
+            }
+            FeatureWrite<uint8_t>(slot.profile + GameOffsets::GunFeelEnableRecoil,
+                                  slot.enableRecoil ? 1 : 0);
+            FeatureWrite<uint8_t>(slot.profile + GameOffsets::GunFeelEnableVisualRecoil,
+                                  slot.enableVisualRecoil ? 1 : 0);
+        }
+        slot = GunFeelOrigin();
+    }
+    gGunFeelCursor = 0;
+    gGunFeelLastProfile = 0;
+    gGunFeelLastScale = -1.0f;
+}
+
+void TickNoRecoil(uint64_t localPawn) {
+    if (!gPrefs.noRecoil) return;
+    if (!isValidPtr(localPawn)) return;
+
+    uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
+    if (!isValidPtr(inventory)) return;
+    uint64_t weapon = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
+    if (!isValidPtr(weapon)) return;
+    uint64_t profile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
+    if (!isValidPtr(profile)) return;
+
+    uint64_t now = SilentNowMs();
+    bool profileChanged = (profile != gGunFeelLastProfile);
+    bool scaleChanged = (gPrefs.spreadScale != gGunFeelLastScale);
+    if (!profileChanged && !scaleChanged && now - gGunFeelLastApplyMs < kGunFeelReapplyMs) {
+        return;
+    }
+
+    GunFeelOrigin *slot = GunFeelSlotFor(profile);
+    float scale = gPrefs.spreadScale;
+    for (int i = 0; i < kGunFeelSpreadCount; i++) {
+        FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i], slot->spread[i] * scale);
+    }
+    for (int i = 0; i < kGunFeelRecoilCount; i++) {
+        FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i], 0.0f);
+    }
+    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
+    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
+
+    gGunFeelLastProfile = profile;
+    gGunFeelLastScale = scale;
+    gGunFeelLastApplyMs = now;
+}
+
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!gPrefs.silentAim) {
         SilentAimDonorReset();
@@ -516,7 +651,29 @@ void FeatureSyncPreferences(void) {
     if (cam > 100.0f) cam = 100.0f;
     gPrefs.highCameraLevel = cam;
 
-    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, AnyWriteFeatureEnabled());
+    bool wasNoRecoil = gPrefs.noRecoil;
+    gPrefs.noRecoil = [d boolForKey:@"renew.noRecoil"];
+    if (wasNoRecoil != gPrefs.noRecoil) {
+        log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
+    }
+    float spread = 100.0f;
+    if ([d objectForKey:@"renew.noRecoilSpread"] != nil) {
+        spread = [d floatForKey:@"renew.noRecoilSpread"];
+    }
+    if (!(spread >= 0.0f)) spread = 0.0f;
+    if (spread > 100.0f) spread = 100.0f;
+    gPrefs.spreadScale = spread / 100.0f;
+
+    bool anyFeature = AnyWriteFeatureEnabled();
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);
+    if (!gPrefs.noRecoil && gGunFeelLastProfile) {
+        // The last feature may have just been switched off, which disarms the
+        // write domain before FeatureTick's early return: arm it for the
+        // restore so the weapon keeps its original recoil values.
+        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
+        GunFeelRestoreAll();
+        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);
+    }
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
@@ -533,6 +690,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickTelaParada(localPawn);
     TickBackJump();
     TickHighCamera(localPawn);
+    TickNoRecoil(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -543,13 +701,17 @@ void FeatureReset(void) {
     gPrefs.telaParada = false;
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
+    gPrefs.noRecoil = false;
     gPrefs.silentAim = false;
+    GunFeelRestoreAll();
     SilentStop();
-    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
 
     TickSpeed(0);
     TickSpeedTimer();
     TickTelaParada(0);
     TickBackJump();
     TickHighCamera(0);
+    GunFeelRestoreAll();
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }
