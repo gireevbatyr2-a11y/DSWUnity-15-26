@@ -2466,3 +2466,22 @@ is verified against `0xBD41FE63 / 0xBD41F260`, and the write is verified by
 reading the first word again (`verify=` in the log).
 
 | 2026-12-14 fix127 | `releases/BlackSword-2026-12-14-fix127.ipa` (run 49179570459) | arm64 `0EB3C499-96F6-359D-82BC-DF92D5B21BFA` | arm64e `F9338D67-B5B5-347D-8A7E-566B1B380384` | kernel text patch |
+
+## fix128 (2026-12-14) — the text patch is a dead end; reverted
+
+`BlackSword-2026-12-14-024212.ips`: EXC_BAD_ACCESS (SIGSEGV) inside
+`_platform_memmove`, called from `-[DarkSwordMemoryProvider writeMemory:from:size:]`
+via `phantom_write_bytes` from `FeatureTick`. Destination
+`0x42145081027192dc`, subtype "possible pointer authentication failure" — a
+PAC-signed mapping address. `vm_map_remote_page` does not return a usable local
+address for the game's **file-backed __TEXT** page, so the 20-byte code write
+faults.
+
+`SpringBoard-2026-12-14-024213.ips` (3 s later) is the usual `0x401` PAC branch:
+BlackSword died and the orphaned SpringBoard overlay context took SpringBoard
+down with it — that is the "short respring" the user saw.
+
+The gloo flip is a no-op again. **Rule: never write the game's __TEXT through
+the page-mapping transport; it only works for anonymous/heap pages.**
+
+| 2026-12-14 fix128 | `releases/BlackSword-2026-12-14-fix128.ipa` (run 49180739266) | arm64 `5E0F9EE3-04D0-351E-ABDB-887FB8E3ADCB` | arm64e `69E3A85A-4D45-3687-A8AC-816D1411B3FA` | revert |
