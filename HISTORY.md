@@ -2303,3 +2303,20 @@ because training never exposes one (`mgr l58=0 l60=0 dict=0`).
 `[ATTR]` also prints `cd2=` (attrs+0x1E0) for the skill work.
 
 | 2026-12-14 fix119 | `releases/BlackSword-2026-12-14-fix119.ipa` (run 49165623340) | arm64 `00523CFB-29D2-3FDD-BB03-5DC862719385` | arm64e `F7565CE5-DC1A-347B-BBD9-F0B02983F651` | placement quat flip |
+
+## fix120 (2026-12-14) — fix119 reverted; the wall dict is m_LReplicationEntitis
+
+fix119's write landed on a **shared il2cpp struct temp**, not a wall field: the
+quaternion at `[0xbb4ded8] -> +0xB8` is the staging slot every
+`Transform.set_rotation` call reads from, so the write was picked up by whatever
+transform was set next. On device that rotated **every character in the match
+upside down** (heads under the floor). Removed — never write that slot again.
+
+The actual miss: `MatchGame` has **two** replication dictionaries
+  - `m_ReplicationEntitis`   +0xC0 — server-replicated entities
+  - `m_LReplicationEntitis`  +0xC8 — **local-only** entities
+Training-mode walls are never replicated, so they can only exist in the +0xC8
+one, which every earlier scan ignored. Both are scanned now; `IceWall` entries
+get their `LevelIceWall` (+0x90) flipped 180 deg about X.
+
+| 2026-12-14 fix120 | `releases/BlackSword-2026-12-14-fix120.ipa` (run 49166774139) | arm64 `752A462D-8E45-31D6-9934-C26FB80410E4` | arm64e `2AF71E99-F722-3827-99BE-A4E994DC6BC9` | local dict scan |
