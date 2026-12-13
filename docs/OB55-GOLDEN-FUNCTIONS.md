@@ -469,3 +469,19 @@ Internal donor for the flip: `GOHANX1234/dripK` `hook_IceWallOnStart` —
 Cross-check: `tttanh48-alt/luvdev-50m` `esp/esp/GameOffsets.mm` (1.132.1
 profile: `AttrsFireIntervalScale 0x258`, `AttrsFireIntervalScaleTwo 0x270`,
 `AttrsFireIntervalScaleBuffECA 0x268`, `RepFireInterval 0x1F8`).
+
+### Correction — 0x1F0 is a transform cache, not a placement source
+
+Binary evidence (UnityFramework, thin arm64, __TEXT vmaddr 0, so RVA == file
+offset):
+
+- `0x5DD1950  bl 0x6b49d04` (Transform.get_position) → `str s0/s1/s2, [x19,#0x1E4]`
+- `0x5DD1970  bl 0x6b4a70c` (Transform.get_rotation) → `str s0..s3, [x19,#0x1F0]`
+- `UpdateShadowState` (0x5DCF764) copies into `this+0x1C8` only.
+- `OnFixedUpdate` (0x5DD5058) interpolates `[shadow+0x24]→[shadow+0x40]` and
+  calls `set_position` (0x6b49e10); rotation is never touched.
+- No `set_rotation` call exists anywhere in the LevelIceWall / IceWall method
+  ranges — the transform is baked by the spawner at Instantiate.
+
+So the wall quaternion must be written on the native Transform:
+`LevelIceWall+0x58` (Entity.m_CachedTransform) → `+0x10` (m_CachedPtr).

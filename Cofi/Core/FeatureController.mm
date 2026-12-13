@@ -1331,6 +1331,37 @@ bool GlooTrack(uint64_t wall) {
     return false;
 }
 
+// The wall quaternion at LevelIceWall+0x1F0 is a cache the game writes FROM
+// transform.rotation (verified in the binary: 0x5DD1950 get_position /
+// 0x5DD1970 get_rotation -> str into 0x1E4 / 0x1F0), so writing it does
+// nothing. The transform itself is baked once at spawn and OnFixedUpdate only
+// interpolates position, so the only external lever left is the native Unity
+// Transform behind Entity.m_CachedTransform (0x58): read its m_CachedPtr
+// (0x10), locate the slot that holds exactly the cached world quaternion, and
+// rotate that. Nothing is written unless the value matches, so a layout change
+// degrades to "no effect", never to a stray write.
+bool FlipNativeTransform(uint64_t wall, const Quaternion &rot) {
+    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
+    if (!isValidPtr(managedTf)) return false;
+    uint64_t nativeTf = ReadAddr<uint64_t>(managedTf + 0x10);
+    if (!isValidPtr(nativeTf)) return false;
+
+    Quaternion flip(0.0f, 1.0f, 0.0f, 0.0f);
+    Quaternion flipped = Quaternion::Normalized(flip * rot);
+
+    for (int off = 0; off + 16 <= 0x100; off += 4) {
+        Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
+        float norm = Quaternion::Norm(q);
+        if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
+        if (fabsf(Quaternion::Dot(q, rot)) < 0.9999f) continue;
+        FeatureWrite<Quaternion>(nativeTf + off, flipped);
+        log_user("[GLOO] wall=0x%llx native rot @+0x%x flipped\n",
+                 (unsigned long long)wall, off);
+        return true;
+    }
+    return false;
+}
+
 void FlipOneWall(uint64_t wall) {
     Quaternion rot = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
     float norm = Quaternion::Norm(rot);
@@ -1339,13 +1370,18 @@ void FlipOneWall(uint64_t wall) {
     Quaternion flip(0.0f, 1.0f, 0.0f, 0.0f);
     Quaternion flipped = Quaternion::Normalized(flip * rot);
     // flip*flipped == rot, so a wall that already carries the inverted
-    // quaternion must be left alone; otherwise the game's own sync would be
-    // flipped back and forth every scan.
+    // quaternion must be left alone.
     if (Quaternion::Dot(rot, flipped) > 0.9999f) return;
     if (!GlooTrack(wall)) return;
 
+    if (FlipNativeTransform(wall, rot)) return;
+
+    // Fallback for builds where the native layout is not the plain
+    // local-rotation slot: keep the managed cache inverted so anything that
+    // reads it (including a later SyncState apply) sees the flip.
     FeatureWrite<Quaternion>(wall + GameOffsets::LevelIceWallRotation, flipped);
-    log_user("[GLOO] wall=0x%llx rotated 180\n", (unsigned long long)wall);
+    log_user("[GLOO] wall=0x%llx cache only (no native slot match)\n",
+             (unsigned long long)wall);
 }
 
 void ScanGlooWalls(void) {

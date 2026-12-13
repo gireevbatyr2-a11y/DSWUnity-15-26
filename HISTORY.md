@@ -2127,3 +2127,21 @@ alone).
 continuously.
 
 | 2026-12-13 fix112 | (no IPA yet — build on request) | — | — | invert gloo on the real LevelIceWall quaternion + fire speed |
+
+### fix112a — binary disassembly correction (UnityFramework, 208 MB, arm64)
+
+`LevelIceWall.PIFBCLOACIJ` @0x1F0 is **not** a source: the game writes it FROM
+the transform. `0x5DD1950 bl 0x6b49d04 (get_position)` -> `str s0..s2,
+[x19,#0x1E4]`, `0x5DD1970 bl 0x6b4a70c (get_rotation)` -> `str s0..s3,
+[x19,#0x1F0]`. `SyncState` only fills the shadow state at +0x1C8 and
+`OnFixedUpdate` only interpolates position (set_position @0x6b49e10) — the wall
+transform is baked once by the spawner and never re-applied. So the fix112
+write to 0x1F0 was a no-op.
+
+Current implementation: `LevelIceWall+0x58` (`Entity.m_CachedTransform`, the
+managed Transform — `COWReplicationEntity : ReplicationEntity : Entity`) ->
+`+0x10` (`m_CachedPtr`, native Transform) -> scan the first 0x100 bytes for the
+slot holding exactly the cached world quaternion (unit norm, |dot| > 0.9999)
+and write `flip(0,1,0,0) * rot` there. Nothing is written unless the value
+matches, so an unexpected native layout degrades to "no effect" instead of a
+stray write. The 0x1F0 cache write stays only as the no-match fallback.
