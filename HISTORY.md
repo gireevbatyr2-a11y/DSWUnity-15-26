@@ -2173,3 +2173,29 @@ Changes:
   bad-cap / scan) with counts.
 
 | 2026-12-13 fix113 | `releases/BlackSword-2026-12-13-fix113.ipa` (run 49155747329) | arm64 `186F47AE-140A-3453-BE97-CA3FA06469F8` | arm64e `4EC35DDB-6F65-3A2A-9EC6-9D47D6906846` | dead toggles out, IsAmmoFree + PreIceWall in, probes |
+
+## fix114 (2026-12-13) — Damage Boost out; the 22:59 log settles the attribute question
+
+The `[ATTR]` probe from chain-20261213-225911.log is the ground truth the
+project was missing:
+
+| field | written | read back | verdict |
+|---|---|---|---|
+| `IsAmmoFree` 0x194 | 1 | **1** | sticks — no-ammo consume works (confirmed on device) |
+| `InfiniteIceWall`/`PreInfiniteIceWall` 0xC4/0xC5 | 1/1 | **1/1** | sticks, but the wall still does not spawn |
+| `DamageAdditionScale` 0x15C | 1.5 | **0.00** | recalculated away |
+| `BuffWeaponDamageScale` 0x178 | 1.5 | **1.00** | recalculated away |
+| `ActiveSkillCdReduction`/`PetSkillCdReduction` 0x1E8/0x1E4 | 1.0 | **0.00** | recalculated away |
+| `BuffWeaponMoveSpeedScale` 0x180 | 1.35 | **1.00** | recalculated away |
+
+Rule: a `PlayerAttributes` field that the game derives from buffs is rebuilt
+every pass; writing it from outside only holds for the fields the game never
+recomputes (plain flags like `IsAmmoFree`). Damage Boost is removed
+(2026-12-13) because 0x15C/0x178 can never hold an external value.
+
+Gloo: `[GLOO] scan ... n=25..28 walls=0` — the entity dictionary is reached and
+enumerated, but no entry yields a `LevelIceWall` at `+0x90`. `[GLOO] hops`
+now prints `ent/wall/self` counters plus 8 `entity:entity+0x90` pairs so the
+next run identifies the real wall object (or proves the dict is the wrong one).
+
+| 2026-12-13 fix114 | `releases/BlackSword-2026-12-13-fix114.ipa` (run 49157588425) | arm64 `94F06E1B-A3D5-3B2D-9BF6-113C7D4305EE` | arm64e `387B23A2-8768-3A56-8379-CE991ABFD080` | Damage Boost out, attr/gloo probes |
