@@ -600,6 +600,10 @@ void TickNoRecoil(uint64_t localPawn) {
     FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
     FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
 
+    if (profileChanged) {
+        log_user("[NORECOIL] profile=0x%llx applied (spread %d%%)\n",
+                 (unsigned long long)profile, (int)(scale * 100.0f));
+    }
     gGunFeelLastProfile = profile;
     gGunFeelLastScale = scale;
     gGunFeelLastApplyMs = now;
