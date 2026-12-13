@@ -2485,3 +2485,27 @@ The gloo flip is a no-op again. **Rule: never write the game's __TEXT through
 the page-mapping transport; it only works for anonymous/heap pages.**
 
 | 2026-12-14 fix128 | `releases/BlackSword-2026-12-14-fix128.ipa` (run 49180739266) | arm64 `5E0F9EE3-04D0-351E-ABDB-887FB8E3ADCB` | arm64e `69E3A85A-4D45-3687-A8AC-816D1411B3FA` | revert |
+
+## fix129 (2026-12-14) — Radar: the game's own enemy markers
+
+Dump audit of `PlayerAttributes` turned up the talent flags the game uses for
+its own HUD, and they are plain fields on the local player's attributes:
+
+| off | field | type |
+|---|---|---|
+| 0x1C0 | `ShowEnermyTargetOnMap` | bool |
+| 0x1C1 | `ShowEnermyTargetOnHud` | bool |
+| 0x1C2 | `ShowEnemyFootStep` | bool |
+| 0x1C4 | `EnemyFootStepMaxDistanceDelta` | int |
+| 0x1C8 | `EnemyFootStepMinDistanceDelta` | int |
+| 0x1CC | `EnemyFootStepLimitNumDelta` | int |
+
+The minimap and the HUD draw the markers themselves — nothing in the world is
+spoofed, so this is the game's own radar switched on for the local player.
+Menu toggle `renew.attrRadar` ("Radar"), max distance 120, limit 10.
+
+Also in this commit: `.github/workflows/ghidra.yml` + `tools/ghidra/Export.java`
+— dispatch with a binary URL and a name filter, it labels il2cpp functions from
+`script.json` and uploads the decompiled C.
+
+| 2026-12-14 fix129 | `releases/BlackSword-2026-12-14-fix129.ipa` (run 49181464307) | arm64 `CCD73033-64C6-35D7-916A-B5DF08AF7193` | arm64e `D80E74C8-BDB6-350A-A425-D456A3743385` | radar |
