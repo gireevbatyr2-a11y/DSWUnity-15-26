@@ -1253,7 +1253,9 @@ bool FlipNativeTransform(uint64_t wall, const Quaternion &rot, bool haveRot) {
     uint64_t nativeTf = ReadAddr<uint64_t>(managedTf + 0x10);
     if (!isValidPtr(nativeTf)) return false;
 
-    Quaternion flip(0.0f, 1.0f, 0.0f, 0.0f);
+    // 180 degrees about X: the wall face has to point the other way, and the
+    // wall's local up is X, so a Y flip only mirrors it sideways.
+    Quaternion flip(1.0f, 0.0f, 0.0f, 0.0f);
 
     if (haveRot) {
         Quaternion flipped = Quaternion::Normalized(flip * rot);
@@ -1334,7 +1336,9 @@ void FlipOneWall(uint64_t wall) {
         return;
     }
 
-    Quaternion flip(0.0f, 1.0f, 0.0f, 0.0f);
+    // 180 degrees about X: the wall face has to point the other way, and the
+    // wall's local up is X, so a Y flip only mirrors it sideways.
+    Quaternion flip(1.0f, 0.0f, 0.0f, 0.0f);
     Quaternion flipped = Quaternion::Normalized(flip * rot);
     // flip*flipped == rot, so a wall that already carries the inverted
     // quaternion must be left alone.
@@ -1355,9 +1359,35 @@ void FlipOneWall(uint64_t wall) {
 // GFFLIACCHEA.BPEOIKOAFFK -> LevelIceWall.Init, and MatchGame keeps that
 // manager at +0xB0. In modes where walls are not replicated (training) this is
 // the only place they exist.
+// The manager is MatchGame+0xB0 per the dump, but training reports 0 there, so
+// fall back to finding it by class name anywhere in the game object header.
+uint64_t FindLevelObjectMgr(uint64_t game) {
+    static uint64_t cached = 0;
+    if (isValidPtr(cached)) return cached;
+    uint64_t direct = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
+    if (isValidPtr(direct)) {
+        char cls[48];
+        if (ObjectClassName(direct, cls, sizeof(cls)) && strcmp(cls, "GFFLIACCHEA") == 0) {
+            cached = direct;
+            return cached;
+        }
+    }
+    for (uint64_t off = 0x08; off <= 0x400; off += 8) {
+        uint64_t p = ReadAddr<uint64_t>(game + off);
+        if (!isValidPtr(p)) continue;
+        char cls[48];
+        if (!ObjectClassName(p, cls, sizeof(cls))) continue;
+        if (strcmp(cls, "GFFLIACCHEA") == 0) {
+            cached = p;
+            return cached;
+        }
+    }
+    return 0;
+}
+
 int ScanLevelObjectMgr(uint64_t game, int *l58, int *l60, int *dictN) {
     *l58 = *l60 = *dictN = 0;
-    uint64_t mgr = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
+    uint64_t mgr = FindLevelObjectMgr(game);
     if (!isValidPtr(mgr)) return 0;
 
     int flipped = 0;
@@ -1480,6 +1510,15 @@ void ScanGlooWalls(void) {
     }
     int l58 = 0, l60 = 0, dictN = 0;
     int mgrFlipped = ScanLevelObjectMgr(game, &l58, &l60, &dictN);
+    static int lastMgrDbg = -1;
+    uint64_t mgrRaw = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
+    if (lastMgrDbg != (int)l58) {
+        lastMgrDbg = (int)l58;
+        char gameCls[48];
+        if (!ObjectClassName(game, gameCls, sizeof(gameCls))) gameCls[0] = '?', gameCls[1] = 0;
+        log_user("[GLOO] mgr=0x%llx game=%s l58=%d l60=%d dict=%d\n",
+                 (unsigned long long)mgrRaw, gameCls, l58, l60, dictN);
+    }
     if (mgrFlipped) wallsFound += mgrFlipped;
 
     if (entOk > 0) {
