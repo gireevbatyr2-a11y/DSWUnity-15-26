@@ -1356,41 +1356,6 @@ void FlipOneWall(uint64_t wall) {
              (unsigned long long)wall);
 }
 
-// LevelIceWall.Init (0x5DCFA24) takes its rotation from a static, not from the
-// entity:
-//   0x5DCFDF4  adrp x8, #0xbb4d000
-//   0x5DCFDFC  ldr  x8, [x8, #0xed8]     ; static_fields
-//   0x5DCFE00  ldr  x8, [x8, #0xb8]      ; singleton holding the placement rot
-//   0x5DCFE04  ldp  s2, s3, [x8, #8]
-//   0x5DCFE08  ldp  s0, s1, [x8]
-//   0x5DCFE14  bl   Transform.set_rotation
-// Flipping that quaternion flips the preview and every wall placed from it.
-void FlipPlacementQuat(void) {
-    static uint64_t holder = 0;
-    if (!isValidPtr(holder)) {
-        uint64_t statics = ReadAddr<uint64_t>(ModuleBase + 0xbb4ded8ULL);
-        if (!isValidPtr(statics)) return;
-        uint64_t obj = ReadAddr<uint64_t>(statics + 0xb8);
-        if (!isValidPtr(obj)) return;
-        holder = obj;
-        char cls[48];
-        if (ObjectClassName(holder, cls, sizeof(cls)))
-            log_user("[GLOO] placement rot holder=%s\n", cls);
-    }
-    Quaternion q = ReadAddr<Quaternion>(holder);
-    float norm = Quaternion::Norm(q);
-    if (!std::isfinite(norm) || norm < 0.5f || norm > 1.5f) return;
-
-    static Quaternion lastWritten;
-    static bool haveLast = false;
-    if (haveLast && Quaternion::Dot(q, lastWritten) > 0.9999f) return;
-
-    Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
-    FeatureWrite<Quaternion>(holder, flipped);
-    lastWritten = flipped;
-    haveLast = true;
-}
-
 // LevelIceWall is a BaseLevelObject: the spawn path is
 // GFFLIACCHEA.BPEOIKOAFFK -> LevelIceWall.Init, and MatchGame keeps that
 // manager at +0xB0. In modes where walls are not replicated (training) this is
@@ -1504,47 +1469,58 @@ void ScanGlooWalls(void) {
 
     uint64_t dict = ReadAddr<uint64_t>(game + GameOffsets::MatchGameReplicationEntities);
     if (!isValidPtr(dict)) return funnel("no-dict", game, dict, 0);
-    uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
-    int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
-    if (!isValidPtr(entries) || count <= 0 || count > 4096)
-        return funnel("bad-entries", dict, entries, count);
-    uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
-    if (capacity == 0 || capacity > 4096) return funnel("bad-cap", entries, capacity, count);
-    funnel("scan", game, dict, count);
+    funnel("scan", game, dict, 0);
 
     int entOk = 0, iceOk = 0;
+    uint64_t capTotal = 0;
     char types[200];
     int typesLen = 0;
     types[0] = 0;
-    for (uint64_t i = 0; i < capacity; i++) {
-        uint64_t entry = entries + GameOffsets::ArrayItems +
-                         GameOffsets::BytePlayerEntrySize * i;
-        int32_t hash = ReadAddr<int32_t>(entry);
-        if (hash < 0) continue;
-        uint64_t entity = ReadAddr<uint64_t>(entry + 0x10);
-        if (!isValidPtr(entity)) continue;
-        entOk++;
 
-        char cls[48];
-        bool named = ObjectClassName(entity, cls, sizeof(cls));
-        if (!named) cls[0] = 0;
+    // m_ReplicationEntitis (+0xC0) holds what the server replicates;
+    // m_LReplicationEntitis (+0xC8) holds the local-only ones, which is where a
+    // training-mode wall lives. Both are scanned.
+    const uint64_t dictOffs[2] = {GameOffsets::MatchGameReplicationEntities,
+                                  GameOffsets::MatchGameLocalReplicationEntities};
+    for (int d = 0; d < 2; d++) {
+        uint64_t dp = ReadAddr<uint64_t>(game + dictOffs[d]);
+        if (!isValidPtr(dp)) continue;
+        uint64_t entries = ReadAddr<uint64_t>(dp + GameOffsets::DictionaryEntries);
+        int32_t count = ReadAddr<int32_t>(dp + GameOffsets::DictionaryCount);
+        if (!isValidPtr(entries) || count <= 0 || count > 4096) continue;
+        uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
+        if (capacity == 0 || capacity > 4096) continue;
+        capTotal += capacity;
 
-        if (typesLen < 6) {
-            typesLen++;
-            char one[36];
-            snprintf(one, sizeof(one), " %s", cls[0] ? cls : "?");
-            strncat(types, one, sizeof(types) - strlen(types) - 1);
+        for (uint64_t i = 0; i < capacity; i++) {
+            uint64_t entry = entries + GameOffsets::ArrayItems +
+                             GameOffsets::BytePlayerEntrySize * i;
+            int32_t hash = ReadAddr<int32_t>(entry);
+            if (hash < 0) continue;
+            uint64_t entity = ReadAddr<uint64_t>(entry + 0x10);
+            if (!isValidPtr(entity)) continue;
+            entOk++;
+
+            char cls[48];
+            bool named = ObjectClassName(entity, cls, sizeof(cls));
+            if (!named) cls[0] = 0;
+
+            if (typesLen < 8) {
+                typesLen++;
+                char one[36];
+                snprintf(one, sizeof(one), " %s", cls[0] ? cls : "?");
+                strncat(types, one, sizeof(types) - strlen(types) - 1);
+            }
+
+            if (strcmp(cls, "IceWall") != 0) continue;
+            uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
+            if (!isValidPtr(wall)) continue;
+            iceOk++;
+
+            wallsFound++;
+            FlipOneWall(wall);
         }
-
-        if (strcmp(cls, "IceWall") != 0) continue;
-        uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
-        if (!isValidPtr(wall)) continue;
-        iceOk++;
-
-        wallsFound++;
-        FlipOneWall(wall);
     }
-    FlipPlacementQuat();
 
     int l58 = 0, l60 = 0, dictN = 0;
     int mgrFlipped = ScanLevelObjectMgr(game, &l58, &l60, &dictN);
@@ -1565,7 +1541,7 @@ void ScanGlooWalls(void) {
         if (now - lastDumpMs >= 2000) {
             lastDumpMs = now;
             log_user("[GLOO] hops ent=%d ice=%d cap=%llu mgr l58=%d l60=%d dict=%d%s\n",
-                     entOk, iceOk, (unsigned long long)capacity, l58, l60, dictN, types);
+                     entOk, iceOk, (unsigned long long)capTotal, l58, l60, dictN, types);
         }
     }
 }
