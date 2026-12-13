@@ -1308,7 +1308,7 @@ bool FlipMatchingQuat(uint64_t base, const Quaternion &ref, uint64_t *hit,
         float norm = Quaternion::Norm(q);
         if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
         if (fabsf(Quaternion::Dot(q, ref)) < 0.9999f) continue;
-        Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+        Quaternion flipped = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * q);
         FeatureWrite<Quaternion>(base + off, flipped);
         *hit = base + off;
         *written = flipped;
@@ -1349,7 +1349,7 @@ void FlipOneWall(uint64_t wall) {
         Quaternion q = ReadAddr<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation);
         float norm = Quaternion::Norm(q);
         if (std::isfinite(norm) && fabsf(norm - 1.0f) < 0.05f) {
-            written = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+            written = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * q);
             FeatureWrite<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation, written);
             hit = wall + GameOffsets::BaseLevelObjectRotation;
             ok = true;
@@ -1363,6 +1363,40 @@ void FlipOneWall(uint64_t wall) {
             log_user("[GLOO] wall=0x%llx tf=0x%llx ref=(%.3f,%.3f,%.3f,%.3f) no slot\n",
                      (unsigned long long)wall, (unsigned long long)nativeTf,
                      ref.x, ref.y, ref.z, ref.w);
+        }
+        static bool dumped = false;
+        if (!dumped && isValidPtr(nativeTf)) {
+            dumped = true;
+            log_user("[GLOO] === wall 0x%llx\n", (unsigned long long)wall);
+            for (int i = 0; i < 0x120; i += 0x20) {
+                log_user("[GLOO]  w%03x %016llx %016llx %016llx %016llx\n", i,
+                         (unsigned long long)ReadAddr<uint64_t>(wall + i),
+                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 8),
+                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 0x10),
+                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 0x18));
+            }
+            log_user("[GLOO] === tf 0x%llx\n", (unsigned long long)nativeTf);
+            for (int i = 0; i < 0x80; i += 0x20) {
+                log_user("[GLOO]  t%03x %016llx %016llx %016llx %016llx\n", i,
+                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i),
+                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 8),
+                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x10),
+                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x18));
+            }
+            int shown = 0;
+            for (int po = 0; po <= 0x78 && shown < 6; po += 8) {
+                uint64_t c = ReadAddr<uint64_t>(nativeTf + po);
+                if (!isValidPtr(c)) continue;
+                shown++;
+                log_user("[GLOO] === tf[%02x] 0x%llx\n", po, (unsigned long long)c);
+                for (int i = 0; i < 0x40; i += 0x20) {
+                    log_user("[GLOO]  c%03x %016llx %016llx %016llx %016llx\n", i,
+                             (unsigned long long)ReadAddr<uint64_t>(c + i),
+                             (unsigned long long)ReadAddr<uint64_t>(c + i + 8),
+                             (unsigned long long)ReadAddr<uint64_t>(c + i + 0x10),
+                             (unsigned long long)ReadAddr<uint64_t>(c + i + 0x18));
+                }
+            }
         }
         return;
     }
