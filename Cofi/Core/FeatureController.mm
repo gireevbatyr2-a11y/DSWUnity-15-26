@@ -1356,7 +1356,21 @@ static void GlooRotationPatch(bool on) {
     if (on) {
         uint64_t base = CofiUnityBase();
         if (!base) {
-            log_user("[GLOO] patch: UnityFramework not mapped\n");
+            static uint64_t lastMiss = 0;
+            static bool dumped = false;
+            uint64_t now = SilentNowMs();
+            if (now - lastMiss < 5000) return;
+            lastMiss = now;
+            log_user("[GLOO] patch: UnityFramework not mapped (%u images)\n",
+                     _dyld_image_count());
+            if (!dumped) {
+                dumped = true;
+                uint32_t n = _dyld_image_count();
+                for (uint32_t i = 0; i < n && i < 40; i++) {
+                    const char *name = _dyld_get_image_name(i);
+                    log_user("[GLOO]  img %u %s\n", i, name ? name : "?");
+                }
+            }
             return;
         }
         uint64_t site = base + 0x5DD82A4ULL;
