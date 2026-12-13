@@ -88,3 +88,13 @@ layout), start here — each entry says **what it was used for**.
   lara-based FF VN kernel TIPA (same DarkSword exploit family as ours;
   offsets/profiles: kernel-profile.json, ffvn-profile-parity.json). Audited
   2026-12-07; no new offsets needed for our bands; kept as donor reference.
+
+- `https://github.com/gireevbatyr2-a11y/files-archive` (release `v1`) —
+  `FreeFire.zip` (iOS bundle, 1.132.x) + `Documents.zip`. Source for the ESP
+  weapon tables (fix81): `resources.assets` carries `WeaponTable` (binary),
+  `WorkshopIconLibrary` (CSV: `IconImg` -> `IconKey`) and the `loc_id` key list
+  whose line order matches `loc_en` / `loc_ru` values. Weapon HUD icons live in
+  the `weapon_hud` UI atlas inside the encrypted `contentcache` bundles (UnityCN
+  `CAB-` format; `UnityPy` `brute_force_key` against `global-metadata.dat`
+  returns None), so the shipped `weapon_icons.ttf` silhouettes stay the glyph
+  source and the game data supplies id -> icon/name.

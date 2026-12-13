@@ -1742,3 +1742,46 @@ macOS build runs genuine arm64e (diag cpusubtype=0x80000002, inlPlain tagged). s
 ## fix80 (2026-12-11) — full Fl0rk HUD stack port
 
 Replaced the local-window overlay path with the device-proven Fl0rk HUD stack (TrollSpeed-derived). `Cofi/ESP/Fl0rkHUD/` now carries HUDApp (entry helpers), HUDMainApplication (UIEventFetcher event pump, verbatim), HUDMainApplicationDelegate (window + SBSAccessibilityWindowHostingController at 10000010), Fl0rkHUDWindow, TSEventFetcher, HUDHelper, KIF. ESP_View reads our shared ESPDrawPacket. `hud_process_main` runs the donor `-hud` init. `-framework IOKit` linked. Build 48663130123 SUCCESS; IPA `BlackSword-2026-12-11-fix80-fl0rk-stack-macos-arm64e.ipa` (arm64 DFB8CDA6 / arm64e 36CF8756). Device run pending.
+
+## fix81 (2026-12-13) — weapon icon/name tables generated from the game's WeaponTable
+
+The ESP weapon label was driven by a 112-entry id table ported from OpenBrMods
+GunData: Portuguese names ("Punho", "guia do Deserto", "Panela"), no entry for
+many live weapons (M79, RGS-50, Katana, FN2000, healing guns, ...) and a few
+glyphs that were guesses rather than the game's own icon.
+
+Source of truth is now the game itself: `gireevbatyr2-a11y/files-archive`
+(release v1) carries the FreeFire iOS bundle; `resources.assets` holds
+`WeaponTable` (573 KB binary), `WorkshopIconLibrary` (CSV) and the `loc_id` /
+`loc_en` / `loc_ru` string tables.
+
+`WeaponTable` layout was reverse-engineered: `[u64 unknown][u8 ncol]`, then
+`(u8 len, name, u16 type, [u8 csv_sep])` per column, then rows with no header.
+Type low byte: 1/2 int32, 3 f32, 4 bool, 5 string (u8 len), 8 int list,
+10 float list, 12 string list; every list is `u8 count` + elements. The two
+early misreads (array elements as u8 strings; the leading u64 taken as a row
+count) are what made the first probes stop after 403 rows — the file holds
+**732** weapon configs and parsing now ends exactly at EOF.
+
+New tooling in `tools/weapondata/`:
+- `extract.py` — UnityPy -> `weapons.tsv` (`id, hud_icon, name, type, subtype`);
+  names resolved `IconImg -> IconKey -> loc_id order -> loc_en` (628/732 hit).
+- `gen_headers.py` — emits `Cofi/ESP/WeaponNames.h` + `WeaponGlyphs.h`.
+  Device-proven glyphs keep their codepoint; new ids inherit the glyph of their
+  hud icon, so M4A1 / M4A1-I / -II / the -9th evolutions render one silhouette.
+  Icons with no matching silhouette get an explicit closest-class alias
+  (`HUD_ALIASES`: blade, blunt, LMG, GL, sniper, rifle, SMG, handgun,
+  incendiary); nothing is mapped across classes.
+
+Result: 739 glyph ids (was 112) and 747 names (was 125), i.e. every one of the
+732 weapon configs now has both an icon and a name. Portuguese names are
+replaced by the game's English strings while variant suffixes survive
+(`Kar98K-I`, `GROZA-X`, `Thompson-X`, `M60-I`, `VSS-I`, `AWM-Y`).
+`esp.mm`'s category fallback was also corrected: Grenade (5) returned the MP5
+glyph `0xE061` -> now `0xE080`; Heavy (13) returned the launcher glyph ->
+now the belt-fed `0xE06F`; cases 8/21/22/26/31/33 added.
+
+Verified: `cc -Wall -Wextra -Werror` on both headers, extract+gen is
+byte-idempotent. Device run pending — the ids the chain log already reports
+(41 M1887, 5 M1014, 814 Scorp, 7 UMP, 9 Desert Eagle, 815 RPK, 809 M7) all
+resolve to their own icon and name.

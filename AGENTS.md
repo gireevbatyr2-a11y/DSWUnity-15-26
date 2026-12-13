@@ -545,3 +545,31 @@ retried; the Mach-O scan is capped at 8192 pages and re-samples magic/
 filetype. Apply the same rule to every base-discovery path: the anchor must
 be provably mapped, retries must cover the whole chain, and the downward
 scan must be bounded.
+
+## 2026-12-13 fix81 — weapon icon/name tables are generated, never hand-edited
+
+`Cofi/ESP/WeaponGlyphs.h` and `Cofi/ESP/WeaponNames.h` are generated from the
+game's own `WeaponTable` by `tools/weapondata/` (`extract.py` reads the
+FreeFire bundle with UnityPy, `gen_headers.py` emits both headers from
+`tools/weapondata/weapons.tsv`). Rules:
+
+- **Icons are keyed by the game's hud icon name**, not by weapon id. All
+  variants that share an icon (M4A1 / M4A1-I / -II, the -9th evolutions, ...)
+  therefore render one silhouette. Do not add per-id glyph guesses for a
+  weapon whose hud icon is already mapped.
+- **A device-proven glyph always keeps its codepoint.** New ids inherit
+  `hud -> glyph`; icons with no matching silhouette in `weapon_icons.ttf` get
+  an explicit closest-class entry in `HUD_ALIASES` (blade, blunt, LMG, GL,
+  sniper, rifle, SMG, handgun, incendiary). Never map a weapon to a glyph of a
+  different class just to avoid a blank.
+- **Names come from the game localization** (`WorkshopIconLibrary.IconKey` ->
+  `loc_id` key order -> `loc_en`/`loc_ru` value). A shipped name that only adds
+  a variant suffix (`M4A1-I`, `GROZA-X`, `Kar98K-II`) is kept; everything else
+  is replaced. `KEEP_NAMES` holds the few variants the shared icon key cannot
+  express (`Double-Vector`).
+- `WeaponTable` binary layout (for future re-extraction): `[u64 unknown]
+  [u8 ncol]` then `(u8 len, name, u16 type, [u8 csv_sep])*ncol`, then rows with
+  no row header. Type low byte: 1/2 = int32, 3 = f32, 4 = bool (1 byte),
+  5 = string (u8 len), 8 = int list, 10 = float list, 12 = string list (all
+  lists are u8 count + elements). The leading u64 is **not** a row count
+  (it reads 2574 while the file holds 732 rows); parse until EOF.

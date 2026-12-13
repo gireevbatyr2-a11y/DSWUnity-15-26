@@ -21,9 +21,15 @@ static int32_t esp_category_glyph(int32_t cat) {
         case 3:  return 0xE005; // Knife
         case 4:  return 0xE059; // ShotGun
         case 6:  return 0xE063; // SubMachineGun
-        case 5:  return 0xE061; // Grenade
+        case 5:  return 0xE080; // Grenade
         case 7:  return 0xE081; // GrenadeLauncher
-        case 13: return 0xE081; // HeavyWeapon
+        case 8:  return 0xE04F; // Crossbow
+        case 13: return 0xE06F; // HeavyWeapon (belt-fed)
+        case 21: return 0xE068; // Flamethrower
+        case 22: return 0xE085; // ThrowingKnife
+        case 26: return 0xE05F; // ChargeShot
+        case 31: return 0xE074; // SRK rifle
+        case 33: return 0xE04A; // Hammer
         default: return 0;
     }
 }
