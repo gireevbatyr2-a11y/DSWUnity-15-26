@@ -48,6 +48,10 @@ inline constexpr uint64_t PlayerIsClientBot = 0x4A0ULL;
 inline constexpr uint64_t PlayerAvatarInitialized = 0x4C0ULL;
 inline constexpr uint64_t PlayerIsInVehicle = 0x4F8ULL;
 inline constexpr uint64_t PlayerAimRotation = 0x614ULL;
+inline constexpr uint64_t PlayerLastSmartFireTime = 0xDF0ULL;   // float
+inline constexpr uint64_t PlayerLastFireBtnDownTime = 0x183CULL; // float
+// FollowCamera.HDGHBGGKHEA — the only quaternion on the camera controller.
+inline constexpr uint64_t FollowCameraAimQuaternion = 0x150ULL;
 inline constexpr uint64_t PlayerAimRotationAux = 0x628ULL;
 inline constexpr uint64_t PlayerModelVisibilityState = 0xAD0ULL;
 inline constexpr uint64_t PlayerIsKnockedDownBleed = 0x1258ULL;

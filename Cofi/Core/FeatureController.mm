@@ -650,29 +650,36 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
     return isValidPtr(item) ? item : 0;
 }
 
-// Read-only memory diff: the recoil field is whichever dword changes on a shot.
-// Nothing is written here, so the camera is never touched while probing.
-static uint8_t sWeaponPrev[0x700];
+// Read-only recoil probe. No writes at all, so the camera is never touched.
+// A shot is detected from Player.LastSmartFireTime / LastFireBtnDownTime; on
+// each one the aim quaternion, the camera aim copy and the camera's own
+// quaternion are printed, so the field that carries the kick shows up as a
+// before/after pair instead of a guess.
+static uint8_t sWeaponPrev[0x900];
 static bool sWeaponPrevValid = false;
 static uint64_t sWeaponPrevBase = 0;
-static uint8_t sPlayerPrev[0x40];
-static bool sPlayerPrevValid = false;
-static uint8_t sCameraPrev[0xC0];
+static uint8_t sAimBlockPrev[0x40];
+static bool sAimBlockPrevValid = false;
+static uint8_t sCameraPrev[0x200];
 static bool sCameraPrevValid = false;
 static uint64_t sCameraPrevBase = 0;
 static uint64_t sDiffLastMs = 0;
+static float sLastSmartFire = 0.0f;
+static float sLastFireBtn = 0.0f;
+static uint64_t sShotCount = 0;
 
 static void DiffDwords(const char *tag, uint64_t base, int size, uint8_t *prev, bool *valid,
-                       int *budget) {
+                       int budget) {
     if (!isValidPtr(base) || size <= 0 || size > (int)sizeof(sWeaponPrev)) return;
-    uint8_t current[0x700];
+    uint8_t current[0x900];
     if (!phantom_read_bytes(base, current, (size_t)size)) return;
     if (!*valid) {
         memcpy(prev, current, (size_t)size);
         *valid = true;
         return;
     }
-    for (int off = 0; off + 4 <= size && *budget > 0; off += 4) {
+    int left = budget;
+    for (int off = 0; off + 4 <= size && left > 0; off += 4) {
         uint32_t before = 0, after = 0;
         memcpy(&before, prev + off, 4);
         memcpy(&after, current + off, 4);
@@ -682,18 +689,20 @@ static void DiffDwords(const char *tag, uint64_t base, int size, uint8_t *prev, 
         memcpy(&fAfter, &after, 4);
         log_user("[RDIFF] %s +0x%03x %08x->%08x  f %.4f->%.4f\n", tag, off, before, after,
                  fBefore, fAfter);
-        (*budget)--;
+        left--;
     }
     memcpy(prev, current, (size_t)size);
 }
 
-// No recoil. The gun-feel calculator (weapon+0x498) is the only recoil source
-// found in the binary, but it is null on this build, so the probe below records
-// which dwords actually change on a shot instead of guessing. No writes happen
-// unless the calculator and its profile are reachable.
+static void LogQuat(const char *tag, uint64_t base, uint64_t offset) {
+    Quaternion q = ReadAddr<Quaternion>(base + offset);
+    log_user("[SHOT] %s %.5f %.5f %.5f %.5f\n", tag, q.x, q.y, q.z, q.w);
+}
+
+// No recoil. The gun-feel calculator (weapon+0x498) is null on this build, so
+// the kick does not come through ABMDCDGBDGO. This build only measures.
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
-    static uint64_t sWrites = 0;
     static uint64_t sLastWeapon = 0;
     uint64_t now = SilentNowMs();
 
@@ -719,7 +728,6 @@ void TickNoRecoil(uint64_t localPawn) {
         }
         uint64_t weaponProfile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
         patched |= DisableRecoilProfile(weaponProfile);
-        if (patched) sWrites++;
     }
 
     if (weapon != sLastWeapon) {
@@ -733,31 +741,52 @@ void TickNoRecoil(uint64_t localPawn) {
 
     if (now - sDiffLastMs >= 100) {
         sDiffLastMs = now;
-        int budget = 3;
-        if (weapon != sWeaponPrevBase) {
-            sWeaponPrevValid = false;
-            sWeaponPrevBase = weapon;
-        }
-        DiffDwords("wpn", weapon, 0x700, sWeaponPrev, &sWeaponPrevValid, &budget);
-        DiffDwords("plr", localPawn + 0x600, 0x40, sPlayerPrev, &sPlayerPrevValid, &budget);
+        float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
+        float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
+        bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
+                    (fireBtn != sLastFireBtn && fireBtn > 0.0f);
+        sLastSmartFire = smartFire;
+        sLastFireBtn = fireBtn;
+
         uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
         if (camera != sCameraPrevBase) {
             sCameraPrevValid = false;
             sCameraPrevBase = camera;
         }
-        DiffDwords("cam", camera, 0xC0, sCameraPrev, &sCameraPrevValid, &budget);
+
+        if (shot) {
+            sShotCount++;
+            log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n", (unsigned long long)sShotCount,
+                     smartFire, fireBtn);
+            LogQuat("aim0x614", localPawn, GameOffsets::PlayerAimRotation);
+            LogQuat("cam0x1A8C", localPawn, GameOffsets::PlayerCurrentAimRotation);
+            if (isValidPtr(camera)) {
+                LogQuat("camQuat0x150", camera, GameOffsets::FollowCameraAimQuaternion);
+                log_user("[SHOT] camOff back=%.4f a8=%.4f ac=%.4f\n",
+                         ReadAddr<float>(camera + 0x80), ReadAddr<float>(camera + 0xA8),
+                         ReadAddr<float>(camera + 0xAC));
+            }
+        }
+
+        if (weapon != sWeaponPrevBase) {
+            sWeaponPrevValid = false;
+            sWeaponPrevBase = weapon;
+        }
+        DiffDwords("wpn", weapon, 0x900, sWeaponPrev, &sWeaponPrevValid, 3);
+        DiffDwords("aim", localPawn + 0x1A80, 0x40, sAimBlockPrev, &sAimBlockPrevValid, 3);
+        DiffDwords("cam", camera, 0x200, sCameraPrev, &sCameraPrevValid, 3);
     }
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d recoil=%d visual=%d "
-                 "writes=%llu\n",
+                 "shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel, patched ? 1 : 0,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableVisualRecoil) : -1,
-                 (unsigned long long)sWrites);
+                 (unsigned long long)sShotCount);
     }
 }
 
