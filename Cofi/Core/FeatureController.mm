@@ -1142,7 +1142,7 @@ void TickAttributes(uint64_t localPawn) {
     if (now - lastProbeMs >= 1000) {
         lastProbeMs = now;
         log_user("[ATTR] on=%d%d%d%d%d%d%d attrs=0x%llx ammoFree=%d noReload=%d ice=%d/%d "
-                 "dmgAdd=%.2f dmgScale=%.2f cd=%.2f/%.2f wms=%.2f clip=%d\n",
+                 "dmgAdd=%.2f dmgScale=%.2f cd=%.2f/%.2f cd2=%.2f wms=%.2f clip=%d\n",
                  gPrefs.attrNoAmmo, gPrefs.attrNoReload, gPrefs.attrWeaponSpeed,
                  gPrefs.attrBigMag, gPrefs.attrIceWall, gPrefs.attrSkillCD,
                  gPrefs.fireSpeed,
@@ -1154,6 +1154,7 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageAddition),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesPetSkillCD),
+                 ReadAddr<float>(attrs + 0x1E0),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesSkillCD),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
@@ -1355,6 +1356,41 @@ void FlipOneWall(uint64_t wall) {
              (unsigned long long)wall);
 }
 
+// LevelIceWall.Init (0x5DCFA24) takes its rotation from a static, not from the
+// entity:
+//   0x5DCFDF4  adrp x8, #0xbb4d000
+//   0x5DCFDFC  ldr  x8, [x8, #0xed8]     ; static_fields
+//   0x5DCFE00  ldr  x8, [x8, #0xb8]      ; singleton holding the placement rot
+//   0x5DCFE04  ldp  s2, s3, [x8, #8]
+//   0x5DCFE08  ldp  s0, s1, [x8]
+//   0x5DCFE14  bl   Transform.set_rotation
+// Flipping that quaternion flips the preview and every wall placed from it.
+void FlipPlacementQuat(void) {
+    static uint64_t holder = 0;
+    if (!isValidPtr(holder)) {
+        uint64_t statics = ReadAddr<uint64_t>(ModuleBase + 0xbb4ded8ULL);
+        if (!isValidPtr(statics)) return;
+        uint64_t obj = ReadAddr<uint64_t>(statics + 0xb8);
+        if (!isValidPtr(obj)) return;
+        holder = obj;
+        char cls[48];
+        if (ObjectClassName(holder, cls, sizeof(cls)))
+            log_user("[GLOO] placement rot holder=%s\n", cls);
+    }
+    Quaternion q = ReadAddr<Quaternion>(holder);
+    float norm = Quaternion::Norm(q);
+    if (!std::isfinite(norm) || norm < 0.5f || norm > 1.5f) return;
+
+    static Quaternion lastWritten;
+    static bool haveLast = false;
+    if (haveLast && Quaternion::Dot(q, lastWritten) > 0.9999f) return;
+
+    Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+    FeatureWrite<Quaternion>(holder, flipped);
+    lastWritten = flipped;
+    haveLast = true;
+}
+
 // LevelIceWall is a BaseLevelObject: the spawn path is
 // GFFLIACCHEA.BPEOIKOAFFK -> LevelIceWall.Init, and MatchGame keeps that
 // manager at +0xB0. In modes where walls are not replicated (training) this is
@@ -1508,6 +1544,8 @@ void ScanGlooWalls(void) {
         wallsFound++;
         FlipOneWall(wall);
     }
+    FlipPlacementQuat();
+
     int l58 = 0, l60 = 0, dictN = 0;
     int mgrFlipped = ScanLevelObjectMgr(game, &l58, &l60, &dictN);
     static int lastMgrDbg = -1;
