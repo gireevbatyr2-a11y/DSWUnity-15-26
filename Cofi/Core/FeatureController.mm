@@ -26,6 +26,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
+uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
 
 namespace {
@@ -971,8 +972,20 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
             sPollMs = now;
             float sm = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
             float bt = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
-            if ((sm != sLastSmart && sm > 0.0f) || (bt != sLastBtn && bt > 0.0f))
+            if ((sm != sLastSmart && sm > 0.0f) || (bt != sLastBtn && bt > 0.0f)) {
                 gShotCounter.fetch_add(1, std::memory_order_relaxed);
+                // What the game itself holds in the ray right after the shot.
+                // Equal to the written target direction means our write
+                // survives the fire; a camera-flavoured direction means the
+                // game rewrote it and the hit was resolved from its own ray.
+                uint64_t info = SilentAimDonorAimInfo();
+                if (isValidPtr(info)) {
+                    Vector3 gd = ReadAddr<Vector3>(
+                        info + GameOffsets::HitInfoRayDirection);
+                    log_user("[SILENT-SHOT] ray=(%.3f,%.3f,%.3f) |r|=%.3f\n",
+                             gd.x, gd.y, gd.z, sqrtf(gd.x * gd.x + gd.y * gd.y + gd.z * gd.z));
+                }
+            }
             sLastSmart = sm;
             sLastBtn = bt;
         }

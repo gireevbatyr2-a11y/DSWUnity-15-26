@@ -92,7 +92,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.aimLine",         @"Aim Line",        @"toggle"],
         @[@"renew.aimFov",          @"Aim FOV",         @"slider", @5,   @500],
         @[@"renew.aimPos",          @"Aim Position",    @"slider", @0,   @3],
-        @[@"renew.boneRandom",      @"Randomize Bone",  @"toggle"],
         @[@"renew.aimTrigger",      @"Aim Trigger",     @"slider", @0,   @3],
         @[@"renew.aimIgnoreBot",    @"Ignore Bots",     @"toggle"],
         @[@"renew.aimIgnoreKnock",  @"Ignore Knocked",  @"toggle"],

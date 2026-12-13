@@ -246,18 +246,12 @@ static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
 }
 // Bone offsets are the donor's OB55 values (sources/silent.mm +
 // esp/drawing_view/offset.h): head 0x6A0, neck 0x6A8, chest 0x6B0, hip 0x6A8.
-// Mode 0 = head hitbox, 1 = neck, 2 = chest/body, 3 = upper head.
+// Mode 0 = head hitbox, 1 = neck, 2 = chest/body. Mode 3 is "random"
+// and is resolved to one of these by PickAimMode before it gets here.
 static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (!validPtr(pawn)) return {};
     if (posMode < 0) posMode = 0;
-    if (posMode > 3) posMode = 3;
-    if (posMode == 3) {
-        // Upper head: the skull rather than the head hitbox centre.
-        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-        if (!validVec(head)) return {};
-        head.y += 0.10f;
-        return head;
-    }
+    if (posMode > 2) posMode = 2;
     if (posMode == 0) {
         Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
         if (!validVec(head)) return {};
@@ -281,10 +275,9 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
 // written at fire time, so the only honest lever is the bone chosen per write:
 // headPct of the writes go to the head hitbox, the rest to the body bone the
 // user picked (chest when they picked head, otherwise their choice).
-static bool g_boneRandom = false;
-
 static inline int PickAimMode(int posMode, int headPct) {
-    if (g_boneRandom) {
+    // Aim Position = Random: every write picks head, neck or body.
+    if (posMode >= 3) {
         static std::atomic<uint32_t> sRand{0};
         return (int)((sRand.fetch_add(1, std::memory_order_relaxed) * 7u + 3u) % 3u);
     }
@@ -541,6 +534,10 @@ static void Worker() {
 
 } // namespace donor_silent
 
+uint64_t SilentAimDonorAimInfo(void) {
+    return donor_silent::g_aimPtr.load(std::memory_order_acquire);
+}
+
 void SilentAimDonorReset(void) {
     using namespace donor_silent;
     g_hasData.store(false, std::memory_order_release);
@@ -559,7 +556,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom) {
     using namespace donor_silent;
-    donor_silent::g_boneRandom = boneRandom;
+    (void)boneRandom;
     g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
