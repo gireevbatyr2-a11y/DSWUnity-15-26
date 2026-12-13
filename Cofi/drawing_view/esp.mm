@@ -164,7 +164,9 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     };
 
     uint64_t bestPawn = 0;
+    uint64_t bestOnModelPawn = 0;
     float bestScore = FLT_MAX;
+    float bestOnModelDepth = FLT_MAX;
     for (ESPPlayerData *p in snapshot.players) {
         if (p.pawn == 0 || p.pawn == snapshot.localPlayer) continue;
         if (ignoreBot && p.isBot) continue;
@@ -175,38 +177,44 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
         if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn))
             continue;
 
-        if (legit) {
-            Vector3 head = WorldToScreen(p.headWorld, matrix, layout,
-                                         screenWidth, screenHeight);
-            Vector3 toe = WorldToScreen(p.toeWorld, matrix, layout,
-                                        screenWidth, screenHeight);
-            if (head.z <= 0.001f || toe.z <= 0.001f) continue;
-            float halfW = fmaxf(14.0f, fabsf(head.y - toe.y) * 0.16f);
-            float top = fminf(head.y, toe.y) - 10.0f;
-            float bottom = fmaxf(head.y, toe.y) + 10.0f;
-            if (fabsf(centerX - head.x) > halfW) continue;
-            if (centerY < top || centerY > bottom) continue;
-            // Two enemies can both cover the crosshair; the one being aimed at
-            // is the one in front, so depth decides instead of the pixel
-            // distance - that is what sent stray bullets to the neighbour.
-            float legitScore = p.distance > 0.0f ? p.distance : 1e6f;
-            if (legitScore < bestScore) {
-                bestScore = legitScore;
-                bestPawn = p.pawn;
+        Vector3 head = WorldToScreen(p.headWorld, matrix, layout,
+                                     screenWidth, screenHeight);
+        Vector3 toe = WorldToScreen(p.toeWorld, matrix, layout,
+                                    screenWidth, screenHeight);
+        BOOL boxed = head.z > 0.001f && toe.z > 0.001f;
+        BOOL onModel = NO;
+        if (boxed) {
+            float h = fabsf(head.y - toe.y);
+            if (h < 20.0f) h = 20.0f;
+            // Model width is about half the head-to-toe height; the box is the
+            // whole body, so a crosshair anywhere on the enemy counts, not just
+            // a narrow column around the head.
+            float halfW = fmaxf(12.0f, h * 0.28f);
+            float top = fminf(head.y, toe.y) - h * 0.08f - 4.0f;
+            float bottom = fmaxf(head.y, toe.y) + 4.0f;
+            onModel = fabsf(centerX - head.x) <= halfW &&
+                      centerY >= top && centerY <= bottom;
+        }
+
+        if (onModel) {
+            // Crosshair is on this enemy. If several overlap, the one in front
+            // is the one being aimed at - pixel distance would pick whichever
+            // head happens to sit nearer the centre, which is how bullets
+            // reached the enemy behind.
+            float depth = p.distance > 0.0f ? p.distance : 1e6f;
+            if (depth < bestOnModelDepth) {
+                bestOnModelDepth = depth;
+                bestOnModelPawn = p.pawn;
             }
             continue;
         }
+        if (legit) continue;
 
-        Vector3 w2s = WorldToScreen(p.headWorld, matrix, layout,
-                                    screenWidth, screenHeight);
         float score;
-        if (w2s.z > 0.001f) {
-            const float dx = w2s.x - centerX;
-            const float dy = w2s.y - centerY;
+        if (boxed) {
+            const float dx = head.x - centerX;
+            const float dy = head.y - centerY;
             score = dx * dx + dy * dy;
-            // Nearest-to-crosshair wins outright: no FOV cap. The z>0 test
-            // above already guarantees the target is in front of the camera, so
-            // the silent target is always the enemy closest to the crosshair.
         } else {
             const Vector3 to = { p.headWorld.x - myLoc.x,
                                  p.headWorld.y - myLoc.y,
@@ -224,7 +232,7 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
             bestPawn = p.pawn;
         }
     }
-    return bestPawn;
+    return bestOnModelPawn ? bestOnModelPawn : bestPawn;
 }
 
 @implementation ESPFrameBuilder

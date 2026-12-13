@@ -23,7 +23,8 @@ extern "C" {
 extern uint64_t ModuleBase;
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match, int headshotPercent);
+                       bool firing, uint64_t match, int headshotPercent,
+                       bool boneRandom);
 void SilentAimDonorReset(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -43,6 +44,7 @@ struct FeatureState {
     float highCameraLevel = 1.0f;
     float recoilControl = 100.0f;
     bool  silentLegit = false;
+    bool  boneRandom = false;
     int   headshotPercent = 100;
 };
 
@@ -978,7 +980,8 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     bool firing = ReadAddr<uint8_t>(
         localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
-                      gEspCurrentMatch, gPrefs.headshotPercent);
+                      gEspCurrentMatch, gPrefs.headshotPercent,
+                      gPrefs.boneRandom);
 }
 
 } // namespace
@@ -1025,6 +1028,7 @@ void FeatureSyncPreferences(void) {
         log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
     }
     gPrefs.silentLegit = [d boolForKey:@"renew.silentLegit"];
+    gPrefs.boneRandom = [d boolForKey:@"renew.boneRandom"];
     int headPct = 100;
     if ([d objectForKey:@"renew.headshotPercent"] != nil) {
         headPct = (int)lroundf([d floatForKey:@"renew.headshotPercent"]);
@@ -1047,6 +1051,8 @@ void FeatureSyncPreferences(void) {
         sLoggedHead = headPct;
         log_user("[SLIDER] recoil=%.0f headshot=%d%% legit=%d\n",
                  recoilControl, headPct, gPrefs.silentLegit ? 1 : 0);
+        log_user("[SLIDER] boneRandom=%d aimPos=%d\n",
+                 gPrefs.boneRandom ? 1 : 0, gPrefs.aimPos);
     }
 
     bool anyFeature = AnyWriteFeatureEnabled();

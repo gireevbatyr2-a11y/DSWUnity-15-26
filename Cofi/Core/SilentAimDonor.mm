@@ -16,7 +16,8 @@
 #include <pthread/qos.h>
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match, int headshotPercent);
+                       bool firing, uint64_t match, int headshotPercent,
+                       bool boneRandom);
 void SilentAimDonorReset(void);
 
 namespace donor_silent {
@@ -245,11 +246,18 @@ static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
 }
 // Bone offsets are the donor's OB55 values (sources/silent.mm +
 // esp/drawing_view/offset.h): head 0x6A0, neck 0x6A8, chest 0x6B0, hip 0x6A8.
-// Mode 0 = head hitbox, 1 = neck, 2/3 = chest.
+// Mode 0 = head hitbox, 1 = neck, 2 = chest/body, 3 = upper head.
 static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     if (!validPtr(pawn)) return {};
     if (posMode < 0) posMode = 0;
-    if (posMode > 2) posMode = 2;
+    if (posMode > 3) posMode = 3;
+    if (posMode == 3) {
+        // Upper head: the skull rather than the head hitbox centre.
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (!validVec(head)) return {};
+        head.y += 0.10f;
+        return head;
+    }
     if (posMode == 0) {
         Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
         if (!validVec(head)) return {};
@@ -273,9 +281,16 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
 // written at fire time, so the only honest lever is the bone chosen per write:
 // headPct of the writes go to the head hitbox, the rest to the body bone the
 // user picked (chest when they picked head, otherwise their choice).
+static bool g_boneRandom = false;
+
 static inline int PickAimMode(int posMode, int headPct) {
+    if (g_boneRandom) {
+        static std::atomic<uint32_t> sRand{0};
+        return (int)((sRand.fetch_add(1, std::memory_order_relaxed) * 7u + 3u) % 3u);
+    }
     if (headPct >= 100) return 0;
-    int body = (posMode == 0) ? 2 : posMode;
+    // A body write is never allowed to land on a head variant.
+    int body = (posMode == 1) ? 1 : 2;
     if (headPct <= 0) return body;
     // Deterministic spread, not a coin flip: a random 4% clusters (three heads
     // in a row happens often enough to look like "4% still shoots heads"),
@@ -541,8 +556,10 @@ void SilentAimDonorReset(void) {
 }
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match, int headshotPercent) {
+                       bool firing, uint64_t match, int headshotPercent,
+                       bool boneRandom) {
     using namespace donor_silent;
+    donor_silent::g_boneRandom = boneRandom;
     g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();

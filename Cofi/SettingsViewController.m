@@ -49,6 +49,7 @@ NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
+NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -63,6 +64,7 @@ void settings_register_defaults(void) {
         @"renew.weaponDisplay":     @1,
         @"renew.headshotPercent":   @100,
         @"renew.silentLegit":       @NO,
+        @"renew.boneRandom":        @NO,
         kSettingsDrawDistance:      @YES,
         kSettingsDrawPlayerCount:   @YES,
 
@@ -357,6 +359,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"FOV Radius", @"Aim circle size", kSettingsAimFov, 5.0f, 500.0f, @"px"),
         SegmentedRow(@"Aim Position", @"Target bone", kSettingsAimPos,
                      @[@"Head", @"Neck", @"Chest", @"U.Head"]),
+        ToggleRow(@"Randomize Bone", kSettingsBoneRandom),
         SegmentedRow(@"Trigger Mode", @"When to aim", kSettingsAimTrigger,
                      @[@"Always", @"Firing", @"Scoping", @"F+S"]),
         ToggleRow(@"Ignore Bots", kSettingsAimIgnoreBot),
