@@ -1870,3 +1870,5 @@ know (Scorp/EVO3 814, M7 809, Thompson-X 21020, …) show just their name.
 - fix83's `weaponIcon`/atlas path reverted (packet magic back to ESP5).
 - `tools/weapondata/gen_icon_atlas.py`, `tools/weaponicons/`,
   `tools/weapondata/models.tsv` remain for the day the encrypted bundles open.
+
+| 2026-12-13 fix84 | `releases/BlackSword-2026-12-13-fix84-openbrmods-icons.ipa` | run 49095593314 | arm64 `119FEDB3-34C5-333C-84B2-D15707477C18` / arm64e `4795832F-6C73-38FE-B34B-7A9DADF7D621` | OpenBrMods icon table back; unknown weapons show the name only |
