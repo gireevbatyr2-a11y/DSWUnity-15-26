@@ -1429,26 +1429,13 @@ void ScanGlooWalls(void) {
         }
     }
 
-    int l58 = 0, l60 = 0, dictN = 0;
-    int mgrFlipped = ScanLevelObjectMgr(game, &l58, &l60, &dictN);
-    static int lastMgrDbg = -1;
-    uint64_t mgrRaw = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
-    if (lastMgrDbg != (int)l58) {
-        lastMgrDbg = (int)l58;
-        char gameCls[48];
-        if (!ObjectClassName(game, gameCls, sizeof(gameCls))) gameCls[0] = '?', gameCls[1] = 0;
-        log_user("[GLOO] mgr=0x%llx game=%s l58=%d l60=%d dict=%d\n",
-                 (unsigned long long)mgrRaw, gameCls, l58, l60, dictN);
-    }
-    if (mgrFlipped) wallsFound += mgrFlipped;
-
     if (entOk > 0) {
         static uint64_t lastDumpMs = 0;
         uint64_t now = SilentNowMs();
         if (now - lastDumpMs >= 2000) {
             lastDumpMs = now;
-            log_user("[GLOO] hops ent=%d ice=%d cap=%llu mgr l58=%d l60=%d dict=%d%s\n",
-                     entOk, iceOk, (unsigned long long)capTotal, l58, l60, dictN, types);
+            log_user("[GLOO] hops ent=%d ice=%d cap=%llu%s\n",
+                     entOk, iceOk, (unsigned long long)capTotal, types);
         }
     }
 }
