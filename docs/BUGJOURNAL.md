@@ -2097,3 +2097,19 @@ the name** for weapons that table does not cover (Scorp/EVO3, M7, …).
   the tree as the route to real art once the encrypted bundles are readable.
 
 Status: FIXED-UNVERIFIED (device run of the fix84 build pending).
+
+### BUG-083 follow-up (2026-12-13, fix85) — every weapon gets an icon again
+
+Manifest: after fix84 Scorp/M7 had no icon at all; the user wants a picture on
+every weapon.
+
+Fix: `tools/weapondata/gen_glyph_table.py` regenerates `WeaponGlyphs.h` from
+`glyphs_seed.tsv` (the 106 OpenBrMods ids, untouched) plus the hud family for
+every other id (a skin shows its base weapon) plus `EXTRA`, a hand-picked glyph
+per family OpenBrMods never had — chosen by the weapon's real silhouette, never
+by class alone. EVO3 -> `0xE01B` (small SMG), M7 -> `0xE03C` (assault rifle),
+RPK/Kord/Gatling -> `0xE024` (LMG), M200 -> `0xE009` (bolt sniper), launchers ->
+`0xE031`. 739 ids, 101 families, 86 distinct glyphs; the only shared glyphs are
+within one class (launchers, blades, LMGs).
+
+Status: FIXED-UNVERIFIED (device run of the fix85 build pending).
