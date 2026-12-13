@@ -586,50 +586,92 @@ static float QuatAngleDeg(const Quaternion &a, const Quaternion &b) {
     return 2.0f * acosf(dot) * (180.0f / (float)M_PI);
 }
 
-// Read-only probe of the camera shake springs (CameraControllerManager ->
-// CameraControllerBase[] -> controller+0x48 spring, amplitude at +0x10, time at
-// +0x14, active byte at +0x28). Nothing is written here: the values decide
-// whether the legacy shake is the recoil source.
-static void LogCameraShakeProbe(void) {
-    uint64_t match = gEspCurrentMatch;
-    if (!isValidPtr(match)) return;
-    uint64_t manager = ReadAddr<uint64_t>(
-        match + GameOffsets::MatchGameCameraControllerManager);
-    if (!isValidPtr(manager)) {
-        log_user("[NORECOIL] shake: no camera manager (match=0x%llx)\n",
-                 (unsigned long long)match);
-        return;
-    }
-    uint64_t array = ReadAddr<uint64_t>(manager + 0x40);
-    if (!isValidPtr(array)) {
-        log_user("[NORECOIL] shake: no controller array (manager=0x%llx)\n",
-                 (unsigned long long)manager);
-        return;
-    }
-    int32_t count = ReadAddr<int32_t>(array + 0x18);
-    if (count < 0 || count > 16) count = 0;
-    char line[256];
-    int used = snprintf(line, sizeof(line), "[NORECOIL] shake n=%d", count);
-    for (int32_t i = 0; i < count && used < (int)sizeof(line) - 64; i++) {
-        uint64_t ctrl = ReadAddr<uint64_t>(array + 0x20 + i * 8);
-        if (!isValidPtr(ctrl)) continue;
-        uint64_t spring = ReadAddr<uint64_t>(ctrl + 0x48);
-        if (!isValidPtr(spring)) continue;
-        float amp = ReadAddr<float>(spring + 0x10);
-        float time = ReadAddr<float>(spring + 0x14);
-        uint8_t active = ReadAddr<uint8_t>(spring + 0x28);
-        used += snprintf(line + used, sizeof(line) - used, " [%d amp=%.3f t=%.3f a=%u]",
-                         i, amp, time, active);
-    }
-    log_user("%s\n", line);
+// TssSdt values are XOR-obfuscated: value = m_value[m_index] ^ m_xor_key, with
+// the key rotated on every SetValue. Reading and writing through the slot keeps
+// the encoding intact instead of storing a raw float the game would misread.
+static uint64_t TssSlotOf(uint64_t tssObj) {
+    if (!isValidPtr(tssObj)) return 0;
+    uint64_t slot = ReadAddr<uint64_t>(tssObj + GameOffsets::TssSdtSlotOffset);
+    return isValidPtr(slot) ? slot : 0;
 }
 
+static bool TssReadRaw(uint64_t slot, uint64_t *addr, uint64_t *key) {
+    uint64_t array = ReadAddr<uint64_t>(slot + GameOffsets::TssSdtArray);
+    if (!isValidPtr(array)) return false;
+    int32_t count = ReadAddr<int32_t>(array + 0x18);
+    int32_t index = ReadAddr<int32_t>(slot + GameOffsets::TssSdtIndex);
+    if (count <= 0 || count > 64 || index < 0 || index >= count) return false;
+    uint64_t keyValue = ReadAddr<uint64_t>(slot + GameOffsets::TssSdtXorKey);
+    *addr = array + 0x20 + (uint64_t)index * 8;
+    *key = keyValue;
+    return isValidPtr(*addr);
+}
+
+static bool TssReadFloat(uint64_t tssObj, float *out) {
+    uint64_t slot = TssSlotOf(tssObj);
+    uint64_t addr = 0, key = 0;
+    if (!slot || !TssReadRaw(slot, &addr, &key)) return false;
+    uint64_t raw = ReadAddr<uint64_t>(addr) ^ key;
+    uint32_t bits = (uint32_t)(raw & 0xFFFFFFFFULL);
+    memcpy(out, &bits, sizeof(float));
+    return isfinite(*out);
+}
+
+static bool TssWriteFloat(uint64_t tssObj, float value) {
+    uint64_t slot = TssSlotOf(tssObj);
+    uint64_t addr = 0, key = 0;
+    if (!slot || !TssReadRaw(slot, &addr, &key)) return false;
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof(float));
+    return FeatureWrite<uint64_t>(addr, key ^ (uint64_t)bits);
+}
+
+static uint64_t ResolveWeapon(uint64_t localPawn) {
+    uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
+    if (isValidPtr(weapon)) return weapon;
+    uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
+    if (!isValidPtr(inventory)) return 0;
+    uint64_t item = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
+    return isValidPtr(item) ? item : 0;
+}
+
+// No recoil, iOS port of OpenBrMods' weapon-recoil write: the weapon class keeps
+// the accumulated kick in a plain float (HBIBDMMOOOK.GKANJJMBGLH, 0x644) that is
+// decayed through a TssSdt-protected float (KJBCPFKJCGF, 0x628). Both are held at
+// zero while the toggle is on. The aim quaternion snap stays as a second net for
+// the kick the camera derives from the same value.
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
-    static uint64_t sCorrections = 0;
+    static uint64_t sZeroed = 0;
+    static uint64_t sLastWeapon = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil || !isValidPtr(localPawn)) return;
+
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (weapon != sLastWeapon) {
+        sLastWeapon = weapon;
+        if (isValidPtr(weapon)) {
+            log_user("[NORECOIL] weapon=0x%llx\n", (unsigned long long)weapon);
+        }
+    }
+
+    float accumulator = 0.0f, protectedValue = 0.0f, scale = 0.0f;
+    bool haveAccumulator = false, haveProtected = false;
+    if (isValidPtr(weapon)) {
+        accumulator = ReadAddr<float>(weapon + GameOffsets::WeaponRecoilAccumulator);
+        haveAccumulator = isfinite(accumulator) && fabsf(accumulator) < 1000.0f;
+        scale = ReadAddr<float>(weapon + GameOffsets::WeaponRecoilScale);
+        haveProtected = TssReadFloat(
+            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRecoilSlot), &protectedValue);
+        if (haveAccumulator) {
+            FeatureWrite<float>(weapon + GameOffsets::WeaponRecoilAccumulator, 0.0f);
+        }
+        if (haveProtected) {
+            TssWriteFloat(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRecoilSlot), 0.0f);
+        }
+        sZeroed++;
+    }
 
     Quaternion input = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
     Quaternion current = ReadAddr<Quaternion>(
@@ -638,28 +680,27 @@ void TickNoRecoil(uint64_t localPawn) {
                         input.z * input.z + input.w * input.w);
     float lenCur = sqrtf(current.x * current.x + current.y * current.y +
                          current.z * current.z + current.w * current.w);
-    if (!isfinite(lenIn) || !isfinite(lenCur) ||
-        lenIn < 0.5f || lenIn > 1.5f || lenCur < 0.5f || lenCur > 1.5f) {
-        return;
-    }
-
-    float angle = QuatAngleDeg(input, current);
-    // A kick is a small offset; a real turn is large. Only the small band is
-    // corrected, so normal camera movement is never fought.
-    if (angle > 0.02f && angle < 12.0f) {
-        FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
-                                 input);
-        sCorrections++;
+    float angle = -1.0f;
+    if (isfinite(lenIn) && isfinite(lenCur) && lenIn > 0.5f && lenIn < 1.5f &&
+        lenCur > 0.5f && lenCur < 1.5f) {
+        float dot = fabsf(input.x * current.x + input.y * current.y +
+                          input.z * current.z + input.w * current.w);
+        if (dot > 1.0f) dot = 1.0f;
+        angle = 2.0f * acosf(dot) * (180.0f / (float)M_PI);
+        if (angle > 0.02f && angle < 30.0f) {
+            FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
+                                     input);
+        }
     }
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
-        LogCameraShakeProbe();
-        log_user("[NORECOIL] in=(%.3f %.3f %.3f %.3f) cur=(%.3f %.3f %.3f %.3f) "
-                 "angle=%.2f fix=%llu\n",
-                 input.x, input.y, input.z, input.w,
-                 current.x, current.y, current.z, current.w,
-                 angle, (unsigned long long)sCorrections);
+        log_user("[NORECOIL] w=0x%llx acc=%.4f slot=%s%.4f scale=%.4f angle=%.2f z=%llu\n",
+                 (unsigned long long)weapon,
+                 haveAccumulator ? accumulator : -1.0f,
+                 haveProtected ? "" : "?", haveProtected ? protectedValue : -1.0f,
+                 isfinite(scale) ? scale : -1.0f, angle,
+                 (unsigned long long)sZeroed);
     }
 }
 

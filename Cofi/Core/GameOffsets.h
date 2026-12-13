@@ -197,6 +197,18 @@ inline constexpr uint64_t WeaponConfigCategory = 0xC8ULL;      // int32 — ELNC
 // OpenBrMods port: their `NoRecoilFlag` (0x548) is the bool HBIBDMMOOOK exposes
 // at the same offset in the OB55 dump (`public bool NBLAHOMKIBK; // 0x548`).
 inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;       // bool
+// Recoil accumulator found by disassembling the weapon class (HBIBDMMOOOK):
+// 0x644 is a plain float accumulated on every shot and decayed through the
+// TssSdt-protected float at 0x628 (KJBCPFKJCGF); 0x114 is the scale the decay
+// divides by. Zeroing the accumulator and the protected slot each tick is the
+// iOS port of OpenBrMods' "WeaponRecoil" (their info class float at +0xC).
+inline constexpr uint64_t WeaponRecoilAccumulator = 0x644ULL;  // float
+inline constexpr uint64_t WeaponRecoilSlot = 0x628ULL;         // TssSdtSmallFloat*
+inline constexpr uint64_t WeaponRecoilScale = 0x114ULL;        // float
+inline constexpr uint64_t TssSdtSlotOffset = 0x10ULL;          // TssSdtLongSlot*
+inline constexpr uint64_t TssSdtArray = 0x10ULL;               // long[]
+inline constexpr uint64_t TssSdtXorKey = 0x18ULL;              // int64
+inline constexpr uint64_t TssSdtIndex = 0x20ULL;               // int32
 
 // Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 11548).
 // Chain: weapon (HBIBDMMOOOK) + 0x4A0 -> profile object. The engine reads the
