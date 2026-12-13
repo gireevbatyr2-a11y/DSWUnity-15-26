@@ -1309,8 +1309,8 @@ void ScanGlooWalls(void) {
     if (capacity == 0 || capacity > 4096) return funnel("bad-cap", entries, capacity, count);
     funnel("scan", game, dict, count);
 
-    int entOk = 0, wallOk = 0, arrOk = 0;
-    char dump[256];
+    int entOk = 0, wallOk = 0, sigOk = 0;
+    char dump[220];
     int dumpLen = 0;
     dump[0] = 0;
     for (uint64_t i = 0; i < capacity; i++) {
@@ -1323,26 +1323,30 @@ void ScanGlooWalls(void) {
         entOk++;
 
         uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
-        if (dumpLen < 8) {
-            dumpLen++;
-            char one[40];
-            snprintf(one, sizeof(one), " 0x%llx:%llx",
-                     (unsigned long long)entity, (unsigned long long)wall);
-            strncat(dump, one, sizeof(dump) - strlen(dump) - 1);
-        }
         if (!isValidPtr(wall)) continue;
         wallOk++;
 
-        // Structural signature: LevelIceWall.m_IceWall is an IceWall[] that
-        // points back at this LevelIceWall.
-        uint64_t arr = ReadAddr<uint64_t>(wall + GameOffsets::LevelIceWallArray);
-        if (!isValidPtr(arr)) continue;
-        uint64_t len = ReadAddr<uint64_t>(arr + GameOffsets::ArrayLength);
-        if (len == 0 || len > 8) continue;
-        uint64_t first = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems);
-        if (!isValidPtr(first)) continue;
-        if (ReadAddr<uint64_t>(first + GameOffsets::IceWallLevelIceWall) != wall) continue;
-        arrOk++;
+        // A placed wall carries its world quaternion in the 0x1F0 cache (the
+        // game copies it from transform.rotation) and a non-zero position at
+        // 0x1E4. The m_IceWall[] self-reference is empty on some builds, so the
+        // quaternion is the signature.
+        Quaternion rot = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
+        float norm = Quaternion::Norm(rot);
+        if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 0.05f) continue;
+        Vector3 pos = ReadAddr<Vector3>(wall + GameOffsets::LevelIceWallPosition);
+        if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) continue;
+        if (fabsf(pos.x) + fabsf(pos.y) + fabsf(pos.z) < 0.01f) continue;
+        if (fabsf(pos.x) > 20000.f || fabsf(pos.y) > 20000.f || fabsf(pos.z) > 20000.f) continue;
+        sigOk++;
+
+        if (dumpLen < 3) {
+            dumpLen++;
+            char one[70];
+            snprintf(one, sizeof(one), " [0x%llx q=%.2f,%.2f,%.2f,%.2f p=%.1f,%.1f,%.1f]",
+                     (unsigned long long)wall, rot.x, rot.y, rot.z, rot.w,
+                     pos.x, pos.y, pos.z);
+            strncat(dump, one, sizeof(dump) - strlen(dump) - 1);
+        }
 
         wallsFound++;
         FlipOneWall(wall);
@@ -1352,8 +1356,8 @@ void ScanGlooWalls(void) {
         uint64_t now = SilentNowMs();
         if (now - lastDumpMs >= 2000) {
             lastDumpMs = now;
-            log_user("[GLOO] hops ent=%d wall=%d self=%d cap=%llu%s\n",
-                     entOk, wallOk, arrOk, (unsigned long long)capacity, dump);
+            log_user("[GLOO] hops ent=%d wall=%d sig=%d cap=%llu%s\n",
+                     entOk, wallOk, sigOk, (unsigned long long)capacity, dump);
         }
     }
 }
