@@ -1297,123 +1297,39 @@ bool ObjectClassName(uint64_t obj, char *out, int max) {
     return ReadKStr(name, out, max);
 }
 
-// A native Unity Transform does not store the world rotation in its header -
-// it lives in TransformHierarchy, reachable from the transform or one of its
-// direct children. Look for the slot that holds exactly the wall's own rotation
-// and rewrite that one; no match means "layout unknown" and nothing is written.
-bool FlipMatchingQuat(uint64_t base, const Quaternion &ref, uint64_t *hit,
-                      Quaternion *written) {
-    for (int off = 0; off + 16 <= 0x60; off += 4) {
-        Quaternion q = ReadAddr<Quaternion>(base + off);
-        float norm = Quaternion::Norm(q);
-        if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
-        if (fabsf(Quaternion::Dot(q, ref)) < 0.9999f) continue;
-        Quaternion flipped = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * q);
-        FeatureWrite<Quaternion>(base + off, flipped);
-        *hit = base + off;
-        *written = flipped;
-        return true;
-    }
-    return false;
-}
-
+// LevelIceWall.LOKPKPFEMJD (0x5DD802C) applies the wall's own fields to the
+// transform every time it runs:
+//   0x5DD8280 ldr s2,[x19,#0x1EC] / 0x5DD8284 s1,[0x1E8] / 0x5DD8288 s0,[0x1E4]
+//   0x5DD8290 bl Transform.set_position
+//   0x5DD82A4 ldr s3,[x19,#0x1FC] / 0x5DD82A8 s2,[0x1F8] / 0x5DD82AC s1,[0x1F4]
+//   0x5DD82B0 ldr s0,[x19,#0x1F0]
+//   0x5DD82B8 bl Transform.set_rotation
+// So +0x1F0 IS the rotation that gets applied - writing it turns the wall.
 void FlipOneWall(uint64_t wall) {
     GlooSlot *slot = GlooFind(wall);
     if (!slot) slot = GlooAdd(wall);
     if (!slot) return;
 
     Quaternion ref = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
-    float refNorm = Quaternion::Norm(ref);
-    bool haveRef = std::isfinite(refNorm) && fabsf(refNorm - 1.0f) < 0.05f;
+    float norm = Quaternion::Norm(ref);
+    if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 0.05f) return;
+    if (slot->hasRef && Quaternion::Dot(ref, slot->lastQ) > 0.9999f) return;
 
-    // Same orientation as last time means we already handled this wall; a
-    // preview that the game re-aims produces a new ref and gets flipped again.
-    if (haveRef && slot->hasRef && Quaternion::Dot(ref, slot->lastRef) > 0.9999f) return;
-
-    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
-    uint64_t nativeTf = isValidPtr(managedTf) ? ReadAddr<uint64_t>(managedTf + 0x10) : 0;
-    uint64_t hit = 0;
-    Quaternion written;
-    bool ok = false;
-
-    if (haveRef && isValidPtr(nativeTf)) {
-        ok = FlipMatchingQuat(nativeTf, ref, &hit, &written);
-        for (int po = 0x08; !ok && po <= 0x48; po += 8) {
-            uint64_t child = ReadAddr<uint64_t>(nativeTf + po);
-            if (!isValidPtr(child)) continue;
-            ok = FlipMatchingQuat(child, ref, &hit, &written);
-        }
-    }
-    if (!ok) {
-        // Fall back to BaseLevelObject's own Quaternion (+0x104).
-        Quaternion q = ReadAddr<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation);
-        float norm = Quaternion::Norm(q);
-        if (std::isfinite(norm) && fabsf(norm - 1.0f) < 0.05f) {
-            written = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * q);
-            FeatureWrite<Quaternion>(wall + GameOffsets::BaseLevelObjectRotation, written);
-            hit = wall + GameOffsets::BaseLevelObjectRotation;
-            ok = true;
-        }
-    }
-    if (!ok) {
-        static uint64_t lastSkip = 0;
-        uint64_t now = SilentNowMs();
-        if (now - lastSkip > 5000) {
-            lastSkip = now;
-            log_user("[GLOO] wall=0x%llx tf=0x%llx ref=(%.3f,%.3f,%.3f,%.3f) no slot\n",
-                     (unsigned long long)wall, (unsigned long long)nativeTf,
-                     ref.x, ref.y, ref.z, ref.w);
-        }
-        static bool dumped = false;
-        if (!dumped && isValidPtr(nativeTf)) {
-            dumped = true;
-            log_user("[GLOO] === wall 0x%llx\n", (unsigned long long)wall);
-            for (int i = 0; i < 0x120; i += 0x20) {
-                log_user("[GLOO]  w%03x %016llx %016llx %016llx %016llx\n", i,
-                         (unsigned long long)ReadAddr<uint64_t>(wall + i),
-                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 8),
-                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 0x10),
-                         (unsigned long long)ReadAddr<uint64_t>(wall + i + 0x18));
-            }
-            log_user("[GLOO] === tf 0x%llx\n", (unsigned long long)nativeTf);
-            for (int i = 0; i < 0x80; i += 0x20) {
-                log_user("[GLOO]  t%03x %016llx %016llx %016llx %016llx\n", i,
-                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i),
-                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 8),
-                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x10),
-                         (unsigned long long)ReadAddr<uint64_t>(nativeTf + i + 0x18));
-            }
-            int shown = 0;
-            for (int po = 0; po <= 0x78 && shown < 6; po += 8) {
-                uint64_t c = ReadAddr<uint64_t>(nativeTf + po);
-                if (!isValidPtr(c)) continue;
-                shown++;
-                log_user("[GLOO] === tf[%02x] 0x%llx\n", po, (unsigned long long)c);
-                for (int i = 0; i < 0x40; i += 0x20) {
-                    log_user("[GLOO]  c%03x %016llx %016llx %016llx %016llx\n", i,
-                             (unsigned long long)ReadAddr<uint64_t>(c + i),
-                             (unsigned long long)ReadAddr<uint64_t>(c + i + 8),
-                             (unsigned long long)ReadAddr<uint64_t>(c + i + 0x10),
-                             (unsigned long long)ReadAddr<uint64_t>(c + i + 0x18));
-                }
-            }
-        }
-        return;
-    }
-
-    slot->lastRef = ref;
+    // 180 degrees about Y: turn the wall around.
+    Quaternion flipped = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * ref);
+    if (Quaternion::Dot(ref, flipped) > 0.9999f) return;
+    FeatureWrite<Quaternion>(wall + GameOffsets::LevelIceWallRotation, flipped);
+    slot->lastQ = flipped;
     slot->hasRef = true;
-    slot->lastQ = written;
 
     static uint64_t lastLog = 0;
     uint64_t now = SilentNowMs();
     if (now - lastLog > 2000) {
         lastLog = now;
-        log_user("[GLOO] wall=0x%llx ref=(%.3f,%.3f,%.3f,%.3f) -> "
-                 "(%.3f,%.3f,%.3f,%.3f) @0x%llx\n",
+        log_user("[GLOO] wall=0x%llx rot (%.3f,%.3f,%.3f,%.3f) -> "
+                 "(%.3f,%.3f,%.3f,%.3f)\n",
                  (unsigned long long)wall, ref.x, ref.y, ref.z, ref.w,
-                 written.x, written.y, written.z, written.w,
-                 (unsigned long long)hit);
+                 flipped.x, flipped.y, flipped.z, flipped.w);
     }
 }
 
