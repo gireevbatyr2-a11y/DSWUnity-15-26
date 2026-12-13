@@ -2255,3 +2255,30 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: never write the field the touch layer owns; correct the derived copy.
 And `PlayerUGCStartFiring` must not be used as a burst edge without a timeout.
+
+## BUG-089 — the recoil is the weapon's own accumulator, not a camera shake
+
+Manifest: fix92's rotation snap logged `angle` 0.55..2.80 deg with `fix` growing,
+yet the kick stayed; the shake probe reported `no controller array`, so
+`CameraControllerManager+0x40` is not the controller array on this build.
+
+Evidence (iOS UnityFramework, RVAs from the OB55 dump):
+- `StartGunFeelSpringRecoil` has 0 call sites; the gun-feel profile is never
+  created (`weapon+0x4A0` null) — OpenBrMods' Android offsets do not apply.
+- `HBIBDMMOOOK` (the weapon class) owns the recoil state:
+  `GKANJJMBGLH` (0x644, plain float, written by `str s,[x,#0x644]` at 0x5C2ED3C)
+  accumulated on every shot and decayed through `KJBCPFKJCGF` (0x628,
+  TssSdtSmallFloat) with the scale at 0x114. `LAAFGLCFHEH(float,float)` at
+  0x5C2EC34 is the add/decay routine; `MNAAIDJBDOD` (0x5C2E858) reads 0x644.
+- TssSdt encoding (TssSdtLongSlot.SetValue, 0x15AABD4):
+  `value = m_value[m_index] ^ m_xor_key`, key rotated per write.
+
+Fix (fix93): hold `weapon+0x644` at 0 and write the TssSdt slot at
+`weapon+0x628` to 0.0f through the XOR encoding. This is the iOS port of
+OpenBrMods' `WeaponRecoil` (their info-class float at +0xC); the aim-quaternion
+snap stays as a second net.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: when a donor field is a TssSdt type on iOS, a raw float write is a
+silent no-op — always go through `m_value[m_index] ^ m_xor_key`.

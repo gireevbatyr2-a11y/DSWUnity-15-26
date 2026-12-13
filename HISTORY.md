@@ -2014,3 +2014,17 @@ fix92:
 - spread slider unchanged (scatter 0x5C).
 
 | 2026-12-13 fix92 | `releases/BlackSword-2026-12-13-fix92-norecoil-snap.ipa` | run 49105023505 | arm64 `840F0D78-6DE0-3B6B-9B81-4317C97B0EBE` / arm64e `9A650E34-B29B-3DF7-88E5-88F3A947978F` | rotation snap + shake probe |
+
+## fix93 — recoil accumulator on the weapon (TssSdt-aware), iOS offsets from the dump
+
+Static analysis of the iOS `UnityFramework` (RVAs from `dump/ob55-20261207`)
+located the recoil state inside `HBIBDMMOOOK`: plain float `0x644`
+(`GKANJJMBGLH`) accumulated per shot, decayed through the TssSdt-protected float
+`0x628` (`KJBCPFKJCGF`) with the scale at `0x114`. TssSdt writes must be encoded
+(`m_value[m_index] ^ m_xor_key`, key rotated per `SetValue`), so fix93 writes
+through the slot instead of storing a raw float.
+
+The gun-feel path is dead on this build (`StartGunFeelSpringRecoil` has zero
+call sites), which is why every profile-based attempt was a no-op.
+
+| 2026-12-13 fix93 | `releases/BlackSword-2026-12-13-fix93-weapon-recoil-zero.ipa` | run 49106721001 | arm64 `0584F574-7605-39C6-94E7-B9621DB32A96` / arm64e `1E6C0EC4-4CA1-3891-939E-34D36781BEF9` | weapon recoil accumulator + TssSdt slot zeroed |
