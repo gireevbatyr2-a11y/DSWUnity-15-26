@@ -656,3 +656,14 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   momentarily armed, because turning off the last feature disarms it.
 - `dump/ob55/dump.cs` is committed at `bf60cf6` only (not in the tree); pull it
   with `git show bf60cf6:dump/ob55/dump.cs > /tmp/dump.cs` before offset work.
+
+## 2026-12-13 fix89 — gun entity offset + "never scan-and-write"
+
+- The live gun is `Player+0x17E8` (`Player.FCKONEHNLHP`, TypeDefIndex 31767,
+  type `HBIBDMMOOOK`). `Player+0x740 -> +0xA0` is a `CDMMCIIFHGM` item-on-hand
+  and is NOT always the gun — treat it as a fallback and validate any weapon
+  object through `+0x768` (UGCWeaponRepItem) with a plausible weapon id.
+- Never write through a pointer found by heuristic scanning. fix88's
+  content-validated scan matched random heap objects and corrupted them (lost
+  fire button, crash on weapon switch, BUG-085). A content check may only veto
+  a dump-verified pointer.

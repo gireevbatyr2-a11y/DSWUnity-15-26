@@ -1946,3 +1946,19 @@ fix88 keeps the offset as the primary path and adds:
   pointer offset is readable from the log.
 
 | 2026-12-13 fix88 | `releases/BlackSword-2026-12-13-fix88-norecoil-diag.ipa` | run 49100177609 | arm64 `CE2083CB-9109-324A-A4A2-9A42AFFC5DD8` / arm64e `592F576D-DF16-3691-A796-AD26E742F6DA` | No Recoil diagnostics + scan fallback |
+
+## fix89 — No Recoil crashed the game: wrong weapon object + scan false positives
+
+`chain-20261213-135710.log`: `[NORECOIL] profile=0x10609d820 applied`, then
+another `profile=0x13c43d020 applied`, `weapon=0x15107f000 id=-1`, and the
+weapon-window dump is all zeros at 0x460-0x540 — not an `HBIBDMMOOOK`. The
+inventory chain gave a non-gun `CDMMCIIFHGM`, and the fix88 content scan then
+wrote 22 values into random heap objects: fire button gone, weapon switch
+crashed the game.
+
+Fix: gun = `Player+0x17E8` (`Player.FCKONEHNLHP`, TypeDefIndex 31767, typed
+`HBIBDMMOOOK`); inventory chain demoted to a fallback; both validated through
+`weapon+0x768` (UGCWeaponRepItem) with a plausible weapon id. The scan and the
+weapon dump are deleted; writes need a strictly validated profile.
+
+| 2026-12-13 fix89 | `releases/BlackSword-2026-12-13-fix89-norecoil-safe.ipa` | run 49101234595 | arm64 `74F187A4-C92E-3C1C-B391-C3F5E65A7C46` / arm64e `AB78AC85-FC08-318D-A026-5BF360D0A543` | No Recoil on the dump-verified gun path, scan removed |

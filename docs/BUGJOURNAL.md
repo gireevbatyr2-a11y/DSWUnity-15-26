@@ -2149,3 +2149,34 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: the dump already in the repo answers "which field" — read it before
 guessing offsets from a donor.
+
+## BUG-085 — fix88 profile scan corrupted live objects (no fire button, crash on weapon switch)
+
+Manifest: after enabling No Recoil, the fire button disappeared, shooting was
+impossible and switching weapons crashed Free Fire (`chain-20261213-135710.log`).
+
+Evidence: the log shows `[NORECOIL] profile=0x10609d820 applied` and
+`profile=0x13c43d020 applied` — two different heap pointers within 5 s, plus
+`weapon=0x15107f000 id=-1` and a weapon-window dump that is all zeros at
+0x460-0x540. A real `HBIBDMMOOOK` is dense there (dump lists CJIALDEMHFJ 0x460
+… AFLGAPPILEH 0x4A0), so the object returned by `inventory+0xA0` was not the
+gun, and the content scan matched random heap objects that happened to satisfy
+the loose checks. 22 floats + 2 bytes were written into each of them.
+
+Root cause: two mistakes. (1) `Player+0x740 -> +0xA0` yields a
+`CDMMCIIFHGM` item-on-hand that is not always the gun entity; (2) the fix88
+"recognise the profile by its content" scan accepted false positives and wrote
+into them.
+
+Fix (fix89): the gun is `Player+0x17E8` (`Player.FCKONEHNLHP`,
+TypeDefIndex 31767, typed `HBIBDMMOOOK`); the inventory chain is a fallback and
+both are accepted only when `weapon+0x768` yields a plausible weapon id. The
+scan is deleted. Writes require `profile_id` 1..100000, 0/1 enable bytes and
+finite spread starts.
+
+Status: FIXED-UNVERIFIED (device run pending). Restart the game after
+installing: the corrupted state from the fix88 run lives in that process only.
+
+Lesson: never write through a pointer found by heuristic scanning. A profile
+object must come from a dump-verified chain, and the content check is only a
+veto, never a finder.
