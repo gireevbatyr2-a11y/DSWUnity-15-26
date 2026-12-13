@@ -643,3 +643,16 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   names, so every "looks like an SMG" pick is unverifiable (BUG-083, fix85).
 - A weapon id without an entry shows its name alone. No class fallback.
 - Real art for the rest needs the game's own icons/models (encrypted bundles).
+
+## 2026-12-13 fix87 — No Recoil / Spread
+
+- Recoil lives in `WeaponGunFeelProfileData` (dump TypeDefIndex 11548), reached
+  at `weapon+0x4A0` (chain: `Player+0x740 -> +0xA0 -> weapon`). Never write the
+  TssSdt weapon stats (`IEHAIBNHEHC` 0x268, 0x4A8, 0x628).
+- `renew.noRecoil` zeroes the recoil scales/maxima and clears `enableRecoil`
+  (0x214) / `enableVisualRecoil` (0x215); `renew.noRecoilSpread` (0-100)
+  multiplies the spread values. Originals are snapshotted per profile (6 slots)
+  and restored on toggle-off / `FeatureReset` — restore needs the write domain
+  momentarily armed, because turning off the last feature disarms it.
+- `dump/ob55/dump.cs` is committed at `bf60cf6` only (not in the tree); pull it
+  with `git show bf60cf6:dump/ob55/dump.cs > /tmp/dump.cs` before offset work.

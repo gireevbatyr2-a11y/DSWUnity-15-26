@@ -2129,3 +2129,23 @@ Status: FIXED-UNVERIFIED (device run of the fix86 build pending).
 Lesson: a picture nobody can name is worse than no picture. Only ship icon
 assignments that are read from a named source (OpenBrMods GunData) or from the
 game's own art.
+
+## BUG-084 — No Recoil had to be built on the gun-feel profile, not the weapon stats
+
+Manifest: none yet (feature added 2026-12-13, device run pending).
+
+Evidence: `dump/ob55/dump.cs` — `WeaponGunFeelProfileData` (TypeDefIndex 11548)
+holds every recoil/spread number the engine uses (`hipRecoilPitchScale` 0x1E8,
+`adsRecoilPitchScale` 0x1A8, `hipSpreadStepPerShot` 0x168, `enableRecoil` 0x214,
+…). The weapon stats struct `IEHAIBNHEHC` (@0x268) and the TssSdt slots at
+0x4A8/0x628 are integrity-protected — writing those is exactly what the
+NEVER-WRITE map forbids.
+
+Decision: No Recoil scales `WeaponGunFeelProfileData` (plain floats) reached at
+weapon+0x4A0, snapshots the originals per profile and restores them when the
+toggle goes off. Spread is a 0-100% multiplier on the spread values.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: the dump already in the repo answers "which field" — read it before
+guessing offsets from a donor.

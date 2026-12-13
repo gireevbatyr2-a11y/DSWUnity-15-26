@@ -1902,3 +1902,27 @@ against the real gun — and the user saw the mismatch. fix86 is the fix84 state
 deleted so the guessing path cannot return). Everything else shows its name.
 
 | 2026-12-13 fix86 | `releases/BlackSword-2026-12-13-fix86-names-only.ipa` | run 49097198409 | arm64 `119FEDB3-34C5-333C-84B2-D15707477C18` / arm64e `4795832F-6C73-38FE-B34B-7A9DADF7D621` | OpenBrMods icons only; uncovered weapons show the name |
+
+## fix87 — No Recoil toggle + Spread slider
+
+Source of truth: the OB55 dump already in the repo (`dump/ob55/dump.cs`,
+commit bf60cf6). `WeaponGunFeelProfileData` (TypeDefIndex 11548) is the per
+weapon CSV object the engine samples on every shot; it is reached from the live
+weapon object (`HBIBDMMOOOK`) at `+0x4A0` through the chain the ESP already
+walks (`Player+0x740 -> +0xA0 -> weapon`).
+
+Feature (`renew.noRecoil` + `renew.noRecoilSpread`):
+
+- recoil scales/maxima (`hip/adsRecoil{Pitch,Yaw}{Scale,Max}`) written to 0 and
+  `enableRecoil`/`enableVisualRecoil` cleared;
+- spread values (`hip/adsSpread{Start,Limit,StepPerShot,StepPerSecond,Clamp}`)
+  multiplied by the slider (0% = no spread, 100% = untouched);
+- the original numbers are snapshotted per profile (6 slots, weapon switches)
+  and written back when the toggle goes off or on `FeatureReset`;
+- re-applied at most every 400 ms, or immediately on weapon switch / slider
+  move; logs `[NORECOIL] preference ON/OFF` and `[NORECOIL] profile=0x… applied`;
+- the TssSdt-protected weapon stats at `0x4A8`/`0x628` are never touched.
+
+UI: Settings → Exploits (toggle + slider) and the local/overlay ESP menus.
+
+| 2026-12-13 fix87 | `releases/BlackSword-2026-12-13-fix87-norecoil.ipa` | run 49098943647 | arm64 `9C3AF164-781B-35C8-A218-A4BFDB949862` / arm64e `25E8E4A8-FC47-3111-A17B-9C925412DEAD` | No Recoil + Spread slider |
