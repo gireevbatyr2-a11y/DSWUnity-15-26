@@ -635,3 +635,11 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
 - `tools/weapondata/gen_icon_atlas.py` + `tools/weaponicons/` are the real-art
   path (game `1P_PW_*` meshes) and are intentionally unused until the encrypted
   bundles can be decrypted.
+
+## 2026-12-13 fix86 — icon rule, final
+
+- Weapon icons are the **OpenBrMods table only** (`WeaponGlyphs.h`, 106 ids).
+  Do not extend it with guessed codepoints: the `csgo_icons` font has no glyph
+  names, so every "looks like an SMG" pick is unverifiable (BUG-083, fix85).
+- A weapon id without an entry shows its name alone. No class fallback.
+- Real art for the rest needs the game's own icons/models (encrypted bundles).
