@@ -20,9 +20,6 @@ extern "C" {
 
 #include <pthread/qos.h>
 
-#include <mach/mach.h>
-#include <mach-o/dyld.h>
-#include <libkern/OSCacheControl.h>
 
 extern uint64_t ModuleBase;
 
@@ -1320,77 +1317,48 @@ extern "C" __attribute__((naked)) void CofiGlooFlipSeq(void) {
         "ret\n\t");
 }
 
-static uint64_t CofiUnityBase(void) {
-    static uint64_t base = 0;
-    if (base) return base;
-    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, "UnityFramework")) {
-            base = (uint64_t)_dyld_get_image_header(i);
-            break;
-        }
-    }
-    return base;
-}
-
-static bool CofiWriteText(uint64_t addr, const void *src, size_t len) {
-    vm_address_t page = (vm_address_t)addr & ~(vm_address_t)(vm_page_size - 1);
-    vm_size_t span = (vm_size_t)((addr - page) + len);
-    kern_return_t kr = vm_protect(mach_task_self(), page, span, FALSE,
-                                  VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE);
-    if (kr != KERN_SUCCESS)
-        kr = vm_protect(mach_task_self(), page, span, FALSE, VM_PROT_READ | VM_PROT_WRITE);
-    if (kr != KERN_SUCCESS) return false;
-    memcpy((void *)addr, src, len);
-    vm_protect(mach_task_self(), page, span, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
-    sys_icache_invalidate((void *)addr, len);
-    return true;
-}
-
 static uint8_t gGlooPatchOrig[20];
 static uint64_t gGlooPatchAddr = 0;
 static bool gGlooPatchOn = false;
 
+// The game runs in its own process, so the patch goes in through the kernel
+// write transport at the game's UnityFramework base.
 static void GlooRotationPatch(bool on) {
     if (on == gGlooPatchOn) return;
-    if (on) {
-        uint64_t base = CofiUnityBase();
-        if (!base) {
-            static uint64_t lastMiss = 0;
-            static bool dumped = false;
-            uint64_t now = SilentNowMs();
-            if (now - lastMiss < 5000) return;
+    if (!isValidPtr(ModuleBase)) {
+        static uint64_t lastMiss = 0;
+        uint64_t now = SilentNowMs();
+        if (now - lastMiss > 5000) {
             lastMiss = now;
-            log_user("[GLOO] patch: UnityFramework not mapped (%u images)\n",
-                     _dyld_image_count());
-            if (!dumped) {
-                dumped = true;
-                uint32_t n = _dyld_image_count();
-                for (uint32_t i = 0; i < n && i < 40; i++) {
-                    const char *name = _dyld_get_image_name(i);
-                    log_user("[GLOO]  img %u %s\n", i, name ? name : "?");
-                }
-            }
-            return;
+            log_user("[GLOO] patch: module base not resolved\n");
         }
-        uint64_t site = base + 0x5DD82A4ULL;
-        uint32_t first = *(volatile uint32_t *)site;
-        uint32_t last = *(volatile uint32_t *)(site + 12);
+        return;
+    }
+    uint64_t site = ModuleBase + 0x5DD82A4ULL;
+    if (on) {
+        uint32_t first = ReadAddr<uint32_t>(site);
+        uint32_t last = ReadAddr<uint32_t>(site + 12);
         if (first != 0xBD41FE63u || last != 0xBD41F260u) {
             log_user("[GLOO] patch: unexpected code @0x%llx (%08x %08x)\n",
                      (unsigned long long)site, first, last);
             return;
         }
-        memcpy(gGlooPatchOrig, (const void *)site, sizeof(gGlooPatchOrig));
-        if (!CofiWriteText(site, (const void *)CofiGlooFlipSeq, sizeof(gGlooPatchOrig))) {
-            log_user("[GLOO] patch: text is not writable\n");
+        if (!phantom_read_bytes(site, gGlooPatchOrig, sizeof(gGlooPatchOrig))) {
+            log_user("[GLOO] patch: read back failed\n");
+            return;
+        }
+        if (!phantom_write_bytes(site, (const void *)CofiGlooFlipSeq,
+                                 sizeof(gGlooPatchOrig))) {
+            log_user("[GLOO] patch: write rejected @0x%llx\n",
+                     (unsigned long long)site);
             return;
         }
         gGlooPatchAddr = site;
         gGlooPatchOn = true;
-        log_user("[GLOO] rotation patch ON @0x%llx\n", (unsigned long long)site);
-    } else if (gGlooPatchOn && gGlooPatchAddr) {
-        CofiWriteText(gGlooPatchAddr, gGlooPatchOrig, sizeof(gGlooPatchOrig));
+        log_user("[GLOO] rotation patch ON @0x%llx verify=%08x\n",
+                 (unsigned long long)site, ReadAddr<uint32_t>(site));
+    } else if (gGlooPatchAddr) {
+        phantom_write_bytes(gGlooPatchAddr, gGlooPatchOrig, sizeof(gGlooPatchOrig));
         gGlooPatchOn = false;
         log_user("[GLOO] rotation patch OFF\n");
     }
