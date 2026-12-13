@@ -783,8 +783,16 @@ void TickNoRecoil(uint64_t localPawn) {
             sFlagWeapon = weapon;
             sFlagOriginal = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
         }
-        if (ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag)) {
-            FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
+        // The flag is a hard switch: HBIBDMMOOOK.IDPCEMAPGJB tail-calls the
+        // owner's recoil apply when it is 1 (disasm 0x5C15EA4), so it can only
+        // express on/off. At 100% control it is the clean full kill; below that
+        // the recoil has to stay enabled or there is nothing left to scale.
+        bool killAll = gPrefs.recoilControl >= 99.5f;
+        bool flagNow = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
+        if (killAll) {
+            if (flagNow) FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
+        } else if (flagNow != sFlagOriginal) {
+            FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
         }
         // Slider: donor formula 0.0174825 * (1 - control/100), so control=100
         // is full no-recoil and control=0 is stock. Guard is the donor's own
@@ -904,7 +912,8 @@ void TickNoRecoil(uint64_t localPawn) {
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
-                 "w600=0x%llx tan=%.6f recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
+                 "w600=0x%llx tan=%.6f rs=(%.4f,%.4f,%.4f,%.4f) sp=%.2f recoil=%d visual=%d "
+                 "w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel,
                  isValidPtr(weapon)
                      ? (unsigned long long)ReadAddr<uint64_t>(
@@ -921,6 +930,15 @@ void TickNoRecoil(uint64_t localPawn) {
                      return isValidPtr(c)
                                 ? ReadAddr<float>(c + GameOffsets::WeaponTangentTheta) : 0.0f;
                  }(),
+                 isValidPtr(weapon)
+                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState) : 0.0f,
+                 isValidPtr(weapon)
+                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 4) : 0.0f,
+                 isValidPtr(weapon)
+                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 8) : 0.0f,
+                 isValidPtr(weapon)
+                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 12) : 0.0f,
+                 gPrefs.spreadScale,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
@@ -933,38 +951,48 @@ void TickNoRecoil(uint64_t localPawn) {
     }
 }
 
-// Spread slider: the shot's scatter value lives in the live hit info the
-// silent-aim path already writes. Scale it by the slider so 0% = no spread and
-// 100% = untouched. The original is captured once per slot.
+// Spread slider. The scatter lives in the live hit info; scale it so 0% = no
+// spread and 100% = untouched.
+//
+// The base is tracked per slot instead of being captured once: capturing a
+// single "original" poisoned itself the moment the slider sat at 0, because
+// the value we then read back was our own zero and every later scale
+// multiplied zero by zero.
 void TickSpreadScale(uint64_t localPawn) {
     constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
-    static float sOriginal[kSlots] = {};
-    static bool sCaptured[kSlots] = {};
-    static uint64_t sLastSlotPtr[kSlots] = {};
+    static uint64_t sSlot[kSlots] = {};
+    static float sBase[kSlots] = {};
+    static float sWritten[kSlots] = {};
+    static bool sHave[kSlots] = {};
 
     float scale = gPrefs.spreadScale;
-    bool enabled = gPrefs.noRecoil && scale < 0.999f;
     if (!isValidPtr(localPawn)) return;
+    bool enabled = gPrefs.noRecoil && scale < 0.999f;
 
     for (int i = 0; i < kSlots; i++) {
         uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
         if (!isValidPtr(info)) continue;
-        if (info != sLastSlotPtr[i]) {
-            sLastSlotPtr[i] = info;
-            sCaptured[i] = false;
+        if (info != sSlot[i]) {
+            sSlot[i] = info;
+            sHave[i] = false;
         }
         if (!enabled) {
-            if (sCaptured[i]) {
-                FeatureWrite<float>(info + GameOffsets::HitInfoScatter, sOriginal[i]);
-                sCaptured[i] = false;
-            }
+            sHave[i] = false;
             continue;
         }
-        if (!sCaptured[i]) {
-            sOriginal[i] = ReadAddr<float>(info + GameOffsets::HitInfoScatter);
-            sCaptured[i] = true;
+        float cur = ReadAddr<float>(info + GameOffsets::HitInfoScatter);
+        if (!std::isfinite(cur)) continue;
+        bool ours = sHave[i] && fabsf(cur - sWritten[i]) < 1e-6f;
+        float base = ours ? sBase[i] : cur;
+        float target = base * scale;
+        if (!std::isfinite(target)) continue;
+        sBase[i] = base;
+        if (ours && fabsf(target - sWritten[i]) < 1e-7f) continue;
+        if (fabsf(target - cur) > 1e-7f) {
+            FeatureWrite<float>(info + GameOffsets::HitInfoScatter, target);
         }
-        FeatureWrite<float>(info + GameOffsets::HitInfoScatter, sOriginal[i] * scale);
+        sWritten[i] = target;
+        sHave[i] = true;
     }
 }
 
@@ -1033,6 +1061,15 @@ void FeatureSyncPreferences(void) {
     if (!(recoilControl >= 0.0f)) recoilControl = 0.0f;
     if (recoilControl > 100.0f) recoilControl = 100.0f;
     gPrefs.recoilControl = recoilControl;
+
+    static float sLoggedCtl = -1.0f;
+    static float sLoggedSpread = -1.0f;
+    if (fabsf(recoilControl - sLoggedCtl) > 0.01f ||
+        fabsf(gPrefs.spreadScale * 100.0f - sLoggedSpread) > 0.01f) {
+        sLoggedCtl = recoilControl;
+        sLoggedSpread = gPrefs.spreadScale * 100.0f;
+        log_user("[SLIDER] recoil=%.0f spread=%.0f%%\n", recoilControl, sLoggedSpread);
+    }
 
     bool anyFeature = AnyWriteFeatureEnabled();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);

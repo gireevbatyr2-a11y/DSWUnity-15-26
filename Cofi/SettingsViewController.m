@@ -364,6 +364,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"No Recoil", kSettingsNoRecoil),
         SliderRow(@"Spread", @"0% = no spread, 100% = default", kSettingsNoRecoilSpread,
                   0.0f, 100.0f, @"%"),
+        SliderRow(@"Recoil", @"0% = stock, 100% = no recoil", kSettingsRecoilControl,
+                  0.0f, 100.0f, @"%"),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Back Jump", kSettingsBackJump),
         ToggleRow(@"Tela Parada (auto dash)", kSettingsTelaParada),

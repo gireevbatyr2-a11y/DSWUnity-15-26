@@ -71,6 +71,9 @@ inline constexpr uint64_t SkinHitShakeEnabled = 0x28ULL;
 inline constexpr uint64_t SkinHitShakeDirection = 0x2CULL;
 // HBIBDMMOOOK.GKANJJMBGLH — the FPP recoil accumulator written by LAAFGLCFHEH.
 inline constexpr uint64_t WeaponFPPRecoilAccum = 0x644ULL;
+// Vector4 recoil state: HBIBDMMOOOK.GPCDOACIGOP (0x5BF8124) reads all four as
+// the current pitch/yaw recoil, CGKCJLOLNKC (0x5C08CD8) stores them in one go.
+inline constexpr uint64_t WeaponRecoilState = 0x4B0ULL;
 inline constexpr uint64_t WeaponRecoilTssSdt = 0x628ULL;
 // HBIBDMMOOOK legacy recoil state, right after the (never created) gun-feel
 // calculator: IGOGDOBHJNE TssSdt @0x4A8 plus four plain floats.
