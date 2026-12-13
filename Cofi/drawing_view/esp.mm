@@ -182,10 +182,19 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                                         screenWidth, screenHeight);
             if (head.z <= 0.001f || toe.z <= 0.001f) continue;
             float halfW = fmaxf(14.0f, fabsf(head.y - toe.y) * 0.16f);
-            float top = fminf(head.y, toe.y);
-            float bottom = fmaxf(head.y, toe.y);
+            float top = fminf(head.y, toe.y) - 10.0f;
+            float bottom = fmaxf(head.y, toe.y) + 10.0f;
             if (fabsf(centerX - head.x) > halfW) continue;
             if (centerY < top || centerY > bottom) continue;
+            // Two enemies can both cover the crosshair; the one being aimed at
+            // is the one in front, so depth decides instead of the pixel
+            // distance - that is what sent stray bullets to the neighbour.
+            float legitScore = p.distance > 0.0f ? p.distance : 1e6f;
+            if (legitScore < bestScore) {
+                bestScore = legitScore;
+                bestPawn = p.pawn;
+            }
+            continue;
         }
 
         Vector3 w2s = WorldToScreen(p.headWorld, matrix, layout,
@@ -451,7 +460,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     // first pawn for 20+ seconds. The burst boundary is a gap in the shot
     // counter instead - no new shot for kReleaseGapMs means the trigger is up.
     {
-        constexpr uint64_t kReleaseGapMs = 300;
+        constexpr uint64_t kReleaseGapMs = 700;
         constexpr uint64_t kMissingGapMs = 400;
         static uint64_t sLockPawn = 0;
         static BOOL sLockSpent = NO;

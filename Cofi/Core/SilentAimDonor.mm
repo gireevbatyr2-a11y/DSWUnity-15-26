@@ -210,6 +210,21 @@ static inline Vector3 FuseVelocity(const Vector3& physX, const Vector3& boneVel)
              physX.z * iw + boneVel.z * w };
 }
 
+static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset);
+
+// Body aim point. The chest node is trusted only when it is actually below the
+// head; otherwise a fixed drop under the head is used, so a headshot
+// percentage can never silently collapse into "always head" because a bone
+// lookup failed.
+static inline Vector3 BodyPoint(uint64_t pawn, const Vector3& head) {
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (validVec(chest) && chest.y < head.y - 0.05f && chest.y > head.y - 0.90f)
+        return chest;
+    Vector3 b = head;
+    b.y -= 0.30f;
+    return b;
+}
+
 static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
     if (!validPtr(pawn)) return {};
     uint64_t bodyPart = ReadAddr<uint64_t>(pawn + boneOffset);
@@ -249,12 +264,8 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
         if (validVec(head)) { head.y -= 0.12f; return head; }
         return {};
     }
-    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
-    if (validVec(chest)) return chest;
-    Vector3 hip = BonePos(pawn, GameOffsets::PlayerHipNode);
-    if (validVec(hip)) return hip;
     Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-    if (validVec(head)) { head.y -= 0.32f; return head; }
+    if (validVec(head)) return BodyPoint(pawn, head);
     return {};
 }
 
@@ -266,7 +277,12 @@ static inline int PickAimMode(int posMode, int headPct) {
     if (headPct >= 100) return 0;
     int body = (posMode == 0) ? 2 : posMode;
     if (headPct <= 0) return body;
-    return (arc4random_uniform(100) < (uint32_t)headPct) ? 0 : body;
+    // Deterministic spread, not a coin flip: a random 4% clusters (three heads
+    // in a row happens often enough to look like "4% still shoots heads"),
+    // while a rolling counter delivers exactly headPct writes out of every 100.
+    static std::atomic<uint32_t> sTick{0};
+    uint32_t t = sTick.fetch_add(1, std::memory_order_relaxed) % 100u;
+    return (t < (uint32_t)headPct) ? 0 : body;
 }
 
 // Failure attribution for the periodic [SILENT] line: which check drops the
@@ -275,6 +291,8 @@ static inline int PickAimMode(int posMode, int headPct) {
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
 
 static std::atomic<bool> g_silentFiring{false};
+
+static uint64_t g_lastOkWriteMs = 0;
 
 static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
@@ -316,7 +334,12 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // weapon is actually firing. In ranked the game leaves RayDirection stale
     // between shots, so gating on it rejected nearly every write
     // (gate=5.6M vs writes=3.5k).
-    if (g_silentFiring) {
+    // The cone keeps follow-up corrections plausible. It must not reject the
+    // first correction of a burst: the ray is still pointing at whatever the
+    // player was aiming at, so the angle is large and every opening bullet
+    // stayed uncontrolled.
+    if (g_silentFiring && g_lastOkWriteMs != 0 &&
+        NowMs() - g_lastOkWriteMs < 250) {
         Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
         float cm = Length3(cur);
         if (cm > 1e-4f) {
@@ -333,7 +356,8 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,
                          aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
-    if (!ok) g_failWrite.fetch_add(1, std::memory_order_relaxed);
+    if (ok) g_lastOkWriteMs = NowMs();
+    else g_failWrite.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
 
@@ -644,12 +668,13 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         Vector3 start = ReadAddr<Vector3>(g_aimPtr.load(std::memory_order_relaxed) +
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
-                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
+                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
                  "why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
                  vel.x, vel.y, vel.z,
+                 headshotPercent,
                  (unsigned long long)g_writes.load(std::memory_order_relaxed),
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
                  firingNow ? 1 : 0,
