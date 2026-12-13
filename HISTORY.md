@@ -1858,3 +1858,15 @@ A memory dump of a running Free Fire would unlock those meshes and the 2D
 `Icon_HUD_*` atlases.
 
 | 2026-12-13 fix83 | `releases/BlackSword-2026-12-13-fix83-game-icons.ipa` | run 49094327453 | arm64 `A231EB31-BA56-3943-A863-6F0E75659076` / arm64e `B2D48E2F-F642-3123-8006-AADF63E0F02B` | weapon icons rendered from the game's own `1P_PW_*` meshes |
+
+## fix84 — restore the OpenBrMods icon table, names-only for the rest
+
+Per the user's call: the previous icons are back and weapons the table does not
+know (Scorp/EVO3 814, M7 809, Thompson-X 21020, …) show just their name.
+
+- `WeaponGlyphs.h` = `f80ca90` (106 ids from OpenBrMods GunData); `WeaponNames.h`
+  keeps the 785 game-table names.
+- `esp_category_glyph()` deleted — no class stand-in icon any more.
+- fix83's `weaponIcon`/atlas path reverted (packet magic back to ESP5).
+- `tools/weapondata/gen_icon_atlas.py`, `tools/weaponicons/`,
+  `tools/weapondata/models.tsv` remain for the day the encrypted bundles open.

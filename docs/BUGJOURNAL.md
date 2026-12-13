@@ -2081,3 +2081,19 @@ Status: FIXED-UNVERIFIED (device run of the fix83 build pending).
 
 Lesson: an icon must come from the same asset the game renders. If the source
 asset is missing, show nothing — a wrong icon is worse than a missing one.
+
+### BUG-083 follow-up (2026-12-13, fix84) — back to the OpenBrMods icon table
+
+Decision from the user: keep the previous (OpenBrMods) icons and show **only
+the name** for weapons that table does not cover (Scorp/EVO3, M7, …).
+
+- `Cofi/ESP/WeaponGlyphs.h` is restored to the `f80ca90` table (106 ids, the
+  authoritative OpenBrMods GunData). `WeaponNames.h` keeps the 785 names read
+  from the game's WeaponTable.
+- `esp_category_glyph()` is removed: an id that is not in the table now renders
+  no icon at all, instead of a class silhouette that reads as another weapon.
+- The fix83 mesh-render path (`weaponIcon`, ESP6 magic, atlas headers) is
+  reverted; `tools/weapondata/gen_icon_atlas.py` + `tools/weaponicons/` stay in
+  the tree as the route to real art once the encrypted bundles are readable.
+
+Status: FIXED-UNVERIFIED (device run of the fix84 build pending).

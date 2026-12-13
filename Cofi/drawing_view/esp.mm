@@ -9,31 +9,9 @@
 #import "../LogTextView.h"
 #import "../ESP/WeaponNames.h"
 #import "../ESP/WeaponGlyphs.h"
-#import "../ESP/WeaponIconIndex.h"
 
 #include <cmath>
 
-// Category fallback icon (HBIBDMMOOOK.ELNCBDCJNLC) for weapons missing from the id table.
-static int32_t esp_category_glyph(int32_t cat) {
-    switch (cat) {
-        case 0:  return 0xE074; // Rifle
-        case 1:  return 0xE04F; // Sniper
-        case 2:  return 0xE04E; // HandGun
-        case 3:  return 0xE005; // Knife
-        case 4:  return 0xE059; // ShotGun
-        case 6:  return 0xE063; // SubMachineGun
-        case 5:  return 0xE080; // Grenade
-        case 7:  return 0xE081; // GrenadeLauncher
-        case 8:  return 0xE04F; // Crossbow
-        case 13: return 0xE06F; // HeavyWeapon (belt-fed)
-        case 21: return 0xE068; // Flamethrower
-        case 22: return 0xE085; // ThrowingKnife
-        case 26: return 0xE05F; // ChargeShot
-        case 31: return 0xE074; // SRK rifle
-        case 33: return 0xE04A; // Hammer
-        default: return 0;
-    }
-}
 #include <cstring>
 
 // Screen-space box stabiliser keyed by pawn address. Small pose jitter is
@@ -602,14 +580,12 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
         entry->weaponGlyph = 0;
-        entry->weaponIcon = 0;
         entry->weaponName[0] = '\0';
         if (wmode != 0 && weaponCat >= 0) {
             if (wmode == 2 || wmode == 3) {
-                // Icon art comes from the game's own meshes. A weapon with no
-                // mesh in the shipped assets shows no icon rather than another
-                // weapon's silhouette.
-                entry->weaponIcon = esp_weapon_icon_index(weaponId);
+                // Only weapons that exist in the icon table get a picture; a
+                // weapon without one shows its name alone (no class stand-in).
+                entry->weaponGlyph = esp_weapon_glyph(weaponId);
             }
             if (wmode == 1 || wmode == 3) {
                 const char *nm = esp_weapon_name(weaponId);

@@ -623,3 +623,15 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   the ArchiveStorage key, which is derived at runtime: a full 16/24/32-byte
   window scan of all 1.27 GB of app payload including the UnityFramework
   binary found nothing. A memory dump of the running game is the way in.
+
+## 2026-12-13 fix84 — icon table = OpenBrMods, no class fallback
+
+- `Cofi/ESP/WeaponGlyphs.h` is the **OpenBrMods GunData** table (106 ids,
+  `f80ca90`). Do not regenerate it from `families.tsv` (that path produced
+  BUG-083's wrong pictures).
+- `esp_category_glyph()` is gone: a weapon id missing from the table shows its
+  name only. Never substitute a class silhouette — the user reads it as the
+  wrong weapon.
+- `tools/weapondata/gen_icon_atlas.py` + `tools/weaponicons/` are the real-art
+  path (game `1P_PW_*` meshes) and are intentionally unused until the encrypted
+  bundles can be decrypted.
