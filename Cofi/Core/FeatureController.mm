@@ -904,7 +904,7 @@ void TickNoRecoil(uint64_t localPawn) {
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
-                 "w600=0x%llx recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
+                 "w600=0x%llx tan=%.6f recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel,
                  isValidPtr(weapon)
                      ? (unsigned long long)ReadAddr<uint64_t>(
@@ -915,6 +915,12 @@ void TickNoRecoil(uint64_t localPawn) {
                  gPrefs.recoilControl,
                  (unsigned long long)ReadAddr<uint64_t>(
                      localPawn + GameOffsets::PlayerActiveSightingWeapon),
+                 [&]() -> float {
+                     if (!isValidPtr(weapon)) return 0.0f;
+                     uint64_t c = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
+                     return isValidPtr(c)
+                                ? ReadAddr<float>(c + GameOffsets::WeaponTangentTheta) : 0.0f;
+                 }(),
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)

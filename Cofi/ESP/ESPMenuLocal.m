@@ -37,8 +37,9 @@ static void esp_menu_local_store(NSString *key, float value) {
 }
 
 static float esp_menu_local_load(NSString *key, float def) {
-    float v = [[NSUserDefaults standardUserDefaults] floatForKey:key];
-    return (v == 0 && def != 0) ? def : v;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if ([d objectForKey:key] == nil) return def;
+    return [d floatForKey:key];
 }
 
 // Touches outside the trigger/panel must fall through to the app (and, when
@@ -296,6 +297,7 @@ static void esp_menu_local_build_window(void) {
 
 - (void)sliderChanged:(UISlider *)slider {
     NSString *key = slider.accessibilityIdentifier;
+    log_user("[MENU] slider %s = %.1f\n", key.UTF8String, slider.value);
     esp_menu_local_store(key, slider.value);
     for (UIView *sib in slider.superview.subviews) {
         if ([sib isKindOfClass:[UILabel class]] &&
