@@ -2357,3 +2357,23 @@ Skill: the field **scales** the base cooldown. `600` -> `35000 * 600 = 21.0M`,
 cooldown, which is why the skill looked broken either way. Now `0.05` (~1.7 s).
 
 | 2026-12-14 fix122 | `releases/BlackSword-2026-12-14-fix122.ipa` (run 49168823794) | arm64 `35A08188-7F8C-3FE7-A714-4D65F81CD053` | arm64e `D780E0AD-46DC-395D-B410-6651CABB1FB2` | skill 0.05, tf dump |
+
+## fix123 (2026-12-14) — where the wall rotation actually lives
+
+The transform dump settled it: the native Transform header at 0x28c39dd50 holds
+no quaternion at all, while `LevelIceWall+0x1F0` reads **(0.000, 0.995, 0.000,
+0.097)** — the game itself parks every wall at ~180 deg about **Y**. A world
+rotation is not in the Transform header, it lives in `TransformHierarchy`, so
+every earlier "no rot slot" was correct: there was nothing there to match.
+
+`FlipOneWall` now looks for the exact slot that holds the wall's own rotation in
+the transform header **and its direct children**, rewrites only that slot
+(180 deg about X) and writes nothing when nothing matches. Per-wall bookkeeping
+keeps the last orientation it flipped, so a re-aimed preview is flipped again
+while a settled wall is left alone. `BaseLevelObject`'s own Quaternion (+0x104)
+is the fallback.
+
+Also noted from the same session: one enemy missing from the ESP for a whole
+round is an entity-visibility/PVS issue, not a gloo one — separate task.
+
+| 2026-12-14 fix123 | `releases/BlackSword-2026-12-14-fix123.ipa` (run 49171801789) | arm64 `00B99242-21C1-36B9-A3C3-7AE3CF6C98DB` | arm64e `30670386-5CD9-3E81-906E-D85317663A2B` | hierarchy slot match |
