@@ -337,7 +337,6 @@ static void esp_menu_build_rows(void) {
         { "renew.attrWeaponSpeed",       "toggle", 0,    0,     0 },
         { "renew.attrBigMag",            "toggle", 0,    0,     0 },
         { "renew.attrIceWall",           "toggle", 0,    0,     0 },
-        { "renew.attrDamage",            "toggle", 0,    0,     0 },
         { "renew.attrSkillCD",           "toggle", 0,    0,     0 },
         { "renew.invertGloo",            "toggle", 0,    0,     0 },
         { "renew.fireSpeed",             "toggle", 0,    0,     0 },

@@ -47,7 +47,6 @@ struct FeatureState {
     bool attrWeaponSpeed = false;
     bool attrBigMag = false;
     bool attrIceWall = false;
-    bool attrDamage = false;
     bool attrSkillCD = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
@@ -406,7 +405,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoAmmo || gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrIceWall || gPrefs.attrDamage ||
+           gPrefs.attrBigMag || gPrefs.attrIceWall ||
            gPrefs.attrSkillCD;
 }
 
@@ -1086,7 +1085,7 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
 
 AttrPatch sA_NoAmmo, sA_NoReload, sA_WeaponSpeed, sA_AmmoClip, sA_IceWall;
 AttrPatch sA_AmmoFree, sA_PreIceWall;
-AttrPatch sA_DamageAdd, sA_DamageScale, sA_PetCD, sA_SkillCD;
+AttrPatch sA_PetCD, sA_SkillCD;
 
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
@@ -1106,10 +1105,10 @@ void TickAttributes(uint64_t localPawn) {
     }
     bool anyToggle = gPrefs.attrNoAmmo || gPrefs.attrNoReload ||
         gPrefs.attrWeaponSpeed || gPrefs.attrBigMag || gPrefs.attrIceWall ||
-        gPrefs.attrDamage || gPrefs.attrSkillCD;
+        gPrefs.attrSkillCD;
     if (!anyToggle && !sA_NoAmmo.active && !sA_NoReload.active &&
         !sA_WeaponSpeed.active && !sA_AmmoClip.active && !sA_IceWall.active &&
-        !sA_DamageAdd.active && !sA_DamageScale.active && !sA_PetCD.active &&
+        !sA_PetCD.active &&
         !sA_SkillCD.active && !sA_AmmoFree.active && !sA_PreIceWall.active) {
         return;
     }
@@ -1129,10 +1128,6 @@ void TickAttributes(uint64_t localPawn) {
                   true, &sA_IceWall, gPrefs.attrIceWall);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesPreIceWall,
                   true, &sA_PreIceWall, gPrefs.attrIceWall);
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesDamageAddition,
-                   1.5f, &sA_DamageAdd, gPrefs.attrDamage);
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesDamageScale,
-                   1.5f, &sA_DamageScale, gPrefs.attrDamage);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesPetSkillCD,
                    1.0f, &sA_PetCD, gPrefs.attrSkillCD);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
@@ -1142,8 +1137,11 @@ void TickAttributes(uint64_t localPawn) {
     uint64_t now = SilentNowMs();
     if (now - lastProbeMs >= 1000) {
         lastProbeMs = now;
-        log_user("[ATTR] attrs=0x%llx ammoFree=%d noReload=%d ice=%d/%d "
+        log_user("[ATTR] on=%d%d%d%d%d%d%d attrs=0x%llx ammoFree=%d noReload=%d ice=%d/%d "
                  "dmgAdd=%.2f dmgScale=%.2f cd=%.2f/%.2f wms=%.2f clip=%d\n",
+                 gPrefs.attrNoAmmo, gPrefs.attrNoReload, gPrefs.attrWeaponSpeed,
+                 gPrefs.attrBigMag, gPrefs.attrIceWall, gPrefs.attrSkillCD,
+                 gPrefs.fireSpeed,
                  (unsigned long long)attrs,
                  ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesAmmoFree),
                  ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesShootNoReload),
@@ -1311,6 +1309,10 @@ void ScanGlooWalls(void) {
     if (capacity == 0 || capacity > 4096) return funnel("bad-cap", entries, capacity, count);
     funnel("scan", game, dict, count);
 
+    int entOk = 0, wallOk = 0, arrOk = 0;
+    char dump[256];
+    int dumpLen = 0;
+    dump[0] = 0;
     for (uint64_t i = 0; i < capacity; i++) {
         uint64_t entry = entries + GameOffsets::ArrayItems +
                          GameOffsets::BytePlayerEntrySize * i;
@@ -1318,9 +1320,18 @@ void ScanGlooWalls(void) {
         if (hash < 0) continue;
         uint64_t entity = ReadAddr<uint64_t>(entry + 0x10);
         if (!isValidPtr(entity)) continue;
+        entOk++;
 
         uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
+        if (dumpLen < 8) {
+            dumpLen++;
+            char one[40];
+            snprintf(one, sizeof(one), " 0x%llx:%llx",
+                     (unsigned long long)entity, (unsigned long long)wall);
+            strncat(dump, one, sizeof(dump) - strlen(dump) - 1);
+        }
         if (!isValidPtr(wall)) continue;
+        wallOk++;
 
         // Structural signature: LevelIceWall.m_IceWall is an IceWall[] that
         // points back at this LevelIceWall.
@@ -1331,9 +1342,19 @@ void ScanGlooWalls(void) {
         uint64_t first = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems);
         if (!isValidPtr(first)) continue;
         if (ReadAddr<uint64_t>(first + GameOffsets::IceWallLevelIceWall) != wall) continue;
+        arrOk++;
 
         wallsFound++;
         FlipOneWall(wall);
+    }
+    if (entOk > 0) {
+        static uint64_t lastDumpMs = 0;
+        uint64_t now = SilentNowMs();
+        if (now - lastDumpMs >= 2000) {
+            lastDumpMs = now;
+            log_user("[GLOO] hops ent=%d wall=%d self=%d cap=%llu%s\n",
+                     entOk, wallOk, arrOk, (unsigned long long)capacity, dump);
+        }
     }
 }
 
@@ -1381,7 +1402,6 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrIceWall    = [d boolForKey:@"renew.attrIceWall"];
-    gPrefs.attrDamage     = [d boolForKey:@"renew.attrDamage"];
     gPrefs.attrSkillCD    = [d boolForKey:@"renew.attrSkillCD"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
@@ -1477,7 +1497,6 @@ void FeatureReset(void) {
     gPrefs.attrWeaponSpeed = false;
     gPrefs.attrBigMag = false;
     gPrefs.attrIceWall = false;
-    gPrefs.attrDamage = false;
     gPrefs.attrSkillCD = false;
     gPrefs.silentAim = false;
     GunFeelRestoreAll();

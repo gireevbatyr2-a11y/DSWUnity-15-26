@@ -52,7 +52,6 @@ NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrIceWall       = @"renew.attrIceWall";
-NSString * const kSettingsAttrDamage        = @"renew.attrDamage";
 NSString * const kSettingsAttrSkillCD       = @"renew.attrSkillCD";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
@@ -399,7 +398,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
         ToggleRow(@"Infinite Gloo Wall", kSettingsAttrIceWall),
-        ToggleRow(@"Damage Boost", kSettingsAttrDamage),
         ToggleRow(@"Skill CD Reduction", kSettingsAttrSkillCD),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
