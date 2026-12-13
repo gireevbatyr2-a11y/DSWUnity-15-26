@@ -2391,3 +2391,26 @@ pointers are now dumped (0x000..0x120 / 0x000..0x080 / 0x000..0x040) so the
 local rotation slot can be pinned exactly instead of guessed.
 
 | 2026-12-14 fix124 | `releases/BlackSword-2026-12-14-fix124.ipa` (run 49173325489) | arm64 `C3251A7A-5AEB-3814-A81A-A8C1B234111F` | arm64e `6E2CFE14-5116-3AB7-BE3B-E05DB6CFFC53` | Y axis + tree dump |
+
+## fix125 (2026-12-14) — the wall rotation field was the input all along
+
+`LevelIceWall.LOKPKPFEMJD` (0x5DD802C) copies the wall's own fields onto the
+transform on every run:
+
+```
+0x5DD8280 ldr s2,[x19,#0x1EC] / 0x5DD8284 s1,[0x1E8] / 0x5DD8288 s0,[0x1E4]
+0x5DD8290 bl  Transform.set_position
+0x5DD82A4 ldr s3,[x19,#0x1FC] / 0x5DD82A8 s2,[0x1F8] / 0x5DD82AC s1,[0x1F4]
+0x5DD82B0 ldr s0,[x19,#0x1F0]
+0x5DD82B8 bl  Transform.set_rotation
+```
+
+So `+0x1F0` is the **input** that gets applied, not a read-back cache. The flip
+(180 deg about Y) now goes straight into `+0x1F0`; the whole native-transform
+hunt (TransformHierarchy, child scan, +0x104 fallback) is gone.
+
+Skill from the same log: `cd=1.00/0.00 cd2=0.05` proves the game moves our
+`+0x1E8` write into `+0x1E0` and zeroes `+0x1E8` — the live multiplier is
+`+0x1E0` and it now reads 0.05.
+
+| 2026-12-14 fix125 | `releases/BlackSword-2026-12-14-fix125.ipa` (run 49175122785) | arm64 `B5A2C31C-8598-30D4-A7DC-95B43FB05DB2` | arm64e `B0AB17D3-2BCE-37FA-A4E5-9351C6B03257` | +0x1F0 flip |
