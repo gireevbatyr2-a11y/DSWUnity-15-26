@@ -735,16 +735,15 @@ static uint64_t sTangentComp = 0;
 static float sTangentOriginal = 0.0f;
 static bool sTangentValid = false;
 static bool sTangentLogged = false;
-static uint64_t sFlagLastMs = 0;
 
 static void RestoreNoRecoilFlag(void) {
     if (isValidPtr(sFlagWeapon)) {
-        WriteAddr<bool>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
+        FeatureWrite<bool>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
     }
     sFlagWeapon = 0;
     sFlagOriginal = false;
     if (isValidPtr(sTangentComp) && sTangentValid) {
-        WriteAddr<float>(sTangentComp + GameOffsets::WeaponTangentTheta, sTangentOriginal);
+        FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta, sTangentOriginal);
     }
     sTangentComp = 0;
     sTangentValid = false;
@@ -781,7 +780,7 @@ void TickNoRecoil(uint64_t localPawn) {
             sFlagOriginal = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
         }
         if (ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag)) {
-            WriteAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
+            FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
         }
         // Slider: the donor replaces the per-shot tangent with
         // 0.0174825 * (1 - control/100). Only touch the field when it already
@@ -792,7 +791,7 @@ void TickNoRecoil(uint64_t localPawn) {
             if (isValidPtr(comp)) {
                 if (sTangentComp != comp) {
                     if (isValidPtr(sTangentComp) && sTangentValid) {
-                        WriteAddr<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
+                        FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
                                          sTangentOriginal);
                     }
                     sTangentComp = comp;
@@ -809,7 +808,7 @@ void TickNoRecoil(uint64_t localPawn) {
                     float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
                     float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
                     if (std::isfinite(cur) && fabsf(cur - target) > 1e-5f) {
-                        WriteAddr<float>(comp + GameOffsets::WeaponTangentTheta, target);
+                        FeatureWrite<float>(comp + GameOffsets::WeaponTangentTheta, target);
                     }
                 }
             }
