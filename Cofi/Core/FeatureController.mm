@@ -863,7 +863,8 @@ void TickNoRecoil(uint64_t localPawn) {
 
         if (shot) {
             gShotCounter.fetch_add(1, std::memory_order_relaxed);
-            log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n", (unsigned long long)sShotCount,
+            log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n",
+                     (unsigned long long)gShotCounter.load(std::memory_order_relaxed),
                      smartFire, fireBtn);
             LogQuat("aim0x614", localPawn, GameOffsets::PlayerAimRotation);
             LogQuat("cam0x1A8C", localPawn, GameOffsets::PlayerCurrentAimRotation);
