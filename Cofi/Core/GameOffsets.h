@@ -216,8 +216,17 @@ inline constexpr uint64_t TssSdtIndex = 0x20ULL;               // int32
 // no-recoil path that never touches the TssSdt-protected weapon stats at
 // 0x4A8/0x628.
 inline constexpr uint64_t WeaponGunFeelProfile = 0x4A0ULL;
+// HBIBDMMOOOK.FLLGFKCHPAJ — the gun-feel recoil calculator (ABMDCDGBDGO). It
+// keeps its own profile refs at +0x18/+0x20, which is the reliable way in: the
+// weapon's own 0x4A0 is only set on some builds. ABMDCDGBDGO.MAMFDNEJAPF is the
+// per-shot recoil entry and ABMDCDGBDGO 0x5C724D4 bails out unless the profile's
+// enableRecoil byte is exactly 1.
+inline constexpr uint64_t WeaponGunFeelRecoilState = 0x498ULL;   // ABMDCDGBDGO*
+inline constexpr uint64_t GunFeelProfilePrimary = 0x18ULL;       // ABMDCDGBDGO -> profile
+inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // ABMDCDGBDGO -> profile
 inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
 inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
+inline constexpr uint64_t GunFeelEnableLegacyCameraShake = 0x217ULL; // bool
 // recoil scales / maxima (pitch and yaw, hip and ADS)
 inline constexpr uint64_t GunFeelHipRecoilPitchScale = 0x1E8ULL;
 inline constexpr uint64_t GunFeelHipRecoilYawScale = 0x0E4ULL;
