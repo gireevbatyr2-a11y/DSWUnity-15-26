@@ -517,7 +517,7 @@ void SilentAimDonorReset(void) {
 }
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match) {
+                       bool firing, uint64_t match, int headshotPercent) {
     using namespace donor_silent;
     g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
