@@ -117,6 +117,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrBigMag",      @"Big Mag",         @"toggle"],
         @[@"renew.attrIceWall",     @"Inf Gloo",        @"toggle"],
         @[@"renew.attrSkillCD",     @"Skill CD",        @"toggle"],
+        @[@"renew.attrRadar",       @"Radar",           @"toggle"],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];

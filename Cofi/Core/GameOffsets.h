@@ -188,9 +188,12 @@ inline constexpr uint64_t PlayerAttributesSkillCD         = 0x1E8ULL;  // float
 inline constexpr uint64_t PlayerAttributesAimAssistDecay  = 0x390ULL;  // float
 inline constexpr uint64_t PlayerAttributesAimAssistRange  = 0x398ULL;  // float
 inline constexpr uint64_t PlayerAttributesAimAssistLock   = 0x3A0ULL;  // float
+inline constexpr uint64_t PlayerAttributesMapTarget       = 0x1C0ULL;  // bool
 inline constexpr uint64_t PlayerAttributesHudTarget       = 0x1C1ULL;  // bool
 inline constexpr uint64_t PlayerAttributesFootstep        = 0x1C2ULL;  // bool
 inline constexpr uint64_t PlayerAttributesFootstepMaxDist = 0x1C4ULL;  // int
+inline constexpr uint64_t PlayerAttributesFootstepMinDist = 0x1C8ULL;  // int
+inline constexpr uint64_t PlayerAttributesFootstepLimit   = 0x1CCULL;  // int
 
 inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
 

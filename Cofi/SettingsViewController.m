@@ -53,6 +53,7 @@ NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrIceWall       = @"renew.attrIceWall";
 NSString * const kSettingsAttrSkillCD       = @"renew.attrSkillCD";
+NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";

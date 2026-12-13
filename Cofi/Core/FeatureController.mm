@@ -49,6 +49,7 @@ struct FeatureState {
     bool attrBigMag = false;
     bool attrIceWall = false;
     bool attrSkillCD = false;
+    bool attrRadar = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -407,7 +408,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoAmmo || gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
            gPrefs.attrBigMag || gPrefs.attrIceWall ||
-           gPrefs.attrSkillCD;
+           gPrefs.attrSkillCD || gPrefs.attrRadar;
 }
 
 void WriteFixedDelta(float value) {
@@ -1087,6 +1088,8 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
 AttrPatch sA_NoAmmo, sA_NoReload, sA_WeaponSpeed, sA_AmmoClip, sA_IceWall;
 AttrPatch sA_AmmoFree, sA_PreIceWall;
 AttrPatch sA_PetCD, sA_SkillCD;
+AttrPatch sA_MapTarget, sA_HudTarget, sA_Footstep;
+AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
 
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
@@ -1106,11 +1109,14 @@ void TickAttributes(uint64_t localPawn) {
     }
     bool anyToggle = gPrefs.attrNoAmmo || gPrefs.attrNoReload ||
         gPrefs.attrWeaponSpeed || gPrefs.attrBigMag || gPrefs.attrIceWall ||
-        gPrefs.attrSkillCD;
+        gPrefs.attrSkillCD || gPrefs.attrRadar;
     if (!anyToggle && !sA_NoAmmo.active && !sA_NoReload.active &&
         !sA_WeaponSpeed.active && !sA_AmmoClip.active && !sA_IceWall.active &&
         !sA_PetCD.active &&
-        !sA_SkillCD.active && !sA_AmmoFree.active && !sA_PreIceWall.active) {
+        !sA_SkillCD.active && !sA_AmmoFree.active && !sA_PreIceWall.active &&
+        !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
+        !sA_FootstepMax.active && !sA_FootstepMin.active &&
+        !sA_FootstepLimit.active) {
         return;
     }
     if (!isValidPtr(attrs)) return;
@@ -1136,6 +1142,21 @@ void TickAttributes(uint64_t localPawn) {
                    1.0f, &sA_PetCD, gPrefs.attrSkillCD);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
                    0.05f, &sA_SkillCD, gPrefs.attrSkillCD);
+
+    // Radar: the game's own enemy markers and footstep indicators are client
+    // side talent flags - no world data has to be spoofed.
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesMapTarget,
+                  true, &sA_MapTarget, gPrefs.attrRadar);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesHudTarget,
+                  true, &sA_HudTarget, gPrefs.attrRadar);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesFootstep,
+                  true, &sA_Footstep, gPrefs.attrRadar);
+    AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepMaxDist,
+                 120, &sA_FootstepMax, gPrefs.attrRadar);
+    AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepMinDist,
+                 0, &sA_FootstepMin, gPrefs.attrRadar);
+    AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepLimit,
+                 10, &sA_FootstepLimit, gPrefs.attrRadar);
 
     static uint64_t lastProbeMs = 0;
     uint64_t now = SilentNowMs();
@@ -1456,6 +1477,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrIceWall    = [d boolForKey:@"renew.attrIceWall"];
     gPrefs.attrSkillCD    = [d boolForKey:@"renew.attrSkillCD"];
+    gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1544,6 +1566,7 @@ void FeatureReset(void) {
     gPrefs.highCamera = false;
     gPrefs.noRecoil = false;
     gPrefs.invertGloo = false;
+    gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoAmmo = false;
     gPrefs.attrNoReload = false;

@@ -1,0 +1,71 @@
+name: Ghidra deep analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      binary_url:
+        description: "Direct URL to UnityFramework (empty = tools/ghidra/UnityFramework in the repo)"
+        required: false
+        default: ""
+      script_json_url:
+        description: "Direct URL to script.json (empty = tools/ghidra/script.json)"
+        required: false
+        default: ""
+      symbols:
+        description: "Comma separated method-name regexes to decompile"
+        required: false
+        default: "LevelIceWall,PlayerAttributes,Antihack,Tss"
+      timeout_minutes:
+        description: "Auto-analysis time limit"
+        required: false
+        default: "60"
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch binary
+        run: |
+          mkdir -p tools/ghidra
+          if [ -n "${{ inputs.binary_url }}" ]; then
+            curl -fL --retry 3 -o tools/ghidra/UnityFramework "${{ inputs.binary_url }}"
+          fi
+          if [ -n "${{ inputs.script_json_url }}" ]; then
+            curl -fL --retry 3 -o tools/ghidra/script.json "${{ inputs.script_json_url }}"
+          fi
+          ls -la tools/ghidra
+
+      - name: Install Ghidra
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-17-jdk-headless unzip >/dev/null
+          curl -fL -o ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.2.1_build/ghidra_11.2.1_PUBLIC_20241105.zip
+          unzip -q ghidra.zip
+          echo "GHIDRA_HOME=$PWD/ghidra_11.2.1_PUBLIC" >> $GITHUB_ENV
+
+      - name: Analyze
+        run: |
+          if [ ! -f tools/ghidra/UnityFramework ]; then
+            echo "no binary - pass binary_url or commit tools/ghidra/UnityFramework"
+            exit 1
+          fi
+          mkdir -p ghidra-out
+          export SYMBOLS="${{ inputs.symbols }}"
+          export OUT_DIR="$PWD/ghidra-out"
+          "$GHIDRA_HOME/support/analyzeHeadless" "$PWD/ghproj" ob55 \
+            -import tools/ghidra/UnityFramework \
+            -processor AARCH64:LE:64:v8A \
+            -analysisTimeoutPerFile $(( ${{ inputs.timeout_minutes }} * 60 )) \
+            -scriptPath "$PWD/tools/ghidra" \
+            -postScript Export.java \
+            -deleteProject 2>&1 | tail -60
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ghidra-out
+          path: ghidra-out
+          if-no-files-found: warn
