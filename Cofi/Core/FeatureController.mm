@@ -1317,51 +1317,8 @@ extern "C" __attribute__((naked)) void CofiGlooFlipSeq(void) {
         "ret\n\t");
 }
 
-static uint8_t gGlooPatchOrig[20];
-static uint64_t gGlooPatchAddr = 0;
-static bool gGlooPatchOn = false;
-
-// The game runs in its own process, so the patch goes in through the kernel
-// write transport at the game's UnityFramework base.
 static void GlooRotationPatch(bool on) {
-    if (on == gGlooPatchOn) return;
-    if (!isValidPtr(ModuleBase)) {
-        static uint64_t lastMiss = 0;
-        uint64_t now = SilentNowMs();
-        if (now - lastMiss > 5000) {
-            lastMiss = now;
-            log_user("[GLOO] patch: module base not resolved\n");
-        }
-        return;
-    }
-    uint64_t site = ModuleBase + 0x5DD82A4ULL;
-    if (on) {
-        uint32_t first = ReadAddr<uint32_t>(site);
-        uint32_t last = ReadAddr<uint32_t>(site + 12);
-        if (first != 0xBD41FE63u || last != 0xBD41F260u) {
-            log_user("[GLOO] patch: unexpected code @0x%llx (%08x %08x)\n",
-                     (unsigned long long)site, first, last);
-            return;
-        }
-        if (!phantom_read_bytes(site, gGlooPatchOrig, sizeof(gGlooPatchOrig))) {
-            log_user("[GLOO] patch: read back failed\n");
-            return;
-        }
-        if (!phantom_write_bytes(site, (const void *)CofiGlooFlipSeq,
-                                 sizeof(gGlooPatchOrig))) {
-            log_user("[GLOO] patch: write rejected @0x%llx\n",
-                     (unsigned long long)site);
-            return;
-        }
-        gGlooPatchAddr = site;
-        gGlooPatchOn = true;
-        log_user("[GLOO] rotation patch ON @0x%llx verify=%08x\n",
-                 (unsigned long long)site, ReadAddr<uint32_t>(site));
-    } else if (gGlooPatchAddr) {
-        phantom_write_bytes(gGlooPatchAddr, gGlooPatchOrig, sizeof(gGlooPatchOrig));
-        gGlooPatchOn = false;
-        log_user("[GLOO] rotation patch OFF\n");
-    }
+    (void)on;
 }
 
 void FlipOneWall(uint64_t wall) {
