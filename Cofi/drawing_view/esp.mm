@@ -460,19 +460,37 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         } else if (FeatureSilentAimEnabled()) {
             if (!sLockActive) {
                 sLockActive = YES;
-                sLockPawn = silentTarget;
-                sLockSpent = (silentTarget == 0);
-            } else if (sLockPawn != 0) {
-                BOOL alive = NO;
+                sLockSpent = NO;
+                sLockPawn = 0;
+            }
+            // A burst can start a frame before the roster reports a target, so
+            // an empty edge is "not acquired yet", never "spent" - marking it
+            // spent there killed silent aim for the whole trigger pull.
+            if (sLockPawn == 0) {
+                if (silentTarget != 0) sLockPawn = silentTarget;
+            } else {
+                // Only a confirmed death spends the lock. A pawn missing from
+                // the roster (culled for a frame) is not a death, and treating
+                // it as one dropped silent aim mid-burst.
+                BOOL found = NO, alive = NO;
                 for (ESPPlayerData *p in snapshot.players) {
                     if (p.pawn == sLockPawn) {
+                        found = YES;
                         alive = (p.currentHP > 0 || p.isKnocked);
                         break;
                     }
                 }
-                if (!alive) sLockSpent = YES;
+                if (found && !alive) sLockSpent = YES;
             }
-            silentTarget = sLockSpent ? 0 : sLockPawn;
+            silentTarget = (sLockPawn != 0 && !sLockSpent) ? sLockPawn : 0;
+            static uint64_t sLockLogMs = 0;
+            uint64_t lockNowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+            if (lockNowMs - sLockLogMs > 1000) {
+                sLockLogMs = lockNowMs;
+                log_user("[LOCK] fire=1 pawn=0x%llx spent=%d out=0x%llx\n",
+                         (unsigned long long)sLockPawn, sLockSpent ? 1 : 0,
+                         (unsigned long long)silentTarget);
+            }
         }
     }
     FeatureTick(snapshot.localPlayer, silentTarget);

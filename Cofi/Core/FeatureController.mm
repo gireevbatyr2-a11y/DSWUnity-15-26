@@ -953,7 +953,7 @@ void TickNoRecoil(uint64_t localPawn) {
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
-    if (!gPrefs.silentAim) {
+    if (!gPrefs.silentAim && !gPrefs.silentLegit) {
         SilentAimDonorReset();
         return;
     }
@@ -967,7 +967,7 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
 } // namespace
 
 bool FeatureSilentAimEnabled(void) {
-    return gPrefs.silentAim;
+    return gPrefs.silentAim || gPrefs.silentLegit;
 }
 
 void FeatureSyncPreferences(void) {
