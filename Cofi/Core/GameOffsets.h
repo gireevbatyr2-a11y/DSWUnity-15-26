@@ -206,6 +206,10 @@ inline constexpr uint64_t PlayerAttributesFireIntervalScaleTwo = 0x270ULL;
 // the view object; LevelIceWall.PIFBCLOACIJ @0x1F0 is the quaternion the wall
 // is placed with (LevelIceWall.SyncState(pos, rot, id) applies it).
 inline constexpr uint64_t MatchGameReplicationEntities = 0xC0ULL;
+inline constexpr uint64_t MatchGameLevelObjectManager = 0xB0ULL;
+inline constexpr uint64_t LevelObjectMgrLists   = 0x58ULL;  // List<BaseLevelObject>
+inline constexpr uint64_t LevelObjectMgrLists2  = 0x60ULL;  // List<BaseLevelObject>
+inline constexpr uint64_t LevelObjectMgrSpawned = 0x40ULL;  // Dictionary<uint,BaseLevelObject>
 inline constexpr uint64_t IceWallLevelIceWall   = 0x90ULL;
 inline constexpr uint64_t LevelIceWallArray     = 0x138ULL;
 inline constexpr uint64_t LevelIceWallPosition  = 0x1E4ULL;

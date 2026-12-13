@@ -1128,14 +1128,14 @@ void TickAttributes(uint64_t localPawn) {
                   true, &sA_IceWall, gPrefs.attrIceWall);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesPreIceWall,
                   true, &sA_PreIceWall, gPrefs.attrIceWall);
-    // PlayerAttributes.ActiveSkillCdReduction is a reduction BUDGET, not a
-    // ratio: CDIMLIICANB.OnUpdate does `attrs[0x1E8] -= skill[0x1AC]` when a
-    // cast completes, so 1.0 buys one second off the cooldown. A large budget
-    // makes every cast start at ~0 remaining.
+    // ActiveSkillCdReduction is a 0..1 fraction of the base cooldown that gets
+    // removed: writing 600 produced a 20.9M second cooldown, i.e. the game does
+    // `cd = base * (1 - reduction)` and went negative. 1.0 removes the whole
+    // client cooldown.
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesPetSkillCD,
-                   600.0f, &sA_PetCD, gPrefs.attrSkillCD);
+                   1.0f, &sA_PetCD, gPrefs.attrSkillCD);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
-                   600.0f, &sA_SkillCD, gPrefs.attrSkillCD);
+                   1.0f, &sA_SkillCD, gPrefs.attrSkillCD);
 
     static uint64_t lastProbeMs = 0;
     uint64_t now = SilentNowMs();
@@ -1351,6 +1351,72 @@ void FlipOneWall(uint64_t wall) {
              (unsigned long long)wall);
 }
 
+// LevelIceWall is a BaseLevelObject: the spawn path is
+// GFFLIACCHEA.BPEOIKOAFFK -> LevelIceWall.Init, and MatchGame keeps that
+// manager at +0xB0. In modes where walls are not replicated (training) this is
+// the only place they exist.
+int ScanLevelObjectMgr(uint64_t game, int *l58, int *l60, int *dictN) {
+    *l58 = *l60 = *dictN = 0;
+    uint64_t mgr = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
+    if (!isValidPtr(mgr)) return 0;
+
+    int flipped = 0;
+    auto consider = [&](uint64_t obj) {
+        char cls[48];
+        if (!ObjectClassName(obj, cls, sizeof(cls))) return;
+        uint64_t wall = 0;
+        if (strcmp(cls, "IceWall") == 0) {
+            wall = ReadAddr<uint64_t>(obj + GameOffsets::IceWallLevelIceWall);
+        } else if (strcmp(cls, "LevelIceWall") == 0) {
+            wall = obj;
+        } else {
+            return;
+        }
+        if (!isValidPtr(wall)) return;
+        if (GlooSeen(wall)) return;
+        FlipOneWall(wall);
+        flipped++;
+    };
+
+    const uint64_t listOffs[2] = {GameOffsets::LevelObjectMgrLists,
+                                  GameOffsets::LevelObjectMgrLists2};
+    int *counters[2] = {l58, l60};
+    for (int k = 0; k < 2; k++) {
+        uint64_t list = ReadAddr<uint64_t>(mgr + listOffs[k]);
+        if (!isValidPtr(list)) continue;
+        uint64_t arr = ReadAddr<uint64_t>(list + 0x10);
+        int32_t size = ReadAddr<int32_t>(list + 0x18);
+        if (!isValidPtr(arr) || size <= 0 || size > 4096) continue;
+        *counters[k] = size;
+        for (int i = 0; i < size; i++) {
+            uint64_t obj = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems + 8 * i);
+            if (!isValidPtr(obj)) continue;
+            consider(obj);
+        }
+    }
+
+    uint64_t dict = ReadAddr<uint64_t>(mgr + GameOffsets::LevelObjectMgrSpawned);
+    if (isValidPtr(dict)) {
+        uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
+        int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
+        if (isValidPtr(entries) && count > 0 && count <= 4096) {
+            uint64_t cap = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
+            if (cap > 0 && cap <= 4096) {
+                *dictN = count;
+                for (uint64_t i = 0; i < cap; i++) {
+                    uint64_t entry = entries + GameOffsets::ArrayItems +
+                                     GameOffsets::BytePlayerEntrySize * i;
+                    if (ReadAddr<int32_t>(entry) < 0) continue;
+                    uint64_t obj = ReadAddr<uint64_t>(entry + 0x10);
+                    if (!isValidPtr(obj)) continue;
+                    consider(obj);
+                }
+            }
+        }
+    }
+    return flipped;
+}
+
 void ScanGlooWalls(void) {
     static uint64_t lastLogMs = 0;
     static int wallsFound = 0;
@@ -1412,13 +1478,17 @@ void ScanGlooWalls(void) {
         wallsFound++;
         FlipOneWall(wall);
     }
+    int l58 = 0, l60 = 0, dictN = 0;
+    int mgrFlipped = ScanLevelObjectMgr(game, &l58, &l60, &dictN);
+    if (mgrFlipped) wallsFound += mgrFlipped;
+
     if (entOk > 0) {
         static uint64_t lastDumpMs = 0;
         uint64_t now = SilentNowMs();
         if (now - lastDumpMs >= 2000) {
             lastDumpMs = now;
-            log_user("[GLOO] hops ent=%d ice=%d cap=%llu%s\n",
-                     entOk, iceOk, (unsigned long long)capacity, types);
+            log_user("[GLOO] hops ent=%d ice=%d cap=%llu mgr l58=%d l60=%d dict=%d%s\n",
+                     entOk, iceOk, (unsigned long long)capacity, l58, l60, dictN, types);
         }
     }
 }
