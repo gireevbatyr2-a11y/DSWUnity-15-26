@@ -2438,3 +2438,16 @@ against `0xBD41FE63 / 0xBD41F260` before the write and restored when the toggle
 goes off. Text write goes through `vm_protect` on our own task.
 
 | 2026-12-14 fix126 | `releases/BlackSword-2026-12-14-fix126.ipa` (run 49176314033) | arm64 `C2ABED64-8244-31A3-9808-57D7847FF321` | arm64e `2283A932-CE25-3C87-B772-0DC572CD0DC5` | code patch |
+
+## fix126b (2026-12-14) — the patch never installed: image not found by name
+
+Device log: `[GLOO] patch: UnityFramework not mapped` — 5944 times, i.e. the
+toggle retried every tick and `_dyld_get_image_name` never contained
+"UnityFramework" on this device. Miss is now rate-limited to one per 5 s and the
+first miss dumps the first 40 loaded image names so the real framework path is
+known.
+
+Wall not breaking is unrelated to the flip: `attrIceWall` / `PreInfiniteIceWall`
+(`PlayerAttributesIceWall`) is what makes it indestructible.
+
+| 2026-12-14 fix126b | `releases/BlackSword-2026-12-14-fix126b.ipa` (run 49177801179) | arm64 `EBF352CE-E951-36D5-BC78-7BE96B349F80` | arm64e `A6724483-405E-3068-AEAB-73DA15838FE1` | image dump |
