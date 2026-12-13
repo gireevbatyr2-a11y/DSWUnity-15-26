@@ -571,59 +571,56 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// No recoil = hold the aim rotation for the duration of the burst. FF applies
-// the kick to the player's aim quaternion (Player.m_CurrentAimRotation, 0x1A8C;
-// the 0x614/0x628 backing fields are what the aim code writes), so freezing it
-// on the fire edge keeps the view and the shot ray where they were when the
-// trigger was pulled. The gun-feel profile path is dead on this build
-// (weapon+0x4A0 is null), and weapon+0x548 is a constant 1, so neither is used.
+// No recoil: FF keeps two rotations on the player — the input/aim quaternion
+// (PlayerAimRotation 0x614, written by the touch layer and by aim assist) and
+// the runtime m_CurrentAimRotation (0x1A8C) the camera follows. Recoil is an
+// offset the game adds to the runtime copy, so when the two differ by a small
+// angle (a kick, not a turn) the runtime copy is snapped back to the input
+// one. Freezing the input quaternion instead (fix91) locked the camera, so the
+// input copy is never touched here.
+static float QuatAngleDeg(const Quaternion &a, const Quaternion &b) {
+    float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    dot = fabsf(dot);
+    if (dot > 1.0f) dot = 1.0f;
+    return 2.0f * acosf(dot) * (180.0f / (float)M_PI);
+}
+
 void TickNoRecoil(uint64_t localPawn) {
-    static bool sWasFiring = false;
-    static Quaternion sFreezeQ = {0.0f, 0.0f, 0.0f, 1.0f};
     static uint64_t sLastDiagMs = 0;
-    static uint64_t sWriteCount = 0;
+    static uint64_t sCorrections = 0;
     uint64_t now = SilentNowMs();
 
-    if (!gPrefs.noRecoil || !isValidPtr(localPawn)) {
-        sWasFiring = false;
+    if (!gPrefs.noRecoil || !isValidPtr(localPawn)) return;
+
+    Quaternion input = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
+    Quaternion current = ReadAddr<Quaternion>(
+        localPawn + GameOffsets::PlayerCurrentAimRotation);
+    float lenIn = sqrtf(input.x * input.x + input.y * input.y +
+                        input.z * input.z + input.w * input.w);
+    float lenCur = sqrtf(current.x * current.x + current.y * current.y +
+                         current.z * current.z + current.w * current.w);
+    if (!isfinite(lenIn) || !isfinite(lenCur) ||
+        lenIn < 0.5f || lenIn > 1.5f || lenCur < 0.5f || lenCur > 1.5f) {
         return;
     }
 
-    bool firing = ReadAddr<uint8_t>(
-        localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
-    if (!firing) {
-        if (sWasFiring && now - sLastDiagMs >= 1000) {
-            sLastDiagMs = now;
-            log_user("[NORECOIL] burst end writes=%llu\n",
-                     (unsigned long long)sWriteCount);
-        }
-        sWasFiring = false;
-        return;
+    float angle = QuatAngleDeg(input, current);
+    // A kick is a small offset; a real turn is large. Only the small band is
+    // corrected, so normal camera movement is never fought.
+    if (angle > 0.02f && angle < 12.0f) {
+        FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
+                                 input);
+        sCorrections++;
     }
 
-    if (!sWasFiring) {
-        Quaternion q = ReadAddr<Quaternion>(
-            localPawn + GameOffsets::PlayerCurrentAimRotation);
-        float length = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-        if (!isfinite(length) || length < 0.5f || length > 1.5f) {
-            if (now - sLastDiagMs >= 2000) {
-                sLastDiagMs = now;
-                log_user("[NORECOIL] aim quaternion invalid len=%.3f\n", length);
-            }
-            return;
-        }
-        sFreezeQ = q;
-        sWasFiring = true;
-        sWriteCount = 0;
-        log_user("[NORECOIL] freeze q=(%.3f %.3f %.3f %.3f)\n",
-                 q.x, q.y, q.z, q.w);
+    if (now - sLastDiagMs >= 1000) {
+        sLastDiagMs = now;
+        log_user("[NORECOIL] in=(%.3f %.3f %.3f %.3f) cur=(%.3f %.3f %.3f %.3f) "
+                 "angle=%.2f fix=%llu\n",
+                 input.x, input.y, input.z, input.w,
+                 current.x, current.y, current.z, current.w,
+                 angle, (unsigned long long)sCorrections);
     }
-
-    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
-                             sFreezeQ);
-    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotation, sFreezeQ);
-    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotationAux, sFreezeQ);
-    sWriteCount++;
 }
 
 // Spread slider: the shot's scatter value lives in the live hit info the
