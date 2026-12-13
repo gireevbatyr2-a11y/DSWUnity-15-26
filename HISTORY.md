@@ -1926,3 +1926,23 @@ Feature (`renew.noRecoil` + `renew.noRecoilSpread`):
 UI: Settings → Exploits (toggle + slider) and the local/overlay ESP menus.
 
 | 2026-12-13 fix87 | `releases/BlackSword-2026-12-13-fix87-norecoil.ipa` | run 49098943647 | arm64 `9C3AF164-781B-35C8-A218-A4BFDB949862` / arm64e `25E8E4A8-FC47-3111-A17B-9C925412DEAD` | No Recoil + Spread slider |
+
+## fix88 — No Recoil did nothing: the profile chain read failed on device
+
+Device log `chain-20261213-134355.log` showed `[NORECOIL] preference ON` and
+never the `applied` line: `TickNoRecoil` returned before the write. The chain
+(`Player+0x740 -> +0xA0 -> weapon+0x4A0`) is dump-correct for OB55 1.132.1
+(`dump/ob55-20261207`), but the live weapon object does not expose the profile
+at 0x4A0 in that match state.
+
+fix88 keeps the offset as the primary path and adds:
+
+- a content-validated scan of the weapon object (0x0-0x900, 1 Hz) — a
+  `WeaponGunFeelProfileData` is recognised by `profile_id` (small), the 0/1
+  `enableRecoil`/`enableVisualRecoil` bytes and finite spread starts;
+- per-second `[NORECOIL] profile=… id=… scanOff=…` / `[NORECOIL] no profile
+  pawn=… inv=… weapon=… id=…` diagnostics;
+- a one-shot 16-byte-row dump of the weapon window 0x460-0x540 so the real
+  pointer offset is readable from the log.
+
+| 2026-12-13 fix88 | `releases/BlackSword-2026-12-13-fix88-norecoil-diag.ipa` | run 49100177609 | arm64 `CE2083CB-9109-324A-A4A2-9A42AFFC5DD8` / arm64e `592F576D-DF16-3691-A796-AD26E742F6DA` | No Recoil diagnostics + scan fallback |
