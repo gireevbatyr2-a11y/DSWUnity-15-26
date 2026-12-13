@@ -332,6 +332,18 @@ static void esp_menu_build_rows(void) {
         { "renew.speedTimer",            "toggle", 0,    0,     0 },
         { "renew.highCamera",            "toggle", 0,    0,     0 },
         { "renew.highCameraLevel",       "slider", 0,    1,     100 },
+        { "renew.noRecoil2",             "toggle", 0,    0,     0 },
+        { "renew.attrNoAmmo",            "toggle", 0,    0,     0 },
+        { "renew.attrNoReload",          "toggle", 0,    0,     0 },
+        { "renew.attrWeaponSpeed",       "toggle", 0,    0,     0 },
+        { "renew.attrBigMag",            "toggle", 0,    0,     0 },
+        { "renew.attrIceWall",           "toggle", 0,    0,     0 },
+        { "renew.attrDamage",            "toggle", 0,    0,     0 },
+        { "renew.attrSkillCD",           "toggle", 0,    0,     0 },
+        { "renew.attrFootstep",          "toggle", 0,    0,     0 },
+        { "renew.attrHudTarget",         "toggle", 0,    0,     0 },
+        { "renew.camBack",               "toggle", 0,    0,     0 },
+        { "renew.invertGloo",            "toggle", 0,    0,     0 },
     };
 
     NSUInteger count = sizeof(defs) / sizeof(defs[0]);

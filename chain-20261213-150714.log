@@ -1,0 +1,492 @@
+# BlackSword chain session 2026-12-13 15:07:14
+[15:07:14.823] [KRW] not ready: missing sockets control=-1 rw=-1
+[15:07:14.823] [ESP] Step 1: Running kernel exploit...
+[15:07:14.823] [offsets] applied 20G75 T8101 KC-verified profile
+[15:07:14.823] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[15:07:14.823] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[15:07:14.823] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[15:07:14.823] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[15:07:14.823] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[15:07:14.823] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[15:07:14.823] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[15:07:14.823] [KRW] No cached state — running fresh exploit chain.
+[15:07:14.823] [+] Running on non-A18/M4 device
+[15:07:14.823] [KRW] Racing TCP socket zone allocator...
+[15:07:14.825] [+] readFd: 5
+[15:07:14.825] [+] writeFd: 6
+[15:07:14.825] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[15:07:14.825] [i] process_marker[0]=BlackSword
+[15:07:14.825] [i] totalSearchMappingPagesNum: 0x10000
+[15:07:14.825] [i] searchMappingSize: 0x8000000
+[15:07:14.825] [i] totalSearchMappingSize: 0x40000000
+[15:07:14.825] [i] searchMappingNum: 0x8
+[15:07:14.826] [+] physicalMappingAddress: 0x119d3c000
+[15:07:14.826] [+] pcObject: 18439
+[15:07:14.826] [+] pcAddress: 0x9e8938000
+[15:07:14.835] [KRW] not ready: missing sockets control=-1 rw=-1
+[15:07:14.852] [KRW] not ready: missing sockets control=-1 rw=-1
+[15:07:15.286] [i] socketPortsCount: 22528
+[15:07:15.286] [i] startPcbId: 2164652
+[15:07:15.286] [i] endPcbId: 2209706
+[15:07:15.286] [i] looking in search mapping: 0
+[15:07:18.137] [+] matched PCB via process marker: BlackSword
+[15:07:18.137] [+] pcbStartOffset: 0
+[15:07:18.137] [+] targetInpGencnt: 0x219184
+[15:07:18.137] [+] inpListNextPointer: 0xffffffe1af9b8400
+[15:07:18.137] [+] icmp6Filter: 0xffffffe380d23900
+[15:07:18.137] [KRW] restore snapshot saved controlFilter=0xffffffe380d23900 rwFilter=0xffffffe380d238e0
+[15:07:18.137] [+] Corrupting icmp6filter pointer...
+[15:07:18.145] [+] target corrupted: 0xffffffe1af9b8550
+[15:07:18.145] [+] Found control_socket at idx: 17644
+[15:07:18.231] [+] pe_v1: post-acquire cleanup complete
+[15:07:18.231] [+] highestSuccessIdx: 500
+[15:07:18.231] [+] successReadCount: 209
+[15:07:18.244] [OK] Kernel memory r/w acquired.
+[15:07:18.244] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffe1b24f97f8 off=0x579)
+[15:07:18.244] [stealth] early p_comm rename at krw-ready (fix24a)
+[15:07:18.244] [+] controlSocketPcb: 0xffffffe1af9b8000
+[15:07:18.244] [+] proto walk[0]: socket=0xffffffe1afa46d58 proto=0xfffffff016cc3cc0
+[15:07:18.244] [+] searching for kernel Mach-O header from 0xfffffff014930000...
+[15:07:18.246] [+] candidate Mach-O at 0xfffffff0138f0000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[15:07:18.246] [+] candidate Mach-O at 0xfffffff013834000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[15:07:18.246] [+] candidate Mach-O at 0xfffffff01382c000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[15:07:18.246] [+] found MH_FILESET header at 0xfffffff01382c000
+[15:07:18.246] [+] kernel_base:  0xfffffff01382c000
+[15:07:18.246] [+] kernel_slide: 0xc828000
+[15:07:18.246] [OK] Kernel mapped at 0xfffffff01382c000 (slide +0xc828000).
+[15:07:18.246] early_kread64(0xfffffff01382c000) -> 0x100000cfeedfacf
+[15:07:18.246] win??
+[15:07:19.251] [ESP] Kernel r/w established, slide=0xc828000
+[15:07:19.334] [kc] direct copy succeeded (sandbox-free)
+[15:07:19.393] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[15:07:19.393] Kernel base: 0xfffffff007004000
+[15:07:19.393] Kernel entry: 0xfffffff007d7c540
+[15:07:19.423] [xpf] allproc offset from base: 0x34ff670
+[15:07:19.432] [xpf] t1sz_boot: 0x19
+[15:07:19.432] XPF finished in 0.038052 seconds
+[15:07:19.432] [ESP] Sandbox already escaped
+[15:07:19.433] [ESP] Step 3: Opening SpringBoard channel...
+[15:07:19.433] [RemoteCall] Found SpringBoard in kernel (pid=2475) — preparing EXC_GUARD thread hijack.
+[15:07:19.433] [rc16] helper staged target=0xffffffe37f01de68 dummy mutex fake=0x10000000 original=0
+[15:07:19.642] [rc16] iter 0 stack tro replace count=1 base=0xffffffedeac28000
+[15:07:19.747] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe37f01de68 tro=0xffffffdfe6a26b60 actions=0xffffffe0caccae00 port=0x92a763637ef93670 expected=0xffffffe37ef93670 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[15:07:19.748] [rc16] helper cleanup kstack=0 success=1
+[15:07:19.748] [rc16] helper staged target=0xffffffe37ec79480 dummy mutex fake=0x10000000 original=0
+[15:07:19.957] [rc16] iter 0 stack tro replace count=1 base=0xffffffedeacc4000
+[15:07:20.062] [rc16] verify exc-actions after-stack-swap: thread=0xffffffe37ec79480 tro=0xffffffdfe6abfb20 actions=0xffffffe0cacc9200 port=0xe9d62637ef93670 expected=0xffffffe37ef93670 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[15:07:20.062] [rc16] helper cleanup kstack=0 success=1
+[15:07:20.062] [RemoteCall] EXC_GUARD injected on 2 thread(s) — waiting for trap.
+[15:07:20.062] [RemoteCall] Thread trapped — hijacking execution inside SpringBoard.
+[15:07:21.567] [diag] slice cpusubtype=0x80000002 (2=arm64e,0=arm64) debuggable=0 csflags=0x22007301 (CS_DEBUGGED=0x10000000) pac=1
+[15:07:21.580] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836aca4 mod=0x7481
+[15:07:21.580] [pac] exc=0x1 code=[0x101 0x401] x16=0xf62ae901c836aca4 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.580] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836aca4 mod=0x7481000072000000
+[15:07:21.581] [pac] exc=0x1 code=[0x101 0x401] x16=0xc4116101c836aca4 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.581] [rc16] PAC calibrate thread=0xffffffe37f01de68 pc=0x1c836aca4 kernel=0xf62ae901c836aca4 plain=0xf62ae901c836aca4 blend=0xc4116101c836aca4 inlPlain=0xc111a781c836aca4 inlBlend=0xc02ff201c836aca4 match=1 flags=0x7200000c
+[15:07:21.581] [rc16] PAC signer=remote_pac disc=plain — proceeding
+[15:07:21.581] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x101 mod=0x7481000072000000
+[15:07:21.581] [pac] exc=0x1 code=[0x101 0x401] x16=0x1a43c00000000101 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.581] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000072000000
+[15:07:21.581] [pac] exc=0x1 code=[0x101 0x401] x16=0x33539f8000000201 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.581] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x301 mod=0x0
+[15:07:21.581] [pac] exc=0x1 code=[0x101 0x401] x16=0xe377fc0000000301 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.581] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836b228 mod=0x74810000c5000000
+[15:07:21.581] [pac] exc=0x1 code=[0x101 0x401] x16=0xc91a5881c836b228 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.582] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d30000c5000000
+[15:07:21.582] [pac] exc=0x1 code=[0x101 0x401] x16=0xec19c30000000201 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.582] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1e91efeb0 mod=0x7481000001000000
+[15:07:21.582] [pac] exc=0x1 code=[0x101 0x401] x16=0x452d2981e91efeb0 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.582] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000001000000
+[15:07:21.582] [pac] exc=0x1 code=[0x101 0x401] x16=0x2127880000000201 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.587] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1e91ed760 mod=0x7481000025000000
+[15:07:21.587] [pac] exc=0x1 code=[0x101 0x401] x16=0xec63ad01e91ed760 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.587] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000025000000
+[15:07:21.587] [pac] exc=0x1 code=[0x101 0x401] x16=0x3d1ce98000000201 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.792] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c8372244 mod=0x74810000be000000
+[15:07:21.793] [pac] exc=0x1 code=[0x101 0x401] x16=0xc1565e01c8372244 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.793] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d30000be000000
+[15:07:21.793] [pac] exc=0x1 code=[0x101 0x401] x16=0x2547f48000000201 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.793] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836aca4 mod=0x7481000068000000
+[15:07:21.794] [pac] exc=0x1 code=[0x101 0x401] x16=0xe228ac81c836aca4 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.794] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c837db74 mod=0x77d3000068000000
+[15:07:21.794] [pac] exc=0x1 code=[0x101 0x401] x16=0xdb136081c837db74 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.794] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836b228 mod=0x74810000d8000000
+[15:07:21.794] [pac] exc=0x1 code=[0x101 0x401] x16=0x764d3e01c836b228 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.795] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d8000000
+[15:07:21.795] [pac] exc=0x1 code=[0x101 0x401] x16=0xe965c10000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.795] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=2475).
+[15:07:21.795] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836cd80 mod=0x7481000053000000
+[15:07:21.795] [pac] exc=0x1 code=[0x101 0x401] x16=0x735f1101c836cd80 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.795] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000053000000
+[15:07:21.796] [pac] exc=0x1 code=[0x101 0x401] x16=0xc020e38000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.796] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1e9153380 mod=0x748100000d000000
+[15:07:21.796] [pac] exc=0x1 code=[0x101 0x401] x16=0x2202401e9153380 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.796] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300000d000000
+[15:07:21.797] [pac] exc=0x1 code=[0x101 0x401] x16=0xe872e30000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:21.797] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[15:07:21.797] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[15:07:21.797] [extmod] using band offset task+0x438 (self counters zero)
+[15:07:21.797] [ESP] SpringBoard channel open (pid=2475)
+[15:07:21.797] [ESP] Step 3 (pre-17): SpringBoard channel open
+[15:07:21.797] [ESP] Step 4: Initializing DarkSword memory provider...
+[15:07:21.797] [provider] kernel name walk -> proc=0xffffffe1b276e550
+[15:07:21.797] [provider] proc_task -> 0xffffffe1b276ec80
+[15:07:21.797] [DarkSwordMemoryProvider] initialized: proc=0xffffffe1b276e550 task=0xffffffe1b276ec80 vmMap=0xffffffdf99d74c40
+[15:07:21.797] [stealth] self proc=0xffffffe1b24f97f8 pid=3058 name=nsftr p_flag=0x4004004 task=0xffffffe1b24f9f28
+[15:07:21.797] [stealth] target proc=0xffffffe1b276e550 pid=3056 name=FreeFire p_flag=0x4004004 task=0xffffffe1b276ec80
+[15:07:21.797] [stealth] p_comm nsftr -> nsftr (proc=0xffffffe1b24f97f8 off=0x579)
+[15:07:21.797] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:21.797] [extmod] FreeFire counters watched before first read
+[15:07:21.797] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[15:07:22.078] [ESP] Found moduleBase: 0x1126fc000 (unity=0x1126fc000, main=0x102f60000)
+[15:07:22.079] [ESPOverlay] window via initWithFrame (fallback)
+[15:07:22.082] [ESPOverlay] setup interface=1 device=0 angle=-1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[15:07:22.084] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182447268 mod=0x748100004d000000
+[15:07:22.084] [pac] exc=0x1 code=[0x101 0x401] x16=0xd3124e8182447268 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.084] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300004d000000
+[15:07:22.084] [pac] exc=0x1 code=[0x101 0x401] x16=0x7c73f40000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.084] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000025000000
+[15:07:22.084] [pac] exc=0x1 code=[0x101 0x401] x16=0x8146ce018243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.084] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000025000000
+[15:07:22.084] [pac] exc=0x1 code=[0x101 0x401] x16=0xd712e20000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x748100008e000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0x6f40de818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300008e000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0x65fc0000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x748100002a000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0xf018738182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300002a000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0x9845b80000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x74810000ef000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0xa929f50182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.085] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000ef000000
+[15:07:22.085] [pac] exc=0x1 code=[0x101 0x401] x16=0x455ecc8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.086] [ESPOverlay] contextId=578968183 hostCls=0x1dfe154d8 hostInst=0x280c804c0
+[15:07:22.086] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x74810000d5000000
+[15:07:22.086] [pac] exc=0x1 code=[0x101 0x401] x16=0x8703e2018243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.086] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d5000000
+[15:07:22.086] [pac] exc=0x1 code=[0x101 0x401] x16=0x174cd28000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.086] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000092000000
+[15:07:22.086] [pac] exc=0x1 code=[0x101 0x401] x16=0x1e4643818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.086] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000092000000
+[15:07:22.086] [pac] exc=0x1 code=[0x101 0x401] x16=0x8341648000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.087] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x74810000fe000000
+[15:07:22.087] [pac] exc=0x1 code=[0x101 0x401] x16=0x9e77860182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.087] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000fe000000
+[15:07:22.087] [pac] exc=0x1 code=[0x101 0x401] x16=0xad30fb0000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.089] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182447268 mod=0x74810000d5000000
+[15:07:22.089] [pac] exc=0x1 code=[0x101 0x401] x16=0xc101a20182447268 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.089] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d5000000
+[15:07:22.089] [pac] exc=0x1 code=[0x101 0x401] x16=0x174cd28000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.089] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000047000000
+[15:07:22.089] [pac] exc=0x1 code=[0x101 0x401] x16=0xda11b2018243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.089] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000047000000
+[15:07:22.089] [pac] exc=0x1 code=[0x101 0x401] x16=0x4c502e8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.090] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x748100005c000000
+[15:07:22.090] [pac] exc=0x1 code=[0x101 0x401] x16=0xe01eef8182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.090] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300005c000000
+[15:07:22.090] [pac] exc=0x1 code=[0x101 0x401] x16=0xc30d5f8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.090] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000012000000
+[15:07:22.090] [pac] exc=0x1 code=[0x101 0x401] x16=0x5c2e73818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.090] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000012000000
+[15:07:22.090] [pac] exc=0x1 code=[0x101 0x401] x16=0xc865fa8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x7481000049000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0xc515040182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000049000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0x8778db8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x74810000a6000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0x1107c9818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000a6000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0xdd17c98000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x748100009f000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0x53629c0182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.091] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300009f000000
+[15:07:22.091] [pac] exc=0x1 code=[0x101 0x401] x16=0x80292c8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000062000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0x183fa7818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000062000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0xbc32df0000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x74810000bf000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0xb453a08182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000bf000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0x26cdc0000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x748100000f000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0x702c750182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.092] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300000f000000
+[15:07:22.092] [pac] exc=0x1 code=[0x101 0x401] x16=0x6c2f1e8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.093] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x7481000077000000
+[15:07:22.093] [pac] exc=0x1 code=[0x101 0x401] x16=0xd12f2f818243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.093] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000077000000
+[15:07:22.093] [pac] exc=0x1 code=[0x101 0x401] x16=0xb140af8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.093] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x7481000027000000
+[15:07:22.093] [pac] exc=0x1 code=[0x101 0x401] x16=0xeb53be8182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.093] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000027000000
+[15:07:22.093] [pac] exc=0x1 code=[0x101 0x401] x16=0x7f17650000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:07:22.095] [ESPOverlay] Registered context 578968183 in SpringBoard via NSInvocation
+[15:07:22.095] [ESP] overlay via in-process SB-hosted path (all versions)
+[15:07:22.095] [ESP] Memory provider initialized (overlay ready, game data ready)
+[15:07:22.096] [ESP] Activation complete
+[15:07:22.199] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R1/U0 V0xFFFFFDFB I1 M0]
+[15:07:22.199] [ESP] tick=1 packet=OK count=0 failures=0
+[15:07:22.358] [ESP] tick=2 packet=OK count=0 failures=0
+[15:07:22.446] [ESP] tick=3 packet=OK count=0 failures=0
+[15:07:22.497] [NORECOIL] preference ON
+[15:07:22.508] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffe1b276ec80
+[15:07:22.525] [NORECOIL] weapon=0x149eeb000
+[15:07:22.568] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1
+[15:07:22.948] [ESP] tick=30 packet=OK count=0 failures=0
+[15:07:23.447] [ESP] tick=60 packet=OK count=0 failures=0
+[15:07:23.536] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=57
+[15:07:23.881] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:24.083] [ESP] tick=90 packet=OK count=0 failures=0
+[15:07:24.217] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:24.576] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=111
+[15:07:24.581] [ESP] tick=120 packet=OK count=0 failures=0
+[15:07:25.134] [ESP] tick=150 packet=OK count=0 failures=0
+[15:07:25.611] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=170
+[15:07:25.632] [ESP] tick=180 packet=OK count=0 failures=0
+[15:07:25.983] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:26.165] [ESP] tick=210 packet=OK count=0 failures=0
+[15:07:26.233] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:26.642] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=230
+[15:07:26.665] [ESP] tick=240 packet=OK count=0 failures=0
+[15:07:27.197] [ESP] tick=270 packet=OK count=0 failures=0
+[15:07:27.672] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=290
+[15:07:27.699] [ESP] tick=300 packet=OK count=0 failures=0
+[15:07:28.083] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:28.249] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R9/U0 V0xFFFFFDFB I1 M0]
+[15:07:28.265] [ESP] tick=330 packet=OK count=0 failures=0
+[15:07:28.711] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=348
+[15:07:28.764] [ESP] tick=360 packet=OK count=0 failures=0
+[15:07:29.317] [ESP] tick=390 packet=OK count=0 failures=0
+[15:07:29.745] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=1.44 z=407
+[15:07:29.815] [ESP] tick=420 packet=OK count=0 failures=0
+[15:07:30.164] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:30.264] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R8/U0 V0xFFFFFDFB I1 M0]
+[15:07:30.366] [ESP] tick=450 packet=OK count=0 failures=0
+[15:07:30.775] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=466
+[15:07:30.864] [ESP] tick=480 packet=OK count=0 failures=0
+[15:07:31.433] [ESP] tick=510 packet=OK count=0 failures=0
+[15:07:31.810] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=524
+[15:07:32.046] [ESP] tick=540 packet=OK count=0 failures=0
+[15:07:32.216] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:32.281] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R9/U0 V0xFFFFFDFB I1 M0]
+[15:07:32.533] [ESP] tick=570 packet=OK count=0 failures=0
+[15:07:32.845] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=580
+[15:07:33.096] [ESP] tick=600 packet=OK count=0 failures=0
+[15:07:33.584] [ESP] tick=630 packet=OK count=0 failures=0
+[15:07:33.868] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=639
+[15:07:34.108] [ESP] tick=660 packet=OK count=0 failures=0
+[15:07:34.297] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:34.297] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:34.598] [ESP] tick=690 packet=OK count=0 failures=0
+[15:07:34.906] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=700
+[15:07:35.157] [ESP] tick=720 packet=OK count=0 failures=0
+[15:07:35.649] [ESP] tick=750 packet=OK count=0 failures=0
+[15:07:35.940] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=759
+[15:07:36.197] [ESP] tick=780 packet=OK count=0 failures=0
+[15:07:36.316] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:36.316] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:36.697] [ESP] tick=810 packet=OK count=0 failures=0
+[15:07:36.972] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=818
+[15:07:37.247] [ESP] tick=840 packet=OK count=0 failures=0
+[15:07:37.747] [ESP] tick=870 packet=OK count=0 failures=0
+[15:07:37.991] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=877
+[15:07:38.297] [ESP] tick=900 packet=OK count=0 failures=0
+[15:07:38.329] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:38.329] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:38.797] [ESP] tick=930 packet=OK count=0 failures=0
+[15:07:39.029] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=935
+[15:07:39.346] [ESP] tick=960 packet=OK count=0 failures=0
+[15:07:39.847] [ESP] tick=990 packet=OK count=0 failures=0
+[15:07:40.063] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=994
+[15:07:40.330] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:40.347] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:40.397] [ESP] tick=1020 packet=OK count=0 failures=0
+[15:07:40.896] [ESP] tick=1050 packet=OK count=0 failures=0
+[15:07:41.063] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1053
+[15:07:41.463] [ESP] tick=1080 packet=OK count=0 failures=0
+[15:07:41.964] [ESP] tick=1110 packet=OK count=0 failures=0
+[15:07:42.067] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1109
+[15:07:42.398] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:42.416] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:42.533] [ESP] tick=1140 packet=OK count=0 failures=0
+[15:07:43.033] [ESP] tick=1170 packet=OK count=0 failures=0
+[15:07:43.066] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1165
+[15:07:43.598] [ESP] tick=1200 packet=OK count=0 failures=0
+[15:07:44.066] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1221
+[15:07:44.100] [ESP] tick=1230 packet=OK count=0 failures=0
+[15:07:44.468] [ESP] roster enemies=0 players=0 status=Waiting for player positions [VIS A50 R10/U0 V0xFFFFFDFB I1 M0]
+[15:07:44.468] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:44.664] [ESP] tick=1260 packet=OK count=0 failures=0
+[15:07:45.083] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1278
+[15:07:45.165] [ESP] tick=1290 packet=OK count=0 failures=0
+[15:07:45.713] [ESP] tick=1320 packet=OK count=0 failures=0
+[15:07:46.099] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1336
+[15:07:46.217] [ESP] tick=1350 packet=OK count=0 failures=0
+[15:07:46.478] [ESP] roster enemies=1 players=1 status=ESP Active
+[15:07:46.781] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:47.114] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1369
+[15:07:47.182] [ESP] tick=1380 packet=FAIL count=0 failures=2
+[15:07:47.783] [ESP] tick=1410 packet=OK count=0 failures=0
+[15:07:48.117] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1423
+[15:07:48.284] [ESP] tick=1440 packet=OK count=0 failures=0
+[15:07:48.485] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:07:48.833] [ESP] tick=1470 packet=OK count=0 failures=0
+[15:07:48.866] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:49.133] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1481
+[15:07:49.331] [ESP] tick=1500 packet=OK count=0 failures=0
+[15:07:50.034] [ESP] tick=1530 packet=OK count=0 failures=0
+[15:07:50.134] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1529
+[15:07:50.501] [ESP] roster enemies=5 players=5 status=ESP Active
+[15:07:50.530] [ESP] tick=1560 packet=OK count=0 failures=0
+[15:07:50.867] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:51.064] [ESP] tick=1590 packet=OK count=0 failures=0
+[15:07:51.149] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1588
+[15:07:51.566] [ESP] tick=1620 packet=OK count=0 failures=0
+[15:07:52.134] [ESP] tick=1650 packet=FAIL count=0 failures=0
+[15:07:52.150] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1644
+[15:07:52.514] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:07:52.632] [ESP] tick=1680 packet=OK count=0 failures=0
+[15:07:52.898] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:53.149] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1700
+[15:07:53.199] [ESP] tick=1710 packet=OK count=1 failures=0
+[15:07:53.700] [ESP] tick=1740 packet=OK count=1 failures=0
+[15:07:54.150] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1757
+[15:07:54.250] [ESP] tick=1770 packet=OK count=1 failures=0
+[15:07:54.515] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:07:54.832] [ESP] tick=1800 packet=OK count=1 failures=0
+[15:07:54.964] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:55.164] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1813
+[15:07:55.331] [ESP] tick=1830 packet=OK count=1 failures=0
+[15:07:55.865] [ESP] tick=1860 packet=OK count=1 failures=0
+[15:07:56.178] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1877
+[15:07:56.278] [ESP] tick=1890 packet=OK count=1 failures=0
+[15:07:56.530] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:07:56.747] [ESP] tick=1920 packet=OK count=1 failures=0
+[15:07:57.180] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1938
+[15:07:57.231] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:07:57.263] [ESP] tick=1950 packet=OK count=1 failures=0
+[15:07:57.813] [ESP] tick=1980 packet=FAIL count=0 failures=2
+[15:07:58.312] [ESP] tick=2010 packet=FAIL count=0 failures=2
+[15:07:58.812] [ESP] tick=2040 packet=FAIL count=0 failures=2
+[15:07:59.315] [ESP] tick=2070 packet=FAIL count=0 failures=2
+[15:07:59.815] [ESP] tick=2100 packet=FAIL count=0 failures=2
+[15:08:00.314] [ESP] tick=2130 packet=FAIL count=0 failures=2
+[15:08:00.576] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:08:00.612] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=1966
+[15:08:00.782] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:00.983] [ESP] tick=2160 packet=OK count=1 failures=0
+[15:08:01.483] [ESP] tick=2190 packet=OK count=1 failures=0
+[15:08:01.657] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2020
+[15:08:02.034] [ESP] tick=2220 packet=OK count=0 failures=0
+[15:08:02.533] [ESP] tick=2250 packet=OK count=0 failures=0
+[15:08:02.582] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:08:02.701] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2080
+[15:08:03.016] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:03.082] [ESP] tick=2280 packet=OK count=0 failures=0
+[15:08:03.583] [ESP] tick=2310 packet=OK count=0 failures=0
+[15:08:03.732] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2139
+[15:08:04.130] [ESP] tick=2340 packet=OK count=0 failures=0
+[15:08:04.598] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:08:04.630] [ESP] tick=2370 packet=OK count=0 failures=0
+[15:08:04.769] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2198
+[15:08:05.183] [ESP] tick=2400 packet=OK count=0 failures=0
+[15:08:05.250] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:05.793] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2253
+[15:08:05.794] [ESP] tick=2430 packet=OK count=0 failures=0
+[15:08:06.281] [ESP] tick=2460 packet=OK count=0 failures=0
+[15:08:06.612] [ESP] roster enemies=3 players=3 status=ESP Active
+[15:08:06.811] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2313
+[15:08:06.811] [ESP] tick=2490 packet=OK count=0 failures=0
+[15:08:07.297] [ESP] tick=2520 packet=OK count=0 failures=0
+[15:08:07.480] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:07.746] [ESP] tick=2550 packet=OK count=0 failures=0
+[15:08:07.843] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2378
+[15:08:08.248] [ESP] tick=2580 packet=OK count=0 failures=0
+[15:08:08.636] [ESP] roster enemies=3 players=3 status=ESP Active
+[15:08:08.764] [ESP] tick=2610 packet=OK count=0 failures=0
+[15:08:08.902] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2438
+[15:08:09.285] [ESP] tick=2640 packet=OK count=0 failures=0
+[15:08:09.519] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:09.766] [ESP] tick=2670 packet=OK count=0 failures=0
+[15:08:09.953] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2501
+[15:08:10.303] [ESP] tick=2700 packet=OK count=0 failures=0
+[15:08:10.652] [ESP] roster enemies=3 players=3 status=ESP Active
+[15:08:10.818] [ESP] tick=2730 packet=OK count=0 failures=0
+[15:08:10.976] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2560
+[15:08:11.355] [ESP] tick=2760 packet=OK count=1 failures=0
+[15:08:11.535] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:11.887] [ESP] tick=2790 packet=OK count=0 failures=0
+[15:08:12.020] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2618
+[15:08:12.439] [ESP] tick=2820 packet=OK count=1 failures=0
+[15:08:12.655] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:08:12.953] [ESP] tick=2850 packet=OK count=1 failures=0
+[15:08:13.055] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2676
+[15:08:13.505] [ESP] tick=2880 packet=OK count=1 failures=0
+[15:08:13.587] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:14.071] [NORECOIL] w=0x149eeb000 acc=0.0418 slot=0.0000 scale=1.0000 angle=0.00 z=2730
+[15:08:14.120] [ESP] tick=2910 packet=OK count=1 failures=0
+[15:08:14.621] [ESP] tick=2940 packet=OK count=1 failures=0
+[15:08:14.669] [ESP] roster enemies=5 players=5 status=ESP Active
+[15:08:15.122] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2788
+[15:08:15.205] [ESP] tick=2970 packet=OK count=1 failures=0
+[15:08:15.687] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:15.704] [ESP] tick=3000 packet=OK count=1 failures=0
+[15:08:16.155] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2845
+[15:08:16.285] [ESP] tick=3030 packet=OK count=1 failures=0
+[15:08:16.686] [ESP] roster enemies=5 players=5 status=ESP Active
+[15:08:16.786] [ESP] tick=3060 packet=OK count=1 failures=0
+[15:08:17.147] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2895
+[15:08:17.455] [ESP] tick=3090 packet=OK count=1 failures=0
+[15:08:17.736] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:17.954] [ESP] tick=3120 packet=OK count=1 failures=0
+[15:08:18.223] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2954
+[15:08:18.538] [ESP] tick=3150 packet=FAIL count=0 failures=1
+[15:08:19.037] [ESP] tick=3180 packet=FAIL count=0 failures=1
+[15:08:19.535] [ESP] tick=3210 packet=FAIL count=0 failures=1
+[15:08:20.035] [ESP] tick=3240 packet=FAIL count=0 failures=1
+[15:08:20.536] [ESP] tick=3270 packet=FAIL count=0 failures=1
+[15:08:21.036] [ESP] tick=3300 packet=FAIL count=0 failures=1
+[15:08:21.270] [ESP] roster enemies=4 players=4 status=ESP Active
+[15:08:21.330] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=2958
+[15:08:21.454] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:21.637] [ESP] tick=3330 packet=OK count=2 failures=0
+[15:08:22.138] [ESP] tick=3360 packet=OK count=2 failures=0
+[15:08:22.374] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=3014
+[15:08:22.703] [ESP] tick=3390 packet=OK count=3 failures=0
+[15:08:23.204] [ESP] tick=3420 packet=OK count=3 failures=0
+[15:08:23.287] [ESP] roster enemies=5 players=5 status=ESP Active
+[15:08:23.407] [NORECOIL] w=0x149eeb000 acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00 z=3072
+[15:08:23.520] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[15:08:23.770] [ESP] tick=3450 packet=FAIL count=0 failures=4
+[15:08:24.271] [ESP] tick=3480 packet=FAIL count=0 failures=4
+[15:08:24.767] [ESP] tick=3510 packet=FAIL count=0 failures=4
+[15:08:25.267] [ESP] tick=3540 packet=FAIL count=0 failures=4
+[15:08:25.771] [ESP] tick=3570 packet=FAIL count=0 failures=4
+[15:08:26.267] [ESP] tick=3600 packet=FAIL count=0 failures=4
+[15:08:26.768] [ESP] tick=3630 packet=FAIL count=0 failures=4
+[15:08:27.267] [ESP] tick=3660 packet=FAIL count=0 failures=4
+[15:08:27.768] [ESP] tick=3690 packet=FAIL count=0 failures=4
+[15:08:27.947] [ESP] Stopping ESP session...
+[15:08:27.951] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x18243bc2c mod=0x748100002a000000
+[15:08:27.952] [pac] exc=0x1 code=[0x101 0x401] x16=0x964e78018243bc2c pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.952] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300002a000000
+[15:08:27.952] [pac] exc=0x1 code=[0x101 0x401] x16=0x9845b80000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.953] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x182436800 mod=0x748100005c000000
+[15:08:27.954] [pac] exc=0x1 code=[0x101 0x401] x16=0xe01eef8182436800 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.954] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300005c000000
+[15:08:27.954] [pac] exc=0x1 code=[0x101 0x401] x16=0xc30d5f8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.955] [ESPOverlay] unregistered context 578968183 from SpringBoard
+[15:08:27.956] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1c836d878 mod=0x7481000009000000
+[15:08:27.957] [pac] exc=0x1 code=[0x101 0x401] x16=0x39428f81c836d878 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.957] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000009000000
+[15:08:27.957] [pac] exc=0x1 code=[0x101 0x401] x16=0xe516450000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.957] [do_remote_call_stable_addr_internal:1327] munmap func's retValue = 0x0(0)
+[15:08:27.957] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x1e91eb654 mod=0x7481000015000000
+[15:08:27.957] [pac] exc=0x1 code=[0x101 0x401] x16=0xe02d8681e91eb654 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.957] [pac] gadget=0x1833bef8c keyA=0xa7b15d10baed21f2 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000015000000
+[15:08:27.958] [pac] exc=0x1 code=[0x101 0x401] x16=0x600a4c8000000401 pc=0x4618538000000401 lr=0x8012558000000401
+[15:08:27.958] [do_remote_call_stable_addr_internal:1314] Trojan thread cleanup
+[15:08:28.001] [DarkSwordMemoryProvider] shutdown complete
+[15:08:28.001] [ESP] ESP session stopped

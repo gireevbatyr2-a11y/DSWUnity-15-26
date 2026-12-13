@@ -45,6 +45,18 @@ NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
+NSString * const kSettingsNoRecoil2         = @"renew.noRecoil2";
+NSString * const kSettingsCamBack           = @"renew.camBack";
+NSString * const kSettingsInvertGloo        = @"renew.invertGloo";
+NSString * const kSettingsAttrNoAmmo        = @"renew.attrNoAmmo";
+NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
+NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
+NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
+NSString * const kSettingsAttrIceWall       = @"renew.attrIceWall";
+NSString * const kSettingsAttrDamage        = @"renew.attrDamage";
+NSString * const kSettingsAttrSkillCD       = @"renew.attrSkillCD";
+NSString * const kSettingsAttrFootstep      = @"renew.attrFootstep";
+NSString * const kSettingsAttrHudTarget     = @"renew.attrHudTarget";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
@@ -384,13 +396,30 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
     ];
 
-    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits"];
-    _sectionRows = @[drawSection, espSection, aimSection, exploitSection];
+    NSArray *attrSection = @[
+        ToggleRow(@"No Recoil 2 (no spread)", kSettingsNoRecoil2),
+        ToggleRow(@"No Ammo Consume", kSettingsAttrNoAmmo),
+        ToggleRow(@"No Reload", kSettingsAttrNoReload),
+        ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
+        ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
+        ToggleRow(@"Infinite Gloo Wall", kSettingsAttrIceWall),
+        ToggleRow(@"Damage Boost", kSettingsAttrDamage),
+        ToggleRow(@"Skill CD Reduction", kSettingsAttrSkillCD),
+        ToggleRow(@"Enemy Footsteps", kSettingsAttrFootstep),
+        ToggleRow(@"Enemy HUD Marker", kSettingsAttrHudTarget),
+        ToggleRow(@"Camera Distance +3", kSettingsCamBack),
+        ToggleRow(@"Invert Gloo Wall (arm 4s)", kSettingsInvertGloo),
+    ];
+
+    _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",
+                        @"Attributes (kernel)"];
+    _sectionRows = @[drawSection, espSection, aimSection, exploitSection, attrSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 60 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
+        @"Direct writes into PlayerAttributes (Player + 0x768). Every value is restored when its toggle goes off. Damage/Skill values are server-checked on some modes — if nothing changes in-game, the server owns that field."
     ];
 }
 
@@ -694,6 +723,10 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
     if ([key isEqualToString:kSettingsKeepAlive])
         ds_keepalive_apply_enabled(sender.isOn);
+
+    if ([key isEqualToString:kSettingsInvertGloo] && sender.isOn) {
+        FeatureArmGlooFlip();
+    }
 
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SettingsStateDidChange" object:nil];
 }

@@ -2057,3 +2057,33 @@ fix95 clears enableRecoil/enableVisualRecoil/enableLegacyCameraShake on those
 profiles each tick and restores them when the toggle is turned off.
 
 | 2026-12-13 fix95 | `releases/BlackSword-2026-12-13-fix95-gunfeel-recoil-off.ipa` | run 49109279847 | arm64 `B0AC51F9-316C-3300-A43B-74579C67EDF6` / arm64e `E80AFD22-C565-3B15-8F9D-B57FC10ABB0B` | gun-feel recoil flags cleared |
+
+## fix111 — OB55 golden-function audit ported to toggles
+
+Full IL2CPP sweep written up in `docs/OB55-GOLDEN-FUNCTIONS.md` (dump.cs, 2.17 M
+lines). What shipped from it, each behind its own `renew.*` key:
+
+- **No Recoil 2** (`renew.noRecoil2`) — zeroes the twelve spread scalars on the
+  live gun-feel profiles (calculator weapon+0x498 -> +0x18/+0x20, plus
+  weapon+0x4A0 when it exists), snapshots them, restores on toggle off. This is
+  spread, not recoil: the existing `noRecoil` only clears the enable flags.
+- **PlayerAttributes block** (Player + 0x768, no TssSdt wrapper): no ammo
+  consume 0x110, no reload 0x111, weapon move speed 0x180, ammo clip 0x184
+  (int), infinite gloo 0xC4, damage add 0x15C, damage scale 0x178, pet/active
+  skill CD 0x1E4/0x1E8, enemy footstep 0x1C2 + range 0x1C4 (int), enemy HUD
+  marker 0x1C1. Every value is captured on first apply and written back when
+  the toggle goes off; the restore is time-gated to 2 s so a match teardown
+  cannot write into a recycled object.
+- **Camera distance** (`renew.camBack`) — FollowCamera.BackOffset 0x80,
+  original + 3.0.
+- **Invert Gloo Wall** (`renew.invertGloo`) — arming on the off->on edge, the
+  next fire edge inside 4 s writes the runtime aim copy 0x1A8C rotated 180 deg
+  about Y (camera reads 0x614, so the view does not snap). The wall transform is
+  replicated, so the aim quaternion at placement is the only reachable lever;
+  flipping the placed object would need the entity registry.
+
+Dropped on purpose: `ShowEnermyTargetOnMap` 0x1C0 (minimap, not wanted) and the
+aim-assist block 0x390/0x398/0x3A0 — those fields are `OLLPOLAHFAI` reference
+wrappers, not floats; writing them as floats corrupts the heap.
+
+| 2026-12-13 fix111 | (no IPA yet — build on request) | — | — | noRecoil2 + PlayerAttributes toggles + camBack + invert gloo |

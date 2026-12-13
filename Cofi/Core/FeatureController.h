@@ -15,5 +15,8 @@ bool FeatureSilentAimEnabled(void);
 // whole weapon session, so it cannot be used as a "trigger held" signal.
 uint64_t FeatureShotCounter(void);
 void FeatureReset(void);
+// Arms a 4 s window: the next fire edge inside it flips the runtime aim copy
+// 180° about Y so the gloo wall is placed inverted (menu row action).
+void FeatureArmGlooFlip(void);
 
 #endif /* FeatureController_h */

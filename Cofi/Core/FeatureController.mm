@@ -40,6 +40,18 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     bool noRecoil = false;
+    bool noRecoil2 = false;
+    bool camBack = false;
+    bool invertGloo = false;
+    bool attrNoAmmo = false;
+    bool attrNoReload = false;
+    bool attrWeaponSpeed = false;
+    bool attrBigMag = false;
+    bool attrIceWall = false;
+    bool attrDamage = false;
+    bool attrSkillCD = false;
+    bool attrFootstep = false;
+    bool attrHudTarget = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -394,7 +406,11 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.noRecoil;
+           gPrefs.highCamera || gPrefs.noRecoil || gPrefs.noRecoil2 ||
+           gPrefs.camBack || gPrefs.invertGloo ||
+           gPrefs.attrNoAmmo || gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
+           gPrefs.attrBigMag || gPrefs.attrIceWall || gPrefs.attrDamage ||
+           gPrefs.attrSkillCD || gPrefs.attrFootstep || gPrefs.attrHudTarget;
 }
 
 void WriteFixedDelta(float value) {
@@ -997,7 +1013,307 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
                       gPrefs.boneRandom);
 }
 
+// ---------------------------------------------------------------------------
+// No recoil 2 — spread elimination at the gun-feel row
+//
+// WeaponGunFeelProfileData carries the spread scalars the engine samples per
+// shot (docs/OB55-GOLDEN-FUNCTIONS.md §1). The existing `noRecoil` toggle only
+// clears the recoil enable flags; this one zeroes the spread scalars so the
+// cone never opens, and restores them when the toggle goes off.
+// ---------------------------------------------------------------------------
+constexpr int kSpreadSlots = 6;
+
+struct SpreadOrigin {
+    uint64_t profile = 0;
+    float value[kGunFeelSpreadCount] = {};
+    bool used = false;
+};
+
+SpreadOrigin gSpread[kSpreadSlots];
+int gSpreadCursor = 0;
+
+void SpreadRestoreAll(void) {
+    for (int s = 0; s < kSpreadSlots; s++) {
+        SpreadOrigin &slot = gSpread[s];
+        if (!slot.used) continue;
+        if (isValidPtr(slot.profile)) {
+            for (int i = 0; i < kGunFeelSpreadCount; i++) {
+                FeatureWrite<float>(slot.profile + kGunFeelSpreadOffsets[i], slot.value[i]);
+            }
+        }
+        slot = SpreadOrigin();
+    }
+    gSpreadCursor = 0;
+}
+
+void SpreadZeroProfile(uint64_t profile) {
+    if (!isValidPtr(profile)) return;
+    for (int s = 0; s < kSpreadSlots; s++) {
+        if (gSpread[s].used && gSpread[s].profile == profile) return;
+    }
+    SpreadOrigin *slot = &gSpread[gSpreadCursor];
+    gSpreadCursor = (gSpreadCursor + 1) % kSpreadSlots;
+    slot->profile = profile;
+    slot->used = true;
+    bool patched = false;
+    for (int i = 0; i < kGunFeelSpreadCount; i++) {
+        float current = ReadAddr<float>(profile + kGunFeelSpreadOffsets[i]);
+        slot->value[i] = current;
+        // Only touch scalars that read as a sane spread value; a profile whose
+        // slot holds a pointer must not be overwritten.
+        if (std::isfinite(current) && fabsf(current) < 1000.0f) {
+            FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i], 0.0f);
+            patched = true;
+        }
+    }
+    log_user("[NORECOIL2] profile=0x%llx zeroed=%d\n",
+             (unsigned long long)profile, patched ? 1 : 0);
+}
+
+void TickNoRecoil2(uint64_t localPawn) {
+    if (!gPrefs.noRecoil2) {
+        SpreadRestoreAll();
+        return;
+    }
+    if (!isValidPtr(localPawn)) return;
+
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (!isValidPtr(weapon)) return;
+
+    uint64_t feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
+    if (isValidPtr(feel)) {
+        SpreadZeroProfile(ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary));
+        SpreadZeroProfile(ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary));
+    }
+    SpreadZeroProfile(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile));
+}
+
+// ---------------------------------------------------------------------------
+// PlayerAttributes modifier toggles
+//
+// Every field is a plain float/bool on Player + 0x768 (no TssSdt wrapper).
+// The original value is captured on the first frame the toggle is on and
+// written back when it goes off, so the game keeps its own numbers.
+// ---------------------------------------------------------------------------
+struct AttrPatch {
+    uint64_t attrs = 0;
+    float original = 0.0f;
+    bool active = false;
+};
+
+static void AttrPatchFloat(uint64_t attrs, uint64_t offset, float value,
+                           AttrPatch *state, bool on) {
+    if (state->attrs != attrs) {
+        state->attrs = attrs;
+        state->active = false;
+    }
+    if (on) {
+        if (!state->active) {
+            state->original = ReadAddr<float>(attrs + offset);
+            state->active = true;
+        }
+        float current = ReadAddr<float>(attrs + offset);
+        if (!std::isfinite(current) || fabsf(current - value) > 1e-4f) {
+            FeatureWrite<float>(attrs + offset, value);
+        }
+    } else if (state->active) {
+        FeatureWrite<float>(attrs + offset, state->original);
+        state->active = false;
+    }
+}
+
+static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
+                         AttrPatch *state, bool on) {
+    if (state->attrs != attrs) {
+        state->attrs = attrs;
+        state->active = false;
+    }
+    if (on) {
+        if (!state->active) {
+            state->original = (float)ReadAddr<int>(attrs + offset);
+            state->active = true;
+        }
+        if (ReadAddr<int>(attrs + offset) != value) {
+            FeatureWrite<int>(attrs + offset, value);
+        }
+    } else if (state->active) {
+        FeatureWrite<int>(attrs + offset, (int)state->original);
+        state->active = false;
+    }
+}
+
+static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
+                          AttrPatch *state, bool on) {
+    if (state->attrs != attrs) {
+        state->attrs = attrs;
+        state->active = false;
+    }
+    if (on) {
+        if (!state->active) {
+            state->original = ReadAddr<uint8_t>(attrs + offset) ? 1.0f : 0.0f;
+            state->active = true;
+        }
+        if ((ReadAddr<uint8_t>(attrs + offset) != 0) != value) {
+            FeatureWrite<uint8_t>(attrs + offset, value ? 1 : 0);
+        }
+    } else if (state->active) {
+        FeatureWrite<uint8_t>(attrs + offset, state->original != 0.0f ? 1 : 0);
+        state->active = false;
+    }
+}
+
+AttrPatch sA_NoAmmo, sA_NoReload, sA_WeaponSpeed, sA_AmmoClip, sA_IceWall;
+AttrPatch sA_DamageAdd, sA_DamageScale, sA_PetCD, sA_SkillCD;
+AttrPatch sA_HudTarget, sA_Footstep, sA_FootstepDist;
+
+uint64_t sLastAttrs = 0;
+uint64_t sLastAttrsMs = 0;
+
+void TickAttributes(uint64_t localPawn) {
+    uint64_t attrs = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
+        : 0;
+    if (isValidPtr(attrs)) {
+        sLastAttrs = attrs;
+        sLastAttrsMs = SilentNowMs();
+    } else if (sLastAttrs && SilentNowMs() - sLastAttrsMs < 2000) {
+        // Reset path: restore through the last known block, but only while it
+        // is certainly still alive. A match teardown frees it, and writing a
+        // float into a recycled object is a zone panic.
+        attrs = sLastAttrs;
+    }
+    bool anyToggle = gPrefs.attrNoAmmo || gPrefs.attrNoReload ||
+        gPrefs.attrWeaponSpeed || gPrefs.attrBigMag || gPrefs.attrIceWall ||
+        gPrefs.attrDamage || gPrefs.attrSkillCD ||
+        gPrefs.attrFootstep || gPrefs.attrHudTarget;
+    if (!anyToggle && !sA_NoAmmo.active && !sA_NoReload.active &&
+        !sA_WeaponSpeed.active && !sA_AmmoClip.active && !sA_IceWall.active &&
+        !sA_DamageAdd.active && !sA_DamageScale.active && !sA_PetCD.active &&
+        !sA_SkillCD.active && !sA_HudTarget.active && !sA_Footstep.active &&
+        !sA_FootstepDist.active) {
+        return;
+    }
+    if (!isValidPtr(attrs)) return;
+
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesNoAmmoConsume,
+                  true, &sA_NoAmmo, gPrefs.attrNoAmmo);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesShootNoReload,
+                  true, &sA_NoReload, gPrefs.attrNoReload);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesWeaponMoveSpeed,
+                   1.35f, &sA_WeaponSpeed, gPrefs.attrWeaponSpeed);
+    AttrPatchInt(attrs, GameOffsets::PlayerAttributesAmmoClip,
+                 60, &sA_AmmoClip, gPrefs.attrBigMag);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesIceWall,
+                  true, &sA_IceWall, gPrefs.attrIceWall);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesDamageAddition,
+                   1.5f, &sA_DamageAdd, gPrefs.attrDamage);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesDamageScale,
+                   1.5f, &sA_DamageScale, gPrefs.attrDamage);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesPetSkillCD,
+                   1.0f, &sA_PetCD, gPrefs.attrSkillCD);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
+                   1.0f, &sA_SkillCD, gPrefs.attrSkillCD);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesHudTarget,
+                  true, &sA_HudTarget, gPrefs.attrHudTarget);
+    AttrPatchBool(attrs, GameOffsets::PlayerAttributesFootstep,
+                  true, &sA_Footstep, gPrefs.attrFootstep);
+    AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepMaxDist,
+                 80, &sA_FootstepDist, gPrefs.attrFootstep);
+}
+
+// ---------------------------------------------------------------------------
+// Camera distance
+// ---------------------------------------------------------------------------
+bool sCamBackActive = false;
+uint64_t sCamBackPtr = 0;
+float sCamBackOriginal = 0.0f;
+uint64_t sCamBackMs = 0;
+
+void TickCamBack(uint64_t localPawn) {
+    if (!gPrefs.camBack) {
+        if (sCamBackActive && isValidPtr(sCamBackPtr) &&
+            SilentNowMs() - sCamBackMs < 2000) {
+            FeatureWrite<float>(sCamBackPtr + GameOffsets::FollowCameraBackOffset,
+                                sCamBackOriginal);
+        }
+        sCamBackActive = false;
+        sCamBackPtr = 0;
+        return;
+    }
+    if (!isValidPtr(localPawn)) return;
+
+    uint64_t follow = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
+    if (!isValidPtr(follow)) return;
+
+    if (!sCamBackActive || sCamBackPtr != follow) {
+        sCamBackPtr = follow;
+        sCamBackMs = SilentNowMs();
+        sCamBackOriginal = ReadAddr<float>(follow + GameOffsets::FollowCameraBackOffset);
+        if (!std::isfinite(sCamBackOriginal)) sCamBackOriginal = 0.0f;
+        sCamBackActive = true;
+    }
+    float target = sCamBackOriginal + 3.0f;
+    float current = ReadAddr<float>(follow + GameOffsets::FollowCameraBackOffset);
+    if (!std::isfinite(current) || fabsf(current - target) > 1e-3f) {
+        FeatureWrite<float>(follow + GameOffsets::FollowCameraBackOffset, target);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Invert gloo wall
+//
+// The wall transform is computed client-side from the throw and replicated, so
+// the only reachable lever is the aim quaternion used at placement time. The
+// menu arms a 4 s window; the next fire edge inside it writes the runtime aim
+// copy (0x1A8C, not the input copy 0x614) rotated 180 deg about Y. The camera
+// reads 0x614, so the view does not snap; the game rewrites 0x1A8C itself.
+// ---------------------------------------------------------------------------
+std::atomic<uint64_t> gGlooArmUntilMs{0};
+bool sGlooPrevFire = false;
+bool sGlooWasEnabled = false;
+
+void TickGlooFlip(uint64_t localPawn) {
+    uint64_t now = SilentNowMs();
+    if (!gPrefs.invertGloo) {
+        gGlooArmUntilMs.store(0, std::memory_order_relaxed);
+        sGlooPrevFire = false;
+        sGlooWasEnabled = false;
+        return;
+    }
+    if (!sGlooWasEnabled) {
+        // Arm on the off->on transition so any menu (settings, local, overlay)
+        // gets the window without needing its own callback.
+        sGlooWasEnabled = true;
+        gGlooArmUntilMs.store(now + 4000, std::memory_order_relaxed);
+        log_user("[GLOO] armed 4s - throw the wall now\n");
+    }
+    if (!isValidPtr(localPawn)) return;
+
+    bool firing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    bool edge = firing && !sGlooPrevFire;
+    sGlooPrevFire = firing;
+    if (!edge) return;
+
+    uint64_t armed = gGlooArmUntilMs.load(std::memory_order_relaxed);
+    if (now > armed) return;
+
+    Quaternion current = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation);
+    float norm = Quaternion::Norm(current);
+    if (!std::isfinite(norm) || norm < 0.5f || norm > 1.5f) return;
+
+    Quaternion flip = Quaternion::FromAngleAxis((float)M_PI, Vector3(0.0f, 1.0f, 0.0f));
+    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
+                             Quaternion::Normalized(flip * current));
+    gGlooArmUntilMs.store(0, std::memory_order_relaxed);
+    log_user("[GLOO] aim flipped 180 for placement\n");
+}
+
 } // namespace
+
+void FeatureArmGlooFlip(void) {
+    gGlooArmUntilMs.store(SilentNowMs() + 4000, std::memory_order_relaxed);
+    log_user("[GLOO] armed 4s - throw the wall now\n");
+}
 
 uint64_t FeatureShotCounter(void) {
     return gShotCounter.load(std::memory_order_relaxed);
@@ -1023,6 +1339,18 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
+    gPrefs.noRecoil2   = [d boolForKey:@"renew.noRecoil2"];
+    gPrefs.camBack     = [d boolForKey:@"renew.camBack"];
+    gPrefs.invertGloo  = [d boolForKey:@"renew.invertGloo"];
+    gPrefs.attrNoAmmo     = [d boolForKey:@"renew.attrNoAmmo"];
+    gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
+    gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
+    gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
+    gPrefs.attrIceWall    = [d boolForKey:@"renew.attrIceWall"];
+    gPrefs.attrDamage     = [d boolForKey:@"renew.attrDamage"];
+    gPrefs.attrSkillCD    = [d boolForKey:@"renew.attrSkillCD"];
+    gPrefs.attrFootstep   = [d boolForKey:@"renew.attrFootstep"];
+    gPrefs.attrHudTarget  = [d boolForKey:@"renew.attrHudTarget"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1096,6 +1424,10 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickNoRecoil(localPawn);
+    TickNoRecoil2(localPawn);
+    TickAttributes(localPawn);
+    TickCamBack(localPawn);
+    TickGlooFlip(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -1107,8 +1439,21 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.noRecoil = false;
+    gPrefs.noRecoil2 = false;
+    gPrefs.camBack = false;
+    gPrefs.invertGloo = false;
+    gPrefs.attrNoAmmo = false;
+    gPrefs.attrNoReload = false;
+    gPrefs.attrWeaponSpeed = false;
+    gPrefs.attrBigMag = false;
+    gPrefs.attrIceWall = false;
+    gPrefs.attrDamage = false;
+    gPrefs.attrSkillCD = false;
+    gPrefs.attrFootstep = false;
+    gPrefs.attrHudTarget = false;
     gPrefs.silentAim = false;
     GunFeelRestoreAll();
+    SpreadRestoreAll();
     RestoreNoRecoilFlag();
     RestoreRecoilProfiles();
     SilentStop();
@@ -1120,6 +1465,10 @@ void FeatureReset(void) {
     TickBackJump();
     TickHighCamera(0);
     TickNoRecoil(0);
+    TickNoRecoil2(0);
+    TickAttributes(0);
+    TickCamBack(0);
     GunFeelRestoreAll();
+    SpreadRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }

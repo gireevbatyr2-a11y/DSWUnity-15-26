@@ -15,6 +15,7 @@
 #import <UIKit/UIKit.h>
 #import "../LogTextView.h"
 #import "../kexploit/xpaci.h"
+#import "../Core/FeatureController.h"
 
 static ESPMenuOverlayState gESPMenuLocalState = ESPMenuOverlayStateIdle;
 static UIWindow *gESPMenuLocalWindow = nil;
@@ -110,6 +111,18 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.speedTimer",      @"Speed Timer",     @"toggle"],
         @[@"renew.highCamera",      @"High Camera",     @"toggle"],
         @[@"renew.highCameraLevel", @"Camera Height",   @"slider", @1,   @100],
+        @[@"renew.noRecoil2",       @"No Recoil 2",     @"toggle"],
+        @[@"renew.attrNoAmmo",      @"No Ammo Use",     @"toggle"],
+        @[@"renew.attrNoReload",    @"No Reload",       @"toggle"],
+        @[@"renew.attrWeaponSpeed", @"Wpn Speed",       @"toggle"],
+        @[@"renew.attrBigMag",      @"Big Mag",         @"toggle"],
+        @[@"renew.attrIceWall",     @"Inf Gloo",        @"toggle"],
+        @[@"renew.attrDamage",      @"Damage +",        @"toggle"],
+        @[@"renew.attrSkillCD",     @"Skill CD",        @"toggle"],
+        @[@"renew.attrFootstep",    @"Footsteps",       @"toggle"],
+        @[@"renew.attrHudTarget",   @"HUD Marker",      @"toggle"],
+        @[@"renew.camBack",         @"Cam Dist +3",     @"toggle"],
+        @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
     ];
 
     CGFloat width = scroll.bounds.size.width;
@@ -294,6 +307,9 @@ static void esp_menu_local_build_window(void) {
 
 - (void)switchChanged:(UISwitch *)sw {
     esp_menu_local_store(sw.accessibilityIdentifier, sw.on ? 1.0 : 0.0);
+    if (sw.on && [sw.accessibilityIdentifier isEqualToString:@"renew.invertGloo"]) {
+        FeatureArmGlooFlip();
+    }
 }
 
 - (void)sliderChanged:(UISlider *)slider {

@@ -172,6 +172,29 @@ inline constexpr uint64_t PlayerAttributes = 0x768ULL;
 inline constexpr uint64_t PlayerAttributesFallingSpeedUpScale = 0x2BCULL;
 inline constexpr uint64_t PlayerAttributesRunSpeedUpScale = 0x2C0ULL;
 
+// PlayerAttributes modifier block — plain floats/bools, no TssSdt wrapper
+// (docs/OB55-GOLDEN-FUNCTIONS.md §2).
+inline constexpr uint64_t PlayerAttributesNoAmmoConsume   = 0x110ULL;  // bool
+inline constexpr uint64_t PlayerAttributesShootNoReload   = 0x111ULL;  // bool
+inline constexpr uint64_t PlayerAttributesWeaponMoveSpeed = 0x180ULL;  // float
+inline constexpr uint64_t PlayerAttributesAmmoClip        = 0x184ULL;  // int
+inline constexpr uint64_t PlayerAttributesIceWall         = 0xC4ULL;   // bool
+inline constexpr uint64_t PlayerAttributesDamageAddition  = 0x15CULL;  // float
+inline constexpr uint64_t PlayerAttributesDamageScale     = 0x178ULL;  // float
+inline constexpr uint64_t PlayerAttributesPetSkillCD      = 0x1E4ULL;  // float
+inline constexpr uint64_t PlayerAttributesSkillCD         = 0x1E8ULL;  // float
+inline constexpr uint64_t PlayerAttributesAimAssistDecay  = 0x390ULL;  // float
+inline constexpr uint64_t PlayerAttributesAimAssistRange  = 0x398ULL;  // float
+inline constexpr uint64_t PlayerAttributesAimAssistLock   = 0x3A0ULL;  // float
+inline constexpr uint64_t PlayerAttributesHudTarget       = 0x1C1ULL;  // bool
+inline constexpr uint64_t PlayerAttributesFootstep        = 0x1C2ULL;  // bool
+inline constexpr uint64_t PlayerAttributesFootstepMaxDist = 0x1C4ULL;  // int
+
+inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
+
+// Frame-accurate fire edge; LastSmartFireTime (0xDF0) is the float next to it.
+inline constexpr uint64_t PlayerIsLastSmartFire = 0xDF4ULL;
+
 inline constexpr uint64_t PlayerUserControl = 0x4D0ULL;
 inline constexpr uint64_t UserControlAxisData = 0x68ULL;
 inline constexpr uint64_t UserControlFingerInDashArea = 0x90ULL;
