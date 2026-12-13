@@ -8,6 +8,7 @@
 #import "../LogTextView.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -15,7 +16,7 @@
 #include <pthread/qos.h>
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match);
+                       bool firing, uint64_t match, int headshotPercent);
 void SilentAimDonorReset(void);
 
 namespace donor_silent {
@@ -83,6 +84,7 @@ struct Snapshot {
     uint64_t localPawn = 0;
     uint64_t enemy = 0;
     int posMode = 0;
+    int headPct = 100;
 };
 static Snapshot g_snap;
 static uint64_t g_lastMatch = 0;
@@ -254,6 +256,17 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
     if (validVec(head)) { head.y -= 0.32f; return head; }
     return {};
+}
+
+// Headshot percentage. A shotgun resolves several pellets from the direction
+// written at fire time, so the only honest lever is the bone chosen per write:
+// headPct of the writes go to the head hitbox, the rest to the body bone the
+// user picked (chest when they picked head, otherwise their choice).
+static inline int PickAimMode(int posMode, int headPct) {
+    if (headPct >= 100) return 0;
+    int body = (posMode == 0) ? 2 : posMode;
+    if (headPct <= 0) return body;
+    return (arc4random_uniform(100) < (uint32_t)headPct) ? 0 : body;
 }
 
 // Failure attribution for the periodic [SILENT] line: which check drops the
@@ -460,7 +473,18 @@ static void Worker() {
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
             for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) refresh();
+                if ((i & 7) == 0) {
+                    refresh();
+                    if (snap.headPct < 100 && validPtr(snap.enemy)) {
+                        int m = PickAimMode(snap.posMode, snap.headPct);
+                        Vector3 b = ResolveAimBone(snap.enemy, m);
+                        if (validVec(b) && looksLikeWorldPos(b)) {
+                            std::lock_guard<std::mutex> lk(g_lock);
+                            g_snap.rawPos = b;
+                            snap.rawPos = b;
+                        }
+                    }
+                }
                 Vector3 cur;
                 extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
@@ -514,8 +538,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0)
         targetOk = false;
     Vector3 rawBone{};
+    int boneMode = posMode;
     if (targetOk) {
-        rawBone = ResolveAimBone(target, posMode);
+        boneMode = PickAimMode(posMode, headshotPercent);
+        rawBone = ResolveAimBone(target, boneMode);
         if (!validVec(rawBone) || !looksLikeWorldPos(rawBone)) targetOk = false;
     }
     static std::atomic<uint64_t> s_lastVisibleMs{0};
@@ -565,6 +591,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         g_snap.localPawn = localPawn;
         g_snap.enemy = target;
         g_snap.posMode = posMode;
+        g_snap.headPct = headshotPercent;
     }
     {
         uint64_t info = ResolveAimInfo(localPawn);
@@ -587,7 +614,8 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     const int bursts = firingNow ? 32 : 4;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
-            Vector3 liveBone = ResolveAimBone(target, posMode);
+            boneMode = PickAimMode(posMode, headshotPercent);
+            Vector3 liveBone = ResolveAimBone(target, boneMode);
             if (validVec(liveBone) && looksLikeWorldPos(liveBone)) {
                 Vector3 liveVel{};
                 if (!GetWorldVelocity(target, liveVel)) liveVel = vel;
@@ -618,7 +646,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) writes=%llu fails=%llu fire=%d "
                  "why(start=%d gate=%d write=%d)\n",
-                 (unsigned long long)target, posMode,
+                 (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
                  vel.x, vel.y, vel.z,

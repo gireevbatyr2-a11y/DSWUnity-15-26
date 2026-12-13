@@ -148,6 +148,9 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     const BOOL ignoreKnock = [defaults boolForKey:@"renew.aimIgnoreKnock"];
     const BOOL checkVisible = [defaults objectForKey:@"renew.aimCheckVisible"]
         ? [defaults boolForKey:@"renew.aimCheckVisible"] : YES;
+    // Silent Legit: only correct a shot when the crosshair is already on the
+    // enemy's body, so a correction never appears out of nowhere.
+    const BOOL legit = [defaults boolForKey:@"renew.silentLegit"];
     const float maxDistance = 500.0f;
     const float centerX = screenWidth * 0.5f;
     const float centerY = screenHeight * 0.5f;
@@ -171,6 +174,19 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
         // rendered-avatar gate; turning it off restricts to rendered avatars.
         if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn))
             continue;
+
+        if (legit) {
+            Vector3 head = WorldToScreen(p.headWorld, matrix, layout,
+                                         screenWidth, screenHeight);
+            Vector3 toe = WorldToScreen(p.toeWorld, matrix, layout,
+                                        screenWidth, screenHeight);
+            if (head.z <= 0.001f || toe.z <= 0.001f) continue;
+            float halfW = fmaxf(14.0f, fabsf(head.y - toe.y) * 0.16f);
+            float top = fminf(head.y, toe.y);
+            float bottom = fmaxf(head.y, toe.y);
+            if (fabsf(centerX - head.x) > halfW) continue;
+            if (centerY < top || centerY > bottom) continue;
+        }
 
         Vector3 w2s = WorldToScreen(p.headWorld, matrix, layout,
                                     screenWidth, screenHeight);
@@ -423,6 +439,40 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                        nowMs - sLosLastVisibleMs > 350.0) {
                 silentTarget = 0;
             }
+        }
+    }
+    // One target per trigger pull. Without this the selector re-picks the
+    // closest enemy the instant the current one dies and the remaining bullets
+    // of the same burst snap onto him - that is the "fake damage" the server
+    // sees. Lock on press, keep it for the whole burst, and stop correcting
+    // once the locked target is dead until the trigger is released.
+    {
+        static uint64_t sLockPawn = 0;
+        static BOOL sLockActive = NO;
+        static BOOL sLockSpent = NO;
+        BOOL firingNow = isValidPtr(snapshot.localPlayer) &&
+            ReadAddr<uint8_t>(snapshot.localPlayer +
+                              GameOffsets::PlayerUGCStartFiring) != 0;
+        if (!firingNow) {
+            sLockActive = NO;
+            sLockSpent = NO;
+            sLockPawn = 0;
+        } else if (FeatureSilentAimEnabled()) {
+            if (!sLockActive) {
+                sLockActive = YES;
+                sLockPawn = silentTarget;
+                sLockSpent = (silentTarget == 0);
+            } else if (sLockPawn != 0) {
+                BOOL alive = NO;
+                for (ESPPlayerData *p in snapshot.players) {
+                    if (p.pawn == sLockPawn) {
+                        alive = (p.currentHP > 0 || p.isKnocked);
+                        break;
+                    }
+                }
+                if (!alive) sLockSpent = YES;
+            }
+            silentTarget = sLockSpent ? 0 : sLockPawn;
         }
     }
     FeatureTick(snapshot.localPlayer, silentTarget);

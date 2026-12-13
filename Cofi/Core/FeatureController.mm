@@ -23,7 +23,7 @@ extern "C" {
 extern uint64_t ModuleBase;
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
-                       bool firing, uint64_t match);
+                       bool firing, uint64_t match, int headshotPercent);
 void SilentAimDonorReset(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -41,8 +41,9 @@ struct FeatureState {
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
-    float spreadScale = 1.0f;
     float recoilControl = 100.0f;
+    bool  silentLegit = false;
+    int   headshotPercent = 100;
 };
 
 FeatureState gPrefs;
@@ -912,7 +913,7 @@ void TickNoRecoil(uint64_t localPawn) {
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
         log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
-                 "w600=0x%llx tan=%.6f rs=(%.4f,%.4f,%.4f,%.4f) sp=%.2f recoil=%d visual=%d "
+                 "w600=0x%llx tan=%.6f rs=(%.4f,%.4f,%.4f,%.4f) head=%d recoil=%d visual=%d "
                  "w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel,
                  isValidPtr(weapon)
@@ -938,7 +939,7 @@ void TickNoRecoil(uint64_t localPawn) {
                      ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 8) : 0.0f,
                  isValidPtr(weapon)
                      ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 12) : 0.0f,
-                 gPrefs.spreadScale,
+                 gPrefs.headshotPercent,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
@@ -951,51 +952,6 @@ void TickNoRecoil(uint64_t localPawn) {
     }
 }
 
-// Spread slider. The scatter lives in the live hit info; scale it so 0% = no
-// spread and 100% = untouched.
-//
-// The base is tracked per slot instead of being captured once: capturing a
-// single "original" poisoned itself the moment the slider sat at 0, because
-// the value we then read back was our own zero and every later scale
-// multiplied zero by zero.
-void TickSpreadScale(uint64_t localPawn) {
-    constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
-    static uint64_t sSlot[kSlots] = {};
-    static float sBase[kSlots] = {};
-    static float sWritten[kSlots] = {};
-    static bool sHave[kSlots] = {};
-
-    float scale = gPrefs.spreadScale;
-    if (!isValidPtr(localPawn)) return;
-    bool enabled = gPrefs.noRecoil && scale < 0.999f;
-
-    for (int i = 0; i < kSlots; i++) {
-        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
-        if (!isValidPtr(info)) continue;
-        if (info != sSlot[i]) {
-            sSlot[i] = info;
-            sHave[i] = false;
-        }
-        if (!enabled) {
-            sHave[i] = false;
-            continue;
-        }
-        float cur = ReadAddr<float>(info + GameOffsets::HitInfoScatter);
-        if (!std::isfinite(cur)) continue;
-        bool ours = sHave[i] && fabsf(cur - sWritten[i]) < 1e-6f;
-        float base = ours ? sBase[i] : cur;
-        float target = base * scale;
-        if (!std::isfinite(target)) continue;
-        sBase[i] = base;
-        if (ours && fabsf(target - sWritten[i]) < 1e-7f) continue;
-        if (fabsf(target - cur) > 1e-7f) {
-            FeatureWrite<float>(info + GameOffsets::HitInfoScatter, target);
-        }
-        sWritten[i] = target;
-        sHave[i] = true;
-    }
-}
-
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!gPrefs.silentAim) {
         SilentAimDonorReset();
@@ -1005,7 +961,7 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     bool firing = ReadAddr<uint8_t>(
         localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
-                      gEspCurrentMatch);
+                      gEspCurrentMatch, gPrefs.headshotPercent);
 }
 
 } // namespace
@@ -1047,13 +1003,14 @@ void FeatureSyncPreferences(void) {
     if (wasNoRecoil != gPrefs.noRecoil) {
         log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
     }
-    float spread = 100.0f;
-    if ([d objectForKey:@"renew.noRecoilSpread"] != nil) {
-        spread = [d floatForKey:@"renew.noRecoilSpread"];
+    gPrefs.silentLegit = [d boolForKey:@"renew.silentLegit"];
+    int headPct = 100;
+    if ([d objectForKey:@"renew.headshotPercent"] != nil) {
+        headPct = (int)lroundf([d floatForKey:@"renew.headshotPercent"]);
     }
-    if (!(spread >= 0.0f)) spread = 0.0f;
-    if (spread > 100.0f) spread = 100.0f;
-    gPrefs.spreadScale = spread / 100.0f;
+    if (headPct < 0) headPct = 0;
+    if (headPct > 100) headPct = 100;
+    gPrefs.headshotPercent = headPct;
     float recoilControl = 100.0f;
     if ([d objectForKey:@"renew.recoilControl"] != nil) {
         recoilControl = [d floatForKey:@"renew.recoilControl"];
@@ -1063,12 +1020,12 @@ void FeatureSyncPreferences(void) {
     gPrefs.recoilControl = recoilControl;
 
     static float sLoggedCtl = -1.0f;
-    static float sLoggedSpread = -1.0f;
-    if (fabsf(recoilControl - sLoggedCtl) > 0.01f ||
-        fabsf(gPrefs.spreadScale * 100.0f - sLoggedSpread) > 0.01f) {
+    static int sLoggedHead = -1;
+    if (fabsf(recoilControl - sLoggedCtl) > 0.01f || headPct != sLoggedHead) {
         sLoggedCtl = recoilControl;
-        sLoggedSpread = gPrefs.spreadScale * 100.0f;
-        log_user("[SLIDER] recoil=%.0f spread=%.0f%%\n", recoilControl, sLoggedSpread);
+        sLoggedHead = headPct;
+        log_user("[SLIDER] recoil=%.0f headshot=%d%% legit=%d\n",
+                 recoilControl, headPct, gPrefs.silentLegit ? 1 : 0);
     }
 
     bool anyFeature = AnyWriteFeatureEnabled();
@@ -1098,7 +1055,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickNoRecoil(localPawn);
-    TickSpreadScale(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 

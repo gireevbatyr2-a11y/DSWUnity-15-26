@@ -47,6 +47,8 @@ NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
+NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
+NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -59,6 +61,8 @@ void settings_register_defaults(void) {
         kSettingsDrawHealth:        @YES,
         kSettingsDrawName:          @YES,
         @"renew.weaponDisplay":     @1,
+        @"renew.headshotPercent":   @100,
+        @"renew.silentLegit":       @NO,
         kSettingsDrawDistance:      @YES,
         kSettingsDrawPlayerCount:   @YES,
 
@@ -362,11 +366,12 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
     NSArray *exploitSection = @[
         ToggleRow(@"No Recoil", kSettingsNoRecoil),
-        SliderRow(@"Spread", @"0% = no spread, 100% = default", kSettingsNoRecoilSpread,
-                  0.0f, 100.0f, @"%"),
         SliderRow(@"Recoil", @"0% = stock, 100% = no recoil", kSettingsRecoilControl,
                   0.0f, 100.0f, @"%"),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
+        ToggleRow(@"Silent Legit", kSettingsSilentLegit),
+        SliderRow(@"Headshot", @"% of shots that go to the head", kSettingsHeadshotPercent,
+                  0.0f, 100.0f, @"%"),
         ToggleRow(@"Back Jump", kSettingsBackJump),
         ToggleRow(@"Tela Parada (auto dash)", kSettingsTelaParada),
         ToggleRow(@"Speed", kSettingsSpeed),
