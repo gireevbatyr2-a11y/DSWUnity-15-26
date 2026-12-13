@@ -128,3 +128,20 @@ layout), start here — each entry says **what it was used for**.
 - `tools/weapondata/gen_icon_atlas.py` + `tools/weaponicons/` — weapon icons
   rasterised from Free Fire's own `1P_PW_*` meshes (UnityPy `Mesh.export()` +
   orthographic z-buffer). Replaces the csgo_icons font for weapon icons.
+
+## 2026-12-13 — OB55 recoil donors (no-recoil flag + slider)
+
+- `https://github.com/kgzgxkhdk-commits/silenttipa` — OB55 iOS port. THE
+  reference for no-recoil: `esp/drawing_view/offset.h` `kWeaponNoRecoilFlag
+  0x548` (bool `HBIBDMMOOOK.NBLAHOMKIBK`), `kWeaponFireComponent 0x80`,
+  `kWeaponTangentTheta 0x18`, `kWeaponGunFeelProfile 0x4A0`, and the
+  `RecoilControl` 0..100 slider formula `0.0174825 * (1 - control/100)`.
+  Its commits `6ceb507` (port flag), `f5b86df` (bool->float attempt) and
+  `5504482` (revert) settle the type as **bool, cleared to false**.
+  Profile extras (`kWeaponEnableRecoil 0x214`, `EnableVisualRecoil 0x215`,
+  `EnableFireMoveCurve 0x216`, `EnableLegacyCameraShake 0x217`,
+  `EnableSpread 0x21A`) match our `WeaponGunFeelProfileData` dump exactly.
+- `https://github.com/kgzgxkhdk-commits/Starbacks` — same codebase family
+  (aimlock/camera/position exploits), no recoil chain of its own.
+- `https://github.com/kgzgxkhdk-commits/Safe` — older HUD/AntibanCleaner
+  build, no recoil chain.
