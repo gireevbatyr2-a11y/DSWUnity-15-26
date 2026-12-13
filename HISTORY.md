@@ -2451,3 +2451,18 @@ Wall not breaking is unrelated to the flip: `attrIceWall` / `PreInfiniteIceWall`
 (`PlayerAttributesIceWall`) is what makes it indestructible.
 
 | 2026-12-14 fix126b | `releases/BlackSword-2026-12-14-fix126b.ipa` (run 49177801179) | arm64 `EBF352CE-E951-36D5-BC78-7BE96B349F80` | arm64e `A6724483-405E-3068-AEAB-73DA15838FE1` | image dump |
+
+## fix127 (2026-12-14) — the patch must go into the GAME's process
+
+The 479-image dump settled it: img 0 is `BlackSword.app/BlackSword`, img 1 is
+`libxpf.dylib` — the ESP runs in BlackSword and reaches the game only through
+the kernel transport. `_dyld_*` can never see the game's UnityFramework, so the
+`vm_protect` patch from fix126 could never install.
+
+The patch now targets `ModuleBase + 0x5DD82A4` (the game's UnityFramework image
+base — the same base `GameFacadeTypeInfo` is resolved from) and goes through
+`phantom_write_bytes`. The 20 original bytes are read back first, the encoding
+is verified against `0xBD41FE63 / 0xBD41F260`, and the write is verified by
+reading the first word again (`verify=` in the log).
+
+| 2026-12-14 fix127 | `releases/BlackSword-2026-12-14-fix127.ipa` (run 49179570459) | arm64 `0EB3C499-96F6-359D-82BC-DF92D5B21BFA` | arm64e `F9338D67-B5B5-347D-8A7E-566B1B380384` | kernel text patch |
