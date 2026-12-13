@@ -2245,3 +2245,23 @@ and the wall still did not turn. Re-read the dump/binary (branch
   not a 0..1 ratio; 1.0 only bought one second. Now 600.0.
 
 | 2026-12-13 fix116 | `releases/BlackSword-2026-12-13-fix116.ipa` (run 49161056019) | arm64 `5F3A9AE6-1583-3BB4-A8EB-EED8DE016B82` | arm64e `CC004CBD-134F-3E7A-AECA-C55DC0CD36B6` | class-name wall pick, CD budget |
+
+## fix117 (2026-12-13) — the 21M cooldown formula, and where walls really live
+
+`chain-20261213-235345.log`:
+- `[ATTR] cd=600.00/600.00` → the skill showed **20,965,000 s** of cooldown.
+  35,000 ms x 599 = 20,965,000, so the game computes
+  `cd = base_ms * (1 - reduction)`. `ActiveSkillCdReduction` is a 0..1 fraction,
+  not a budget; fix116's 600.0 was wrong. Back to **1.0** (removes the client
+  cooldown). A match already carrying the 21M value must be restarted — the end
+  time is computed once and cached in the match state.
+- `[GLOO] hops ent=30 ice=0 ... Player_TrainingHumanTarget x4,
+  Player_TrainingHumanTarget_Stand x2, LevelVehicle` → the class-name reader
+  works, and it proves the replication dict holds **no walls** in training.
+  `GFFLIACCHEA.BPEOIKOAFFK` (0x5F30F0C) calls `LevelIceWall.Init`
+  (0x5DCFA24), and `MatchGame.m_LevelObjectManager` is at **+0xB0**. The scan
+  now walks that manager: `List<BaseLevelObject>` +0x58 and +0x60, spawn
+  `Dictionary<uint,BaseLevelObject>` +0x40, and flips entries whose class is
+  `IceWall` (view at +0x90) or `LevelIceWall` (the object itself).
+
+| 2026-12-13 fix117 | `releases/BlackSword-2026-12-13-fix117.ipa` (run 49162843194) | arm64 `CE65715D-8E64-3C9B-A103-4ADE81E59AC5` | arm64e `92FA254A-177A-34F3-8813-C6B5EA5F498F` | CD 1.0, level-object wall scan |
