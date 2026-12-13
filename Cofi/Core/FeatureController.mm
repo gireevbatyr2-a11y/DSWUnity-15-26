@@ -734,7 +734,6 @@ static bool sFlagOriginal = false;
 static uint64_t sTangentComp = 0;
 static float sTangentOriginal = 0.0f;
 static bool sTangentValid = false;
-static bool sTangentLogged = false;
 
 static void RestoreNoRecoilFlag(void) {
     if (isValidPtr(sFlagWeapon)) {
@@ -782,34 +781,29 @@ void TickNoRecoil(uint64_t localPawn) {
         if (ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag)) {
             FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
         }
-        // Slider: the donor replaces the per-shot tangent with
-        // 0.0174825 * (1 - control/100). Only touch the field when it already
-        // holds a plausible tangent, otherwise the layout differs and a blind
-        // write would land on the neighbouring heap object.
-        if (gPrefs.recoilControl < 99.5f) {
-            uint64_t comp = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
-            if (isValidPtr(comp)) {
-                if (sTangentComp != comp) {
-                    if (isValidPtr(sTangentComp) && sTangentValid) {
-                        FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
-                                         sTangentOriginal);
-                    }
-                    sTangentComp = comp;
-                    float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
-                    sTangentValid = std::isfinite(cur) && cur >= 0.001f && cur <= 0.5f;
-                    sTangentOriginal = sTangentValid ? cur : 0.0f;
-                    if (!sTangentLogged) {
-                        sTangentLogged = true;
-                        log_user("[NORECOIL] tangent probe comp=0x%llx raw=%.6f ok=%d\n",
-                                 (unsigned long long)comp, cur, sTangentValid ? 1 : 0);
-                    }
+        // Slider: donor formula 0.0174825 * (1 - control/100), so control=100
+        // is full no-recoil and control=0 is stock. Guard is the donor's own
+        // (finite, |v| <= 1) so a subclass whose 0x18 is a bool or a pointer is
+        // left alone instead of being overwritten.
+        uint64_t comp = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
+        if (isValidPtr(comp)) {
+            if (sTangentComp != comp) {
+                if (isValidPtr(sTangentComp) && sTangentValid) {
+                    FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
+                                        sTangentOriginal);
                 }
-                if (sTangentValid) {
-                    float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
-                    float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
-                    if (std::isfinite(cur) && fabsf(cur - target) > 1e-5f) {
-                        FeatureWrite<float>(comp + GameOffsets::WeaponTangentTheta, target);
-                    }
+                sTangentComp = comp;
+                float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
+                sTangentValid = std::isfinite(cur) && fabsf(cur) <= 1.0f;
+                sTangentOriginal = sTangentValid ? cur : 0.0f;
+                log_user("[NORECOIL] tangent comp=0x%llx raw=%.6f ok=%d\n",
+                         (unsigned long long)comp, cur, sTangentValid ? 1 : 0);
+            }
+            if (sTangentValid) {
+                float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
+                float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
+                if (std::isfinite(cur) && fabsf(cur - target) > 1e-5f) {
+                    FeatureWrite<float>(comp + GameOffsets::WeaponTangentTheta, target);
                 }
             }
         }
@@ -904,9 +898,13 @@ void TickNoRecoil(uint64_t localPawn) {
         uint64_t shake = isValidPtr(camera)
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
-        log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d flag=%d ctl=%.0f "
+        log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
                  "recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
-                 (unsigned long long)weapon, (unsigned long long)feel, patched ? 1 : 0,
+                 (unsigned long long)weapon, (unsigned long long)feel,
+                 isValidPtr(weapon)
+                     ? (unsigned long long)ReadAddr<uint64_t>(
+                           weapon + GameOffsets::WeaponGunFeelProfile) : 0ULL,
+                 patched ? 1 : 0,
                  isValidPtr(weapon)
                      ? ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag) : -1,
                  gPrefs.recoilControl,
