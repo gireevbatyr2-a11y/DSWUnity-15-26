@@ -2282,3 +2282,26 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: when a donor field is a TssSdt type on iOS, a raw float write is a
 silent no-op — always go through `m_value[m_index] ^ m_xor_key`.
+
+## BUG-090 — recoil rotates PlayerAimRotation itself; only the drag may move it
+
+Manifest: fix93 logged `acc=0.0000 slot=0.0000 scale=1.0000 angle=0.00` for the
+whole session while the kick stayed, i.e. the weapon accumulator is not the
+value that moves the view on this build, and `m_CurrentAimRotation` matched the
+input rotation.
+
+Evidence: fix91 froze `PlayerAimRotation` (0x614) and the camera stopped moving
+entirely — so 0x614 is what the camera follows, and the kick is applied to it.
+fix92/93 only snapped the derived `m_CurrentAimRotation` (0x1A8C), which is why
+nothing changed.
+
+Fix (fix94): `UserControlAxisData.m_IsTouched` (0x4B) plus the axis `Direction`
+(0x10) say whether the player is dragging; the fire button is not an axis.
+While no axis is being dragged, any aim change of 0.02..10 deg is written back
+to the previous quaternion, so the kick never lands and the player keeps full
+control of the view.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: a field the camera follows can still be written by us — the trick is to
+gate the write on the input state, not to stop writing.

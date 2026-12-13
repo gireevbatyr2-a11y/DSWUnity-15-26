@@ -2028,3 +2028,16 @@ The gun-feel path is dead on this build (`StartGunFeelSpringRecoil` has zero
 call sites), which is why every profile-based attempt was a no-op.
 
 | 2026-12-13 fix93 | `releases/BlackSword-2026-12-13-fix93-weapon-recoil-zero.ipa` | run 49106721001 | arm64 `0584F574-7605-39C6-94E7-B9621DB32A96` / arm64e `1E6C0EC4-4CA1-3891-939E-34D36781BEF9` | weapon recoil accumulator + TssSdt slot zeroed |
+
+## fix94 — no recoil by reverting aim changes the drag did not cause
+
+fix93 proved the weapon recoil accumulator stays at 0 on this build and that
+`m_CurrentAimRotation` equals the input rotation, so the kick must be applied to
+`PlayerAimRotation` (0x614) — which fix91 already proved the camera follows.
+
+fix94 reads the look input state (`UserControlAxisData.m_IsTouched` 0x4B,
+`Direction` 0x10) and, while no axis is dragged, writes the previous aim
+quaternion back whenever it moved 0.02..10 deg. Logs
+`look=`, `angle=`, `revert=`, `z=`.
+
+| 2026-12-13 fix94 | `releases/BlackSword-2026-12-13-fix94-norecoil-dragaware.ipa` | run 49107824960 | arm64 `93D709E9-876C-37B5-9A63-A3909913D62B` / arm64e `6849498D-6B9F-366E-8CBC-B0D68916FDA1` | drag-aware aim revert |
