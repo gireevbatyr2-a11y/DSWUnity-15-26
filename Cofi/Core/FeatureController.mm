@@ -11,6 +11,7 @@ extern "C" {
 }
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <atomic>
 #include <chrono>
@@ -585,6 +586,44 @@ static float QuatAngleDeg(const Quaternion &a, const Quaternion &b) {
     return 2.0f * acosf(dot) * (180.0f / (float)M_PI);
 }
 
+// Read-only probe of the camera shake springs (CameraControllerManager ->
+// CameraControllerBase[] -> controller+0x48 spring, amplitude at +0x10, time at
+// +0x14, active byte at +0x28). Nothing is written here: the values decide
+// whether the legacy shake is the recoil source.
+static void LogCameraShakeProbe(void) {
+    uint64_t match = gEspCurrentMatch;
+    if (!isValidPtr(match)) return;
+    uint64_t manager = ReadAddr<uint64_t>(
+        match + GameOffsets::MatchGameCameraControllerManager);
+    if (!isValidPtr(manager)) {
+        log_user("[NORECOIL] shake: no camera manager (match=0x%llx)\n",
+                 (unsigned long long)match);
+        return;
+    }
+    uint64_t array = ReadAddr<uint64_t>(manager + 0x40);
+    if (!isValidPtr(array)) {
+        log_user("[NORECOIL] shake: no controller array (manager=0x%llx)\n",
+                 (unsigned long long)manager);
+        return;
+    }
+    int32_t count = ReadAddr<int32_t>(array + 0x18);
+    if (count < 0 || count > 16) count = 0;
+    char line[256];
+    int used = snprintf(line, sizeof(line), "[NORECOIL] shake n=%d", count);
+    for (int32_t i = 0; i < count && used < (int)sizeof(line) - 64; i++) {
+        uint64_t ctrl = ReadAddr<uint64_t>(array + 0x20 + i * 8);
+        if (!isValidPtr(ctrl)) continue;
+        uint64_t spring = ReadAddr<uint64_t>(ctrl + 0x48);
+        if (!isValidPtr(spring)) continue;
+        float amp = ReadAddr<float>(spring + 0x10);
+        float time = ReadAddr<float>(spring + 0x14);
+        uint8_t active = ReadAddr<uint8_t>(spring + 0x28);
+        used += snprintf(line + used, sizeof(line) - used, " [%d amp=%.3f t=%.3f a=%u]",
+                         i, amp, time, active);
+    }
+    log_user("%s\n", line);
+}
+
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
     static uint64_t sCorrections = 0;
@@ -615,6 +654,7 @@ void TickNoRecoil(uint64_t localPawn) {
 
     if (now - sLastDiagMs >= 1000) {
         sLastDiagMs = now;
+        LogCameraShakeProbe();
         log_user("[NORECOIL] in=(%.3f %.3f %.3f %.3f) cur=(%.3f %.3f %.3f %.3f) "
                  "angle=%.2f fix=%llu\n",
                  input.x, input.y, input.z, input.w,
