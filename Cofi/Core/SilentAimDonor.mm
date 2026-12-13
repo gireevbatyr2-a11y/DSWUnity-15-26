@@ -271,26 +271,27 @@ static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
     return {};
 }
 
-// Headshot percentage. A shotgun resolves several pellets from the direction
-// written at fire time, so the only honest lever is the bone chosen per write:
-// headPct of the writes go to the head hitbox, the rest to the body bone the
-// user picked (chest when they picked head, otherwise their choice).
+// Bone choice per write. A shotgun resolves several pellets from the direction
+// written at fire time, so this is the only lever that exists: Neck and Chest
+// are used as chosen, Head splits head/body by the headshot percentage, and
+// Random picks between the three.
 static inline int PickAimMode(int posMode, int headPct) {
     // Aim Position = Random: every write picks head, neck or body.
     if (posMode >= 3) {
         static std::atomic<uint32_t> sRand{0};
         return (int)((sRand.fetch_add(1, std::memory_order_relaxed) * 7u + 3u) % 3u);
     }
+    // An explicitly chosen body bone is authoritative. Before this, a headshot
+    // percentage of 100 returned the head before the mode was ever looked at,
+    // so Neck and Chest silently did nothing.
+    if (posMode == 1 || posMode == 2) return posMode;
     if (headPct >= 100) return 0;
-    // A body write is never allowed to land on a head variant.
-    int body = (posMode == 1) ? 1 : 2;
-    if (headPct <= 0) return body;
-    // Deterministic spread, not a coin flip: a random 4% clusters (three heads
-    // in a row happens often enough to look like "4% still shoots heads"),
-    // while a rolling counter delivers exactly headPct writes out of every 100.
+    if (headPct <= 0) return 2;
+    // Aim Position = Head: the percentage is the head/body split, delivered by
+    // a rolling counter so 4% really is 4 writes out of 100.
     static std::atomic<uint32_t> sTick{0};
     uint32_t t = sTick.fetch_add(1, std::memory_order_relaxed) % 100u;
-    return (t < (uint32_t)headPct) ? 0 : body;
+    return (t < (uint32_t)headPct) ? 0 : 2;
 }
 
 // Failure attribution for the periodic [SILENT] line: which check drops the

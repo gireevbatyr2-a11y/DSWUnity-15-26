@@ -1059,13 +1059,14 @@ void FeatureSyncPreferences(void) {
 
     static float sLoggedCtl = -1.0f;
     static int sLoggedHead = -1;
-    if (fabsf(recoilControl - sLoggedCtl) > 0.01f || headPct != sLoggedHead) {
+    static int sLoggedAimPos = -1;
+    if (fabsf(recoilControl - sLoggedCtl) > 0.01f || headPct != sLoggedHead ||
+        gPrefs.aimPos != sLoggedAimPos) {
         sLoggedCtl = recoilControl;
         sLoggedHead = headPct;
-        log_user("[SLIDER] recoil=%.0f headshot=%d%% legit=%d\n",
-                 recoilControl, headPct, gPrefs.silentLegit ? 1 : 0);
-        log_user("[SLIDER] boneRandom=%d aimPos=%d\n",
-                 gPrefs.boneRandom ? 1 : 0, gPrefs.aimPos);
+        sLoggedAimPos = gPrefs.aimPos;
+        log_user("[SLIDER] recoil=%.0f headshot=%d%% legit=%d aimPos=%d\n",
+                 recoilControl, headPct, gPrefs.silentLegit ? 1 : 0, gPrefs.aimPos);
     }
 
     bool anyFeature = AnyWriteFeatureEnabled();
