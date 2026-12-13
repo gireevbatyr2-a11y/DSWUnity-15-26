@@ -212,6 +212,7 @@ inline constexpr uint64_t LevelObjectMgrLists   = 0x58ULL;  // List<BaseLevelObj
 inline constexpr uint64_t LevelObjectMgrLists2  = 0x60ULL;  // List<BaseLevelObject>
 inline constexpr uint64_t LevelObjectMgrSpawned = 0x40ULL;  // Dictionary<uint,BaseLevelObject>
 inline constexpr uint64_t IceWallLevelIceWall   = 0x90ULL;
+inline constexpr uint64_t BaseLevelObjectRotation = 0x104ULL;
 inline constexpr uint64_t LevelIceWallArray     = 0x138ULL;
 inline constexpr uint64_t LevelIceWallPosition  = 0x1E4ULL;
 inline constexpr uint64_t LevelIceWallRotation  = 0x1F0ULL;
