@@ -10,6 +10,10 @@
 void FeatureSyncPreferences(void);
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn);
 bool FeatureSilentAimEnabled(void);
+// Monotonic shot counter. The burst lock uses a gap in this counter to tell a
+// released trigger from a held one: PlayerUGCStartFiring stays set for the
+// whole weapon session, so it cannot be used as a "trigger held" signal.
+uint64_t FeatureShotCounter(void);
 void FeatureReset(void);
 
 #endif /* FeatureController_h */

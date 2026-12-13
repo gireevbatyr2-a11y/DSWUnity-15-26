@@ -48,6 +48,7 @@ struct FeatureState {
 
 FeatureState gPrefs;
 unsigned int gSyncTick = 0;
+std::atomic<uint64_t> gShotCounter{0};
 
 bool sSpeedWasActive = false;
 float sRunDefault = 1.0f;
@@ -761,7 +762,6 @@ void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sDiffLastMs = 0;
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
-    static uint64_t sShotCount = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -862,7 +862,7 @@ void TickNoRecoil(uint64_t localPawn) {
                              : 0;
 
         if (shot) {
-            sShotCount++;
+            gShotCounter.fetch_add(1, std::memory_order_relaxed);
             log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n", (unsigned long long)sShotCount,
                      smartFire, fireBtn);
             LogQuat("aim0x614", localPawn, GameOffsets::PlayerAimRotation);
@@ -948,7 +948,7 @@ void TickNoRecoil(uint64_t localPawn) {
                  (unsigned long long)shake,
                  isValidPtr(shake) ? ReadAddr<uint8_t>(shake + GameOffsets::ShakeActive) : -1,
                  isValidPtr(shake) ? ReadAddr<float>(shake + GameOffsets::ShakeAmplitude) : 0.0f,
-                 (unsigned long long)sShotCount);
+                 (unsigned long long)gShotCounter.load(std::memory_order_relaxed));
     }
 }
 
@@ -958,6 +958,22 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
+    // Shot clock for the burst lock. TickNoRecoil counts shots too but returns
+    // early when No Recoil is off, and the lock has to work either way.
+    {
+        static uint64_t sPollMs = 0;
+        static float sLastSmart = 0.0f, sLastBtn = 0.0f;
+        uint64_t now = SilentNowMs();
+        if (now - sPollMs >= 50) {
+            sPollMs = now;
+            float sm = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
+            float bt = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
+            if ((sm != sLastSmart && sm > 0.0f) || (bt != sLastBtn && bt > 0.0f))
+                gShotCounter.fetch_add(1, std::memory_order_relaxed);
+            sLastSmart = sm;
+            sLastBtn = bt;
+        }
+    }
     bool firing = ReadAddr<uint8_t>(
         localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
@@ -965,6 +981,10 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
 }
 
 } // namespace
+
+uint64_t FeatureShotCounter(void) {
+    return gShotCounter.load(std::memory_order_relaxed);
+}
 
 bool FeatureSilentAimEnabled(void) {
     return gPrefs.silentAim || gPrefs.silentLegit;

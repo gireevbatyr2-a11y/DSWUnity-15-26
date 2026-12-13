@@ -386,7 +386,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     _sectionRows = @[drawSection, espSection, aimSection, exploitSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
-        @"Refresh rate per second (1 - 30 Hz).",
+        @"Refresh rate per second (1 - 60 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
         @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider."
     ];

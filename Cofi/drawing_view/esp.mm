@@ -441,37 +441,41 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             }
         }
     }
-    // One target per trigger pull. Without this the selector re-picks the
-    // closest enemy the instant the current one dies and the remaining bullets
-    // of the same burst snap onto him - that is the "fake damage" the server
-    // sees. Lock on press, keep it for the whole burst, and stop correcting
-    // once the locked target is dead until the trigger is released.
+    // One target per trigger pull. The donor-style selector re-picks the
+    // closest enemy every frame, so the instant the current target dies the
+    // rest of the burst snaps onto the next one - the server reads that as a
+    // mid-burst retarget ("fake damage").
+    //
+    // PlayerUGCStartFiring cannot mark the release: the device log shows it
+    // stuck at 1 for the whole weapon session, which pinned the lock to the
+    // first pawn for 20+ seconds. The burst boundary is a gap in the shot
+    // counter instead - no new shot for kReleaseGapMs means the trigger is up.
     {
+        constexpr uint64_t kReleaseGapMs = 300;
+        constexpr uint64_t kMissingGapMs = 400;
         static uint64_t sLockPawn = 0;
-        static BOOL sLockActive = NO;
         static BOOL sLockSpent = NO;
-        BOOL firingNow = isValidPtr(snapshot.localPlayer) &&
-            ReadAddr<uint8_t>(snapshot.localPlayer +
-                              GameOffsets::PlayerUGCStartFiring) != 0;
-        if (!firingNow) {
-            sLockActive = NO;
-            sLockSpent = NO;
+        static uint64_t sMissingSinceMs = 0;
+        static uint64_t sLastShotCount = 0;
+        static uint64_t sLastShotAtMs = 0;
+
+        uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+        uint64_t shots = FeatureShotCounter();
+        if (shots != sLastShotCount) {
+            sLastShotCount = shots;
+            sLastShotAtMs = nowMs;
+        }
+        BOOL burstOpen = sLastShotAtMs != 0 &&
+                         nowMs - sLastShotAtMs < kReleaseGapMs;
+
+        if (!burstOpen) {
             sLockPawn = 0;
+            sLockSpent = NO;
+            sMissingSinceMs = 0;
         } else if (FeatureSilentAimEnabled()) {
-            if (!sLockActive) {
-                sLockActive = YES;
-                sLockSpent = NO;
-                sLockPawn = 0;
-            }
-            // A burst can start a frame before the roster reports a target, so
-            // an empty edge is "not acquired yet", never "spent" - marking it
-            // spent there killed silent aim for the whole trigger pull.
             if (sLockPawn == 0) {
                 if (silentTarget != 0) sLockPawn = silentTarget;
             } else {
-                // Only a confirmed death spends the lock. A pawn missing from
-                // the roster (culled for a frame) is not a death, and treating
-                // it as one dropped silent aim mid-burst.
                 BOOL found = NO, alive = NO;
                 for (ESPPlayerData *p in snapshot.players) {
                     if (p.pawn == sLockPawn) {
@@ -480,17 +484,25 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                         break;
                     }
                 }
-                if (found && !alive) sLockSpent = YES;
+                if (found && !alive) {
+                    sLockSpent = YES;
+                } else if (!found) {
+                    if (sMissingSinceMs == 0) sMissingSinceMs = nowMs;
+                    else if (nowMs - sMissingSinceMs > kMissingGapMs) sLockSpent = YES;
+                } else {
+                    sMissingSinceMs = 0;
+                }
             }
             silentTarget = (sLockPawn != 0 && !sLockSpent) ? sLockPawn : 0;
-            static uint64_t sLockLogMs = 0;
-            uint64_t lockNowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
-            if (lockNowMs - sLockLogMs > 1000) {
-                sLockLogMs = lockNowMs;
-                log_user("[LOCK] fire=1 pawn=0x%llx spent=%d out=0x%llx\n",
-                         (unsigned long long)sLockPawn, sLockSpent ? 1 : 0,
-                         (unsigned long long)silentTarget);
-            }
+        }
+
+        static uint64_t sLockLogMs = 0;
+        if (nowMs - sLockLogMs > 1000) {
+            sLockLogMs = nowMs;
+            log_user("[LOCK] burst=%d pawn=0x%llx spent=%d out=0x%llx shots=%llu\n",
+                     burstOpen ? 1 : 0, (unsigned long long)sLockPawn,
+                     sLockSpent ? 1 : 0, (unsigned long long)silentTarget,
+                     (unsigned long long)shots);
         }
     }
     FeatureTick(snapshot.localPlayer, silentTarget);
