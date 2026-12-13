@@ -571,10 +571,33 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// A WeaponGunFeelProfileData is recognised by its own numbers: profile_id is a
-// small CSV key, the two enable flags are 0/1 bytes and the spread starts are
-// finite and in a sane range. Used to fall back to a pointer scan of the live
-// weapon when the dump offset 0x4A0 does not hold the profile.
+// Weapon resolution: Player carries the live gun entity directly at 0x17E8
+// (dump: Player.FCKONEHNLHP, TypeDefIndex 31767); the inventory chain
+// (0x740 -> +0xA0) is only a fallback because the item on hand can be a
+// non-weapon CDMMCIIFHGM. An object is accepted as the gun only when its
+// UGCWeaponRepItem (+0x768) yields a plausible weapon id.
+bool GunFeelIsWeapon(uint64_t weapon) {
+    if (!isValidPtr(weapon)) return false;
+    uint64_t repItem = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+    if (!isValidPtr(repItem)) return false;
+    int32_t weaponId = ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID);
+    return weaponId > 0 && weaponId < 100000;
+}
+
+uint64_t GunFeelWeaponFor(uint64_t pawn) {
+    uint64_t weapon = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerCurrentWeapon);
+    if (GunFeelIsWeapon(weapon)) return weapon;
+
+    uint64_t inventory = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerInventoryManager);
+    if (!isValidPtr(inventory)) return 0;
+    weapon = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
+    return GunFeelIsWeapon(weapon) ? weapon : 0;
+}
+
+// Never write into a pointer that does not look like a gun-feel profile: the
+// fix88 content scan produced false positives and corrupted live objects
+// (missing fire button, crash on weapon switch). The offset from the dump is
+// the only accepted source.
 bool GunFeelLooksLikeProfile(uint64_t p) {
     if (!isValidPtr(p)) return false;
     uint32_t profileId = ReadAddr<uint32_t>(p + 0x1AC);
@@ -582,95 +605,34 @@ bool GunFeelLooksLikeProfile(uint64_t p) {
     uint8_t enableVisual = ReadAddr<uint8_t>(p + GameOffsets::GunFeelEnableVisualRecoil);
     float hipStart = ReadAddr<float>(p + GameOffsets::GunFeelHipSpreadStart);
     float adsStart = ReadAddr<float>(p + GameOffsets::GunFeelAdsSpreadStart);
-    if (profileId > 100000u) return false;
+    if (profileId == 0 || profileId > 100000u) return false;
     if (enableRecoil > 1 || enableVisual > 1) return false;
     if (!isfinite(hipStart) || !isfinite(adsStart)) return false;
     if (hipStart < 0.0f || hipStart > 200.0f) return false;
     if (adsStart < 0.0f || adsStart > 200.0f) return false;
+    if (hipStart <= 0.0f && adsStart <= 0.0f) return false;
     return true;
-}
-
-uint64_t GunFeelScanWeapon(uint64_t weapon, uint64_t *hitOffset) {
-    for (uint64_t off = 0; off < 0x900; off += 8) {
-        uint64_t candidate = ReadAddr<uint64_t>(weapon + off);
-        if (GunFeelLooksLikeProfile(candidate)) {
-            if (hitOffset) *hitOffset = off;
-            return candidate;
-        }
-    }
-    return 0;
 }
 
 void TickNoRecoil(uint64_t localPawn) {
     if (!gPrefs.noRecoil) return;
     if (!isValidPtr(localPawn)) return;
 
-    uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
-    uint64_t weapon = isValidPtr(inventory)
-        ? ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand) : 0;
+    uint64_t weapon = GunFeelWeaponFor(localPawn);
     uint64_t profile = isValidPtr(weapon)
         ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile) : 0;
 
     static uint64_t sLastDiagMs = 0;
-    static uint64_t sLastScanOffset = 0;
-    static int sLastWeaponId = -1;
     uint64_t now = SilentNowMs();
 
-    static uint64_t sLastScanMs = 0;
-    if (!GunFeelLooksLikeProfile(profile) && isValidPtr(weapon) &&
-        now - sLastScanMs >= 1000) {
-        // The scan costs ~288 guarded reads; once a second is plenty.
-        sLastScanMs = now;
-        uint64_t scanOffset = 0;
-        uint64_t scanned = GunFeelScanWeapon(weapon, &scanOffset);
-        if (scanned) {
-            profile = scanned;
-            sLastScanOffset = scanOffset;
-        }
-    }
-
     if (!GunFeelLooksLikeProfile(profile)) {
-        static uint64_t sDumpedWeapon = 0;
-        if (isValidPtr(weapon) && weapon != sDumpedWeapon) {
-            // One 16-byte-row dump per weapon object: the gun-feel pointer sits
-            // in this window (dump says 0x4A0/0x498) and the rows make a wrong
-            // offset obvious from the log.
-            sDumpedWeapon = weapon;
-            for (uint64_t off = 0x460; off < 0x540; off += 0x10) {
-                uint64_t q0 = ReadAddr<uint64_t>(weapon + off);
-                uint64_t q1 = ReadAddr<uint64_t>(weapon + off + 8);
-                float f0 = ReadAddr<float>(weapon + off);
-                float f1 = ReadAddr<float>(weapon + off + 4);
-                float f2 = ReadAddr<float>(weapon + off + 8);
-                float f3 = ReadAddr<float>(weapon + off + 12);
-                log_user("[NORECOIL] w+0x%llx: %016llx %016llx f=%.3f %.3f %.3f %.3f\n",
-                         (unsigned long long)off, (unsigned long long)q0,
-                         (unsigned long long)q1, f0, f1, f2, f3);
-            }
-        }
-        if (now - sLastDiagMs >= 1000) {
+        if (now - sLastDiagMs >= 2000) {
             sLastDiagMs = now;
-            uint64_t repItem = isValidPtr(weapon)
-                ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem) : 0;
-            int weaponId = isValidPtr(repItem)
-                ? ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID) : -1;
-            log_user("[NORECOIL] no profile pawn=0x%llx inv=0x%llx weapon=0x%llx id=%d\n",
-                     (unsigned long long)localPawn, (unsigned long long)inventory,
-                     (unsigned long long)weapon, weaponId);
+            log_user("[NORECOIL] no profile pawn=0x%llx weapon=0x%llx profile=0x%llx\n",
+                     (unsigned long long)localPawn, (unsigned long long)weapon,
+                     (unsigned long long)profile);
         }
         return;
-    }
-    if (isValidPtr(weapon)) {
-        uint64_t repItem = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
-        if (isValidPtr(repItem)) {
-            sLastWeaponId = ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID);
-        }
-    }
-    if (now - sLastDiagMs >= 1000) {
-        sLastDiagMs = now;
-        log_user("[NORECOIL] profile=0x%llx id=%d scanOff=0x%llx\n",
-                 (unsigned long long)profile, sLastWeaponId,
-                 (unsigned long long)sLastScanOffset);
     }
 
     bool profileChanged = (profile != gGunFeelLastProfile);

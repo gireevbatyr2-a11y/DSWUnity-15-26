@@ -182,6 +182,7 @@ inline constexpr uint64_t HitInfoRayDirectionAlt = 0x34ULL;
 // Weapon data chain: Player.InventoryManager(0x740) -> itemOnHand(0xA0) ->
 // weapon object -> UGCWeaponRepItem(0x768). All floats/bools live on the
 // rep item and are dump-verified.
+inline constexpr uint64_t PlayerCurrentWeapon = 0x17E8ULL;    // HBIBDMMOOOK — live gun entity
 inline constexpr uint64_t PlayerInventoryManager = 0x740ULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x768ULL;
