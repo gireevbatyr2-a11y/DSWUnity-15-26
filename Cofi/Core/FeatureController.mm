@@ -571,139 +571,59 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// Weapon resolution — the same candidate chain the ESP already trusts
-// (config at +0x98 with a 0..36 category, id at config+0x68). Player+0x17E8
-// (dump: Player.FCKONEHNLHP) is tried first; the inventory item on hand and
-// the inventory array are the fallbacks because the item can be a non-gun
-// CDMMCIIFHGM.
-bool GunFeelIsWeapon(uint64_t weapon, int32_t *outId) {
-    if (!isValidPtr(weapon)) return false;
-    uint64_t cfg = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponConfig);
-    if (!isValidPtr(cfg)) return false;
-    int32_t category = ReadAddr<int32_t>(cfg + GameOffsets::WeaponConfigCategory);
-    if (category < 0 || category > 36) return false;
-    int32_t weaponId = ReadAddr<int32_t>(cfg + GameOffsets::WeaponConfigId);
-    if (weaponId < 0 || weaponId >= 100000) return false;
-    if (outId) *outId = weaponId;
-    return true;
-}
-
-uint64_t GunFeelResolveWeapon(uint64_t pawn, int32_t *outId) {
-    uint64_t weapon = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerCurrentWeapon);
-    if (GunFeelIsWeapon(weapon, outId)) return weapon;
-
-    uint64_t inventory = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerInventoryManager);
-    if (!isValidPtr(inventory)) return 0;
-
-    uint64_t candidates[4];
-    int count = 0;
-    uint64_t onHand = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
-    uint64_t altSlot = ReadAddr<uint64_t>(inventory + 0x118);
-    if (onHand) candidates[count++] = onHand;
-    if (altSlot) candidates[count++] = altSlot;
-    uint64_t array = ReadAddr<uint64_t>(inventory + 0x88);
-    if (isValidPtr(array)) {
-        int32_t length = ReadAddr<int32_t>(array + 0x18);
-        if (length > 0 && length < 32) {
-            for (int i = 0; i < length && count < 4; i++) {
-                uint64_t item = ReadAddr<uint64_t>(array + 0x20 + i * 8);
-                if (item) candidates[count++] = item;
-            }
-        }
-    }
-    for (int i = 0; i < count; i++) {
-        if (GunFeelIsWeapon(candidates[i], outId)) return candidates[i];
-    }
-    return 0;
-}
-
-// Gun-feel profile writes (secondary path): only a pointer from the dump
-// offset 0x4A0 is accepted, and only when its own numbers validate. fix88's
-// heuristic scan corrupted live objects and must never come back.
-bool GunFeelLooksLikeProfile(uint64_t p) {
-    if (!isValidPtr(p)) return false;
-    uint32_t profileId = ReadAddr<uint32_t>(p + 0x1AC);
-    uint8_t enableRecoil = ReadAddr<uint8_t>(p + GameOffsets::GunFeelEnableRecoil);
-    uint8_t enableVisual = ReadAddr<uint8_t>(p + GameOffsets::GunFeelEnableVisualRecoil);
-    float hipStart = ReadAddr<float>(p + GameOffsets::GunFeelHipSpreadStart);
-    float adsStart = ReadAddr<float>(p + GameOffsets::GunFeelAdsSpreadStart);
-    if (profileId == 0 || profileId > 100000u) return false;
-    if (enableRecoil > 1 || enableVisual > 1) return false;
-    if (!isfinite(hipStart) || !isfinite(adsStart)) return false;
-    if (hipStart < 0.0f || hipStart > 200.0f) return false;
-    if (adsStart < 0.0f || adsStart > 200.0f) return false;
-    if (hipStart <= 0.0f && adsStart <= 0.0f) return false;
-    return true;
-}
-
+// No recoil = hold the aim rotation for the duration of the burst. FF applies
+// the kick to the player's aim quaternion (Player.m_CurrentAimRotation, 0x1A8C;
+// the 0x614/0x628 backing fields are what the aim code writes), so freezing it
+// on the fire edge keeps the view and the shot ray where they were when the
+// trigger was pulled. The gun-feel profile path is dead on this build
+// (weapon+0x4A0 is null), and weapon+0x548 is a constant 1, so neither is used.
 void TickNoRecoil(uint64_t localPawn) {
+    static bool sWasFiring = false;
+    static Quaternion sFreezeQ = {0.0f, 0.0f, 0.0f, 1.0f};
     static uint64_t sLastDiagMs = 0;
-    static uint64_t sFlagWeapon = 0;
-    static uint8_t sFlagOriginal = 0;
+    static uint64_t sWriteCount = 0;
     uint64_t now = SilentNowMs();
 
-    if (!gPrefs.noRecoil) {
-        if (sFlagWeapon && isValidPtr(sFlagWeapon)) {
-            FeatureWrite<uint8_t>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
-        }
-        sFlagWeapon = 0;
+    if (!gPrefs.noRecoil || !isValidPtr(localPawn)) {
+        sWasFiring = false;
         return;
     }
-    if (!isValidPtr(localPawn)) return;
 
-    int32_t weaponId = -1;
-    uint64_t weapon = GunFeelResolveWeapon(localPawn, &weaponId);
-
-    if (!isValidPtr(weapon)) {
-        if (now - sLastDiagMs >= 2000) {
+    bool firing = ReadAddr<uint8_t>(
+        localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    if (!firing) {
+        if (sWasFiring && now - sLastDiagMs >= 1000) {
             sLastDiagMs = now;
-            log_user("[NORECOIL] no weapon pawn=0x%llx\n", (unsigned long long)localPawn);
+            log_user("[NORECOIL] burst end writes=%llu\n",
+                     (unsigned long long)sWriteCount);
         }
+        sWasFiring = false;
         return;
     }
 
-    // OpenBrMods port: the gun carries a boolean no-recoil flag at 0x548.
-    // Only a 0/1 byte is accepted as that flag; anything else means the object
-    // layout is not the one the dump describes and nothing is written.
-    uint8_t flag = ReadAddr<uint8_t>(weapon + GameOffsets::WeaponNoRecoilFlag);
-    if (flag > 1) {
-        if (now - sLastDiagMs >= 2000) {
-            sLastDiagMs = now;
-            log_user("[NORECOIL] weapon=0x%llx id=%d flag=0x%02x (not a bool, skipped)\n",
-                     (unsigned long long)weapon, weaponId, flag);
+    if (!sWasFiring) {
+        Quaternion q = ReadAddr<Quaternion>(
+            localPawn + GameOffsets::PlayerCurrentAimRotation);
+        float length = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+        if (!isfinite(length) || length < 0.5f || length > 1.5f) {
+            if (now - sLastDiagMs >= 2000) {
+                sLastDiagMs = now;
+                log_user("[NORECOIL] aim quaternion invalid len=%.3f\n", length);
+            }
+            return;
         }
-        return;
+        sFreezeQ = q;
+        sWasFiring = true;
+        sWriteCount = 0;
+        log_user("[NORECOIL] freeze q=(%.3f %.3f %.3f %.3f)\n",
+                 q.x, q.y, q.z, q.w);
     }
-    if (weapon != sFlagWeapon) {
-        sFlagWeapon = weapon;
-        sFlagOriginal = flag;
-        log_user("[NORECOIL] weapon=0x%llx id=%d flag0=%d\n",
-                 (unsigned long long)weapon, weaponId, flag);
-    }
-    if (!flag) FeatureWrite<uint8_t>(weapon + GameOffsets::WeaponNoRecoilFlag, 1);
 
-    // Gun-feel profile (bonus path when the weapon exposes one).
-    uint64_t profile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
-    if (GunFeelLooksLikeProfile(profile)) {
-        bool profileChanged = (profile != gGunFeelLastProfile);
-        bool scaleChanged = (gPrefs.spreadScale != gGunFeelLastScale);
-        if (profileChanged || scaleChanged ||
-            now - gGunFeelLastApplyMs >= kGunFeelReapplyMs) {
-            GunFeelOrigin *slot = GunFeelSlotFor(profile);
-            for (int i = 0; i < kGunFeelSpreadCount; i++) {
-                FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i],
-                                    slot->spread[i] * gPrefs.spreadScale);
-            }
-            for (int i = 0; i < kGunFeelRecoilCount; i++) {
-                FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i], 0.0f);
-            }
-            FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
-            FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
-            gGunFeelLastProfile = profile;
-            gGunFeelLastScale = gPrefs.spreadScale;
-            gGunFeelLastApplyMs = now;
-        }
-    }
+    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
+                             sFreezeQ);
+    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotation, sFreezeQ);
+    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerAimRotationAux, sFreezeQ);
+    sWriteCount++;
 }
 
 // Spread slider: the shot's scatter value lives in the live hit info the
