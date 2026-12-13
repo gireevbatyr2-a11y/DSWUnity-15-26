@@ -571,18 +571,90 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
+// A WeaponGunFeelProfileData is recognised by its own numbers: profile_id is a
+// small CSV key, the two enable flags are 0/1 bytes and the spread starts are
+// finite and in a sane range. Used to fall back to a pointer scan of the live
+// weapon when the dump offset 0x4A0 does not hold the profile.
+bool GunFeelLooksLikeProfile(uint64_t p) {
+    if (!isValidPtr(p)) return false;
+    uint32_t profileId = ReadAddr<uint32_t>(p + 0x1AC);
+    uint8_t enableRecoil = ReadAddr<uint8_t>(p + GameOffsets::GunFeelEnableRecoil);
+    uint8_t enableVisual = ReadAddr<uint8_t>(p + GameOffsets::GunFeelEnableVisualRecoil);
+    float hipStart = ReadAddr<float>(p + GameOffsets::GunFeelHipSpreadStart);
+    float adsStart = ReadAddr<float>(p + GameOffsets::GunFeelAdsSpreadStart);
+    if (profileId > 100000u) return false;
+    if (enableRecoil > 1 || enableVisual > 1) return false;
+    if (!isfinite(hipStart) || !isfinite(adsStart)) return false;
+    if (hipStart < 0.0f || hipStart > 200.0f) return false;
+    if (adsStart < 0.0f || adsStart > 200.0f) return false;
+    return true;
+}
+
+uint64_t GunFeelScanWeapon(uint64_t weapon, uint64_t *hitOffset) {
+    for (uint64_t off = 0; off < 0x900; off += 8) {
+        uint64_t candidate = ReadAddr<uint64_t>(weapon + off);
+        if (GunFeelLooksLikeProfile(candidate)) {
+            if (hitOffset) *hitOffset = off;
+            return candidate;
+        }
+    }
+    return 0;
+}
+
 void TickNoRecoil(uint64_t localPawn) {
     if (!gPrefs.noRecoil) return;
     if (!isValidPtr(localPawn)) return;
 
     uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
-    if (!isValidPtr(inventory)) return;
-    uint64_t weapon = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
-    if (!isValidPtr(weapon)) return;
-    uint64_t profile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
-    if (!isValidPtr(profile)) return;
+    uint64_t weapon = isValidPtr(inventory)
+        ? ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand) : 0;
+    uint64_t profile = isValidPtr(weapon)
+        ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile) : 0;
 
+    static uint64_t sLastDiagMs = 0;
+    static uint64_t sLastScanOffset = 0;
+    static int sLastWeaponId = -1;
     uint64_t now = SilentNowMs();
+
+    static uint64_t sLastScanMs = 0;
+    if (!GunFeelLooksLikeProfile(profile) && isValidPtr(weapon) &&
+        now - sLastScanMs >= 1000) {
+        // The scan costs ~288 guarded reads; once a second is plenty.
+        sLastScanMs = now;
+        uint64_t scanOffset = 0;
+        uint64_t scanned = GunFeelScanWeapon(weapon, &scanOffset);
+        if (scanned) {
+            profile = scanned;
+            sLastScanOffset = scanOffset;
+        }
+    }
+
+    if (!GunFeelLooksLikeProfile(profile)) {
+        if (now - sLastDiagMs >= 1000) {
+            sLastDiagMs = now;
+            uint64_t repItem = isValidPtr(weapon)
+                ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem) : 0;
+            int weaponId = isValidPtr(repItem)
+                ? ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID) : -1;
+            log_user("[NORECOIL] no profile pawn=0x%llx inv=0x%llx weapon=0x%llx id=%d\n",
+                     (unsigned long long)localPawn, (unsigned long long)inventory,
+                     (unsigned long long)weapon, weaponId);
+        }
+        return;
+    }
+    if (isValidPtr(weapon)) {
+        uint64_t repItem = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+        if (isValidPtr(repItem)) {
+            sLastWeaponId = ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID);
+        }
+    }
+    if (now - sLastDiagMs >= 1000) {
+        sLastDiagMs = now;
+        log_user("[NORECOIL] profile=0x%llx id=%d scanOff=0x%llx\n",
+                 (unsigned long long)profile, sLastWeaponId,
+                 (unsigned long long)sLastScanOffset);
+    }
+
     bool profileChanged = (profile != gGunFeelLastProfile);
     bool scaleChanged = (gPrefs.spreadScale != gGunFeelLastScale);
     if (!profileChanged && !scaleChanged && now - gGunFeelLastApplyMs < kGunFeelReapplyMs) {
