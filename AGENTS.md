@@ -573,3 +573,35 @@ FreeFire bundle with UnityPy, `gen_headers.py` emits both headers from
   5 = string (u8 len), 8 = int list, 10 = float list, 12 = string list (all
   lists are u8 count + elements). The leading u64 is **not** a row count
   (it reads 2574 while the file holds 732 rows); parse until EOF.
+
+## 2026-12-13 fix82 — one icon per weapon family, throwables included
+
+The fix81 table still let two different weapons land on one silhouette: MP40
+(15) and Scorp (814, hud `Icon_HUD_EVO3`) both rendered `0xE064`, because the
+generator seeded `hud -> glyph` from whichever id it saw first and then kept a
+hand-written per-id entry for Scorp. A shared glyph is only correct for
+variants of the same weapon.
+
+Rules now enforced by `tools/weapondata/gen_headers.py`:
+
+- **`tools/weapondata/families.tsv` is the only `hud -> glyph` source** (101
+  weapon families for a 117-glyph font). Edit that file to change an icon;
+  never add a per-id glyph by hand.
+- **Two families may share a codepoint only when they are the same weapon.**
+  The allowed sets live in `SHARED_GLYPHS` (Hammer variants, FO12/M1216,
+  doggun/MUSP, the launcher class). The generator exits non-zero on any other
+  collision, so a wrong icon cannot ship silently again.
+- **Throwables have their own table**: `tools/weapondata/grenades.tsv` (49
+  ids, names from the game's `GrenadeTypeSetting` CSV) gives frag / flash /
+  smoke / freeze / flame / gloo-wall / landmine / EMP their own silhouettes
+  and replaces the old Portuguese names (`Granada`, `Bomba Congelante`).
+- **Variants still share one icon on purpose** — M4A1 / M4A1-I / -II carry the
+  same hud icon in the game itself, so one silhouette is the correct display.
+
+Real Free Fire art is not reachable from the shipped archive: the UI atlases
+(`Icon_HUD_*`) live in ArchiveStorage-encrypted UnityFS bundles, and the AES
+key is not a printable 16-byte window in `global-metadata.dat` (3.98M
+candidates tested) nor in `UnityFramework` (0.96M). Extracting the real icons
+needs that key (a memory dump of the running game); with it the font can be
+rebuilt as a colour `sbix` font with one glyph per weapon instead of the
+117-glyph `csgo_icons` silhouettes shipped today.

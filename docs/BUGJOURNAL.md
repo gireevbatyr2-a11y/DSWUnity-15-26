@@ -2033,3 +2033,26 @@ close/medium range while the ray stays within 8°). NOTE: fix84 (CPU budget)
 reduced fire-window writes 64->6 and sync bursts 32->3; the log proves writes
 still happen (writes=412/2s) — the non-redirect was the 45° gate rejecting, not
 the budget. This clamp addresses it.
+
+## BUG-071 (2026-12-13) — Scorp rendered with the MP40 silhouette
+
+Manifest: ESP shows `Scorp` next to a picture of an MP40 (reported from the
+fix81 build).
+
+Evidence: `WeaponGlyphs.h` (fix81) mapped both `15` (MP40) and `814` (Scorp)
+to `0xE064`. Scorp's hud icon is `Icon_HUD_EVO3`; MP40's is `Icon_HUD_MP40`.
+
+Root cause: `gen_headers.py` seeded `hud -> glyph` from the first id it saw
+for a hud icon and then kept hand-written per-id entries; the earlier
+`fix(esp)` commit had given Scorp `0xE064` by hand to stop it falling back to
+a melee glyph, which collided with MP40.
+
+Fix (fix82): `tools/weapondata/families.tsv` is now the single hud->glyph
+table, the generator assigns per family and refuses to emit two families on
+one codepoint unless they are the same weapon (`SHARED_GLYPHS`). Scorp gets
+`0xE03C` (SMG), MP40 keeps `0xE064`. Throwables moved to their own table.
+
+Status: FIXED-UNVERIFIED (device run of the fix82 build pending).
+
+Lesson: an icon table keyed by id can always collide; key it by weapon family
+and make collisions a build error, not a judgement call.

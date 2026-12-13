@@ -1786,3 +1786,34 @@ Verified: `cc -Wall -Wextra -Werror` on both headers, extract+gen is
 byte-idempotent. Device run pending — the ids the chain log already reports
 (41 M1887, 5 M1014, 814 Scorp, 7 UMP, 9 Desert Eagle, 815 RPK, 809 M7) all
 resolve to their own icon and name.
+
+## fix82 (2026-12-13) — one icon per weapon family, throwables get names/icons
+
+Symptom: `Scorp` displayed the MP40 picture. Root cause: fix81 keyed glyphs by
+weapon id but seeded `hud -> glyph` from whichever id came first, and an
+earlier hand-written entry gave Scorp `0xE064` — MP40's codepoint. Two
+different weapons on one silhouette.
+
+Changes:
+
+- `tools/weapondata/families.tsv` (new, 101 rows) — the single `hud -> glyph`
+  table. `gen_headers.py` now assigns glyphs per family and exits non-zero if
+  two different families share a codepoint unless the pair is listed in
+  `SHARED_GLYPHS` (same weapon: Hammer variants, FO12/M1216, doggun/MUSP, the
+  launcher class).
+- `tools/weapondata/grenades.tsv` (new, 49 rows) — throwable id -> glyph and
+  display name, taken from the game's `GrenadeTypeSetting` CSV. Frag, flash,
+  smoke, freeze, flame, gloo wall, landmine, EMP and the deployables now have
+  their own silhouette and an English name; the Portuguese strings
+  (`Granada`, `Granada De Luz`, `Bomba Congelante`, `Parede De Gel`) are gone.
+- Result: 785 names / 781 glyphs, 100 distinct silhouettes; every value exists
+  in `weapon_icons.ttf`, no empty names, headers compile with `gcc -Wall`.
+  Variants still share the silhouette their hud icon gives them (M4A1 /
+  M4A1-I / -II), which is what the game itself displays.
+
+Icon art: the game's real `Icon_HUD_*` sprites are in ArchiveStorage-encrypted
+UnityFS bundles. The AES key is not a printable 16-byte window in
+`global-metadata.dat` (3.98M candidates) or `UnityFramework` (0.96M), so the
+117-glyph `csgo_icons` font stays. With the key (or a memory dump of the
+running game) the font can be rebuilt as a colour `sbix` font with one glyph
+per weapon.

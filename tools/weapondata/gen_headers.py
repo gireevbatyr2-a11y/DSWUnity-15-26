@@ -1,72 +1,39 @@
 #!/usr/bin/env python3
 """Regenerate Cofi/ESP/WeaponNames.h and Cofi/ESP/WeaponGlyphs.h.
 
-Input is tools/weapondata/weapons.tsv (produced by extract.py from the game's
-WeaponTable). The existing headers are read as the seed so that
+Inputs (all under tools/weapondata/):
 
-  * glyphs already proven on device keep their codepoint,
-  * ids that are not weapon configs (special drones, grenades) keep their names.
+  weapons.tsv   weapon id -> hud icon / name / type / subtype (extract.py)
+  families.tsv  hud icon  -> glyph codepoint (one glyph per weapon family)
+  grenades.tsv  throwable id -> glyph / display name
 
-Icons are keyed by the game's own hud icon name, so every weapon that shares a
-hud icon (M4A1 / M4A1-I / M4A1-II, the -9th evolutions, ...) gets the same
-glyph instead of a per-id guess.
+Icons are assigned per family, never per id: every weapon that shares a hud
+icon (M4A1 / M4A1-I / M4A1-II, the -9th evolutions, ...) shows the same
+silhouette, and two different weapons never share one. A family with no
+entry falls back to esp_category_glyph() in esp.mm.
 
     python3 tools/weapondata/gen_headers.py
 """
 import os
 import re
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TSV = os.path.join(ROOT, "tools/weapondata/weapons.tsv")
+DATA = os.path.join(ROOT, "tools/weapondata")
+TSV = os.path.join(DATA, "weapons.tsv")
+FAMILIES = os.path.join(DATA, "families.tsv")
+GRENADES = os.path.join(DATA, "grenades.tsv")
 GLYPHS_H = os.path.join(ROOT, "Cofi/ESP/WeaponGlyphs.h")
 NAMES_H = os.path.join(ROOT, "Cofi/ESP/WeaponNames.h")
 
-# hud icon -> codepoint for icons the shipped font has no exact silhouette for.
-# Each entry points at the closest existing glyph of the same class.
-HUD_ALIASES = {
-    "Icon_HUD_Katana": 0xE04B,                       # blade, same class as Machete
-    "Icon_HUD_Metropolis_FrozenKnife": 0xE04B,       # blade
-    "Icon_HUD_Metropolis_KnockDownKnife": 0xE04B,    # blade
-    "IIV_GP_Icon_HUD_Hammer_01": 0xE04A,             # blunt melee, same class as Pan
-    "IIV_GP_Icon_HUD_Hammer_02": 0xE04A,
-    "IIV_GP_Icon_HUD_Hammer_03": 0xE04A,
-    "Icon_HUD_Gatling": 0xE06F,                      # belt-fed, same class as M249
-    "Icon_HUD_Kord": 0xE06F,
-    "Icon_HUD_FlameGrenade": 0xE083,                 # incendiary, same class as fire grenade
-    "Icon_HUD_ICE_GUN": 0xE04E,                      # hand-held launcher
-    "Icon_HUD_Crossbow": 0xE04F,                     # single-shot precision
-    "Icon_HUD_M7": 0xE074,                           # rifle family
-    "Icon_HUD_NB_GP_SRK": 0xE074,
-    "Icon_HUD_NB_GP_SRK_HEAVY": 0xE074,
-    "Icon_HUD_NB_GP_SRK_LIGHT": 0xE074,
-    "Icon_HUD_2NBGP_SRK": 0xE074,
-    "Icon_HUD_Hand_Cannon": 0xE081,                  # launcher class
-    "Icon_HUD_FootballGun": 0xE081,                  # launcher class
-    "Icon_HUD_BulletProofUmbrella": 0xE04A,          # melee class
-    "Icon_HUD_Watergun": 0xE04E,                     # hand-held launcher
-    "Icon_HUD_SplashGun": 0xE04E,
-    "Icon_HUD_CoinGun": 0xE04E,
-    "Icon_HUD_Shieldgun": 0xE04E,
-    "Icon_HUD_Seagull": 0xE04E,
-    "2NBGP_HUD_Easteregg_Telescope": 0xE04F,         # scope
-    "Icon_HUD_M79": 0xE081,
-    "Icon_HUD_MGL140": 0xE081,
-    "Icon_HUD_RGS50": 0xE081,
-    "Icon_HUD_FN2000": 0xE074,                       # rifle
-    "Icon_HUD_HealingRifle": 0xE074,
-    "Icon_HUD_HealingSub": 0xE061,                   # SMG
-    "Icon_HUD_HealingSniper": 0xE04F,
-    "Icon_HUD_M200": 0xE04F,
-    "Icon_HUD_doggun": 0xE059,                       # shotgun
-    "Icon_HUD_TecGun": 0xE04E,                       # handgun
-    "Icon_HUD_GrapplingHookGun": 0xE04E,             # hand-held launcher
-    "Icon_HUD_Hammer": 0xE04A,                       # melee
-    "Icon_HUD_FO12": 0xE059,                         # shotgun
-    "HUD_Gulag_Icon_SoccerGun2": 0xE081,             # launcher
-    "FF_UI_Ninth_SYS_Icon_PrivilegeIcon_01": 0xE04E,
-    "FF_UI_Ninth_SYS_Icon_PrivilegeIcon_02": 0xE04E,
-}
+HUD_PREFIXES = (
+    "IIV_GP_Icon_HUD_",
+    "FF_UI_Ninth_SYS_Icon_PrivilegeIcon_",
+    "2NBGP_HUD_",
+    "Icon_HUD_",
+    "icon_HUD_",
+    "HUD_Gulag_Icon_",
+    "HUD_",
+)
 
 # Display names for hud icons the localization does not cover.
 NAME_OVERRIDES = {
@@ -98,21 +65,21 @@ NAME_OVERRIDES = {
     "HUD_Gulag_Icon_SoccerGun2": "Football Gun",
 }
 
-HUD_PREFIXES = (
-    "IIV_GP_Icon_HUD_",
-    "FF_UI_Ninth_SYS_Icon_PrivilegeIcon_",
-    "2NBGP_HUD_",
-    "Icon_HUD_",
-    "icon_HUD_",
-    "HUD_Gulag_Icon_",
-    "HUD_",
-)
-
-# The localization names the icon, and some icons are shared between a base
-# weapon and a distinct variant. These curated names are more precise than the
-# shared icon key, so they win over the localization.
+# A shipped name that only adds a variant suffix keeps it; these ids need a
+# curated name because their icon key is shared with a different weapon.
 KEEP_NAMES = {
     69: "Double-Vector",
+}
+
+# Two families on one codepoint is only correct for the same weapon.
+SHARED_GLYPHS = {
+    0xE04A: {"Icon_HUD_Hammer", "IIV_GP_Icon_HUD_Hammer_01",
+             "IIV_GP_Icon_HUD_Hammer_02", "IIV_GP_Icon_HUD_Hammer_03"},
+    0xE05E: {"Icon_HUD_M1216", "Icon_HUD_FO12"},
+    0xE060: {"Icon_HUD_MUSP", "Icon_HUD_doggun"},
+    0xE080: {"Icon_HUD_M79", "Icon_HUD_MGL140", "Icon_HUD_RGS50",
+             "Icon_HUD_Hand_Cannon", "Icon_HUD_FootballGun",
+             "HUD_Gulag_Icon_SoccerGun2"},
 }
 
 
@@ -128,6 +95,28 @@ def load_tsv():
             rows.append({"id": int(wid), "hud": hud, "name": name,
                          "type": int(wtype), "subtype": int(subtype)})
     return rows
+
+
+def load_families():
+    fam = {}
+    with open(FAMILIES, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip() or line.startswith("#"):
+                continue
+            hud, glyph = line.rstrip("\n").split("\t")[:2]
+            fam[hud] = int(glyph, 16)
+    return fam
+
+
+def load_grenades():
+    out = {}
+    with open(GRENADES, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip() or line.startswith("#"):
+                continue
+            wid, glyph, name = line.rstrip("\n").split("\t")
+            out[int(wid)] = (int(glyph, 16), name)
+    return out
 
 
 def load_existing(path, pattern):
@@ -147,20 +136,26 @@ def prettify(hud):
     return name[:31]
 
 
-def build(rows, cur_glyph, cur_name):
-    hud_glyph = {}
-    for wid, code in sorted(cur_glyph.items()):
-        row = next((r for r in rows if r["id"] == wid), None)
-        if row and row["hud"]:
-            hud_glyph.setdefault(row["hud"], code)
+def check_glyphs(families, grenades):
+    users = {}
+    for hud, glyph in families.items():
+        users.setdefault(glyph, set()).add(hud)
+    for glyph, huds in sorted(users.items()):
+        if len(huds) > 1 and huds != SHARED_GLYPHS.get(glyph):
+            raise SystemExit("glyph 0x%04X shared by %s" % (glyph, sorted(huds)))
+    family_glyphs = set(families.values())
+    throwable_glyphs = {g for h, g in families.items() if "renade" in h}
+    for wid, (glyph, _) in grenades.items():
+        if glyph in family_glyphs and glyph not in throwable_glyphs:
+            raise SystemExit("grenade %d reuses family glyph 0x%04X" % (wid, glyph))
 
+
+def build(rows, families, grenades, cur_name):
     names = {}
     glyphs = {}
     for row in rows:
         wid, hud = row["id"], row["hud"]
-        # Device-proven glyphs keep their codepoint; new ids inherit the glyph
-        # of their hud icon, then the closest-class alias, in that order.
-        glyph = cur_glyph.get(wid) or HUD_ALIASES.get(hud) or hud_glyph.get(hud, 0)
+        glyph = families.get(hud, 0)
         if glyph:
             glyphs[wid] = glyph
 
@@ -183,10 +178,14 @@ def build(rows, cur_glyph, cur_name):
         elif hud:
             names[wid] = prettify(hud)
 
+    for wid, (glyph, name) in grenades.items():
+        names[wid] = name
+        glyphs[wid] = glyph
+
+    # Ids the game no longer lists (special drones, old event items) keep the
+    # name they shipped with, but only if nothing above claimed the id.
     for wid, name in cur_name.items():
         names.setdefault(wid, name)
-    for wid, code in cur_glyph.items():
-        glyphs.setdefault(wid, code)
     return names, glyphs
 
 
@@ -213,8 +212,8 @@ def write_names(path, names):
 
 def write_glyphs(path, glyphs):
     out = ["// Auto-generated by tools/weapondata/gen_headers.py from the game's WeaponTable.",
-           "// Weapon id -> glyph codepoint in weapon_icons.ttf. Icons are keyed by the game's",
-           "// hud icon name, so weapon variants share one silhouette.",
+           "// Weapon id -> glyph codepoint in weapon_icons.ttf. One glyph per weapon",
+           "// family (families.tsv); variants of one weapon share its silhouette.",
            "#ifndef WeaponGlyphs_h",
            "#define WeaponGlyphs_h",
            "",
@@ -235,13 +234,15 @@ def write_glyphs(path, glyphs):
 
 def main():
     rows = load_tsv()
-    cur_glyph = load_existing(GLYPHS_H, r"case (-?\d+): return 0x([0-9A-Fa-f]+);")
+    families = load_families()
+    grenades = load_grenades()
+    check_glyphs(families, grenades)
     cur_name = load_existing(NAMES_H, r'case (-?\d+): return "([^"]*)";')
-    cur_glyph = {k: int(v, 16) for k, v in cur_glyph.items()}
-    names, glyphs = build(rows, cur_glyph, cur_name)
+    names, glyphs = build(rows, families, grenades, cur_name)
     write_names(NAMES_H, names)
     write_glyphs(GLYPHS_H, glyphs)
-    print("names: %d entries, glyphs: %d entries" % (len(names), len(glyphs)))
+    print("families: %d, grenades: %d, names: %d, glyphs: %d"
+          % (len(families), len(grenades), len(names), len(glyphs)))
 
 
 if __name__ == "__main__":
