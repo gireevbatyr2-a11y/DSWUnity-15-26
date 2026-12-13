@@ -2279,3 +2279,27 @@ and the wall still did not turn. Re-read the dump/binary (branch
   `[GLOO] mgr=0x… game=<class> l58= l60= dict=` names whichever path worked.
 
 | 2026-12-14 fix118 | `releases/BlackSword-2026-12-14-fix118.ipa` (run 49164502385) | arm64 `A12DFB6C-CD00-3AEB-9B1F-7EF6DE62D134` | arm64e `9B1ECFBE-BC05-3A03-9ECB-8B4DD0C0C135` | X-axis flip, manager by class name |
+
+## fix119 (2026-12-14) — the placement quaternion is a static, not the entity
+
+`LevelIceWall.Init` (0x5DCFA24) sets the rotation from a shared static, which is
+why nothing we did to the entity ever mattered:
+
+```
+0x5DCFDF4  adrp x8, #0xbb4d000
+0x5DCFDFC  ldr  x8, [x8, #0xed8]   ; static_fields
+0x5DCFE00  ldr  x8, [x8, #0xb8]    ; placement rotation holder
+0x5DCFE04  ldp  s2, s3, [x8, #8]
+0x5DCFE08  ldp  s0, s1, [x8]
+0x5DCFE14  bl   UnityEngine.Transform$$set_rotation
+```
+
+`FlipPlacementQuat` resolves that chain (ModuleBase+0xbb4ded8 -> +0xB8), flips
+the quaternion 180 deg about **X** in place and keeps a last-written guard so a
+value the game never rewrites is not flipped twice. The preview and every wall
+placed from it now carry the flip, no wall object lookup needed — which matters
+because training never exposes one (`mgr l58=0 l60=0 dict=0`).
+
+`[ATTR]` also prints `cd2=` (attrs+0x1E0) for the skill work.
+
+| 2026-12-14 fix119 | `releases/BlackSword-2026-12-14-fix119.ipa` (run 49165623340) | arm64 `00523CFB-29D2-3FDD-BB03-5DC862719385` | arm64e `F7565CE5-DC1A-347B-BBD9-F0B02983F651` | placement quat flip |
