@@ -2320,3 +2320,27 @@ one, which every earlier scan ignored. Both are scanned now; `IceWall` entries
 get their `LevelIceWall` (+0x90) flipped 180 deg about X.
 
 | 2026-12-14 fix120 | `releases/BlackSword-2026-12-14-fix120.ipa` (run 49166774139) | arm64 `752A462D-8E45-31D6-9934-C26FB80410E4` | arm64e `2AF71E99-F722-3827-99BE-A4E994DC6BC9` | local dict scan |
+
+## fix121 (2026-12-14) — the entity is LevelIceWall, not IceWall
+
+The device log finally named it:
+
+```
+[GLOO] hops ent=27 ice=0 cap=37 ... Player_TrainingHumanTarget LevelIceWall LevelIceWall PlayerNetwork
+```
+
+Two `LevelIceWall` entries live in the local dict — the wall and its preview —
+but the scan only accepted class `IceWall` (the wrapper) and dereferenced +0x90,
+so `ice` stayed 0 through every build. Match now accepts `IceWall` (+0x90) and
+`LevelIceWall` (the object itself).
+
+The flip also moved off the `+0x1F0` cache (it is written FROM
+`transform.rotation`, so writing it does nothing) onto the native Transform,
+with per-wall bookkeeping: the rotation slot offset is cached and the last
+written quaternion is remembered, so a preview the game rewrites every frame is
+flipped again while a placed wall is written once. Axis: 180 deg about **X**.
+
+The dead level-object-manager scan is gone — `game` is not a managed object
+(`game=?`), so `+0xB0` was never a manager.
+
+| 2026-12-14 fix121 | `releases/BlackSword-2026-12-14-fix121.ipa` (run 49168084089) | arm64 `0D2CA006-6F58-39E0-8826-B356C486BFA3` | arm64e `AACA2661-18F7-33F6-AF1C-A02C854EB203` | LevelIceWall match |
