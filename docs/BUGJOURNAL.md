@@ -2305,3 +2305,33 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: a field the camera follows can still be written by us — the trick is to
 gate the write on the input state, not to stop writing.
+
+## BUG-091 — the iOS recoil lives on the gun-feel profile, not on a weapon float
+
+Manifest: fix93 zeroed `weapon+0x644`/`weapon+0x628` and both stayed 0 all
+session with no change on device; fix94's drag-aware revert was never verified.
+
+Evidence (full OpenBrMods port + iOS binary):
+- OpenBrMods writes a single recoil field on the weapon's data object
+  (`WeaponRecoil = 0xC` off their `UnkPlayerWeaponInfoClass = 0x4A8`). Their
+  `NoRecoil` module itself is commented out of the loop, so the working logic is
+  the one-flag-on-the-data-object shape, not a float patch on the weapon entity.
+- iOS pipeline: `HBIBDMMOOOK.ApplyRecoil` (0x5C14594) -> `ABMDCDGBDGO.MAMFDNEJAPF`
+  (0x5C6A538) per shot -> apply step 0x5C724D4, which returns immediately unless
+  `WeaponGunFeelProfileData.enableRecoil` (0x214) == 1.
+- The calculator is `HBIBDMMOOOK.FLLGFKCHPAJ` at weapon+0x498 and holds its own
+  profile refs at +0x18 / +0x20. The weapon's own 0x4A0 profile field is null on
+  this build, which is why every profile-based attempt before this one was a
+  no-op.
+- Profile layout (dump): enableRecoil 0x214, enableVisualRecoil 0x215,
+  enableLegacyCameraShake 0x217, enableSpread 0x21A.
+
+Fix (fix95): clear 0x214 / 0x215 / 0x217 on both calculator profiles and on
+weapon+0x4A0 every tick; original bytes are restored when the toggle goes off.
+The drag-aware aim revert stays only as a fallback when the calculator is
+unreachable.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: reach a shared data object through the component that owns a live
+reference to it, not through the entity field that may be unset.

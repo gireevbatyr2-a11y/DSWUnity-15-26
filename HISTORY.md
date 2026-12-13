@@ -2041,3 +2041,19 @@ quaternion back whenever it moved 0.02..10 deg. Logs
 `look=`, `angle=`, `revert=`, `z=`.
 
 | 2026-12-13 fix94 | `releases/BlackSword-2026-12-13-fix94-norecoil-dragaware.ipa` | run 49107824960 | arm64 `93D709E9-876C-37B5-9A63-A3909913D62B` / arm64e `6849498D-6B9F-366E-8CBC-B0D68916FDA1` | drag-aware aim revert |
+
+## fix95 — recoil disabled on the gun-feel profile (OpenBrMods port to iOS offsets)
+
+Read the whole OpenBrMods tree: `NoRecoil` is commented out of `Data::Work`, so
+their working pattern is a single write on the weapon's data object
+(`WeaponRecoil` off `UnkPlayerWeaponInfoClass`). The iOS equivalent was located
+by following `HBIBDMMOOOK.ApplyRecoil` (0x5C14594) into
+`ABMDCDGBDGO.MAMFDNEJAPF` (0x5C6A538) and its apply step 0x5C724D4, which bails
+unless `WeaponGunFeelProfileData.enableRecoil` (0x214) is 1. The calculator sits
+at weapon+0x498 and owns its profile refs at +0x18/+0x20 — reachable even though
+weapon+0x4A0 is null on this build.
+
+fix95 clears enableRecoil/enableVisualRecoil/enableLegacyCameraShake on those
+profiles each tick and restores them when the toggle is turned off.
+
+| 2026-12-13 fix95 | `releases/BlackSword-2026-12-13-fix95-gunfeel-recoil-off.ipa` | run 49109279847 | arm64 `B0AC51F9-316C-3300-A43B-74579C67EDF6` / arm64e `E80AFD22-C565-3B15-8F9D-B57FC10ABB0B` | gun-feel recoil flags cleared |
