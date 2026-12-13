@@ -2414,3 +2414,27 @@ Skill from the same log: `cd=1.00/0.00 cd2=0.05` proves the game moves our
 `+0x1E0` and it now reads 0.05.
 
 | 2026-12-14 fix125 | `releases/BlackSword-2026-12-14-fix125.ipa` (run 49175122785) | arm64 `B5A2C31C-8598-30D4-A7DC-95B43FB05DB2` | arm64e `B0AB17D3-2BCE-37FA-A4E5-9351C6B03257` | +0x1F0 flip |
+
+## fix126 (2026-12-14) — the wall rotation is a code patch
+
+Writing `+0x1F0` loses the race: `LevelIceWall.LOKPKPFEMJD` re-drives the
+transform from that field on every run and the game rewrites the field first,
+so the write never reaches a frame (device log: each wall flipped once, no
+visible change). The load block itself is rewritten instead —
+`0x5DD82A4..0x5DD82B4`, five instructions:
+
+```
+ldr  q0, [x19, #0x1f0]
+ext  v1.16b, v0.16b, v0.16b, #8
+fneg v0.4s, v1.4s
+mov  v0.d[0], v1.d[0]
+mov  x1, #0
+```
+
+`set_rotation` then receives `(z, w, -x, -y)` = the wall's own rotation turned
+180 deg about Y. The sequence is emitted by the compiler as a naked function and
+copied in byte-for-byte (no hand encoding); the original 20 bytes are verified
+against `0xBD41FE63 / 0xBD41F260` before the write and restored when the toggle
+goes off. Text write goes through `vm_protect` on our own task.
+
+| 2026-12-14 fix126 | `releases/BlackSword-2026-12-14-fix126.ipa` (run 49176314033) | arm64 `C2ABED64-8244-31A3-9808-57D7847FF321` | arm64e `2283A932-CE25-3C87-B772-0DC572CD0DC5` | code patch |
