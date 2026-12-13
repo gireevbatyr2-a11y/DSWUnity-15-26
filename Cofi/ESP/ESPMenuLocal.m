@@ -111,7 +111,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.speedTimer",      @"Speed Timer",     @"toggle"],
         @[@"renew.highCamera",      @"High Camera",     @"toggle"],
         @[@"renew.highCameraLevel", @"Camera Height",   @"slider", @1,   @100],
-        @[@"renew.noRecoil2",       @"No Recoil 2",     @"toggle"],
         @[@"renew.attrNoAmmo",      @"No Ammo Use",     @"toggle"],
         @[@"renew.attrNoReload",    @"No Reload",       @"toggle"],
         @[@"renew.attrWeaponSpeed", @"Wpn Speed",       @"toggle"],
@@ -119,9 +118,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrIceWall",     @"Inf Gloo",        @"toggle"],
         @[@"renew.attrDamage",      @"Damage +",        @"toggle"],
         @[@"renew.attrSkillCD",     @"Skill CD",        @"toggle"],
-        @[@"renew.attrFootstep",    @"Footsteps",       @"toggle"],
-        @[@"renew.attrHudTarget",   @"HUD Marker",      @"toggle"],
-        @[@"renew.camBack",         @"Cam Dist +3",     @"toggle"],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];

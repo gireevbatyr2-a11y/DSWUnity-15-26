@@ -45,8 +45,6 @@ NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
-NSString * const kSettingsNoRecoil2         = @"renew.noRecoil2";
-NSString * const kSettingsCamBack           = @"renew.camBack";
 NSString * const kSettingsInvertGloo        = @"renew.invertGloo";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoAmmo        = @"renew.attrNoAmmo";
@@ -56,8 +54,6 @@ NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrIceWall       = @"renew.attrIceWall";
 NSString * const kSettingsAttrDamage        = @"renew.attrDamage";
 NSString * const kSettingsAttrSkillCD       = @"renew.attrSkillCD";
-NSString * const kSettingsAttrFootstep      = @"renew.attrFootstep";
-NSString * const kSettingsAttrHudTarget     = @"renew.attrHudTarget";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
@@ -398,7 +394,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *attrSection = @[
-        ToggleRow(@"No Recoil 2 (no spread)", kSettingsNoRecoil2),
         ToggleRow(@"No Ammo Consume", kSettingsAttrNoAmmo),
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
@@ -406,9 +401,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Infinite Gloo Wall", kSettingsAttrIceWall),
         ToggleRow(@"Damage Boost", kSettingsAttrDamage),
         ToggleRow(@"Skill CD Reduction", kSettingsAttrSkillCD),
-        ToggleRow(@"Enemy Footsteps", kSettingsAttrFootstep),
-        ToggleRow(@"Enemy HUD Marker", kSettingsAttrHudTarget),
-        ToggleRow(@"Camera Distance +3", kSettingsCamBack),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];
