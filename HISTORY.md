@@ -2199,3 +2199,21 @@ now prints `ent/wall/self` counters plus 8 `entity:entity+0x90` pairs so the
 next run identifies the real wall object (or proves the dict is the wrong one).
 
 | 2026-12-13 fix114 | `releases/BlackSword-2026-12-13-fix114.ipa` (run 49157588425) | arm64 `94F06E1B-A3D5-3B2D-9BF6-113C7D4305EE` | arm64e `387B23A2-8768-3A56-8379-CE991ABFD080` | Damage Boost out, attr/gloo probes |
+
+## fix115 (2026-12-13) — gloo walls identified by state, not by the IceWall[] array
+
+`chain-20261213-232008.log` hops line: `ent=26 wall=23..25 self=0 cap=37`.
+So `entity+0x90` resolves for nearly every replicated entity, but the
+`LevelIceWall.m_IceWall[]` self-reference matched **zero** times on 20G75 —
+that is why Invert Gloo never touched a wall (it never found one).
+
+New signature, read from the wall object itself: `+0x1F0` is a unit quaternion
+(the game copies it from `transform.rotation`) and `+0x1E4` is a non-zero,
+bounded position. Hops now logs the first three matches with q/p so a run
+proves the identification before the flip lands.
+
+Also confirmed from the same log: `on=1000011` (noAmmo, skillCD, fireSpeed on)
+with `cd=1.00/1.00` reading back — so `ActiveSkillCdReduction` **does** hold
+our 1.0; the skill still refuses to cast, i.e. the gate is not this field.
+
+| 2026-12-13 fix115 | `releases/BlackSword-2026-12-13-fix115.ipa` (run 49159243232) | arm64 `DFC6C07E-A031-319C-9EE8-CF8E6E445F88` | arm64e `A73991AE-2204-3737-8FB2-FB89EBF2AD9D` | gloo wall signature fix |
