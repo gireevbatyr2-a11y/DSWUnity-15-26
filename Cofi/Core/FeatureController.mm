@@ -1208,6 +1208,8 @@ constexpr int kGlooSlots = 8;
 
 struct GlooSlot {
     uint64_t wall = 0;
+    int off = -1;          // rotation slot inside the native transform
+    Quaternion lastQ;      // value we wrote last time
     bool used = false;
 };
 
@@ -1218,87 +1220,56 @@ void GlooClearSlots(void) {
     for (int i = 0; i < kGlooSlots; i++) gGloo[i] = GlooSlot();
 }
 
-bool GlooSeen(uint64_t wall) {
+GlooSlot *GlooFind(uint64_t wall) {
     for (int i = 0; i < kGlooSlots; i++) {
-        if (gGloo[i].used && gGloo[i].wall == wall) return true;
+        if (gGloo[i].used && gGloo[i].wall == wall) return &gGloo[i];
     }
-    return false;
+    return nullptr;
 }
 
-bool GlooTrack(uint64_t wall) {
-    for (int i = 0; i < kGlooSlots; i++) {
-        if (gGloo[i].used && gGloo[i].wall == wall) return true;
-    }
+GlooSlot *GlooAdd(uint64_t wall) {
     for (int i = 0; i < kGlooSlots; i++) {
         if (!gGloo[i].used) {
+            gGloo[i] = GlooSlot();
             gGloo[i].wall = wall;
             gGloo[i].used = true;
-            return true;
+            return &gGloo[i];
         }
     }
-    return false;
+    return nullptr;
 }
 
+bool GlooSeen(uint64_t wall) { return GlooFind(wall) != nullptr; }
+
 // The wall quaternion at LevelIceWall+0x1F0 is a cache the game writes FROM
-// transform.rotation (verified in the binary: 0x5DD1950 get_position /
-// 0x5DD1970 get_rotation -> str into 0x1E4 / 0x1F0), so writing it does
-// nothing. The transform itself is baked once at spawn and OnFixedUpdate only
-// interpolates position, so the only external lever left is the native Unity
-// Transform behind Entity.m_CachedTransform (0x58): read its m_CachedPtr
-// (0x10), locate the slot that holds exactly the cached world quaternion, and
-// rotate that. Nothing is written unless the value matches, so a layout change
-// degrades to "no effect", never to a stray write.
-bool FlipNativeTransform(uint64_t wall, const Quaternion &rot, bool haveRot) {
-    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(managedTf)) return false;
-    uint64_t nativeTf = ReadAddr<uint64_t>(managedTf + 0x10);
-    if (!isValidPtr(nativeTf)) return false;
-
-    // 180 degrees about X: the wall face has to point the other way, and the
-    // wall's local up is X, so a Y flip only mirrors it sideways.
-    Quaternion flip(1.0f, 0.0f, 0.0f, 0.0f);
-
-    if (haveRot) {
-        Quaternion flipped = Quaternion::Normalized(flip * rot);
+// transform.rotation (0x5DD1950 get_position / 0x5DD1970 get_rotation -> str
+// into 0x1E4 / 0x1F0), so writing it does nothing. The transform itself is
+// baked at spawn and OnFixedUpdate only interpolates position, so the lever is
+// the native Unity Transform behind Entity.m_CachedTransform (0x58): read its
+// m_CachedPtr (0x10) and find the slot that holds the world quaternion.
+int FindRotOffset(uint64_t nativeTf, const Quaternion &ref, bool haveRef) {
+    if (haveRef) {
         for (int off = 0; off + 16 <= 0x100; off += 4) {
             Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
             float norm = Quaternion::Norm(q);
             if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
-            if (fabsf(Quaternion::Dot(q, rot)) < 0.9999f) continue;
-            FeatureWrite<Quaternion>(nativeTf + off, flipped);
-            log_user("[GLOO] wall=0x%llx native rot @+0x%x flipped\n",
-                     (unsigned long long)wall, off);
-            return true;
+            if (fabsf(Quaternion::Dot(q, ref)) < 0.9999f) continue;
+            return off;
         }
-        return false;
+        return -1;
     }
-
-    // The 0x1F0 cache is only filled when something reads transform.rotation,
-    // so a wall that was never queried has no reference quaternion. Fall back
-    // to the native slot only when exactly one unit quaternion exists in the
-    // transform header - two candidates means the layout is unknown and a
-    // blind write could corrupt the object.
+    // No reference: accept the layout only when exactly one unit quaternion
+    // exists in the header, so an unknown layout degrades to "no effect".
     int found = 0;
     int foundOff = -1;
-    Quaternion foundQ;
     for (int off = 0x20; off + 16 <= 0x120; off += 4) {
         Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
         float norm = Quaternion::Norm(q);
         if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
         found++;
         foundOff = off;
-        foundQ = q;
     }
-    if (found != 1) {
-        log_user("[GLOO] wall=0x%llx tf=0x%llx quat candidates=%d (skip)\n",
-                 (unsigned long long)wall, (unsigned long long)nativeTf, found);
-        return false;
-    }
-    FeatureWrite<Quaternion>(nativeTf + foundOff,
-                             Quaternion::Normalized(flip * foundQ));
-    log_user("[GLOO] wall=0x%llx native rot @+0x%x flipped (scan)\n",
-             (unsigned long long)wall, foundOff);
-    return true;
+    return found == 1 ? foundOff : -1;
 }
 
 bool ReadKStr(uint64_t addr, char *out, int max) {
@@ -1327,125 +1298,53 @@ bool ObjectClassName(uint64_t obj, char *out, int max) {
 }
 
 void FlipOneWall(uint64_t wall) {
-    if (GlooSeen(wall)) return;
-    Quaternion rot = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
-    float norm = Quaternion::Norm(rot);
-    bool haveRot = std::isfinite(norm) && norm > 0.5f && norm < 1.5f;
+    uint64_t managedTf = ReadAddr<uint64_t>(wall + GameOffsets::EntityCachedTransform);
+    if (!isValidPtr(managedTf)) return;
+    uint64_t nativeTf = ReadAddr<uint64_t>(managedTf + 0x10);
+    if (!isValidPtr(nativeTf)) return;
 
-    if (!haveRot) {
-        if (FlipNativeTransform(wall, Quaternion(0, 0, 0, 1), false)) GlooTrack(wall);
-        return;
-    }
+    Quaternion ref = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
+    float refNorm = Quaternion::Norm(ref);
+    bool haveRef = std::isfinite(refNorm) && fabsf(refNorm - 1.0f) < 0.05f;
 
-    // 180 degrees about X: the wall face has to point the other way, and the
-    // wall's local up is X, so a Y flip only mirrors it sideways.
-    Quaternion flip(1.0f, 0.0f, 0.0f, 0.0f);
-    Quaternion flipped = Quaternion::Normalized(flip * rot);
-    // flip*flipped == rot, so a wall that already carries the inverted
-    // quaternion must be left alone.
-    if (Quaternion::Dot(rot, flipped) > 0.9999f) return;
-
-    if (FlipNativeTransform(wall, rot, true)) { GlooTrack(wall); return; }
-
-    // Fallback for builds where the native layout is not the plain
-    // local-rotation slot: keep the managed cache inverted so anything that
-    // reads it (including a later SyncState apply) sees the flip.
-    FeatureWrite<Quaternion>(wall + GameOffsets::LevelIceWallRotation, flipped);
-    GlooTrack(wall);
-    log_user("[GLOO] wall=0x%llx cache only (no native slot match)\n",
-             (unsigned long long)wall);
-}
-
-// LevelIceWall is a BaseLevelObject: the spawn path is
-// GFFLIACCHEA.BPEOIKOAFFK -> LevelIceWall.Init, and MatchGame keeps that
-// manager at +0xB0. In modes where walls are not replicated (training) this is
-// the only place they exist.
-// The manager is MatchGame+0xB0 per the dump, but training reports 0 there, so
-// fall back to finding it by class name anywhere in the game object header.
-uint64_t FindLevelObjectMgr(uint64_t game) {
-    static uint64_t cached = 0;
-    if (isValidPtr(cached)) return cached;
-    uint64_t direct = ReadAddr<uint64_t>(game + GameOffsets::MatchGameLevelObjectManager);
-    if (isValidPtr(direct)) {
-        char cls[48];
-        if (ObjectClassName(direct, cls, sizeof(cls)) && strcmp(cls, "GFFLIACCHEA") == 0) {
-            cached = direct;
-            return cached;
-        }
-    }
-    for (uint64_t off = 0x08; off <= 0x400; off += 8) {
-        uint64_t p = ReadAddr<uint64_t>(game + off);
-        if (!isValidPtr(p)) continue;
-        char cls[48];
-        if (!ObjectClassName(p, cls, sizeof(cls))) continue;
-        if (strcmp(cls, "GFFLIACCHEA") == 0) {
-            cached = p;
-            return cached;
-        }
-    }
-    return 0;
-}
-
-int ScanLevelObjectMgr(uint64_t game, int *l58, int *l60, int *dictN) {
-    *l58 = *l60 = *dictN = 0;
-    uint64_t mgr = FindLevelObjectMgr(game);
-    if (!isValidPtr(mgr)) return 0;
-
-    int flipped = 0;
-    auto consider = [&](uint64_t obj) {
-        char cls[48];
-        if (!ObjectClassName(obj, cls, sizeof(cls))) return;
-        uint64_t wall = 0;
-        if (strcmp(cls, "IceWall") == 0) {
-            wall = ReadAddr<uint64_t>(obj + GameOffsets::IceWallLevelIceWall);
-        } else if (strcmp(cls, "LevelIceWall") == 0) {
-            wall = obj;
-        } else {
+    GlooSlot *slot = GlooFind(wall);
+    int off = slot ? slot->off : -1;
+    if (off < 0) {
+        off = FindRotOffset(nativeTf, ref, haveRef);
+        if (off < 0) {
+            static uint64_t lastSkip = 0;
+            uint64_t now = SilentNowMs();
+            if (now - lastSkip > 5000) {
+                lastSkip = now;
+                log_user("[GLOO] wall=0x%llx tf=0x%llx no rot slot (skip)\n",
+                         (unsigned long long)wall, (unsigned long long)nativeTf);
+            }
             return;
         }
-        if (!isValidPtr(wall)) return;
-        if (GlooSeen(wall)) return;
-        FlipOneWall(wall);
-        flipped++;
-    };
-
-    const uint64_t listOffs[2] = {GameOffsets::LevelObjectMgrLists,
-                                  GameOffsets::LevelObjectMgrLists2};
-    int *counters[2] = {l58, l60};
-    for (int k = 0; k < 2; k++) {
-        uint64_t list = ReadAddr<uint64_t>(mgr + listOffs[k]);
-        if (!isValidPtr(list)) continue;
-        uint64_t arr = ReadAddr<uint64_t>(list + 0x10);
-        int32_t size = ReadAddr<int32_t>(list + 0x18);
-        if (!isValidPtr(arr) || size <= 0 || size > 4096) continue;
-        *counters[k] = size;
-        for (int i = 0; i < size; i++) {
-            uint64_t obj = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems + 8 * i);
-            if (!isValidPtr(obj)) continue;
-            consider(obj);
-        }
     }
 
-    uint64_t dict = ReadAddr<uint64_t>(mgr + GameOffsets::LevelObjectMgrSpawned);
-    if (isValidPtr(dict)) {
-        uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
-        int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
-        if (isValidPtr(entries) && count > 0 && count <= 4096) {
-            uint64_t cap = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
-            if (cap > 0 && cap <= 4096) {
-                *dictN = count;
-                for (uint64_t i = 0; i < cap; i++) {
-                    uint64_t entry = entries + GameOffsets::ArrayItems +
-                                     GameOffsets::BytePlayerEntrySize * i;
-                    if (ReadAddr<int32_t>(entry) < 0) continue;
-                    uint64_t obj = ReadAddr<uint64_t>(entry + 0x10);
-                    if (!isValidPtr(obj)) continue;
-                    consider(obj);
-                }
-            }
-        }
+    Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
+    float norm = Quaternion::Norm(q);
+    if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-2f) return;
+    // The game rewrites the preview every frame; a placed wall keeps our value.
+    if (slot && Quaternion::Dot(q, slot->lastQ) > 0.9999f) return;
+
+    // 180 degrees about X.
+    Quaternion flipped = Quaternion::Normalized(Quaternion(1.0f, 0.0f, 0.0f, 0.0f) * q);
+    FeatureWrite<Quaternion>(nativeTf + off, flipped);
+    if (!slot) slot = GlooAdd(wall);
+    if (slot) {
+        slot->off = off;
+        slot->lastQ = flipped;
     }
-    return flipped;
+
+    static uint64_t lastLog = 0;
+    uint64_t now = SilentNowMs();
+    if (now - lastLog > 1000) {
+        lastLog = now;
+        log_user("[GLOO] wall=0x%llx tf=0x%llx rot @+0x%x flipped\n",
+                 (unsigned long long)wall, (unsigned long long)nativeTf, off);
+    }
 }
 
 void ScanGlooWalls(void) {
@@ -1512,8 +1411,16 @@ void ScanGlooWalls(void) {
                 strncat(types, one, sizeof(types) - strlen(types) - 1);
             }
 
-            if (strcmp(cls, "IceWall") != 0) continue;
-            uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
+            // The local dict holds the view object directly: the class is
+            // LevelIceWall, not the IceWall entity that wraps it.
+            uint64_t wall = 0;
+            if (strcmp(cls, "IceWall") == 0) {
+                wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
+            } else if (strcmp(cls, "LevelIceWall") == 0) {
+                wall = entity;
+            } else {
+                continue;
+            }
             if (!isValidPtr(wall)) continue;
             iceOk++;
 
