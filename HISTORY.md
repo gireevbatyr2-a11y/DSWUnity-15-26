@@ -1856,3 +1856,5 @@ inside the encrypted bundles: their ArchiveStorage key is not a contiguous
 including the 208 MB UnityFramework binary), so it is derived at runtime.
 A memory dump of a running Free Fire would unlock those meshes and the 2D
 `Icon_HUD_*` atlases.
+
+| 2026-12-13 fix83 | `releases/BlackSword-2026-12-13-fix83-game-icons.ipa` | run 49094327453 | arm64 `A231EB31-BA56-3943-A863-6F0E75659076` / arm64e `B2D48E2F-F642-3123-8006-AADF63E0F02B` | weapon icons rendered from the game's own `1P_PW_*` meshes |
