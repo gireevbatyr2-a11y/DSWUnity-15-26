@@ -20,6 +20,10 @@ extern "C" {
 
 #include <pthread/qos.h>
 
+#include <mach/mach.h>
+#include <mach-o/dyld.h>
+#include <libkern/OSCacheControl.h>
+
 extern uint64_t ModuleBase;
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
@@ -1297,40 +1301,89 @@ bool ObjectClassName(uint64_t obj, char *out, int max) {
     return ReadKStr(name, out, max);
 }
 
-// LevelIceWall.LOKPKPFEMJD (0x5DD802C) applies the wall's own fields to the
-// transform every time it runs:
-//   0x5DD8280 ldr s2,[x19,#0x1EC] / 0x5DD8284 s1,[0x1E8] / 0x5DD8288 s0,[0x1E4]
-//   0x5DD8290 bl Transform.set_position
-//   0x5DD82A4 ldr s3,[x19,#0x1FC] / 0x5DD82A8 s2,[0x1F8] / 0x5DD82AC s1,[0x1F4]
-//   0x5DD82B0 ldr s0,[x19,#0x1F0]
-//   0x5DD82B8 bl Transform.set_rotation
-// So +0x1F0 IS the rotation that gets applied - writing it turns the wall.
-void FlipOneWall(uint64_t wall) {
-    GlooSlot *slot = GlooFind(wall);
-    if (!slot) slot = GlooAdd(wall);
-    if (!slot) return;
+// LevelIceWall.LOKPKPFEMJD (0x5DD802C) copies the wall's own fields onto the
+// transform on every run:
+//   0x5DD8280 ldr s2,[x19,#0x1EC] / s1,[0x1E8] / s0,[0x1E4] -> set_position
+//   0x5DD82A4 ldr s3,[x19,#0x1FC] / s2,[0x1F8] / s1,[0x1F4] / s0,[x19,#0x1F0]
+//   0x5DD82B8 bl  Transform.set_rotation
+// The rotation is re-applied every frame from that field, and writing the field
+// loses the race, so the load block itself is rewritten: the five instructions
+// below replace 0x5DD82A4..0x5DD82B4 and hand set_rotation (z, w, -x, -y),
+// i.e. the wall's own rotation turned 180 degrees about Y.
+extern "C" __attribute__((naked)) void CofiGlooFlipSeq(void) {
+    __asm__ volatile(
+        "ldr  q0, [x19, #0x1f0]\n\t"
+        "ext  v1.16b, v0.16b, v0.16b, #8\n\t"
+        "fneg v0.4s, v1.4s\n\t"
+        "mov  v0.d[0], v1.d[0]\n\t"
+        "mov  x1, #0\n\t"
+        "ret\n\t");
+}
 
-    Quaternion ref = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
-    float norm = Quaternion::Norm(ref);
-    if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 0.05f) return;
-    if (slot->hasRef && Quaternion::Dot(ref, slot->lastQ) > 0.9999f) return;
-
-    // 180 degrees about Y: turn the wall around.
-    Quaternion flipped = Quaternion::Normalized(Quaternion(0.0f, 1.0f, 0.0f, 0.0f) * ref);
-    if (Quaternion::Dot(ref, flipped) > 0.9999f) return;
-    FeatureWrite<Quaternion>(wall + GameOffsets::LevelIceWallRotation, flipped);
-    slot->lastQ = flipped;
-    slot->hasRef = true;
-
-    static uint64_t lastLog = 0;
-    uint64_t now = SilentNowMs();
-    if (now - lastLog > 2000) {
-        lastLog = now;
-        log_user("[GLOO] wall=0x%llx rot (%.3f,%.3f,%.3f,%.3f) -> "
-                 "(%.3f,%.3f,%.3f,%.3f)\n",
-                 (unsigned long long)wall, ref.x, ref.y, ref.z, ref.w,
-                 flipped.x, flipped.y, flipped.z, flipped.w);
+static uint64_t CofiUnityBase(void) {
+    static uint64_t base = 0;
+    if (base) return base;
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "UnityFramework")) {
+            base = (uint64_t)_dyld_get_image_header(i);
+            break;
+        }
     }
+    return base;
+}
+
+static bool CofiWriteText(uint64_t addr, const void *src, size_t len) {
+    vm_address_t page = (vm_address_t)addr & ~(vm_address_t)(vm_page_size - 1);
+    vm_size_t span = (vm_size_t)((addr - page) + len);
+    kern_return_t kr = vm_protect(mach_task_self(), page, span, FALSE,
+                                  VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE);
+    if (kr != KERN_SUCCESS)
+        kr = vm_protect(mach_task_self(), page, span, FALSE, VM_PROT_READ | VM_PROT_WRITE);
+    if (kr != KERN_SUCCESS) return false;
+    memcpy((void *)addr, src, len);
+    vm_protect(mach_task_self(), page, span, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
+    sys_icache_invalidate((void *)addr, len);
+    return true;
+}
+
+static uint8_t gGlooPatchOrig[20];
+static uint64_t gGlooPatchAddr = 0;
+static bool gGlooPatchOn = false;
+
+static void GlooRotationPatch(bool on) {
+    if (on == gGlooPatchOn) return;
+    if (on) {
+        uint64_t base = CofiUnityBase();
+        if (!base) {
+            log_user("[GLOO] patch: UnityFramework not mapped\n");
+            return;
+        }
+        uint64_t site = base + 0x5DD82A4ULL;
+        uint32_t first = *(volatile uint32_t *)site;
+        uint32_t last = *(volatile uint32_t *)(site + 12);
+        if (first != 0xBD41FE63u || last != 0xBD41F260u) {
+            log_user("[GLOO] patch: unexpected code @0x%llx (%08x %08x)\n",
+                     (unsigned long long)site, first, last);
+            return;
+        }
+        memcpy(gGlooPatchOrig, (const void *)site, sizeof(gGlooPatchOrig));
+        if (!CofiWriteText(site, (const void *)CofiGlooFlipSeq, sizeof(gGlooPatchOrig))) {
+            log_user("[GLOO] patch: text is not writable\n");
+            return;
+        }
+        gGlooPatchAddr = site;
+        gGlooPatchOn = true;
+        log_user("[GLOO] rotation patch ON @0x%llx\n", (unsigned long long)site);
+    } else if (gGlooPatchOn && gGlooPatchAddr) {
+        CofiWriteText(gGlooPatchAddr, gGlooPatchOrig, sizeof(gGlooPatchOrig));
+        gGlooPatchOn = false;
+        log_user("[GLOO] rotation patch OFF\n");
+    }
+}
+
+void FlipOneWall(uint64_t wall) {
+    (void)wall;
 }
 
 void ScanGlooWalls(void) {
@@ -1427,14 +1480,7 @@ void ScanGlooWalls(void) {
 }
 
 void TickGlooFlip(void) {
-    if (!gPrefs.invertGloo) {
-        GlooClearSlots();
-        return;
-    }
-    uint64_t now = SilentNowMs();
-    if (now - gGlooLastScanMs < 300) return;
-    gGlooLastScanMs = now;
-    ScanGlooWalls();
+    GlooRotationPatch(gPrefs.invertGloo);
 }
 
 } // namespace
