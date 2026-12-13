@@ -1998,3 +1998,19 @@ to `Player.m_CurrentAimRotation` (0x1A8C), `PlayerAimRotation` (0x614) and
 `burst end writes=N`. Spread slider still scales `HitInfo` scatter (0x5C).
 
 | 2026-12-13 fix91 | `releases/BlackSword-2026-12-13-fix91-norecoil-freeze.ipa` | run 49104013416 | arm64 `A2A20F29-78F4-3671-8F59-6E7550733C29` / arm64e `255CFC50-A481-377E-B18E-4EF169FF1196` | aim-freeze no recoil + scatter slider |
+
+## fix92 — no recoil without locking the camera (rotation snap + shake probe)
+
+fix91 froze `PlayerAimRotation` for as long as `PlayerUGCStartFiring` was set;
+the flag stayed 1 for the whole session, so the camera never moved again
+(`chain-20261213-143700.log`: one `freeze q=…`, no `burst end`, ESP ticking).
+
+fix92:
+- input rotation (0x614/0x628) is never written;
+- `Player.m_CurrentAimRotation` (0x1A8C) is snapped to the input rotation only
+  when the angle between them is 0.02..12 deg;
+- read-only shake probe: `CameraControllerManager+0x40` array →
+  `controller+0x48` → amp +0x10 / time +0x14 / active +0x28, logged 1 Hz;
+- spread slider unchanged (scatter 0x5C).
+
+| 2026-12-13 fix92 | `releases/BlackSword-2026-12-13-fix92-norecoil-snap.ipa` | run 49105023505 | arm64 `840F0D78-6DE0-3B6B-9B81-4317C97B0EBE` / arm64e `9A650E34-B29B-3DF7-88E5-88F3A947978F` | rotation snap + shake probe |

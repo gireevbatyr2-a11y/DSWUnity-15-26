@@ -2231,3 +2231,27 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: port donors only after checking their platform and version; verify a
 code path exists in *our* binary (call-site scan) before writing any offset.
+
+## BUG-088 — freezing the aim quaternion locks the camera
+
+Manifest: fix91 froze the camera completely ("камера застыла, никуда не
+поворачивает"), `chain-20261213-143700.log` has one `[NORECOIL] freeze q=…` at
+14:37:07 and no `burst end` for the next 27 s.
+
+Evidence: the ESP ticked normally (tick=30 … tick=270) while `PlayerUGCStartFiring`
+never returned to 0 — the flag is not a per-burst "trigger held" signal, so the
+freeze never released and the input rotation was overwritten every tick.
+
+Fix (fix92): never write the input rotation (`PlayerAimRotation` 0x614 /
+`PlayerAimRotationAux` 0x628). Only the runtime copy
+`Player.m_CurrentAimRotation` (0x1A8C) is snapped back to the input rotation,
+and only when the two differ by 0.02..12 degrees (a recoil kick, not a turn).
+A read-only probe of the camera shake springs
+(`CameraControllerManager+0x40` array → `controller+0x48` → amp +0x10, time
++0x14, active +0x28) logs once per second so the next log shows whether the
+legacy shake carries the kick.
+
+Status: FIXED-UNVERIFIED (device run pending).
+
+Lesson: never write the field the touch layer owns; correct the derived copy.
+And `PlayerUGCStartFiring` must not be used as a burst edge without a timeout.
