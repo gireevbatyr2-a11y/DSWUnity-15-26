@@ -1824,3 +1824,35 @@ per weapon.
 |---|---|---|---|---|
 
 | 2026-12-13 fix82 | `releases/BlackSword-2026-12-13-fix82-weapon-icons.ipa` | run 49091668937 | arm64 `56074FE1-2B81-36E2-A8F5-BABB700928B3` / arm64e `2E11E134-4924-3AFF-A884-E5A3A3576422` | one icon per weapon family; throwable names/icons |
+
+## fix83 — icons from the game's own weapon meshes
+
+`fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
+does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
+the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
+produce the right picture per weapon.
+
+What changed:
+
+- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
+  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
+  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
+  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
+  z-buffered orthographic side view (`tools/weaponicons/*.png`).
+- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
+  `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
+  27 tiles) are generated.
+- `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
+  the tile with `CGImageCreateWithImageInRect` before the weapon name.
+- A weapon whose mesh is not in the shipped assets shows no icon at all; the
+  csgo silhouette table is no longer used for weapon icons.
+
+Coverage: 27 weapon families (AK, M4A1, AWM, Kar98k, M14, M24, SVD, SKS, M60,
+M249, P90, MP40, MP5, Mac10, Thompson, VSS, AN94, AR15, AUG, G36, BM94,
+ChargeShot, M1014, M1216, M1887, SPAS12, Superheat). The remaining families
+(DE, EVO3/Scorp, M7, UMP, Vector, Scar, Groza, FAMAS, G18, UZI, …) only exist
+inside the encrypted bundles: their ArchiveStorage key is not a contiguous
+16/24/32-byte window anywhere in the 1.27 GB app payload (3.8 G candidates,
+including the 208 MB UnityFramework binary), so it is derived at runtime.
+A memory dump of a running Free Fire would unlock those meshes and the 2D
+`Icon_HUD_*` atlases.

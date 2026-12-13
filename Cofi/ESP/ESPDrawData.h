@@ -7,7 +7,7 @@
 // 64-slot cap so BR-mode roster scenes with valid counts above the
 // legacy 16-cap aren't throttled by the packet.
 #define ESP_MAX_DRAW_PLAYERS 64
-#define ESP_DRAW_MAGIC 0x45535035 /* "ESP5": adds weaponGlyph for in-hand icon */
+#define ESP_DRAW_MAGIC 0x45535036 /* "ESP6": adds weaponIcon (game-mesh icon atlas tile) */
 
 #pragma pack(push, 4)
 
@@ -43,6 +43,7 @@ typedef struct {
     int32_t maximumHP;
     float distanceMeters;
     int32_t weaponGlyph; // PUA glyph codepoint for in-hand weapon icon (0 = none)
+    int32_t weaponIcon;  // WeaponIconAtlas tile, 1-based (0 = no game mesh for this weapon)
     char weaponName[32]; // in-hand weapon name (empty = none)
     char name[64];
 } ESPPlayerDrawEntry;

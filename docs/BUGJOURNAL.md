@@ -2056,3 +2056,28 @@ Status: FIXED-UNVERIFIED (device run of the fix82 build pending).
 
 Lesson: an icon table keyed by id can always collide; key it by weapon family
 and make collisions a build error, not a judgement call.
+
+## BUG-083 — fix82 still showed another weapon's icon (Scorp -> M249, M7 -> nothing in the game)
+
+Manifest: after the fix82 build the user saw `Scorp` with an M249 machine-gun
+picture and `M7` with a silhouette that does not exist in Free Fire at all.
+
+Evidence: `docs/weapon_icons_all.png` (the 117-glyph sheet) is the **csgo_icons**
+font, i.e. CS:GO weapon silhouettes, not Free Fire art. Rendering it large shows
+the fix82 class table was guessed from small thumbnails: `0xE03C` (given to
+Scorp) is a long rifle with a banana magazine, `0xE00E` (M7) is a CS-only gun.
+
+Root cause: the icon source was never the game. A hand-guessed class table on a
+foreign font can never be right per weapon, and "one icon per family" only hides
+the mismatch.
+
+Fix (fix83): icons are rendered from the game's own first-person weapon meshes
+(`1P_PW_*` in the shipped `optionalab_weapon_*` bundles) with
+`tools/weapondata/gen_icon_atlas.py`; the ESP draws the atlas tile
+(`weaponIcon` in `ESPDrawPacket`, magic bumped to ESP6). A weapon whose mesh is
+not in the shipped assets shows **no icon** instead of another gun's picture.
+
+Status: FIXED-UNVERIFIED (device run of the fix83 build pending).
+
+Lesson: an icon must come from the same asset the game renders. If the source
+asset is missing, show nothing — a wrong icon is worse than a missing one.

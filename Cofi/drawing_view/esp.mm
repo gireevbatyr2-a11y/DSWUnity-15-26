@@ -9,6 +9,7 @@
 #import "../LogTextView.h"
 #import "../ESP/WeaponNames.h"
 #import "../ESP/WeaponGlyphs.h"
+#import "../ESP/WeaponIconIndex.h"
 
 #include <cmath>
 
@@ -601,12 +602,14 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
         entry->weaponGlyph = 0;
+        entry->weaponIcon = 0;
         entry->weaponName[0] = '\0';
         if (wmode != 0 && weaponCat >= 0) {
             if (wmode == 2 || wmode == 3) {
-                int32_t g = esp_weapon_glyph(weaponId);
-                if (g == 0) g = esp_category_glyph(weaponCat);
-                entry->weaponGlyph = g;
+                // Icon art comes from the game's own meshes. A weapon with no
+                // mesh in the shipped assets shows no icon rather than another
+                // weapon's silhouette.
+                entry->weaponIcon = esp_weapon_icon_index(weaponId);
             }
             if (wmode == 1 || wmode == 3) {
                 const char *nm = esp_weapon_name(weaponId);

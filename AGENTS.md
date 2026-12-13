@@ -605,3 +605,21 @@ candidates tested) nor in `UnityFramework` (0.96M). Extracting the real icons
 needs that key (a memory dump of the running game); with it the font can be
 rebuilt as a colour `sbix` font with one glyph per weapon instead of the
 117-glyph `csgo_icons` silhouettes shipped today.
+
+## 2026-12-13 fix83 — weapon icons come from the game's meshes
+
+- **Icon rule: the picture must be rendered from the game's own asset.** The
+  `csgo_icons` font (`tools/weaponfont/weapon_icons.ttf`) is CS:GO art and is
+  never a valid weapon icon; guessing its glyphs by class produced Scorp->M249
+  and M7->a gun Free Fire does not have (BUG-083).
+- `tools/weapondata/gen_icon_atlas.py` renders `1P_PW_*` meshes (unencrypted
+  `optionalab_weapon_*` bundles) to `tools/weaponicons/*.png`, packs
+  `WeaponIconAtlas.h` (960x400, 27 tiles) and `WeaponIconIndex.h` (351 ids).
+  Re-run it after touching `models.tsv`.
+- `ESPDrawPacket.weaponIcon` (magic `ESP6`) carries the 1-based atlas tile;
+  `ESPDrawOverlay` blits it before the weapon name. Weapons without a mesh show
+  no icon — never substitute another weapon's silhouette.
+- The encrypted bundles (remaining models + the 2D `Icon_HUD_*` atlases) need
+  the ArchiveStorage key, which is derived at runtime: a full 16/24/32-byte
+  window scan of all 1.27 GB of app payload including the UnityFramework
+  binary found nothing. A memory dump of the running game is the way in.

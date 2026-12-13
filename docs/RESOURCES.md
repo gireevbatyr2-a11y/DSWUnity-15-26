@@ -124,3 +124,7 @@ layout), start here — each entry says **what it was used for**.
   cosmetic item ids only, no base weapon HUD icons), `fakestarexx/FFItems`
   (`itemData.json`, cosmetics only), `lucky-craftland-ff/Editor_Craftland`
   (`js/iconos.js` lists sprite *names* only, no URLs).
+
+- `tools/weapondata/gen_icon_atlas.py` + `tools/weaponicons/` — weapon icons
+  rasterised from Free Fire's own `1P_PW_*` meshes (UnityPy `Mesh.export()` +
+  orthographic z-buffer). Replaces the csgo_icons font for weapon icons.

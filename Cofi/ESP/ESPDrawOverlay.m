@@ -5,6 +5,7 @@
 #import "../LogTextView.h"
 #import <CoreText/CoreText.h>
 #import "WeaponIconFontData.h"
+#import "WeaponIconAtlas.h"
 
 
 #import <UIKit/UIKit.h>
@@ -12,6 +13,37 @@
 #import <objc/message.h>
 #import <os/lock.h>
 #include <pthread.h>
+
+static UIImage *weapon_icon_atlas(void) {
+    static UIImage *img = nil;
+    static BOOL tried = NO;
+    if (tried) return img;
+    tried = YES;
+    NSData *d = [NSData dataWithBytes:kWeaponIconAtlasPng length:kWeaponIconAtlasPngLen];
+    img = [UIImage imageWithData:d scale:1.0];
+    return img;
+}
+
+static void esp_draw_weapon_icon(int32_t tile, CGRect dst) {
+    if (tile <= 0 || tile > ESP_WEAPON_ICON_COUNT) return;
+    UIImage *atlas = weapon_icon_atlas();
+    if (!atlas.CGImage) return;
+    int32_t i = tile - 1;
+    CGRect src = CGRectMake((i % ESP_WEAPON_ICON_COLS) * ESP_WEAPON_ICON_TILE_W,
+                            (i / ESP_WEAPON_ICON_COLS) * ESP_WEAPON_ICON_TILE_H,
+                            ESP_WEAPON_ICON_TILE_W, ESP_WEAPON_ICON_TILE_H);
+    CGImageRef tileRef = CGImageCreateWithImageInRect(atlas.CGImage, src);
+    if (!tileRef) return;
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (ctx) {
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, dst.origin.x, dst.origin.y + dst.size.height);
+        CGContextScaleCTM(ctx, 1.0, -1.0);
+        CGContextDrawImage(ctx, CGRectMake(0, 0, dst.size.width, dst.size.height), tileRef);
+        CGContextRestoreGState(ctx);
+    }
+    CGImageRelease(tileRef);
+}
 
 static UIFont *weapon_icon_font(void) {
     static UIFont *f = nil;
@@ -233,19 +265,24 @@ static CGRect esp_info_rect(UnityScreenRect rect);
         {
             size_t wn = 0; while (wn < sizeof(e->weaponName) && e->weaponName[wn]) wn++;
             NSString *wnameStr = (wn > 0) ? [[NSString alloc] initWithBytes:e->weaponName length:wn encoding:NSUTF8StringEncoding] : nil;
-            if (e->weaponGlyph > 0 || wnameStr.length > 0) {
+            if (e->weaponIcon > 0 || e->weaponGlyph > 0 || wnameStr.length > 0) {
                 CGRect wr = esp_info_rect(layout.weapon);
                 UIFont *gf = weapon_icon_font() ?: [UIFont systemFontOfSize:11.0];
                 NSDictionary *gAttrs = @{ NSFontAttributeName: gf, NSForegroundColorAttributeName: [UIColor whiteColor] };
                 NSDictionary *nAttrs = @{ NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0], NSForegroundColorAttributeName: [UIColor whiteColor] };
-                NSString *g = (e->weaponGlyph > 0) ? [NSString stringWithFormat:@"%C", (unichar)e->weaponGlyph] : nil;
-                CGFloat gw = g ? [g sizeWithAttributes:gAttrs].width : 0.0;
+                NSString *g = (e->weaponIcon <= 0 && e->weaponGlyph > 0) ? [NSString stringWithFormat:@"%C", (unichar)e->weaponGlyph] : nil;
+                CGFloat gw = (e->weaponIcon > 0) ? 28.0 : (g ? [g sizeWithAttributes:gAttrs].width : 0.0);
                 CGFloat nw = wnameStr ? [wnameStr sizeWithAttributes:nAttrs].width : 0.0;
-                CGFloat gap = (g && wnameStr) ? 3.0 : 0.0;
+                CGFloat gap = (gw > 0 && wnameStr) ? 3.0 : 0.0;
                 CGFloat total = gw + gap + nw;
                 CGFloat sx = wr.origin.x + (wr.size.width - total) * 0.5;
                 CGFloat cy = wr.origin.y + (wr.size.height - 14.0) * 0.5;
-                if (g) { [g drawAtPoint:CGPointMake(sx, cy) withAttributes:gAttrs]; sx += gw + gap; }
+                if (e->weaponIcon > 0) {
+                    esp_draw_weapon_icon(e->weaponIcon, CGRectMake(sx, cy, 28.0, 14.0));
+                } else if (g) {
+                    [g drawAtPoint:CGPointMake(sx, cy) withAttributes:gAttrs];
+                }
+                sx += gw + gap;
                 if (wnameStr) { [wnameStr drawAtPoint:CGPointMake(sx, cy) withAttributes:nAttrs]; }
             }
         }
