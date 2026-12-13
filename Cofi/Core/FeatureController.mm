@@ -42,6 +42,7 @@ struct FeatureState {
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
     float spreadScale = 1.0f;
+    float recoilControl = 100.0f;
 };
 
 FeatureState gPrefs;
@@ -721,8 +722,35 @@ static void LogQuat(const char *tag, uint64_t base, uint64_t offset) {
     log_user("[SHOT] %s %.5f %.5f %.5f %.5f\n", tag, q.x, q.y, q.z, q.w);
 }
 
-// No recoil. weapon+0x498 (the gun-feel calculator) is null on this build, so
-// the kick cannot come through ABMDCDGBDGO. This build only measures.
+// No recoil, ported from the OB55 donor kgzgxkhdk-commits/silenttipa.
+//
+// The gun-feel stack (weapon+0x498 calculator, weapon+0x4A0 profile) is never
+// built in this mode because GameModeSetting.EnableGunFeelSystem is 0, so the
+// profile flags cannot carry the fix. The donor clears the weapon-level bool
+// HBIBDMMOOOK.NBLAHOMKIBK (0x548) instead, and scales the per-shot tangent
+// theta on the fire component (weapon+0x80 -> +0x18) for the slider.
+static uint64_t sFlagWeapon = 0;
+static bool sFlagOriginal = false;
+static uint64_t sTangentComp = 0;
+static float sTangentOriginal = 0.0f;
+static bool sTangentValid = false;
+static bool sTangentLogged = false;
+static uint64_t sFlagLastMs = 0;
+
+static void RestoreNoRecoilFlag(void) {
+    if (isValidPtr(sFlagWeapon)) {
+        WriteAddr<bool>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
+    }
+    sFlagWeapon = 0;
+    sFlagOriginal = false;
+    if (isValidPtr(sTangentComp) && sTangentValid) {
+        WriteAddr<float>(sTangentComp + GameOffsets::WeaponTangentTheta, sTangentOriginal);
+    }
+    sTangentComp = 0;
+    sTangentValid = false;
+    sTangentOriginal = 0.0f;
+}
+
 void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastDiagMs = 0;
     static uint64_t sLastWeapon = 0;
@@ -733,6 +761,7 @@ void TickNoRecoil(uint64_t localPawn) {
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
+        RestoreNoRecoilFlag();
         RestoreRecoilProfiles();
         return;
     }
@@ -742,6 +771,50 @@ void TickNoRecoil(uint64_t localPawn) {
     uint64_t feel = 0, profileA = 0, profileB = 0, skin = 0;
     uint64_t owner = 0;
     bool patched = false;
+
+    if (isValidPtr(weapon)) {
+        // Weapon-level switch first: it is the one the donor proved works
+        // without a gun-feel profile. 0x548 only changes on weapon swap.
+        if (sFlagWeapon != weapon) {
+            RestoreNoRecoilFlag();
+            sFlagWeapon = weapon;
+            sFlagOriginal = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
+        }
+        if (ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag)) {
+            WriteAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
+        }
+        // Slider: the donor replaces the per-shot tangent with
+        // 0.0174825 * (1 - control/100). Only touch the field when it already
+        // holds a plausible tangent, otherwise the layout differs and a blind
+        // write would land on the neighbouring heap object.
+        if (gPrefs.recoilControl < 99.5f) {
+            uint64_t comp = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
+            if (isValidPtr(comp)) {
+                if (sTangentComp != comp) {
+                    if (isValidPtr(sTangentComp) && sTangentValid) {
+                        WriteAddr<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
+                                         sTangentOriginal);
+                    }
+                    sTangentComp = comp;
+                    float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
+                    sTangentValid = std::isfinite(cur) && cur >= 0.001f && cur <= 0.5f;
+                    sTangentOriginal = sTangentValid ? cur : 0.0f;
+                    if (!sTangentLogged) {
+                        sTangentLogged = true;
+                        log_user("[NORECOIL] tangent probe comp=0x%llx raw=%.6f ok=%d\n",
+                                 (unsigned long long)comp, cur, sTangentValid ? 1 : 0);
+                    }
+                }
+                if (sTangentValid) {
+                    float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
+                    float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
+                    if (std::isfinite(cur) && fabsf(cur - target) > 1e-5f) {
+                        WriteAddr<float>(comp + GameOffsets::WeaponTangentTheta, target);
+                    }
+                }
+            }
+        }
+    }
 
     if (isValidPtr(weapon)) {
         owner = ReadAddr<uint64_t>(weapon + 0x60);
@@ -832,9 +905,12 @@ void TickNoRecoil(uint64_t localPawn) {
         uint64_t shake = isValidPtr(camera)
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
-        log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d recoil=%d visual=%d "
-                 "w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
+        log_user("[NORECOIL] weapon=0x%llx feel=0x%llx patched=%d flag=%d ctl=%.0f "
+                 "recoil=%d visual=%d w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
                  (unsigned long long)weapon, (unsigned long long)feel, patched ? 1 : 0,
+                 isValidPtr(weapon)
+                     ? ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag) : -1,
+                 gPrefs.recoilControl,
                  isValidPtr(profileA)
                      ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
                  isValidPtr(profileA)
@@ -940,6 +1016,13 @@ void FeatureSyncPreferences(void) {
     if (!(spread >= 0.0f)) spread = 0.0f;
     if (spread > 100.0f) spread = 100.0f;
     gPrefs.spreadScale = spread / 100.0f;
+    float recoilControl = 100.0f;
+    if ([d objectForKey:@"renew.recoilControl"] != nil) {
+        recoilControl = [d floatForKey:@"renew.recoilControl"];
+    }
+    if (!(recoilControl >= 0.0f)) recoilControl = 0.0f;
+    if (recoilControl > 100.0f) recoilControl = 100.0f;
+    gPrefs.recoilControl = recoilControl;
 
     bool anyFeature = AnyWriteFeatureEnabled();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);
@@ -982,6 +1065,7 @@ void FeatureReset(void) {
     gPrefs.noRecoil = false;
     gPrefs.silentAim = false;
     GunFeelRestoreAll();
+    RestoreNoRecoilFlag();
     RestoreRecoilProfiles();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);

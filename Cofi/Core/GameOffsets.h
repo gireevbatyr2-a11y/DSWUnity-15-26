@@ -58,6 +58,13 @@ inline constexpr uint64_t FollowCameraShakeState = 0x48ULL;
 inline constexpr uint64_t ShakeAmplitude = 0x10ULL;
 inline constexpr uint64_t ShakeDirection = 0x14ULL;
 inline constexpr uint64_t ShakeActive = 0x29ULL;
+// HBIBDMMOOOK.NBLAHOMKIBK — weapon-level recoil enable flag. The OB55 donor
+// (kgzgxkhdk-commits/silenttipa) clears it to false to kill recoil outright,
+// without needing the gun-feel profile (which this mode never creates).
+inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;
+// HBIBDMMOOOK fire component @0x80; donor tangent theta @0x18.
+inline constexpr uint64_t WeaponFireComponent = 0x80ULL;
+inline constexpr uint64_t WeaponTangentTheta = 0x18ULL;
 // HBIBDMMOOOK: WeaponSkinData @0x518; skin hit-shake block @0x28 (NBMIIFKHHLM).
 inline constexpr uint64_t WeaponSkinData = 0x518ULL;
 inline constexpr uint64_t SkinHitShakeEnabled = 0x28ULL;
@@ -218,9 +225,6 @@ inline constexpr uint64_t WeaponIsSingleShot = 0x27CULL;       // bool  — AWM/
 inline constexpr uint64_t WeaponConfig = 0x98ULL;              // IOKEALMHBKN weapon config
 inline constexpr uint64_t WeaponConfigId = 0x68ULL;            // int32 — config GetId (0 = AK47)
 inline constexpr uint64_t WeaponConfigCategory = 0xC8ULL;      // int32 — ELNCBDCJNLC 0..36
-// OpenBrMods port: their `NoRecoilFlag` (0x548) is the bool HBIBDMMOOOK exposes
-// at the same offset in the OB55 dump (`public bool NBLAHOMKIBK; // 0x548`).
-inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;       // bool
 // Recoil accumulator found by disassembling the weapon class (HBIBDMMOOOK):
 // 0x644 is a plain float accumulated on every shot and decayed through the
 // TssSdt-protected float at 0x628 (KJBCPFKJCGF); 0x114 is the scale the decay

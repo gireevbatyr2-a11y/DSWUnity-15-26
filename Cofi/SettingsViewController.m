@@ -46,6 +46,7 @@ NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
+NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{

@@ -321,6 +321,7 @@ static void esp_menu_build_rows(void) {
         { "renew.aimCheckVisible",       "toggle", 0,    0,     0 },
         { "renew.noRecoil",              "toggle", 0,    0,     0 },
         { "renew.noRecoilSpread",        "slider", 0,    0,     100 },
+        { "renew.recoilControl",         "slider", 0,    0,     100 },
         { "renew.silentAim",             "toggle", 0,    0,     0 },
         { "renew.backJump",              "toggle", 0,    0,     0 },
         { "renew.telaParada",            "toggle", 0,    0,     0 },
