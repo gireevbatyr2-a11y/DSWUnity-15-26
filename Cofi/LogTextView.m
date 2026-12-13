@@ -13,10 +13,6 @@
 #include <sys/time.h>
 #include <time.h>
 
-// TESTER BUILD ONLY: keep /var/mobile/Documents free of chain-*.log files.
-// Remove this define (one line) to restore session files.
-#define BLACKSWORD_NO_CHAIN_LOG 1
-
 #define LOG_MAX_LINES   50000
 #define LOG_TRIM_TO     30000
 #define LOG_LINE_SIZE   2560
@@ -195,9 +191,6 @@ static void log_prune_old_sessions(NSInteger keep) {
 }
 
 void log_session_begin(void) {
-#ifdef BLACKSWORD_NO_CHAIN_LOG
-    return;
-#endif
     NSURL *fileURL = nil;
     @autoreleasepool {
         NSURL *dir = log_session_dir_url();
@@ -257,10 +250,6 @@ const char *log_current_path(void) {
 // NSDocumentDirectory is invalid under no-container; the parent passes its own
 // chain-log path via the BLACKSWORD_HUD_LOG env var so both write one file.
 void log_session_begin_path(const char *path) {
-#ifdef BLACKSWORD_NO_CHAIN_LOG
-    (void)path;
-    return;
-#endif
     if (!path || !*path) return;
     pthread_mutex_lock(&log_mutex);
     if (log_file) {
