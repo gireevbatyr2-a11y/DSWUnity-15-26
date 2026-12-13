@@ -98,3 +98,29 @@ layout), start here — each entry says **what it was used for**.
   `CAB-` format; `UnityPy` `brute_force_key` against `global-metadata.dat`
   returns None), so the shipped `weapon_icons.ttf` silhouettes stay the glyph
   source and the game data supplies id -> icon/name.
+
+## Weapon icon art — what is reachable and what is not (2026-12-13, fix82)
+
+- `tools/weaponfont/weapon_icons.ttf` is the **csgo_icons** font shipped by
+  OpenBrMods (family name `csgo_icons`, 117 usable glyphs at `U+E000..`).
+  It is a CS:GO silhouette set, not Free Fire art — that is why two FF weapons
+  can only differ by class unless the real icons are extracted.
+- Free Fire's own `Icon_HUD_*` / `Icon_weapon_*` sprites live in
+  `Documents/contentcache/**.bundle` files that are **ArchiveStorage-encrypted
+  UnityFS** (`UnityPy` raises "The BundleFile is encrypted, but no key was
+  provided"). 221 of the 292 bundles in the shipped `Documents.zip` parse
+  without a key; the UI atlases are among the encrypted 152.
+- Key search (both negative, keep for the next attempt):
+  `UnityPy.helpers.ArchiveStorageManager.brute_force_key` over
+  `Data/Managed/Metadata/global-metadata.dat` with `\w{16}` → None; every
+  printable-ASCII 16-byte window in that metadata (3,984,668 unique) → None;
+  every printable window in `Frameworks/UnityFramework.framework/UnityFramework`
+  (960,906 unique) → None; 37k hex-32 strings → None. So the AES key is a
+  binary blob (or derived), not a printable string in the shipped files.
+- With the key (memory dump of the running game is the practical source), the
+  font can be rebuilt as a colour `sbix` font — one glyph per weapon — and
+  `families.tsv`/`grenades.tsv` stay the mapping layer.
+- Donor icon/asset sources checked: `90xExe/FreeFireAllIconBy90x` (28k PNGs,
+  cosmetic item ids only, no base weapon HUD icons), `fakestarexx/FFItems`
+  (`itemData.json`, cosmetics only), `lucky-craftland-ff/Editor_Craftland`
+  (`js/iconos.js` lists sprite *names* only, no URLs).

@@ -1817,3 +1817,10 @@ UnityFS bundles. The AES key is not a printable 16-byte window in
 117-glyph `csgo_icons` font stays. With the key (or a memory dump of the
 running game) the font can be rebuilt as a colour `sbix` font with one glyph
 per weapon.
+
+## Release table (newest last)
+
+| Date / fix | IPA | CI run | LC_UUIDs | Notes |
+|---|---|---|---|---|
+
+| 2026-12-13 fix82 | `releases/BlackSword-2026-12-13-fix82-weapon-icons.ipa` | run 49091668937 | arm64 `56074FE1-2B81-36E2-A8F5-BABB700928B3` / arm64e `2E11E134-4924-3AFF-A884-E5A3A3576422` | one icon per weapon family; throwable names/icons |
