@@ -2265,3 +2265,17 @@ and the wall still did not turn. Re-read the dump/binary (branch
   `IceWall` (view at +0x90) or `LevelIceWall` (the object itself).
 
 | 2026-12-13 fix117 | `releases/BlackSword-2026-12-13-fix117.ipa` (run 49162843194) | arm64 `CE65715D-8E64-3C9B-A103-4ADE81E59AC5` | arm64e `92FA254A-177A-34F3-8813-C6B5EA5F498F` | CD 1.0, level-object wall scan |
+
+## fix118 (2026-12-14) — flip axis is X, and the manager lookup is not +0xB0 in training
+
+- The gloo wall's face points along **local X**; a Y-axis 180 (0,1,0,0) only
+  mirrors it sideways, which is why the walls "did not turn" even when a
+  rotation write landed. Flip is now **(1,0,0,0)**.
+- `MatchGame.GetLevelObjectManager` (0x5A9C910) is literally
+  `return *(this+0xB0)`, yet `[GLOO] hops … mgr l58=0 l60=0 dict=0` means that
+  pointer is null in the training mode used for testing. `FindLevelObjectMgr`
+  now validates +0xB0 by class name and otherwise scans the game object header
+  (0x08..0x400) for an instance of `GFFLIACCHEA`, caching the hit. The line
+  `[GLOO] mgr=0x… game=<class> l58= l60= dict=` names whichever path worked.
+
+| 2026-12-14 fix118 | `releases/BlackSword-2026-12-14-fix118.ipa` (run 49164502385) | arm64 `A12DFB6C-CD00-3AEB-9B1F-7EF6DE62D134` | arm64e `9B1ECFBE-BC05-3A03-9ECB-8B4DD0C0C135` | X-axis flip, manager by class name |
