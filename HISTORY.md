@@ -2147,3 +2147,29 @@ matches, so an unexpected native layout degrades to "no effect" instead of a
 stray write. The 0x1F0 cache write stays only as the no-match fallback.
 
 | 2026-12-13 fix112a | `releases/BlackSword-2026-12-13-fix112.ipa` (run 49151345886, 2.4 MB) | arm64 `7E897E12-1198-32FA-B1FB-F366C000B5E7` | arm64e `EBCFACC7-DAD9-3AB9-A244-58F8F2010E23` | native-Transform gloo flip + fire speed, built and packaged |
+
+## fix113 (2026-12-13) — dead toggles removed, attribute writes instrumented
+
+The 22:15 device run (chain-20261213-221539.log) showed the kernel chain is
+healthy (16.6/20G75, kernel rw, provider up, SB channel open) but **no `[GLOO]`
+line at all** and **no attribute line at all** — i.e. the gloo scan never
+reached a wall and the attribute path was completely unobservable.
+
+Changes:
+- Removed Enemy Footsteps, Enemy HUD Marker, Camera Distance +3 and No Recoil 2
+  (rows, prefs, tick code, spread patching). The device log showed the
+  noRecoil2 gun-feel profile pointer reading **0x0** (`weapon+0x498`), so that
+  whole path is dead on this weapon set.
+- No ammo consume: also writes `PlayerAttributes.IsAmmoFree` (**0x194**,
+  `<IsAmmoFree>k__BackingField`, `strb` setter verified at RVA 0x6483C84).
+  0x110 `ReloadNoConsumeAmmoclip` only covers the reload path, which is why the
+  toggle did nothing.
+- Infinite gloo: also sets `PreInfiniteIceWall` (**0xC5**) next to
+  `InfiniteIceWall` (0xC4).
+- `[ATTR]` probe (1/s) reads back every patched field, so the next log tells us
+  whether the game's recalc clobbers our values.
+- `[GLOO]` funnel log names the hop where the wall scan dies
+  (no-module / no-typeinfo / no-statics / no-game / no-dict / bad-entries /
+  bad-cap / scan) with counts.
+
+| 2026-12-13 fix113 | `releases/BlackSword-2026-12-13-fix113.ipa` (run 49155747329) | arm64 `186F47AE-140A-3453-BE97-CA3FA06469F8` | arm64e `4EC35DDB-6F65-3A2A-9EC6-9D47D6906846` | dead toggles out, IsAmmoFree + PreIceWall in, probes |
