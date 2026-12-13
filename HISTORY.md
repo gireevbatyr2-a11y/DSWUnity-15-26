@@ -2087,3 +2087,43 @@ aim-assist block 0x390/0x398/0x3A0 — those fields are `OLLPOLAHFAI` reference
 wrappers, not floats; writing them as floats corrupts the heap.
 
 | 2026-12-13 fix111 | (no IPA yet — build on request) | — | — | noRecoil2 + PlayerAttributes toggles + camBack + invert gloo |
+
+## fix112 — Invert Gloo rebuilt on the real wall object + Fire Speed
+
+The fix111 aim-quaternion flip did not rotate the placed wall. Root cause: the
+client sends its own position/rotation in the cmd 218 `RUDP_ADD_ICEWALL` place
+request (verified in `itsKyze/FreeFireServer` `match-server/message/icewall.go`:
+29-byte body, rot at off 20 as i16 q*100; "the CLIENT decides the position and
+rotation, the server is authoritative only over the wall id, RepID and HP"),
+and the local wall view stores that quaternion in `LevelIceWall.PIFBCLOACIJ`
+@0x1F0 — `LevelIceWall.SyncState(Vector3 pos, Quaternion rot, uint id)` @RVA
+0x5DD51D4 is what applies it. The runtime aim copy 0x1A8C is not the value the
+wall is built from.
+
+Donor confirmation: `GOHANX1234/dripK` (`app/src/main/jni/Hook.h`,
+`hook_IceWallOnStart`) implements InvertedGloo by rotating the `LevelIceWall`
+component 180 deg about Y with `Quaternion flip = {0,1,0,0}`, `flip * rot`.
+
+External implementation (no hooks):
+- walls are reached through `MatchGame.m_ReplicationEntitis` @0xC0
+  (Dictionary<uint,ReplicationEntity>, every replicated entity);
+- `IceWall.LevelIceWall` @0x90 gives the view object;
+- validation is structural: `LevelIceWall.m_IceWall` @0x138 is an `IceWall[]`
+  whose first element points back at the same `LevelIceWall`;
+- `PIFBCLOACIJ` @0x1F0 is read, checked unit-norm, flipped and written back
+  once (a wall already carrying the inverted quaternion is skipped, otherwise
+  every scan would flip it again);
+- scan cadence 300 ms, up to 8 tracked walls.
+
+`renew.fireSpeed` — the fire-interval scales `PlayerAttributes+0x258` and
+`+0x270` (private floats `CILIDJHLLJA` / `ACDHAFOELLK`; ARM64
+`ldr s0,[x19,#0x258]` / `[#0x270]` in the interval math, donor
+`tttanh48-alt/luvdev-50m` `GameOffsets.mm`). Written to 0.35 (~2.8x rate) with
+snapshot/restore through the existing AttrPatch path. `PlayerAttributes+0x268`
+is `FireIntervalScaleBuffECA_AccumulateWithBounds` (a wrapper object, left
+alone).
+
+`FeatureArmGlooFlip` and the 4 s arming window are gone; the toggle now works
+continuously.
+
+| 2026-12-13 fix112 | (no IPA yet — build on request) | — | — | invert gloo on the real LevelIceWall quaternion + fire speed |

@@ -430,3 +430,42 @@ hit that the client already resolved. The only lever that moves the game's own
 ray is `PlayerAimRotation` (0x614 / 0x628 aux) / `PlayerCurrentAimRotation`
 (0x1A8C) inside the fire window — which is a visible, detectable snap, and is
 the reason it was removed from the kernel path earlier.
+
+## Gloo wall placement pipeline (OB55 dump + wire format)
+
+| what | where |
+|---|---|
+| `MatchGame.m_ReplicationEntitis` | MatchGame + 0xC0 — `Dictionary<uint, ReplicationEntity>`, all replicated entities |
+| `IceWall.LevelIceWall` | IceWall + 0x90 (view object) |
+| `LevelIceWall.m_IceWall` | +0x138 `IceWall[]` (self-referencing — use as the type signature) |
+| `LevelIceWall.GPPBIONGPHI` | +0x1E4 `Vector3` placement position |
+| `LevelIceWall.PIFBCLOACIJ` | +0x1F0 `Quaternion` placement rotation ← the wall's facing |
+| `LevelIceWall.PIODCCGLJND` | +0x1C8 shadow state (`FCIFKKJNAJF`: pos 0x24, rot 0x30, pos2 0x40, rot2 0x4C) |
+| `LevelIceWall.Init(...)` | RVA 0x5DCFA24 — spawn entry |
+| `LevelIceWall.SyncState(Vector3, Quaternion, uint)` | RVA 0x5DD51D4 — applies pos/rot from replication |
+| `LevelIceWall.UpdateShadowState(FCIFKKJNAJF, uint)` | RVA 0x5DCF764 |
+| `LevelIceWall.DestroyIceWall()` | RVA 0x5DD4BE0 |
+
+Wire (donor `itsKyze/FreeFireServer`, `match-server/message/icewall.go`, FF
+1.70.1 RE, class names differ per build): cmd 218 `RUDP_ADD_ICEWALL`
+C->S place request, 29 bytes LE — `u32 Unique`, `i32 WallType`, `i32 x,y,z`
+(m*1000), `i16 rx,ry,rz,rw` (q*100), `u8 MovePlatformID`. Server echoes the
+same pos/rot in the spawn broadcast (`JJIODFAHEOG`, 40 B) and owns only the
+wall id, RepID and HP. **The client is authoritative over position/rotation.**
+
+Internal donor for the flip: `GOHANX1234/dripK` `hook_IceWallOnStart` —
+`Quaternion flip = {0,1,0,0}; SetRotation(tf, flip * GetRotation(tf))`.
+
+## Fire speed
+
+| field | offset | note |
+|---|---|---|
+| `PlayerAttributes.CILIDJHLLJA` | +0x258 | fire-interval scale, `ldr s0,[x19,#0x258]` |
+| `PlayerAttributes.ACDHAFOELLK` | +0x270 | second interval scale, `ldr s0,[x19,#0x270]` |
+| `PlayerAttributes.FireIntervalScaleBuffECA_AccumulateWithBounds` | +0x268 | wrapper object (`AFBFPNPLNGC`) — do not write |
+| `UGCWeaponRepItem.<FireInterval>` | +0x1F8 | per-weapon rep value |
+| `UGCWeaponRepItem.<RepeatFireInterval>` | +0x220 | burst/auto gap |
+
+Cross-check: `tttanh48-alt/luvdev-50m` `esp/esp/GameOffsets.mm` (1.132.1
+profile: `AttrsFireIntervalScale 0x258`, `AttrsFireIntervalScaleTwo 0x270`,
+`AttrsFireIntervalScaleBuffECA 0x268`, `RepFireInterval 0x1F8`).

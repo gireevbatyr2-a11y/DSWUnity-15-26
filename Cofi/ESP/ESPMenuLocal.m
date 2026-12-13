@@ -123,6 +123,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrHudTarget",   @"HUD Marker",      @"toggle"],
         @[@"renew.camBack",         @"Cam Dist +3",     @"toggle"],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
+        @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];
 
     CGFloat width = scroll.bounds.size.width;
@@ -307,9 +308,6 @@ static void esp_menu_local_build_window(void) {
 
 - (void)switchChanged:(UISwitch *)sw {
     esp_menu_local_store(sw.accessibilityIdentifier, sw.on ? 1.0 : 0.0);
-    if (sw.on && [sw.accessibilityIdentifier isEqualToString:@"renew.invertGloo"]) {
-        FeatureArmGlooFlip();
-    }
 }
 
 - (void)sliderChanged:(UISlider *)slider {

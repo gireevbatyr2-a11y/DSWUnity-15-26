@@ -48,6 +48,7 @@ NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
 NSString * const kSettingsNoRecoil2         = @"renew.noRecoil2";
 NSString * const kSettingsCamBack           = @"renew.camBack";
 NSString * const kSettingsInvertGloo        = @"renew.invertGloo";
+NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoAmmo        = @"renew.attrNoAmmo";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
@@ -408,7 +409,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Enemy Footsteps", kSettingsAttrFootstep),
         ToggleRow(@"Enemy HUD Marker", kSettingsAttrHudTarget),
         ToggleRow(@"Camera Distance +3", kSettingsCamBack),
-        ToggleRow(@"Invert Gloo Wall (arm 4s)", kSettingsInvertGloo),
+        ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
+        ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];
 
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",
@@ -723,10 +725,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
     if ([key isEqualToString:kSettingsKeepAlive])
         ds_keepalive_apply_enabled(sender.isOn);
-
-    if ([key isEqualToString:kSettingsInvertGloo] && sender.isOn) {
-        FeatureArmGlooFlip();
-    }
 
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SettingsStateDidChange" object:nil];
 }

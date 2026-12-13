@@ -344,6 +344,7 @@ static void esp_menu_build_rows(void) {
         { "renew.attrHudTarget",         "toggle", 0,    0,     0 },
         { "renew.camBack",               "toggle", 0,    0,     0 },
         { "renew.invertGloo",            "toggle", 0,    0,     0 },
+        { "renew.fireSpeed",             "toggle", 0,    0,     0 },
     };
 
     NSUInteger count = sizeof(defs) / sizeof(defs[0]);

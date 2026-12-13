@@ -192,6 +192,23 @@ inline constexpr uint64_t PlayerAttributesFootstepMaxDist = 0x1C4ULL;  // int
 
 inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
 
+// ─── Fire speed (1.132.x, cross-checked against tttanh48-alt/luvdev-50m
+// GameOffsets.mm: ARM64 ldr s0,[x19,#0x258] / [#0x270] in the fire-interval
+// path; 0x268 is FireIntervalScaleBuffECA_AccumulateWithBounds) ───
+inline constexpr uint64_t PlayerAttributesFireIntervalScale    = 0x258ULL;
+inline constexpr uint64_t PlayerAttributesFireIntervalScaleTwo = 0x270ULL;
+
+// ─── Gloo wall placement (OB55 dump) ───
+// MatchGame.m_ReplicationEntitis (Dictionary<uint,ReplicationEntity>) holds
+// every replicated entity, ice walls included. IceWall.LevelIceWall @0x90 is
+// the view object; LevelIceWall.PIFBCLOACIJ @0x1F0 is the quaternion the wall
+// is placed with (LevelIceWall.SyncState(pos, rot, id) applies it).
+inline constexpr uint64_t MatchGameReplicationEntities = 0xC0ULL;
+inline constexpr uint64_t IceWallLevelIceWall   = 0x90ULL;
+inline constexpr uint64_t LevelIceWallArray     = 0x138ULL;
+inline constexpr uint64_t LevelIceWallPosition  = 0x1E4ULL;
+inline constexpr uint64_t LevelIceWallRotation  = 0x1F0ULL;
+
 // Frame-accurate fire edge; LastSmartFireTime (0xDF0) is the float next to it.
 inline constexpr uint64_t PlayerIsLastSmartFire = 0xDF4ULL;
 

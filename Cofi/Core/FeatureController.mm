@@ -43,6 +43,7 @@ struct FeatureState {
     bool noRecoil2 = false;
     bool camBack = false;
     bool invertGloo = false;
+    bool fireSpeed = false;
     bool attrNoAmmo = false;
     bool attrNoReload = false;
     bool attrWeaponSpeed = false;
@@ -407,7 +408,7 @@ bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera || gPrefs.noRecoil || gPrefs.noRecoil2 ||
-           gPrefs.camBack || gPrefs.invertGloo ||
+           gPrefs.camBack || gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoAmmo || gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
            gPrefs.attrBigMag || gPrefs.attrIceWall || gPrefs.attrDamage ||
            gPrefs.attrSkillCD || gPrefs.attrFootstep || gPrefs.attrHudTarget;
@@ -1260,60 +1261,147 @@ void TickCamBack(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
+// Fire speed — PlayerAttributes fire-interval scales
+//
+// The weapon fire path multiplies the base interval by the scales at
+// PlayerAttributes+0x258 and +0x270 (ARM64 ldr s0,[x19,#0x258] in the interval
+// math, cross-checked against tttanh48-alt/luvdev-50m). Lower scale = faster.
+// ---------------------------------------------------------------------------
+AttrPatch sA_FireScale, sA_FireScaleTwo;
+constexpr float kFireSpeedScale = 0.35f;
+
+void TickFireSpeed(uint64_t localPawn) {
+    uint64_t attrs = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
+        : 0;
+    if (isValidPtr(attrs)) {
+        sLastAttrs = attrs;
+        sLastAttrsMs = SilentNowMs();
+    } else if (sLastAttrs && SilentNowMs() - sLastAttrsMs < 2000) {
+        attrs = sLastAttrs;
+    }
+    if (!gPrefs.fireSpeed && !sA_FireScale.active && !sA_FireScaleTwo.active) return;
+    if (!isValidPtr(attrs)) return;
+
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesFireIntervalScale,
+                   kFireSpeedScale, &sA_FireScale, gPrefs.fireSpeed);
+    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesFireIntervalScaleTwo,
+                   kFireSpeedScale, &sA_FireScaleTwo, gPrefs.fireSpeed);
+}
+
+// ---------------------------------------------------------------------------
 // Invert gloo wall
 //
-// The wall transform is computed client-side from the throw and replicated, so
-// the only reachable lever is the aim quaternion used at placement time. The
-// menu arms a 4 s window; the next fire edge inside it writes the runtime aim
-// copy (0x1A8C, not the input copy 0x614) rotated 180 deg about Y. The camera
-// reads 0x614, so the view does not snap; the game rewrites 0x1A8C itself.
+// The client decides the wall's position and rotation (server only owns the
+// wall id, RepID and HP), and LevelIceWall stores that quaternion at 0x1F0 —
+// LevelIceWall.SyncState(Vector3 pos, Quaternion rot, uint id) is what applies
+// it. Walls are reached through MatchGame.m_ReplicationEntitis: every
+// ReplicationEntity, read IceWall.LevelIceWall at +0x90, then validate the
+// LevelIceWall by its own IceWall[] array at +0x138 (self-referencing, 1..8
+// elements) and by a unit quaternion at 0x1F0.
+//
+// flip * rot is the donor transform flip (GOHANX1234/dripK hook_IceWallOnStart:
+// Quaternion flip = {0,1,0,0}).
 // ---------------------------------------------------------------------------
-std::atomic<uint64_t> gGlooArmUntilMs{0};
-bool sGlooPrevFire = false;
-bool sGlooWasEnabled = false;
+constexpr int kGlooSlots = 8;
 
-void TickGlooFlip(uint64_t localPawn) {
-    uint64_t now = SilentNowMs();
-    if (!gPrefs.invertGloo) {
-        gGlooArmUntilMs.store(0, std::memory_order_relaxed);
-        sGlooPrevFire = false;
-        sGlooWasEnabled = false;
-        return;
+struct GlooSlot {
+    uint64_t wall = 0;
+    bool used = false;
+};
+
+GlooSlot gGloo[kGlooSlots];
+uint64_t gGlooLastScanMs = 0;
+
+void GlooClearSlots(void) {
+    for (int i = 0; i < kGlooSlots; i++) gGloo[i] = GlooSlot();
+}
+
+bool GlooTrack(uint64_t wall) {
+    for (int i = 0; i < kGlooSlots; i++) {
+        if (gGloo[i].used && gGloo[i].wall == wall) return true;
     }
-    if (!sGlooWasEnabled) {
-        // Arm on the off->on transition so any menu (settings, local, overlay)
-        // gets the window without needing its own callback.
-        sGlooWasEnabled = true;
-        gGlooArmUntilMs.store(now + 4000, std::memory_order_relaxed);
-        log_user("[GLOO] armed 4s - throw the wall now\n");
+    for (int i = 0; i < kGlooSlots; i++) {
+        if (!gGloo[i].used) {
+            gGloo[i].wall = wall;
+            gGloo[i].used = true;
+            return true;
+        }
     }
-    if (!isValidPtr(localPawn)) return;
+    return false;
+}
 
-    bool firing = ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
-    bool edge = firing && !sGlooPrevFire;
-    sGlooPrevFire = firing;
-    if (!edge) return;
-
-    uint64_t armed = gGlooArmUntilMs.load(std::memory_order_relaxed);
-    if (now > armed) return;
-
-    Quaternion current = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation);
-    float norm = Quaternion::Norm(current);
+void FlipOneWall(uint64_t wall) {
+    Quaternion rot = ReadAddr<Quaternion>(wall + GameOffsets::LevelIceWallRotation);
+    float norm = Quaternion::Norm(rot);
     if (!std::isfinite(norm) || norm < 0.5f || norm > 1.5f) return;
 
-    Quaternion flip = Quaternion::FromAngleAxis((float)M_PI, Vector3(0.0f, 1.0f, 0.0f));
-    FeatureWrite<Quaternion>(localPawn + GameOffsets::PlayerCurrentAimRotation,
-                             Quaternion::Normalized(flip * current));
-    gGlooArmUntilMs.store(0, std::memory_order_relaxed);
-    log_user("[GLOO] aim flipped 180 for placement\n");
+    Quaternion flip(0.0f, 1.0f, 0.0f, 0.0f);
+    Quaternion flipped = Quaternion::Normalized(flip * rot);
+    // flip*flipped == rot, so a wall that already carries the inverted
+    // quaternion must be left alone; otherwise the game's own sync would be
+    // flipped back and forth every scan.
+    if (Quaternion::Dot(rot, flipped) > 0.9999f) return;
+    if (!GlooTrack(wall)) return;
+
+    FeatureWrite<Quaternion>(wall + GameOffsets::LevelIceWallRotation, flipped);
+    log_user("[GLOO] wall=0x%llx rotated 180\n", (unsigned long long)wall);
+}
+
+void ScanGlooWalls(void) {
+    if (!isValidPtr(ModuleBase)) return;
+    uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameFacadeTypeInfo);
+    if (!isValidPtr(typeInfo)) return;
+    uint64_t statics = ReadAddr<uint64_t>(typeInfo + GameOffsets::Il2CppClassStaticFields);
+    if (!isValidPtr(statics)) return;
+    uint64_t game = ReadAddr<uint64_t>(statics + GameOffsets::GameFacadeCurrentGame);
+    if (!isValidPtr(game)) return;
+
+    uint64_t dict = ReadAddr<uint64_t>(game + GameOffsets::MatchGameReplicationEntities);
+    if (!isValidPtr(dict)) return;
+    uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
+    int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
+    if (!isValidPtr(entries) || count <= 0 || count > 4096) return;
+    uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
+    if (capacity == 0 || capacity > 4096) return;
+
+    for (uint64_t i = 0; i < capacity; i++) {
+        uint64_t entry = entries + GameOffsets::ArrayItems +
+                         GameOffsets::BytePlayerEntrySize * i;
+        int32_t hash = ReadAddr<int32_t>(entry);
+        if (hash < 0) continue;
+        uint64_t entity = ReadAddr<uint64_t>(entry + 0x10);
+        if (!isValidPtr(entity)) continue;
+
+        uint64_t wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
+        if (!isValidPtr(wall)) continue;
+
+        // Structural signature: LevelIceWall.m_IceWall is an IceWall[] that
+        // points back at this LevelIceWall.
+        uint64_t arr = ReadAddr<uint64_t>(wall + GameOffsets::LevelIceWallArray);
+        if (!isValidPtr(arr)) continue;
+        uint64_t len = ReadAddr<uint64_t>(arr + GameOffsets::ArrayLength);
+        if (len == 0 || len > 8) continue;
+        uint64_t first = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems);
+        if (!isValidPtr(first)) continue;
+        if (ReadAddr<uint64_t>(first + GameOffsets::IceWallLevelIceWall) != wall) continue;
+
+        FlipOneWall(wall);
+    }
+}
+
+void TickGlooFlip(void) {
+    if (!gPrefs.invertGloo) {
+        GlooClearSlots();
+        return;
+    }
+    uint64_t now = SilentNowMs();
+    if (now - gGlooLastScanMs < 300) return;
+    gGlooLastScanMs = now;
+    ScanGlooWalls();
 }
 
 } // namespace
-
-void FeatureArmGlooFlip(void) {
-    gGlooArmUntilMs.store(SilentNowMs() + 4000, std::memory_order_relaxed);
-    log_user("[GLOO] armed 4s - throw the wall now\n");
-}
 
 uint64_t FeatureShotCounter(void) {
     return gShotCounter.load(std::memory_order_relaxed);
@@ -1342,6 +1430,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.noRecoil2   = [d boolForKey:@"renew.noRecoil2"];
     gPrefs.camBack     = [d boolForKey:@"renew.camBack"];
     gPrefs.invertGloo  = [d boolForKey:@"renew.invertGloo"];
+    gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
     gPrefs.attrNoAmmo     = [d boolForKey:@"renew.attrNoAmmo"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
@@ -1427,7 +1516,8 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickNoRecoil2(localPawn);
     TickAttributes(localPawn);
     TickCamBack(localPawn);
-    TickGlooFlip(localPawn);
+    TickFireSpeed(localPawn);
+    TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -1442,6 +1532,7 @@ void FeatureReset(void) {
     gPrefs.noRecoil2 = false;
     gPrefs.camBack = false;
     gPrefs.invertGloo = false;
+    gPrefs.fireSpeed = false;
     gPrefs.attrNoAmmo = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrWeaponSpeed = false;
