@@ -571,33 +571,55 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// Weapon resolution: Player carries the live gun entity directly at 0x17E8
-// (dump: Player.FCKONEHNLHP, TypeDefIndex 31767); the inventory chain
-// (0x740 -> +0xA0) is only a fallback because the item on hand can be a
-// non-weapon CDMMCIIFHGM. An object is accepted as the gun only when its
-// UGCWeaponRepItem (+0x768) yields a plausible weapon id.
-bool GunFeelIsWeapon(uint64_t weapon) {
+// Weapon resolution — the same candidate chain the ESP already trusts
+// (config at +0x98 with a 0..36 category, id at config+0x68). Player+0x17E8
+// (dump: Player.FCKONEHNLHP) is tried first; the inventory item on hand and
+// the inventory array are the fallbacks because the item can be a non-gun
+// CDMMCIIFHGM.
+bool GunFeelIsWeapon(uint64_t weapon, int32_t *outId) {
     if (!isValidPtr(weapon)) return false;
-    uint64_t repItem = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
-    if (!isValidPtr(repItem)) return false;
-    int32_t weaponId = ReadAddr<int32_t>(repItem + GameOffsets::WeaponItemID);
-    return weaponId > 0 && weaponId < 100000;
+    uint64_t cfg = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponConfig);
+    if (!isValidPtr(cfg)) return false;
+    int32_t category = ReadAddr<int32_t>(cfg + GameOffsets::WeaponConfigCategory);
+    if (category < 0 || category > 36) return false;
+    int32_t weaponId = ReadAddr<int32_t>(cfg + GameOffsets::WeaponConfigId);
+    if (weaponId < 0 || weaponId >= 100000) return false;
+    if (outId) *outId = weaponId;
+    return true;
 }
 
-uint64_t GunFeelWeaponFor(uint64_t pawn) {
+uint64_t GunFeelResolveWeapon(uint64_t pawn, int32_t *outId) {
     uint64_t weapon = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerCurrentWeapon);
-    if (GunFeelIsWeapon(weapon)) return weapon;
+    if (GunFeelIsWeapon(weapon, outId)) return weapon;
 
     uint64_t inventory = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerInventoryManager);
     if (!isValidPtr(inventory)) return 0;
-    weapon = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
-    return GunFeelIsWeapon(weapon) ? weapon : 0;
+
+    uint64_t candidates[4];
+    int count = 0;
+    uint64_t onHand = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
+    uint64_t altSlot = ReadAddr<uint64_t>(inventory + 0x118);
+    if (onHand) candidates[count++] = onHand;
+    if (altSlot) candidates[count++] = altSlot;
+    uint64_t array = ReadAddr<uint64_t>(inventory + 0x88);
+    if (isValidPtr(array)) {
+        int32_t length = ReadAddr<int32_t>(array + 0x18);
+        if (length > 0 && length < 32) {
+            for (int i = 0; i < length && count < 4; i++) {
+                uint64_t item = ReadAddr<uint64_t>(array + 0x20 + i * 8);
+                if (item) candidates[count++] = item;
+            }
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        if (GunFeelIsWeapon(candidates[i], outId)) return candidates[i];
+    }
+    return 0;
 }
 
-// Never write into a pointer that does not look like a gun-feel profile: the
-// fix88 content scan produced false positives and corrupted live objects
-// (missing fire button, crash on weapon switch). The offset from the dump is
-// the only accepted source.
+// Gun-feel profile writes (secondary path): only a pointer from the dump
+// offset 0x4A0 is accepted, and only when its own numbers validate. fix88's
+// heuristic scan corrupted live objects and must never come back.
 bool GunFeelLooksLikeProfile(uint64_t p) {
     if (!isValidPtr(p)) return false;
     uint32_t profileId = ReadAddr<uint32_t>(p + 0x1AC);
@@ -615,50 +637,108 @@ bool GunFeelLooksLikeProfile(uint64_t p) {
 }
 
 void TickNoRecoil(uint64_t localPawn) {
-    if (!gPrefs.noRecoil) return;
-    if (!isValidPtr(localPawn)) return;
-
-    uint64_t weapon = GunFeelWeaponFor(localPawn);
-    uint64_t profile = isValidPtr(weapon)
-        ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile) : 0;
-
     static uint64_t sLastDiagMs = 0;
+    static uint64_t sFlagWeapon = 0;
+    static uint8_t sFlagOriginal = 0;
     uint64_t now = SilentNowMs();
 
-    if (!GunFeelLooksLikeProfile(profile)) {
+    if (!gPrefs.noRecoil) {
+        if (sFlagWeapon && isValidPtr(sFlagWeapon)) {
+            FeatureWrite<uint8_t>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
+        }
+        sFlagWeapon = 0;
+        return;
+    }
+    if (!isValidPtr(localPawn)) return;
+
+    int32_t weaponId = -1;
+    uint64_t weapon = GunFeelResolveWeapon(localPawn, &weaponId);
+
+    if (!isValidPtr(weapon)) {
         if (now - sLastDiagMs >= 2000) {
             sLastDiagMs = now;
-            log_user("[NORECOIL] no profile pawn=0x%llx weapon=0x%llx profile=0x%llx\n",
-                     (unsigned long long)localPawn, (unsigned long long)weapon,
-                     (unsigned long long)profile);
+            log_user("[NORECOIL] no weapon pawn=0x%llx\n", (unsigned long long)localPawn);
         }
         return;
     }
 
-    bool profileChanged = (profile != gGunFeelLastProfile);
-    bool scaleChanged = (gPrefs.spreadScale != gGunFeelLastScale);
-    if (!profileChanged && !scaleChanged && now - gGunFeelLastApplyMs < kGunFeelReapplyMs) {
+    // OpenBrMods port: the gun carries a boolean no-recoil flag at 0x548.
+    // Only a 0/1 byte is accepted as that flag; anything else means the object
+    // layout is not the one the dump describes and nothing is written.
+    uint8_t flag = ReadAddr<uint8_t>(weapon + GameOffsets::WeaponNoRecoilFlag);
+    if (flag > 1) {
+        if (now - sLastDiagMs >= 2000) {
+            sLastDiagMs = now;
+            log_user("[NORECOIL] weapon=0x%llx id=%d flag=0x%02x (not a bool, skipped)\n",
+                     (unsigned long long)weapon, weaponId, flag);
+        }
         return;
     }
+    if (weapon != sFlagWeapon) {
+        sFlagWeapon = weapon;
+        sFlagOriginal = flag;
+        log_user("[NORECOIL] weapon=0x%llx id=%d flag0=%d\n",
+                 (unsigned long long)weapon, weaponId, flag);
+    }
+    if (!flag) FeatureWrite<uint8_t>(weapon + GameOffsets::WeaponNoRecoilFlag, 1);
 
-    GunFeelOrigin *slot = GunFeelSlotFor(profile);
+    // Gun-feel profile (bonus path when the weapon exposes one).
+    uint64_t profile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
+    if (GunFeelLooksLikeProfile(profile)) {
+        bool profileChanged = (profile != gGunFeelLastProfile);
+        bool scaleChanged = (gPrefs.spreadScale != gGunFeelLastScale);
+        if (profileChanged || scaleChanged ||
+            now - gGunFeelLastApplyMs >= kGunFeelReapplyMs) {
+            GunFeelOrigin *slot = GunFeelSlotFor(profile);
+            for (int i = 0; i < kGunFeelSpreadCount; i++) {
+                FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i],
+                                    slot->spread[i] * gPrefs.spreadScale);
+            }
+            for (int i = 0; i < kGunFeelRecoilCount; i++) {
+                FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i], 0.0f);
+            }
+            FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
+            FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
+            gGunFeelLastProfile = profile;
+            gGunFeelLastScale = gPrefs.spreadScale;
+            gGunFeelLastApplyMs = now;
+        }
+    }
+}
+
+// Spread slider: the shot's scatter value lives in the live hit info the
+// silent-aim path already writes. Scale it by the slider so 0% = no spread and
+// 100% = untouched. The original is captured once per slot.
+void TickSpreadScale(uint64_t localPawn) {
+    constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
+    static float sOriginal[kSlots] = {};
+    static bool sCaptured[kSlots] = {};
+    static uint64_t sLastSlotPtr[kSlots] = {};
+
     float scale = gPrefs.spreadScale;
-    for (int i = 0; i < kGunFeelSpreadCount; i++) {
-        FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i], slot->spread[i] * scale);
-    }
-    for (int i = 0; i < kGunFeelRecoilCount; i++) {
-        FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i], 0.0f);
-    }
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
+    bool enabled = gPrefs.noRecoil && scale < 0.999f;
+    if (!isValidPtr(localPawn)) return;
 
-    if (profileChanged) {
-        log_user("[NORECOIL] profile=0x%llx applied (spread %d%%)\n",
-                 (unsigned long long)profile, (int)(scale * 100.0f));
+    for (int i = 0; i < kSlots; i++) {
+        uint64_t info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!isValidPtr(info)) continue;
+        if (info != sLastSlotPtr[i]) {
+            sLastSlotPtr[i] = info;
+            sCaptured[i] = false;
+        }
+        if (!enabled) {
+            if (sCaptured[i]) {
+                FeatureWrite<float>(info + GameOffsets::HitInfoScatter, sOriginal[i]);
+                sCaptured[i] = false;
+            }
+            continue;
+        }
+        if (!sCaptured[i]) {
+            sOriginal[i] = ReadAddr<float>(info + GameOffsets::HitInfoScatter);
+            sCaptured[i] = true;
+        }
+        FeatureWrite<float>(info + GameOffsets::HitInfoScatter, sOriginal[i] * scale);
     }
-    gGunFeelLastProfile = profile;
-    gGunFeelLastScale = scale;
-    gGunFeelLastApplyMs = now;
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
@@ -747,6 +827,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickNoRecoil(localPawn);
+    TickSpreadScale(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -768,6 +849,7 @@ void FeatureReset(void) {
     TickTelaParada(0);
     TickBackJump();
     TickHighCamera(0);
+    TickNoRecoil(0);
     GunFeelRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }

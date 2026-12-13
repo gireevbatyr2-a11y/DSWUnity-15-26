@@ -191,6 +191,12 @@ inline constexpr uint64_t WeaponRange = 0x1F4ULL;              // float — effe
 inline constexpr uint64_t WeaponFireInterval = 0x1F8ULL;       // float — seconds between shots
 inline constexpr uint64_t WeaponFullDamageDistance = 0x208ULL; // float — range where damage falls off
 inline constexpr uint64_t WeaponIsSingleShot = 0x27CULL;       // bool  — AWM/M590 style weapons
+inline constexpr uint64_t WeaponConfig = 0x98ULL;              // IOKEALMHBKN weapon config
+inline constexpr uint64_t WeaponConfigId = 0x68ULL;            // int32 — config GetId (0 = AK47)
+inline constexpr uint64_t WeaponConfigCategory = 0xC8ULL;      // int32 — ELNCBDCJNLC 0..36
+// OpenBrMods port: their `NoRecoilFlag` (0x548) is the bool HBIBDMMOOOK exposes
+// at the same offset in the OB55 dump (`public bool NBLAHOMKIBK; // 0x548`).
+inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;       // bool
 
 // Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 11548).
 // Chain: weapon (HBIBDMMOOOK) + 0x4A0 -> profile object. The engine reads the
