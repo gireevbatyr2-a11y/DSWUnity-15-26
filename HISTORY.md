@@ -2344,3 +2344,16 @@ The dead level-object-manager scan is gone — `game` is not a managed object
 (`game=?`), so `+0xB0` was never a manager.
 
 | 2026-12-14 fix121 | `releases/BlackSword-2026-12-14-fix121.ipa` (run 49168084089) | arm64 `0D2CA006-6F58-39E0-8826-B356C486BFA3` | arm64e `AACA2661-18F7-33F6-AF1C-A02C854EB203` | LevelIceWall match |
+
+## fix122 (2026-12-14) — skill CD is a multiplier; walls found but no rot slot
+
+Walls are located now (`ice=2..4`), but `FindRotOffset` reports
+`no rot slot` — no unit quaternion in the native Transform header we scan — so
+one Transform is dumped once (0x000..0x140 plus the +0x1F0 cache) to place the
+rotation exactly.
+
+Skill: the field **scales** the base cooldown. `600` -> `35000 * 600 = 21.0M`,
+`1.0` -> the untouched 35 s. So fix117 "restoring 1.0" was restoring the normal
+cooldown, which is why the skill looked broken either way. Now `0.05` (~1.7 s).
+
+| 2026-12-14 fix122 | `releases/BlackSword-2026-12-14-fix122.ipa` (run 49168823794) | arm64 `35A08188-7F8C-3FE7-A714-4D65F81CD053` | arm64e `D780E0AD-46DC-395D-B410-6651CABB1FB2` | skill 0.05, tf dump |
