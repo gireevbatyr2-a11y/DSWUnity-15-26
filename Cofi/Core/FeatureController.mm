@@ -1062,32 +1062,29 @@ static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
     }
 }
 
-// The immortality flag is a BitArrayBoolean, not a plain bool: the object at
-// attrs+0x2B0 holds a uint mask at +0x10 and a mode at +0x18. IsInvincible()
-// is (mask != 0) when mode == 1, so setting bit 1 is enough.
-static void AttrPatchInvincible(uint64_t attrs, AttrPatch *state, bool on) {
-    uint64_t obj = ReadAddr<uint64_t>(
-        attrs + GameOffsets::PlayerAttributesInvincibleBits);
-    if (!isValidPtr(obj)) return;
-    if (state->attrs != obj) {
-        state->attrs = obj;
+// The immortality-skill bit (BitArrayBoolean @ attrs+0x2B0, bit 1) does not
+// stop bullet damage on this build: Player.TakeDamage only honours it when its
+// first int argument is >= 1, and it also locks the sprint button while set.
+// So Immortal keeps current HP pinned to the max instead.
+static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
+    if (!isValidPtr(player)) return;
+    if (state->attrs != player) {
+        state->attrs = player;
         state->active = false;
     }
-    uint32_t flags = ReadAddr<uint32_t>(obj + 0x10);
-    if (on) {
-        if (!state->active) {
-            state->original = (float)flags;
-            state->active = true;
-        }
-        if ((flags & 2u) == 0) {
-            FeatureWrite<uint32_t>(obj + 0x10, flags | 2u);
-        }
-        if (ReadAddr<int>(obj + 0x18) != 1) {
-            FeatureWrite<int>(obj + 0x18, 1);
-        }
-    } else if (state->active) {
-        FeatureWrite<uint32_t>(obj + 0x10, (uint32_t)state->original);
+    uint32_t hp = ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp);
+    uint32_t maxA = ReadAddr<uint32_t>(player + GameOffsets::PlayerMaxHpA);
+    uint32_t maxB = ReadAddr<uint32_t>(player + GameOffsets::PlayerMaxHpB);
+    uint32_t maxHp = 0;
+    if (maxA >= 1 && maxA <= 20000 && hp <= maxA) maxHp = maxA;
+    else if (maxB >= 1 && maxB <= 20000 && hp <= maxB) maxHp = maxB;
+    if (!on || !maxHp) {
         state->active = false;
+        return;
+    }
+    state->active = true;
+    if (hp < maxHp) {
+        FeatureWrite<uint32_t>(player + GameOffsets::PlayerCurrentHp, maxHp);
     }
 }
 
@@ -1114,8 +1111,7 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
 AttrPatch sA_NoReload, sA_WeaponSpeed, sA_AmmoClip;
 AttrPatch sA_MapTarget, sA_HudTarget, sA_Footstep;
 AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
-AttrPatch sA_Invincible;
-AttrPatch sA_Healer, sA_SuperArmor;
+AttrPatch sA_HpLock;
 
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
@@ -1140,8 +1136,7 @@ void TickAttributes(uint64_t localPawn) {
         !sA_WeaponSpeed.active && !sA_AmmoClip.active &&
         !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
         !sA_FootstepMax.active && !sA_FootstepMin.active &&
-        !sA_FootstepLimit.active && !sA_Invincible.active &&
-        !sA_Healer.active && !sA_SuperArmor.active) {
+        !sA_FootstepLimit.active && !sA_HpLock.active) {
         return;
     }
     if (!isValidPtr(attrs)) return;
@@ -1168,11 +1163,7 @@ void TickAttributes(uint64_t localPawn) {
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepLimit,
                  10, &sA_FootstepLimit, gPrefs.attrRadar);
 
-    AttrPatchInvincible(attrs, &sA_Invincible, gPrefs.attrImmortal);
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesInfiniteHealer,
-                  true, &sA_Healer, gPrefs.attrImmortal);
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesSuperArmor,
-                  true, &sA_SuperArmor, gPrefs.attrImmortal);
+    AttrPatchHpLock(localPawn, &sA_HpLock, gPrefs.attrImmortal);
 
     static uint64_t lastProbeMs = 0;
     uint64_t now = SilentNowMs();
@@ -1187,14 +1178,13 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
-        uint64_t inv = ReadAddr<uint64_t>(
-            attrs + GameOffsets::PlayerAttributesInvincibleBits);
-        log_user("[ATTR] immortal=%d inv=0x%llx flags=0x%x mode=%d healer=%d\n",
-                 gPrefs.attrImmortal, (unsigned long long)inv,
-                 isValidPtr(inv) ? ReadAddr<uint32_t>(inv + 0x10) : 0,
-                 isValidPtr(inv) ? ReadAddr<int>(inv + 0x18) : -1,
-                 ReadAddr<uint8_t>(
-                     attrs + GameOffsets::PlayerAttributesInfiniteHealer));
+        if (isValidPtr(localPawn)) {
+            log_user("[IMM] on=%d hp=%u maxA=%u maxB=%u\n",
+                     gPrefs.attrImmortal,
+                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerCurrentHp),
+                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerMaxHpA),
+                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerMaxHpB));
+        }
     }
 }
 

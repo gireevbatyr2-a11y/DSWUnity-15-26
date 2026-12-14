@@ -200,6 +200,12 @@ inline constexpr uint64_t PlayerAttributesFootstepLimit   = 0x1CCULL;  // int
 inline constexpr uint64_t PlayerAttributesInvincibleBits  = 0x2B0ULL;  // BitArrayBoolean*
 inline constexpr uint64_t PlayerAttributesInfiniteHealer  = 0x2ACULL;  // bool Eighth_GP_InfiniteHealer
 inline constexpr uint64_t PlayerAttributesSuperArmor      = 0x2B8ULL;  // bool IsSuperArmorEnable
+// Player.HPLOIMEIFNF - current HP. The neighbours at +0x5F0/+0x5F4 are the
+// max-HP candidates; the lock probes them at run time and only writes when the
+// value passes a sanity range.
+inline constexpr uint64_t PlayerCurrentHp                  = 0x5ECULL;  // uint
+inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
+inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint
 
 inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
 
