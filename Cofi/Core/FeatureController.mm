@@ -1179,28 +1179,49 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
         if (isValidPtr(localPawn) && gPrefs.attrImmortal) {
-            // HP is not at the dumped 0x5EC on this build (it reads 0), so
-            // find it by watching which 32-bit word of the Player object
-            // drops between samples.
+            // HP is neither at 0x5EC nor a plain decreasing u32 in the first
+            // page, so scan the whole object as both uint32 and float, and
+            // dump every word that currently reads 200 (the in-game HP) once.
             static uint64_t scanPawn = 0;
-            static uint32_t snap[0x400];
+            static uint32_t snap[0x1000];
+            static float fsnap[0x1000];
             static bool haveSnap = false;
+            static bool dumped200 = false;
             if (scanPawn != localPawn) {
                 scanPawn = localPawn;
                 haveSnap = false;
+                dumped200 = false;
             }
-            int drops = 0;
-            for (uint64_t off = 0; off < 0x1000; off += 4) {
-                uint32_t v = ReadAddr<uint32_t>(localPawn + off);
+            int hits = 0;
+            int dumps = 0;
+            for (uint64_t off = 0; off < 0x2800; off += 4) {
                 uint32_t idx = (uint32_t)(off / 4);
+                uint32_t v = ReadAddr<uint32_t>(localPawn + off);
+                float f;
+                memcpy(&f, &v, 4);
+                if (!dumped200 && dumps < 30 &&
+                    ((v >= 190 && v <= 200) ||
+                     (f >= 190.0f && f <= 200.0f))) {
+                    log_user("[IMM] is200 off=0x%llx u=%u f=%.3f\n",
+                             (unsigned long long)off, v, f);
+                    dumps++;
+                }
                 if (haveSnap && v < snap[idx] && snap[idx] <= 20000 &&
-                    snap[idx] >= 10 && v > 0) {
+                    snap[idx] >= 10 && v > 0 && hits < 8) {
                     log_user("[IMM] drop off=0x%llx old=%u new=%u\n",
                              (unsigned long long)off, snap[idx], v);
-                    if (++drops >= 12) break;
+                    hits++;
+                }
+                if (haveSnap && f < fsnap[idx] && fsnap[idx] <= 4000.0f &&
+                    fsnap[idx] >= 1.0f && f > 0.0f && hits < 12) {
+                    log_user("[IMM] fdrop off=0x%llx old=%.3f new=%.3f\n",
+                             (unsigned long long)off, fsnap[idx], f);
+                    hits++;
                 }
                 snap[idx] = v;
+                fsnap[idx] = f;
             }
+            dumped200 = true;
             haveSnap = true;
         }
     }
