@@ -2532,3 +2532,21 @@ Toggle `renew.attrImmortal` ("Immortal") also raises
 original mask is restored when the toggle is turned off.
 
 | 2026-12-14 fix130 | `releases/BlackSword-2026-12-14-fix130.ipa` (run 49182831532) | arm64 `EBF3A6B3-3291-3C0E-86E6-4BE376B99942` | arm64e `4A9DEA70-EBDD-3CF4-BC43-372CC9359B56` | immortal |
+
+## fix131 (2026-12-14) — Immortal toggle in Settings, three toggles retired
+
+`fix130` only added the Immortal row to the in-game ESP menus; the Settings
+screen builds its own `attrSection`, so the toggle never showed up there.
+It is now a Settings row as well ("Immortal (no damage)").
+
+Removed from every menu and from `TickAttributes`:
+- **Infinite Gloo Wall** (`InfiniteIceWall` 0xC4 / `PreInfiniteIceWall` 0xC5) —
+  it also explains the "wall does not break" reports: the wall was being told
+  to be permanent.
+- **Skill CD Reduction** (0x1E4 / 0x1E8) — server-owned, the write never
+  survived the match.
+- **No Ammo Consume** (0x110 / 0x194).
+
+Remaining attribute toggles: No Reload, Wpn Speed, Big Mag, Radar, Immortal.
+
+| 2026-12-14 fix131 | `releases/BlackSword-2026-12-14-fix131.ipa` (run 49224801500) | arm64 `A02B884A-B597-3070-A85F-004DD28E7C68` | arm64e `55384875-C51A-39E5-8C2C-6C2883ECF62D` | immortal in settings |
