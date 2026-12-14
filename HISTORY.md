@@ -1826,6 +1826,7 @@ per weapon.
 | 2026-12-13 fix82 | `releases/BlackSword-2026-12-13-fix82-weapon-icons.ipa` | run 49091668937 | arm64 `56074FE1-2B81-36E2-A8F5-BABB700928B3` / arm64e `2E11E134-4924-3AFF-A884-E5A3A3576422` | one icon per weapon family; throwable names/icons |
 | 2026-12-14 fix155 | `releases/BlackSword-2026-12-14-fix155.ipa` | run 49392043007 | arm64 `383235C5-DA66-34F4-B03A-590C8980EAAD` / arm64e `5DB5B706-33FE-32E0-9044-2EE2DB569CEB` | Long Range removed (fix153), dump map + Ghidra decompiles (fix154), `[PROJ]` failure reasons (fix155) |
 
+| 2026-12-15 fix156 | `releases/BlackSword-2026-12-15-fix156.ipa` | run 49396038426 | arm64 `A6387F48-F07E-3636-AD01-86E118AC0F50` / arm64e `DEBEC065-A22D-3E44-A56E-D484A441F0CD` | magnet pulls to the shooter (3 m) and holds across bursts; always-on mode |
 ## fix83 — icons from the game's own weapon meshes
 
 `fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
