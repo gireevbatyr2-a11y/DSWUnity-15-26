@@ -296,6 +296,8 @@ static float ScoreCameraProjection(const float *matrix,
     return score;
 }
 
+#define PROJ_FAIL(msg) do { if (reason) *reason = (msg); return false; } while (0)
+
 bool FindCameraProjection(uint64_t cameraMain,
                           uint64_t alternateCamera,
                           Vector3 cameraPos,
