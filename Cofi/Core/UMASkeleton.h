@@ -123,11 +123,12 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
 // ReadPositions so a respawn/skin change invalidates both together.
 static inline uint64_t CachedBoneTransform(uint64_t player, int index,
                                            uint64_t frame,
-                                           uint64_t refreshInterval = 30) {
+                                           uint64_t refreshInterval = 30,
+                                           bool force = false) {
     if (!ValidPtr(player) || index < 0 || index >= kUmaBoneCount) return 0;
     auto &entries = Cache();
     auto it = entries.find(player);
-    if (it == entries.end() ||
+    if (force || it == entries.end() ||
         (refreshInterval && frame - it->second.resolvedFrame >= refreshInterval)) {
         BoneSet resolved{};
         if (!ResolveBoneSet(player, &resolved)) {

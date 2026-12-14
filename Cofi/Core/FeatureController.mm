@@ -880,6 +880,21 @@ void TickNoRecoil(uint64_t localPawn) {
                              ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
                              : 0;
 
+        static uint64_t sFireLogMs = 0;
+        if (now - sFireLogMs >= 1000) {
+            sFireLogMs = now;
+            uint64_t w = ResolveWeapon(localPawn);
+            uint64_t at = isValidPtr(localPawn)
+                ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes) : 0;
+            log_user("[FIRE] dead=%d firing=%d prep=%d shots=%llu weapon=0x%llx ammo=%d\n",
+                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead),
+                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring),
+                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack),
+                     (unsigned long long)FeatureShotCounter(),
+                     (unsigned long long)w,
+                     isValidPtr(at) ? (int)ReadAddr<int32_t>(at + GameOffsets::PlayerAttributesAmmoClip) : -1);
+        }
+
         if (shot) {
             gShotCounter.fetch_add(1, std::memory_order_relaxed);
             log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n",
@@ -1118,12 +1133,20 @@ struct LongRangeState {
 };
 LongRangeState sLongRange;
 
-static const uint64_t kWeaponScanA = 0x500;
-static const uint64_t kWeaponScanB = 0x640;
-static const uint64_t kWeaponScanC = 0x890;
-static const uint64_t kWeaponScanD = 0x930;
+// Only the cluster where the weapon's own range lives. The wider probe
+// (0x500-0x640, 0x890-0x930) also hit bullet-speed/spread fields; after two
+// respawns that left the gun firing blanks (BUG-064).
+static const uint64_t kWeaponScanA = 0x5A0;
+static const uint64_t kWeaponScanB = 0x5B0;
+static const uint64_t kWeaponScanC = 0x5A0;
+static const uint64_t kWeaponScanD = 0x5A0;
 
 static void LongRangeScanWeapon(uint64_t weapon) {
+    // The previous weapon's slots must go back to their stock values before
+    // the table is reused, otherwise that gun keeps 1000 in every slot it had.
+    for (int i = 0; i < sLongRange.slotCount; i++) {
+        FeatureWrite<float>(sLongRange.slotAddr[i], sLongRange.slotOriginal[i]);
+    }
     sLongRange.slotCount = 0;
     sLongRange.weapon = weapon;
     if (!isValidPtr(weapon)) return;
@@ -1723,8 +1746,6 @@ constexpr int kMagnetHipsBone = 4;      // index in UMASkeleton's hash table
 constexpr uint64_t kMagnetTickMs = 4;
 constexpr uint64_t kMagnetFireGraceMs = 700;
 constexpr uint64_t kMagnetResolveMs = 250;
-// Donor PullHeightOffset (minhhai/dllexe Globals: -1.4).
-constexpr float kMagnetHeightOffset = -1.4f;
 
 struct MagnetXform {
     Vector3 pos{};
@@ -1833,8 +1854,11 @@ static void MagnetWorkerRestore(void) {
 // Bone transform -> local matrix slot.
 static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
     static uint64_t sFrame = 0;
+    // Force a re-resolve: a respawn recycles avatar transforms out of the
+    // ObjectPool, and a stale pointer turns every 4 ms write into corruption
+    // of an unrelated object (the "no bullets after two respawns" report).
     uint64_t transform = UMAExternal::CachedBoneTransform(
-        enemy, kMagnetHipsBone, ++sFrame);
+        enemy, kMagnetHipsBone, ++sFrame, 0, true);
     if (!isValidPtr(transform)) return false;
     uint64_t transObj = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
     if (!isValidPtr(transObj)) return false;
@@ -1856,6 +1880,20 @@ static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
         sMagnet.localOriginal = localOriginal;
         sMagnet.writing = false;
     }
+    // Sanity: the hips must sit within a couple of metres of the entity root.
+    // Anything else means the transform was recycled under us.
+    uint64_t rootTransform = ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
+    if (!isValidPtr(rootTransform)) return false;
+    Vector3 rootPos = getPositionExt(rootTransform);
+    Vector3 bonePos = getPositionExt(transform);
+    if (!MagnetFinite(rootPos) || !MagnetFinite(bonePos)) return false;
+    if (Vector3::Magnitude(bonePos - rootPos) > 3.0f) {
+        log_user("[MAGNET] stale bone transform=0x%llx bone=(%.1f,%.1f,%.1f) root=(%.1f,%.1f,%.1f)\n",
+                 (unsigned long long)transform, bonePos.x, bonePos.y, bonePos.z,
+                 rootPos.x, rootPos.y, rootPos.z);
+        return false;
+    }
+
     sMagnet.transform = transform;
     sMagnet.slot = slot;
     sMagnet.parents = parents;
@@ -2060,10 +2098,16 @@ void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
                     // Donor rule (minhhai EnemyPull360): the locked point is the
                     // target's own 3D distance along the fire line, lowered by
                     // PullHeightOffset. No distance clamp — the pull is full.
-                    float distance = Vector3::Magnitude(enemyPos - cam);
+                    // Horizontal pull only: the aim ray points wherever the
+                    // crosshair is (often at the ground), so taking its Y drags
+                    // the body under the terrain. The donor keeps the target's
+                    // own height for exactly this reason.
+                    float dx = enemyPos.x - cam.x;
+                    float dz = enemyPos.z - cam.z;
+                    float distance = sqrtf(dx * dx + dz * dz);
                     if (distance > 0.5f) {
                         target = cam + dir * distance;
-                        target.y += kMagnetHeightOffset;
+                        target.y = enemyPos.y;
                         armed = true;
                     }
                 }
