@@ -194,6 +194,12 @@ inline constexpr uint64_t PlayerAttributesFootstep        = 0x1C2ULL;  // bool
 inline constexpr uint64_t PlayerAttributesFootstepMaxDist = 0x1C4ULL;  // int
 inline constexpr uint64_t PlayerAttributesFootstepMinDist = 0x1C8ULL;  // int
 inline constexpr uint64_t PlayerAttributesFootstepLimit   = 0x1CCULL;  // int
+// KNODCJBPNAB : BitArrayBoolean holding the immortality-skill flags.
+// PlayerAttributes.IsInvincible() reads bit 1 (mask 2) of [obj+0x10] when
+// [obj+0x18] == 1, and Player.TakeDamage() returns 0 while it is set.
+inline constexpr uint64_t PlayerAttributesInvincibleBits  = 0x2B0ULL;  // BitArrayBoolean*
+inline constexpr uint64_t PlayerAttributesInfiniteHealer  = 0x2ACULL;  // bool Eighth_GP_InfiniteHealer
+inline constexpr uint64_t PlayerAttributesSuperArmor      = 0x2B8ULL;  // bool IsSuperArmorEnable
 
 inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
 
