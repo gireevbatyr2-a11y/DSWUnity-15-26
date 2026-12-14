@@ -52,6 +52,7 @@ NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsAttrMagnet        = @"renew.attrMagnet";
+NSString * const kSettingsMagnetMode        = @"renew.magnetMode";
 NSString * const kSettingsAttrLongRange     = @"renew.attrLongRange";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
@@ -396,7 +397,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Magnet (pull on fire)", kSettingsAttrMagnet),
+        ToggleRow(@"Magnet", kSettingsAttrMagnet),
+        SliderRow(@"Magnet trigger", @"0 Always · 1 Fire · 2 Scope · 3 Fire+Scope",
+                  kSettingsMagnetMode, 0.0f, 3.0f, @""),
         ToggleRow(@"Long Range", kSettingsAttrLongRange),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),

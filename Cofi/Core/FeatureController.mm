@@ -51,6 +51,7 @@ struct FeatureState {
     bool attrRadar = false;
     bool attrLongRange = false;
     bool attrMagnet = false;
+    int  magnetMode = 1;   // 0=always 1=fire 2=scope 3=fire+scope
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -1558,6 +1559,8 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.attrMagnet     = [d boolForKey:@"renew.attrMagnet"];
+    gPrefs.magnetMode     = (int)[d integerForKey:@"renew.magnetMode"];
+    if (gPrefs.magnetMode < 0 || gPrefs.magnetMode > 3) gPrefs.magnetMode = 1;
     gPrefs.attrLongRange  = [d boolForKey:@"renew.attrLongRange"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
@@ -1716,10 +1719,9 @@ static void DisableIFixPatchesOnce(void) {
 // before the frame renders — that is exactly the "enemies do not move" report.
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
-constexpr float kMagnetClampMeters = 5.0f;
 constexpr int kMagnetHipsBone = 4;      // index in UMASkeleton's hash table
 constexpr uint64_t kMagnetTickMs = 4;
-constexpr uint64_t kMagnetFireGraceMs = 250;
+constexpr uint64_t kMagnetFireGraceMs = 700;
 constexpr uint64_t kMagnetResolveMs = 250;
 // Donor PullHeightOffset (minhhai/dllexe Globals: -1.4).
 constexpr float kMagnetHeightOffset = -1.4f;
@@ -1958,21 +1960,86 @@ static void MagnetWorkerLoop(void) {
     }
 }
 
+// The magnet picks its own target: the enemy nearest the screen centre, as
+// published by the ESP pass (it owns the snapshot and the projection matrix).
+static std::atomic<uint64_t> gMagnetCandidate{0};
+
+void FeatureSetMagnetCandidate(uint64_t pawn) {
+    gMagnetCandidate.store(pawn, std::memory_order_relaxed);
+}
+
+// ADS proxy: the follow camera's FOV shrinks while scoped. The baseline is the
+// widest FOV seen in the last few seconds, so the test works for any graphics
+// setting instead of hardcoding a FOV number.
+static bool MagnetScoping(uint64_t localPawn, uint64_t now) {
+    static float sFovMax = 0.0f;
+    static uint64_t sFovMaxMs = 0;
+    uint64_t cam = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
+    if (!isValidPtr(cam)) return false;
+    float fov = ReadAddr<float>(cam + GameOffsets::FollowCameraFOVOffset);
+    if (!(fov > 1.0f) || !(fov < 179.0f)) return false;
+    if (fov >= sFovMax || now - sFovMaxMs > 5000) {
+        sFovMax = fov;
+        sFovMaxMs = now;
+    }
+    return fov < sFovMax * 0.85f;
+}
+
+static bool MagnetPawnAlive(uint64_t pawn) {
+    if (!isValidPtr(pawn)) return false;
+    uint64_t root = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
+    if (!isValidPtr(root)) return false;
+    Vector3 p = getPositionExt(root);
+    return MagnetFinite(p);
+}
+
 // Called from FeatureTick (ESP frame): publishes the burst request.
 void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
-    static uint64_t sLastFireMs = 0;
+    (void)targetPawn;
+    static uint64_t sLocked = 0;
+    static uint64_t sLastModeLogMs = 0;
     uint64_t now = SilentNowMs();
 
-    bool firing = isValidPtr(localPawn) &&
-        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
-    if (firing) sLastFireMs = now;
-    bool inBurst = firing || (sLastFireMs != 0 && now - sLastFireMs < kMagnetFireGraceMs);
+    // PlayerUGCStartFiring stays set for the whole weapon session, so it is not
+    // a "trigger held" signal (same conclusion the silent burst lock reached).
+    // A burst is open while shots keep landing and for kMagnetFireGraceMs after
+    // the last one.
+    static uint64_t sLastShotCount = 0;
+    static uint64_t sLastShotMs = 0;
+    uint64_t shots = FeatureShotCounter();
+    if (shots != sLastShotCount) {
+        sLastShotCount = shots;
+        sLastShotMs = now;
+    }
+    bool fireWindow = sLastShotMs != 0 && now - sLastShotMs < kMagnetFireGraceMs;
+    bool firing = fireWindow;
+    bool scoping = isValidPtr(localPawn) && MagnetScoping(localPawn, now);
 
+    bool want = false;
+    switch (gPrefs.magnetMode) {
+        case 0: want = true; break;                       // always
+        case 2: want = scoping; break;                    // scope
+        case 3: want = fireWindow || scoping; break;      // fire + scope
+        default: want = fireWindow; break;                // fire
+    }
+
+    uint64_t candidate = gMagnetCandidate.load(std::memory_order_relaxed);
     bool armed = false;
     uint64_t enemy = 0;
     Vector3 target{};
 
-    if (gPrefs.attrMagnet && inBurst && isValidPtr(localPawn) && isValidPtr(targetPawn)) {
+    if (gPrefs.attrMagnet && want) {
+        // A locked target is kept for the whole engagement: it changes only
+        // when the trigger condition ends (release fire / leave scope / the
+        // enemy dies or despawns).
+        if (sLocked != 0 && !MagnetPawnAlive(sLocked)) sLocked = 0;
+        if (sLocked == 0) sLocked = candidate;
+        enemy = sLocked;
+    } else {
+        sLocked = 0;
+    }
+
+    if (enemy != 0 && isValidPtr(localPawn)) {
         uint64_t camTransform = ReadAddr<uint64_t>(
             localPawn + GameOffsets::PlayerMainCameraTransform);
         if (isValidPtr(camTransform)) {
@@ -1986,30 +2053,30 @@ void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
             if (MagnetFinite(cam) && MagnetFinite(dir) && len > 1e-4f) {
                 dir = dir / len;
                 uint64_t rootTransform = ReadAddr<uint64_t>(
-                    targetPawn + GameOffsets::EntityCachedTransform);
+                    enemy + GameOffsets::EntityCachedTransform);
                 Vector3 enemyPos = isValidPtr(rootTransform)
                     ? getPositionExt(rootTransform) : Vector3::zero();
                 if (MagnetFinite(enemyPos)) {
-                    // Donor rule: place the target at its own 3D distance along
-                    // the fire line, not at its depth projection.
+                    // Donor rule (minhhai EnemyPull360): the locked point is the
+                    // target's own 3D distance along the fire line, lowered by
+                    // PullHeightOffset. No distance clamp — the pull is full.
                     float distance = Vector3::Magnitude(enemyPos - cam);
                     if (distance > 0.5f) {
-                        Vector3 finalPos = cam + dir * distance;
-                        finalPos.y += kMagnetHeightOffset;
-                        Vector3 delta = finalPos - enemyPos;
-                        if (fabsf(delta.y) > 3.0f)
-                            delta.y = copysignf(3.0f, delta.y);
-                        if (fabsf(delta.x) > kMagnetClampMeters)
-                            delta.x = copysignf(kMagnetClampMeters, delta.x);
-                        if (fabsf(delta.z) > kMagnetClampMeters)
-                            delta.z = copysignf(kMagnetClampMeters, delta.z);
-                        target = enemyPos + delta;
-                        enemy = targetPawn;
+                        target = cam + dir * distance;
+                        target.y += kMagnetHeightOffset;
                         armed = true;
                     }
                 }
             }
         }
+    }
+    if (!armed) sLocked = 0;
+
+    if (now - sLastModeLogMs >= 2000) {
+        sLastModeLogMs = now;
+        log_user("[MAGNET] mode=%d fire=%d scope=%d want=%d cand=0x%llx lock=0x%llx\n",
+                 gPrefs.magnetMode, firing ? 1 : 0, scoping ? 1 : 0, want ? 1 : 0,
+                 (unsigned long long)candidate, (unsigned long long)sLocked);
     }
 
     std::lock_guard<std::mutex> guard(sMagnet.lock);
