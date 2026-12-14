@@ -33,6 +33,7 @@ env:
 
 jobs:
   analyze:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[no-ghidra]')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -78,15 +79,21 @@ jobs:
           export SYMBOLS="${{ inputs.symbols || 'ForceMoveByClientHit,APICCTMove,APICCTTeleport,UMASkeleton,RootTF,IsSighting' }}"
           export RVAS="${{ inputs.rvas || '0x6B49D04,0x6B49E10,0x1ACBAFC,0x5634C98,0x562D798,0x562BB44,0x562BBD0,0x6B49C14' }}"
           export OUT_DIR="$PWD/ghidra-out"
-          export MAXMEM=12G
+          export MAXMEM="${MAXMEM:-8G}"
           "$GHIDRA_HOME/support/analyzeHeadless" "$PWD/ghproj" ob55 \
             -import tools/ghidra/UnityFramework \
             -processor AARCH64:LE:64:v8A \
             -analysisTimeoutPerFile $(( ${{ inputs.timeout_minutes || '40' }} * 60 )) \
             -scriptPath "$PWD/tools/ghidra" \
+            -preScript Targeted.java \
             -postScript Targeted.java \
             -postScript Export.java \
-            -deleteProject 2>&1 | tail -120
+            -deleteProject > ghidra.log 2>&1
+          rc=$?
+          echo "analyzeHeadless exit=$rc"
+          tail -150 ghidra.log
+          ls -la ghidra-out || true
+          exit $rc
 
       - uses: actions/upload-artifact@v4
         if: always()
