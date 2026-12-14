@@ -2769,3 +2769,25 @@ that is not 60000, and `[IMM] hold` every 5 s. No `seen` line during a death
 means the pool is never damaged locally and the kill arrives from the network.
 
 | 2026-12-14 fix143 | `releases/BlackSword-2026-12-14-fix143.ipa` (run 49270106283) | arm64 `A37948AF-9575-381A-A44C-2C01B451B3D3` | arm64e `8BDBB85D-9503-3988-918B-23059B81AF45` | [IMM] seen |
+
+## fix144 (2026-12-14) — cut the HP change handlers
+
+`chain-20261214-142038.log` answered fix143's question: `[IMM] seen hp=187
+max=60000`, `hp=159 max=60000`, `hp=0 max=200`. The client does receive the
+damage in the pool, so the value is written by the game itself between ticks
+and the reaction runs inside the same `SetData` call. Re-writing at frame rate
+can never win that race.
+
+`ReplicationDataPool.SetData(uint, ushort)` (0x6BDA72C) is
+
+    strh w19,[elem+0x18]
+    handlers = [pool+0x20]
+    h = [handlers + 0x20 + 8*varID]
+    if (h) invoke(h, varID, value)
+
+`m_Handlers` is `object[]` at pool+0x20 (dump.cs), elements at +0x20. Clearing
+the slot keeps the store and drops the reaction (HUD refresh, hit feedback,
+death transition). Only the local player's pool is touched, so other players
+still react normally.
+
+| 2026-12-14 fix144 | `releases/BlackSword-2026-12-14-fix144.ipa` (run 49275037685) | arm64 `E87F4731-B159-32BA-809A-1FD8FF30B467` | arm64e `323499F3-EEB3-3F57-9D94-8B976115CC45` | [IMM] handler |
