@@ -2734,3 +2734,25 @@ gives the field owner, `script.json` gives the address, and the Mach-O maps
 VA to file offset 1:1.
 
 | 2026-12-14 fix141 | `releases/BlackSword-2026-12-14-fix141.ipa` (run 49264865079) | arm64 `51B8BDF7-0C4D-3A53-9081-F2A0E8BB6549` | arm64e `F149AE7E-6CAF-3FCA-8116-945C98EFED7D` | [IMM] hp |
+
+## fix142 (2026-12-14) — HP is uint16
+
+`chain-20261214-133824.log` printed `[IMM] hp=100000 max=100000` every second,
+yet the device showed max `34464` and the player died at ~100 HP. 34464 is
+`100000 & 0xFFFF`, so the field is 16-bit and the 32-bit store spilled `0x0001`
+into the next replicated variable.
+
+`get_CurHP` resolves interface slot `0xd`, which in `IRepDataPool` is
+`GetDataUInt16` (slots 0-9 AddData, 10 Int8, 11 UInt8, 12 Int16, 13 UInt16),
+and its body is `ldrh w0,[elem+0x18]`. `TakeDamage` at 0x56A9678 then runs
+
+    hp = get_CurHP(); max = get_MaxHP();
+    new = hp - dmg; new = min(new, max); new = max(new, 0);
+    set_CurHP(new);
+    if (get_CurHP() == 0) -> death
+
+so Immortal now stores a real `uint16_t` 60000 into both variables. The log
+also carries `p5ec` (Player+0x5EC) to show whether a second, non-replicated HP
+word exists.
+
+| 2026-12-14 fix142 | `releases/BlackSword-2026-12-14-fix142.ipa` (run 49268226784) | arm64 `4D7DBA15-234A-3842-A3F9-A005960CDC24` | arm64e `A3584BAC-2AA0-39EF-A522-2F6FF521A296` | [IMM] hp= |
