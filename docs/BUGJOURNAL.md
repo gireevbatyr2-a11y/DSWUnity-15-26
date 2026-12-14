@@ -2374,3 +2374,27 @@ Status: OPEN (port shipped, real-damage path pending).
 Lesson: for any "pull/push the enemy" cheat, ask which side the server trusts
 before assuming the visual move is the mechanic. A local transform write can
 never beat a server-side position check.
+
+## BUG-062 follow-up (fix150) — three defects behind "the magnet does nothing"
+
+Manifest: `chain-20261214-181421.log`, 86 `[MAGNET]` lines, `pull` and
+`restored` alternating every ~70 ms with `pulls=1..3`, and the user's report
+that enemies "just stand still, nothing is pulled".
+Evidence: the alternation is exactly the ESP tick rate; every restore is
+followed by a fresh `pulls=1`, i.e. the burst never survives one tick.
+Root causes:
+1. Writes ran at the ESP frame rate (~14 Hz) from `FeatureTick`. Bones are
+   rewritten by the animation system every frame, so the write is overwritten
+   before render.
+2. `PlayerUGCStartFiring` (0x259) flaps; each false tick restored the original
+   position, cancelling the previous write.
+3. The slot holds a LOCAL matrix (GXGetPositionExt composes the parent chain),
+   but the port applied a world-space delta to it, so the offset was rotated by
+   the character's facing.
+Fix (fix150): dedicated 4 ms worker, lock-once-per-burst with a 250 ms fire
+grace, world -> parent-space conversion before the write, donor distance and
+height offset. New log lines: `[MAGNET] force ... persist=N/M` and
+`[MAGNET] engine=(x,y,z)`.
+Status: FIXED-UNVERIFIED (needs the device run of fix150).
+Lesson: a per-frame feature that fights an animation system must run faster
+than the animation, and must not treat a flapping input flag as "still firing".

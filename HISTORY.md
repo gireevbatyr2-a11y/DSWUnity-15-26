@@ -2923,3 +2923,58 @@ key is gone; `renew.attrMagnet` replaces it in Settings, the local menu and the
 overlay menu.
 
 | 2026-12-13 fix149 | run 49315466171 | see artifact `BlackSword-...-fix149.ipa` | - | [MAGNET] |
+
+## fix150 (2026-12-14) — magnet rewritten as a real donor port
+
+The fix149 device log (`chain-20261214-181421.log`) showed the shape of the
+bug: `[MAGNET] pull ... pulls=1` and `[MAGNET] restored ...` alternating every
+~70 ms, deltas under 1 m, nothing visibly moving.
+
+Three separate defects:
+
+1. **Write rate.** The magnet ran inside `FeatureTick`, i.e. at the ESP frame
+   rate (~14 Hz). The animation system rewrites bone transforms every frame,
+   so a 14 Hz write is overwritten before the renderer samples it.
+2. **Restore flapping.** `PlayerUGCStartFiring` (0x259) is not a stable "button
+   held" flag; every other tick read false, and each of those ticks restored
+   the original position. Net movement per second: zero.
+3. **Coordinate space.** Our transform array holds *local* matrices (that is
+   why `GXGetPositionExt` composes the parent chain), while the donors write a
+   *world* position into their slot. Writing a world-space delta into a local
+   slot rotates it by the character's facing.
+
+Donors read this round (all three converge on the same design):
+
+- `LegiteriumZ/OpenBrMods` `EspLines/Exploits/Others/PullEnemy.cpp` — project
+  onto the fire line, clamp the horizontal delta to 5 m, restore on release.
+- `minhhai1356tq-sudo/dllexe` `EspLines/Exploits/Exploit/EnemyPull360.cpp` —
+  lock the target position once per burst, force it from a 1 ms thread,
+  restore when firing stops. `lockedTarget = cam + viewDir * dist3D`,
+  `Y += PullHeightOffset (-1.4)`.
+- `minhhai1356tq-sudo/builld-dll` `Cheat/EnemyPull360.cpp` — same, and its
+  transform resolver is the modern layout we use:
+  `node +0x8 -> +0x8 -> +0x20 (matrix), +0x24 (index)`,
+  `matrix +0x18 (list), +0x1C (parents)`, address `index * 0x30 + list`.
+  That confirms both the stride (`sizeof(TMatrix) = 0x30`) and the slot.
+- `tchungctee/AotForms` `AotForms/pull360.cs` — C# il2cpp variant, same chain,
+  absolute write, one target at a time.
+
+fix150 implementation:
+
+- Dedicated worker thread at 4 ms, `FeatureCpuThrottled()` aware, writing
+  through the Feature write domain (armed per write, disarmed after).
+- Lock once per burst (`worldTarget` frozen until restore), donor distance
+  (`3D`), donor height offset, donor 5 m horizontal clamp.
+- World -> parent-space conversion using the composed rotation/scale of the
+  ancestor chain, so the model lands on the locked world point regardless of
+  how the character is rotated.
+- 250 ms fire grace so a flapping fire flag cannot trigger a restore storm.
+- Diagnostic line every second: engine world position of the same bone, the
+  slot readback, write count and `persist=N/M` (how often the previous write
+  survived the frame). That pair answers whether `m_Transforms` is local (our
+  conversion) or world (the donors' direct write) without guessing.
+
+Full offset map (every hop with the owning class) is in the comment block
+above `TickMagnet`.
+
+| 2026-12-14 fix150 | run 49324642178 | artifact `BlackSword-...-fix150.ipa` | - | [MAGNET] force/engine |

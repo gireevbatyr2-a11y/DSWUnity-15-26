@@ -145,3 +145,13 @@ layout), start here — each entry says **what it was used for**.
   (aimlock/camera/position exploits), no recoil chain of its own.
 - `https://github.com/kgzgxkhdk-commits/Safe` — older HUD/AntibanCleaner
   build, no recoil chain.
+
+## Pull / magnet donors (2026-12-14)
+
+- `LegiteriumZ/OpenBrMods` — `example_win32_directx11/EspLines/Exploits/Others/PullEnemy.cpp`.
+  Projection-onto-fire-line variant, 5 m clamp, restore on release.
+- `minhhai1356tq-sudo/dllexe` — `EspLines/Exploits/Exploit/EnemyPull360.cpp`.
+  Lock-once + force thread + `PullHeightOffset`.
+- `minhhai1356tq-sudo/builld-dll` — `Cheat/EnemyPull360.cpp`.
+  Modern transform resolver (`index * 0x30 + list`), two offset generations.
+- `tchungctee/AotForms` — `AotForms/pull360.cs`. C# il2cpp variant of the same.
