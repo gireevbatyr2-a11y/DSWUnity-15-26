@@ -1149,9 +1149,14 @@ static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
     if (maxHp != kImmortalHp) FeatureWrite<uint16_t>(maxAddr, kImmortalHp);
     if (hp != kImmortalHp) FeatureWrite<uint16_t>(hpAddr, kImmortalHp);
 
+    // 0 CurHP, 1 MaxHP, 10 CUR_LIFE_COUNT, 11 STATUS (alive/knocked/dead):
+    // the status variable is what carries the death transition, so the
+    // reaction has to go with the HP one.
     static bool handlerLogged = false;
     PriClearHandler(pool, 0, &handlerLogged);
     PriClearHandler(pool, 1, &handlerLogged);
+    PriClearHandler(pool, 10, &handlerLogged);
+    PriClearHandler(pool, 11, &handlerLogged);
 
     static uint64_t lastSeenMs = 0;
     static uint64_t lastTickMs = 0;
