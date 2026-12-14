@@ -2834,3 +2834,25 @@ This also targets the reported regression where the aim/damage path stopped
 dealing real damage after this build's patch.
 
 | 2026-12-14 fix146 | `releases/BlackSword-2026-12-14-fix146.ipa` (run 49287413800) | arm64 `8CB9ACF7-103E-374F-A38D-1B0E40FF7B2C` | arm64e `EBB6D6BD-005E-32F8-B64A-A4D1A21D95E1` | [IFIX] wrappers= |
+
+## fix147 (2026-12-14) — Long Range (kill from spawn, data side)
+
+Request: kill enemies from own spawn without walking up to them, and make
+damage real again after this build's patch broke the magnet.
+
+`GameVarDef` (static class, dump line 299523) carries the client-side shooting
+range clamps:
+
+| static | offset |
+|---|---|
+| `ShootRangeUpperLimit` | 0x3080 |
+| `ShootRangeUpperLimitForBuidingGun` | 0x3084 |
+| `ShootRangeSquatUpperLimit` | 0x3094 |
+| `ShootRangeLieUpperLimit` | 0x309C |
+
+New toggle `renew.attrLongRange` raises all four to 500 m and restores the
+captured originals when switched off; `[RANGE] original=...` logs them once.
+Reached through `ModuleBase+GameVarDefTypeInfo -> Il2CppClass.static_fields`,
+the same path `TickBackJump` already uses.
+
+| 2026-12-14 fix147 | `releases/BlackSword-2026-12-14-fix147.ipa` (run 49290853297) | arm64 `6F1A51E3-19FF-3933-9C55-32C37E7C9275` | arm64e `D0229096-A854-338B-ACF8-28869C5D177B` | [RANGE] |
