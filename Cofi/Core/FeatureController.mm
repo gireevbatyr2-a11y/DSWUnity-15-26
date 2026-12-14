@@ -1078,8 +1078,12 @@ static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
 // The width matters: both are 16-bit. A 32-bit store of 100000 lands as
 // 0x86A0 = 34464 in the field and spills 0x0001 into the next variable, which
 // is exactly what the device showed.
-static uint64_t PriValueAddr(uint64_t player, uint32_t varID) {
+static uint64_t PriPool(uint64_t player) {
     uint64_t pool = ReadAddr<uint64_t>(player + GameOffsets::PlayerPriDataPool);
+    return isValidPtr(pool) ? pool : 0;
+}
+
+static uint64_t PriValueAddr(uint64_t pool, uint32_t varID) {
     if (!isValidPtr(pool)) return 0;
     uint64_t datas = ReadAddr<uint64_t>(pool + 0x10);
     if (!isValidPtr(datas)) return 0;
@@ -1090,6 +1094,30 @@ static uint64_t PriValueAddr(uint64_t player, uint32_t varID) {
     if (!isValidPtr(elem)) return 0;
     uint64_t inner = ReadAddr<uint64_t>(elem + 0x18);
     return isValidPtr(inner) ? inner : elem + 0x18;
+}
+
+// SetData stores the value and then invokes m_Handlers[varID] (a
+// DataChangedHanlder delegate). The delegate is what reacts to the write: HUD
+// refresh, hit feedback and the death transition. Clearing the slot keeps the
+// store but drops the reaction, so an HP update from the server can no longer
+// kill the local player. SetData checks the slot for null (cbz) and skips.
+static void PriClearHandler(uint64_t pool, uint32_t varID, bool *logged) {
+    if (!isValidPtr(pool)) return;
+    uint64_t handlers = ReadAddr<uint64_t>(pool + 0x20);
+    if (!isValidPtr(handlers)) return;
+    int32_t length = ReadAddr<int32_t>(handlers + 0x18);
+    if (length <= (int32_t)varID) return;
+    uint64_t slot = handlers + 0x20 + 8 * (uint64_t)varID;
+    uint64_t handler = ReadAddr<uint64_t>(slot);
+    if (!handler) return;
+    if (!*logged) {
+        *logged = true;
+        log_user("[IMM] handler[%u]=0x%llx m=0x%llx t=0x%llx cleared\n", varID,
+                 (unsigned long long)handler,
+                 (unsigned long long)ReadAddr<uint64_t>(handler + 0x18),
+                 (unsigned long long)ReadAddr<uint64_t>(handler + 0x40));
+    }
+    FeatureWrite<uint64_t>(slot, 0ULL);
 }
 
 constexpr uint16_t kImmortalHp = 60000;
@@ -1104,8 +1132,9 @@ static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
         state->active = false;
         return;
     }
-    uint64_t hpAddr = PriValueAddr(player, 0);
-    uint64_t maxAddr = PriValueAddr(player, 1);
+    uint64_t pool = PriPool(player);
+    uint64_t hpAddr = PriValueAddr(pool, 0);
+    uint64_t maxAddr = PriValueAddr(pool, 1);
     if (!hpAddr || !maxAddr) {
         state->active = false;
         return;
@@ -1120,10 +1149,10 @@ static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
     if (maxHp != kImmortalHp) FeatureWrite<uint16_t>(maxAddr, kImmortalHp);
     if (hp != kImmortalHp) FeatureWrite<uint16_t>(hpAddr, kImmortalHp);
 
-    // A value other than ours means the game wrote the variable itself
-    // between two ticks, i.e. damage is applied client-side. If this never
-    // prints while the player dies, the death comes from the server and no
-    // local HP write can stop it.
+    static bool handlerLogged = false;
+    PriClearHandler(pool, 0, &handlerLogged);
+    PriClearHandler(pool, 1, &handlerLogged);
+
     static uint64_t lastSeenMs = 0;
     static uint64_t lastTickMs = 0;
     uint64_t now = SilentNowMs();
