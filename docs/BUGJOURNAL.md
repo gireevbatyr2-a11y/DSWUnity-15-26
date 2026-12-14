@@ -2335,3 +2335,21 @@ Status: FIXED-UNVERIFIED (device run pending).
 
 Lesson: reach a shared data object through the component that owns a live
 reference to it, not through the entity field that may be unset.
+
+## BUG-061 — Immortal HP cannot work online; the client never owns HP
+
+Manifest: HP shows 60000 in the log (`[IMM] hold hp=60000`), the CurHP handler
+is cleared, IFix is disabled, and the player still dies within a few hits.
+Evidence: `[IMM] seen hp=165/158/121/96/60/36/12` — the pool is rewritten with
+the server's absolute values between ticks.
+Root cause: `Player.TakeDamage` -> `0x56A8D64` branches on `IsOnlineGame()` and
+skips the whole local subtraction (`bl set_CurHP(hp-damage)`) when it returns
+true. Online, HP is server-owned and only mirrored into the PRI pool, so the
+death check sees the server value no matter what a frame-rate writer puts
+there.
+Fix: none on this side — local HP freezing is not reachable in an online BR.
+The reachable lever is the shooter side (weapon range probe, fix148).
+Status: OPEN (by design, not a defect).
+Lesson: before engineering a value freeze, disassemble the writer and check for
+an online/offline branch; if the branch skips local application, the value is
+authoritative elsewhere and the whole class of fixes is dead.
