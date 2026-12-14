@@ -2509,3 +2509,26 @@ Also in this commit: `.github/workflows/ghidra.yml` + `tools/ghidra/Export.java`
 `script.json` and uploads the decompiled C.
 
 | 2026-12-14 fix129 | `releases/BlackSword-2026-12-14-fix129.ipa` (run 49181464307) | arm64 `CCD73033-64C6-35D7-916A-B5DF08AF7193` | arm64e `D80E74C8-BDB6-350A-A425-D456A3743385` | radar |
+
+## fix130 (2026-12-14) — Immortal: the game's own invincibility flag
+
+`PlayerAttributes+0x2B0` (`KNODCJBPNAB`) is a `GCommon.BitArrayBoolean`:
+`{ uint mask @0x10, int mode @0x18 }`. `SetIsInvincibleByImmortalitySkill`
+writes mask bit 1 (`SetBooleanValue(2, value)`), and `IsInvincible()` returns
+`mask != 0` when `mode == 1`.
+
+`Player.TakeDamage` (0x56A8D64, the real body behind the IFix wrapper) checks
+it before applying anything:
+
+    0x56A8F60  tbnz w0, #0, ret0          ; IsDead -> 0
+    0x56A8F74  bl   PlayerAttributes$$IsInvincible
+    0x56A8F78  cmp  w28, #1               ; w28 = incoming damage
+    0x56A8F80  tbz  w0, #0, <apply>
+    0x56A8F84  mov  w0, #0 / ret          ; invincible -> no damage
+
+So OR-ing bit 1 into the mask makes every damage >= 1 return 0 on the client.
+Toggle `renew.attrImmortal` ("Immortal") also raises
+`Eighth_GP_InfiniteHealer` (0x2AC) and `IsSuperArmorEnable` (0x2B8); the
+original mask is restored when the toggle is turned off.
+
+| 2026-12-14 fix130 | `releases/BlackSword-2026-12-14-fix130.ipa` (run 49182831532) | arm64 `EBF3A6B3-3291-3C0E-86E6-4BE376B99942` | arm64e `4A9DEA70-EBDD-3CF4-BC43-372CC9359B56` | immortal |
