@@ -4,21 +4,24 @@ on:
   workflow_dispatch:
     inputs:
       binary_url:
-        description: "Direct URL to UnityFramework (empty = tools/ghidra/UnityFramework in the repo)"
+        description: "Direct URL to UnityFramework (empty = dump/ob55/UnityFramework.bin.gz from the dump branch)"
         required: false
         default: ""
       script_json_url:
-        description: "Direct URL to script.json (empty = tools/ghidra/script.json)"
+        description: "Direct URL to script.json (empty = dump/ob55/script.json.gz from the dump branch)"
         required: false
         default: ""
       symbols:
         description: "Comma separated method-name regexes to decompile"
         required: false
-        default: "LevelIceWall,PlayerAttributes,Antihack,Tss"
+        default: "ForceMoveByClientHit,APICCTMove,APICCTTeleport,UMASkeleton,RootTF,IsSighting,get_Position,set_Position"
       timeout_minutes:
         description: "Auto-analysis time limit"
         required: false
-        default: "60"
+        default: "120"
+
+env:
+  DUMP_BRANCH: dump/ob55-20261207
 
 jobs:
   analyze:
@@ -27,41 +30,52 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch binary
+      - name: Fetch binary and script.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p tools/ghidra
+          fetch() {
+            local url
+            url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${DUMP_BRANCH}/$1"
+            curl -fL --retry 3 -H "Authorization: Bearer ${GH_TOKEN}" -o "$2" "$url"
+          }
           if [ -n "${{ inputs.binary_url }}" ]; then
-            curl -fL --retry 3 -o tools/ghidra/UnityFramework "${{ inputs.binary_url }}"
+            curl -fL --retry 3 -o /tmp/uf.bin "${{ inputs.binary_url }}"
+          else
+            fetch dump/ob55/UnityFramework.bin.gz /tmp/uf.bin.gz
+            gunzip -c /tmp/uf.bin.gz > /tmp/uf.bin
           fi
+          mv /tmp/uf.bin tools/ghidra/UnityFramework
           if [ -n "${{ inputs.script_json_url }}" ]; then
             curl -fL --retry 3 -o tools/ghidra/script.json "${{ inputs.script_json_url }}"
+          else
+            fetch dump/ob55/script.json.gz /tmp/script.json.gz
+            gunzip -c /tmp/script.json.gz > tools/ghidra/script.json
           fi
           ls -la tools/ghidra
 
       - name: Install Ghidra
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq openjdk-17-jdk-headless unzip >/dev/null
-          curl -fL -o ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.2.1_build/ghidra_11.2.1_PUBLIC_20241105.zip
+          sudo apt-get install -y -qq openjdk-21-jdk-headless unzip >/dev/null
+          curl -fL -o ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.3.2_build/ghidra_11.3.2_PUBLIC_20250415.zip
           unzip -q ghidra.zip
-          echo "GHIDRA_HOME=$PWD/ghidra_11.2.1_PUBLIC" >> $GITHUB_ENV
+          echo "GHIDRA_HOME=$PWD/ghidra_11.3.2_PUBLIC" >> $GITHUB_ENV
 
       - name: Analyze
         run: |
-          if [ ! -f tools/ghidra/UnityFramework ]; then
-            echo "no binary - pass binary_url or commit tools/ghidra/UnityFramework"
-            exit 1
-          fi
           mkdir -p ghidra-out
           export SYMBOLS="${{ inputs.symbols }}"
           export OUT_DIR="$PWD/ghidra-out"
+          export MAXMEM=12G
           "$GHIDRA_HOME/support/analyzeHeadless" "$PWD/ghproj" ob55 \
             -import tools/ghidra/UnityFramework \
             -processor AARCH64:LE:64:v8A \
             -analysisTimeoutPerFile $(( ${{ inputs.timeout_minutes }} * 60 )) \
             -scriptPath "$PWD/tools/ghidra" \
             -postScript Export.java \
-            -deleteProject 2>&1 | tail -60
+            -deleteProject 2>&1 | tail -80
 
       - uses: actions/upload-artifact@v4
         if: always()

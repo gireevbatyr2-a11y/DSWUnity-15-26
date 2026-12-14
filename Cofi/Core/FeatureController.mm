@@ -1625,8 +1625,14 @@ static void DisableIFixPatchesOnce(void) {
 // before the frame renders — that is exactly the "enemies do not move" report.
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
-constexpr int kMagnetHipsBone = 4;      // index in UMASkeleton's hash table
+// The magnet moves the entity root (Entity.m_CachedTransform, +0x58). Moving a
+// bone deforms the avatar and fights the animation pass; the root is the node
+// the game itself moves (Entity.set_Position -> transform vtable slot 0x1e8).
 constexpr uint64_t kMagnetTickMs = 4;
+// The pull is a drag, not a teleport: the body slides toward the locked point at
+// this speed. Faster than a sprint, slow enough that the game's own position
+// update does not snap it back every frame.
+constexpr float kMagnetMaxSpeed = 30.0f;
 constexpr uint64_t kMagnetFireGraceMs = 700;
 constexpr uint64_t kMagnetResolveMs = 250;
 
@@ -1653,6 +1659,7 @@ struct MagnetState {
     uint64_t writes = 0;
     uint64_t lastLogMs = 0;
     Vector3 lastWritten{};
+    uint64_t lastStepMs = 0;
     uint64_t checks = 0;
     uint64_t persisted = 0;
     bool threadStarted = false;
@@ -1736,12 +1743,7 @@ static void MagnetWorkerRestore(void) {
 
 // Bone transform -> local matrix slot.
 static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
-    static uint64_t sFrame = 0;
-    // Force a re-resolve: a respawn recycles avatar transforms out of the
-    // ObjectPool, and a stale pointer turns every 4 ms write into corruption
-    // of an unrelated object (the "no bullets after two respawns" report).
-    uint64_t transform = UMAExternal::CachedBoneTransform(
-        enemy, kMagnetHipsBone, ++sFrame, 0, true);
+    uint64_t transform = ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
     if (!isValidPtr(transform)) return false;
     uint64_t transObj = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
     if (!isValidPtr(transObj)) return false;
@@ -1763,19 +1765,6 @@ static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
         sMagnet.localOriginal = localOriginal;
         sMagnet.writing = false;
     }
-    // Sanity: the hips must sit within a couple of metres of the entity root.
-    // Anything else means the transform was recycled under us.
-    uint64_t rootTransform = ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(rootTransform)) return false;
-    Vector3 rootPos = getPositionExt(rootTransform);
-    Vector3 bonePos = getPositionExt(transform);
-    if (!MagnetFinite(rootPos) || !MagnetFinite(bonePos)) return false;
-    if (Vector3::Magnitude(bonePos - rootPos) > 3.0f) {
-        log_user("[MAGNET] stale bone transform=0x%llx bone=(%.1f,%.1f,%.1f) root=(%.1f,%.1f,%.1f)\n",
-                 (unsigned long long)transform, bonePos.x, bonePos.y, bonePos.z,
-                 rootPos.x, rootPos.y, rootPos.z);
-        return false;
-    }
 
     sMagnet.transform = transform;
     sMagnet.slot = slot;
@@ -1795,8 +1784,22 @@ static void MagnetWorkerLoop(void) {
             std::lock_guard<std::mutex> guard(sMagnet.lock);
             armed = sMagnet.armed;
             enemy = sMagnet.enemy;
-            if (armed && !sMagnet.writing) {
-                sMagnet.worldTarget = sMagnet.target;
+            if (armed) {
+                if (!sMagnet.writing) {
+                    sMagnet.worldTarget = sMagnet.target;
+                    sMagnet.lastStepMs = now;
+                } else {
+                    Vector3 delta = sMagnet.target - sMagnet.worldTarget;
+                    float dist = Vector3::Magnitude(delta);
+                    float step = kMagnetMaxSpeed *
+                        (float)(now - sMagnet.lastStepMs) / 1000.0f;
+                    if (dist > step && dist > 0.0f) {
+                        sMagnet.worldTarget = sMagnet.worldTarget + delta * (step / dist);
+                    } else {
+                        sMagnet.worldTarget = sMagnet.target;
+                    }
+                    sMagnet.lastStepMs = now;
+                }
             }
         }
         if (!armed || !isValidPtr(enemy)) {
