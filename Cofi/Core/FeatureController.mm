@@ -1179,41 +1179,33 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
         if (isValidPtr(localPawn) && gPrefs.attrImmortal) {
-            // HP is neither at 0x5EC nor a plain decreasing u32 in the first
-            // page, so scan the whole object as both uint32 and float, and
-            // dump every word that currently reads 200 (the in-game HP) once.
+            // HP is not a plain word of the Player object (no 190..200 value
+            // and no 200 -> N drop in 0x2800), so it lives in a sub-object.
+            // Chase every pointer field one level and look for the HP value.
             static uint64_t scanPawn = 0;
-            static uint32_t snap[0x1000];
-            static float fsnap[0x1000];
+            static uint32_t snap[0x800];
+            static float fsnap[0x800];
             static bool haveSnap = false;
-            static bool dumped200 = false;
+            static bool chased = false;
             if (scanPawn != localPawn) {
                 scanPawn = localPawn;
                 haveSnap = false;
-                dumped200 = false;
+                chased = false;
             }
             int hits = 0;
-            int dumps = 0;
-            for (uint64_t off = 0; off < 0x2800; off += 4) {
+            for (uint64_t off = 0; off < 0x2000; off += 4) {
                 uint32_t idx = (uint32_t)(off / 4);
                 uint32_t v = ReadAddr<uint32_t>(localPawn + off);
                 float f;
                 memcpy(&f, &v, 4);
-                if (!dumped200 && dumps < 30 &&
-                    ((v >= 190 && v <= 200) ||
-                     (f >= 190.0f && f <= 200.0f))) {
-                    log_user("[IMM] is200 off=0x%llx u=%u f=%.3f\n",
-                             (unsigned long long)off, v, f);
-                    dumps++;
-                }
                 if (haveSnap && v < snap[idx] && snap[idx] <= 20000 &&
-                    snap[idx] >= 10 && v > 0 && hits < 8) {
+                    snap[idx] >= 10 && v > 0 && hits < 6) {
                     log_user("[IMM] drop off=0x%llx old=%u new=%u\n",
                              (unsigned long long)off, snap[idx], v);
                     hits++;
                 }
                 if (haveSnap && f < fsnap[idx] && fsnap[idx] <= 4000.0f &&
-                    fsnap[idx] >= 1.0f && f > 0.0f && hits < 12) {
+                    fsnap[idx] >= 1.0f && f > 0.0f && hits < 10) {
                     log_user("[IMM] fdrop off=0x%llx old=%.3f new=%.3f\n",
                              (unsigned long long)off, fsnap[idx], f);
                     hits++;
@@ -1221,8 +1213,38 @@ void TickAttributes(uint64_t localPawn) {
                 snap[idx] = v;
                 fsnap[idx] = f;
             }
-            dumped200 = true;
             haveSnap = true;
+
+            if (!chased) {
+                chased = true;
+                int found = 0;
+                int objects = 0;
+                for (uint64_t po = 0; po < 0x2000 && objects < 64 && found < 24;
+                     po += 8) {
+                    uint64_t obj = ReadAddr<uint64_t>(localPawn + po);
+                    if (!isValidPtr(obj)) continue;
+                    objects++;
+                    for (uint64_t k = 0; k < 0x200 && found < 24; k += 4) {
+                        uint32_t v = ReadAddr<uint32_t>(obj + k);
+                        float f;
+                        memcpy(&f, &v, 4);
+                        uint32_t lo = v & 0xFFFF, hi = v >> 16;
+                        bool hit = (v >= 190 && v <= 200) ||
+                                   (f >= 190.0f && f <= 200.0f) ||
+                                   (lo >= 190 && lo <= 200) ||
+                                   (hi >= 190 && hi <= 200);
+                        if (hit) {
+                            log_user("[IMM] hp2 field=0x%llx obj=0x%llx k=0x%llx "
+                                     "u=%u f=%.2f lo=%u hi=%u\n",
+                                     (unsigned long long)po,
+                                     (unsigned long long)obj,
+                                     (unsigned long long)k, v, f, lo, hi);
+                            found++;
+                        }
+                    }
+                }
+                log_user("[IMM] chase objects=%d found=%d\n", objects, found);
+            }
         }
     }
 }
