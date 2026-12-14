@@ -52,6 +52,7 @@ NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsDownPlayer        = @"renew.downPlayer";
+NSString * const kSettingsDownDepth         = @"renew.downDepth";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
@@ -396,6 +397,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
         ToggleRow(@"Down Player", kSettingsDownPlayer),
+        SliderRow(@"Down depth", @"How far the body is held below its spot",
+                  kSettingsDownDepth, 10.0f, 200.0f, @"cm"),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];

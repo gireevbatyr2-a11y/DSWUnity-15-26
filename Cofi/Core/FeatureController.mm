@@ -50,6 +50,7 @@ struct FeatureState {
     bool attrBigMag = false;
     bool attrRadar = false;
     bool downPlayer = false;
+    float downDepth = 0.45f;   // metres; menu exposes it in centimetres
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -1465,6 +1466,10 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.downPlayer    = [d boolForKey:@"renew.downPlayer"];
+    // 45 cm is the donor's DownOffset; the slider runs 10..200 cm.
+    float downDepth = [d floatForKey:@"renew.downDepth"];
+    if (!(downDepth >= 10.0f) || !(downDepth <= 200.0f)) downDepth = 45.0f;
+    gPrefs.downDepth = downDepth / 100.0f;
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1622,7 +1627,6 @@ static void DisableIFixPatchesOnce(void) {
 // is the node the game itself moves and the write is device-proven to survive
 // the frame (device log: root writes persist 139/139).
 constexpr uint64_t kDownTickMs = 6;
-constexpr float kDownOffset = 0.45f;
 constexpr uint64_t kDownResolveMs = 250;
 
 struct DownXform {
@@ -1634,6 +1638,7 @@ struct DownXform {
 struct DownState {
     std::mutex lock;
     bool armed = false;
+    float offset = 0.45f;
     uint64_t enemy = 0;
     uint64_t lastEnemy = 0;
     bool threadStarted = false;
@@ -1766,10 +1771,12 @@ static void DownWorkerLoop(void) {
         uint64_t now = SilentNowMs();
         bool armed = false;
         uint64_t enemy = 0;
+        float offset = 0.45f;
         {
             std::lock_guard<std::mutex> guard(sDown.lock);
             armed = sDown.armed;
             enemy = sDown.enemy;
+            offset = sDown.offset;
         }
         if (!armed || !isValidPtr(enemy)) {
             DownRestore();
@@ -1800,7 +1807,7 @@ static void DownWorkerLoop(void) {
         // Absolute target, never relative to the current slot: a relative write
         // compounds every tick and buries the body.
         Vector3 worldTarget = Vector3(sDown.worldOriginal.x,
-                                      sDown.worldOriginal.y - kDownOffset,
+                                      sDown.worldOriginal.y - offset,
                                       sDown.worldOriginal.z);
         Vector3 localTarget = worldTarget;
         uint64_t listAddr = sDown.slot -
@@ -1910,6 +1917,7 @@ void TickDownPlayer(void) {
     if (enemy != 0) sDown.lastEnemy = enemy;
     sDown.armed = enemy != 0;
     sDown.enemy = enemy;
+    sDown.offset = gPrefs.downDepth;
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
