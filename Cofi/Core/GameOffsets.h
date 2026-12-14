@@ -209,6 +209,9 @@ inline constexpr uint64_t PlayerCurrentHp                  = 0x5ECULL;  // uint
 // ReplicationEntity.m_PRIDataPool: the replicated-property pool that owns
 // CurHP (varID 0) and MaxHP (varID 1).
 inline constexpr uint64_t PlayerPriDataPool                 = 0x70ULL;
+// IFix.WrappersManagerImpl type info: [base+off] -> Il2CppClass,
+// [class+0xB8] -> static_fields, [static_fields] -> wrapperArray.
+inline constexpr uint64_t IFixWrappersManager               = 0xBB481D0ULL;
 inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
 inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint
 

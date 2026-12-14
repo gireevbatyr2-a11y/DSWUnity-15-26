@@ -1619,7 +1619,39 @@ void FeatureSyncPreferences(void) {
     }
 }
 
+// The build ships IFix hot patches: every Player method starts with a
+// GetPatch(id) lookup and runs the patched body instead of the shipped one.
+// WrappersManagerImpl.GetPatch(0x7104B40) is
+//     klass = [ModuleBase+0xBB481D0]; arr = [[klass+0xB8]];
+//     if ([arr+0x18] <= id) return null;  return arr[0x20+8*id];
+// so zeroing the wrapperArray length turns every lookup into null and the
+// original, dump-verified code runs again.
+static void DisableIFixPatchesOnce(void) {
+    static bool done = false;
+    if (done || !isValidPtr(ModuleBase)) return;
+    uint64_t klass = ReadAddr<uint64_t>(ModuleBase + GameOffsets::IFixWrappersManager);
+    if (!isValidPtr(klass)) return;
+    uint64_t statics = ReadAddr<uint64_t>(klass + 0xB8);
+    if (!isValidPtr(statics)) return;
+    uint64_t array = ReadAddr<uint64_t>(statics);
+    if (!isValidPtr(array)) return;
+    int32_t length = ReadAddr<int32_t>(array + 0x18);
+    if (length <= 0 || length > 0x40000) return;
+    uint64_t hpPatch = length > 0x23BB
+        ? ReadAddr<uint64_t>(array + 0x20 + 8 * 0x23BB) : 0;
+    uint64_t maxHpPatch = length > 0x23BC
+        ? ReadAddr<uint64_t>(array + 0x20 + 8 * 0x23BC) : 0;
+    log_user("[IFIX] wrappers=%d get_CurHP=0x%llx get_MaxHP=0x%llx\n",
+             length, (unsigned long long)hpPatch,
+             (unsigned long long)maxHpPatch);
+    FeatureWrite<int32_t>(array + 0x18, 0);
+    done = true;
+    log_user("[IFIX] patched methods disabled (array=0x%llx)\n",
+             (unsigned long long)array);
+}
+
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
+    DisableIFixPatchesOnce();
     FeatureSyncPreferences();
     if (!gPrefs.silentAim &&
         (gSilentStarted.load(std::memory_order_relaxed) ||
