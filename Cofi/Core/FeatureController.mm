@@ -1116,6 +1116,77 @@ AttrPatch sA_HpLock;
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
 
+// Watches every HP-sized word in the Player object graph (depth 2, 0x200
+// bytes per object) and logs the pointer chain of anything that decreases.
+// HP is not a direct field of Player, Player+0x70 or PlayerAttributes, so the
+// remaining possibility is a deeper sub-object.
+static void WatchHpTree(uint64_t root) {
+    enum { MAXO = 48, MAXW = 2048 };
+    static uint64_t wAddr[MAXW], wK[MAXW];
+    static uint32_t wVal[MAXW];
+    static float wF[MAXW];
+    static int wObj[MAXW];
+    static int wN = 0;
+    static uint64_t built = 0;
+    static uint64_t obj[MAXO], plink[MAXO];
+    static int par[MAXO], depth[MAXO];
+
+    if (built != root) {
+        built = root;
+        wN = 0;
+        int qh = 0, qt = 1;
+        obj[0] = root; par[0] = -1; plink[0] = 0; depth[0] = 0;
+        while (qh < qt && wN < MAXW) {
+            int i = qh++;
+            for (uint64_t k = 0; k < 0x200 && wN < MAXW; k += 4) {
+                uint32_t v = ReadAddr<uint32_t>(obj[i] + k);
+                float f;
+                memcpy(&f, &v, 4);
+                bool ok = (v >= 5 && v <= 1200) || (f >= 0.05f && f <= 1200.0f);
+                if (!ok) continue;
+                wAddr[wN] = obj[i] + k; wK[wN] = k; wObj[wN] = i;
+                wVal[wN] = v; wF[wN] = f; wN++;
+            }
+            if (depth[i] >= 2) continue;
+            for (uint64_t k = 8; k < 0x200 && qt < MAXO; k += 8) {
+                uint64_t ptr = ReadAddr<uint64_t>(obj[i] + k);
+                if (!isValidPtr(ptr) || ptr == root) continue;
+                bool dup = false;
+                for (int j = 0; j < qt; j++) {
+                    if (obj[j] == ptr) { dup = true; break; }
+                }
+                if (dup) continue;
+                obj[qt] = ptr; par[qt] = i; plink[qt] = k;
+                depth[qt] = depth[i] + 1; qt++;
+            }
+        }
+        log_user("[IMM] tw built words=%d objects=%d\n", wN, qt);
+    }
+
+    int hits = 0;
+    for (int i = 0; i < wN && hits < 10; i++) {
+        uint32_t v = ReadAddr<uint32_t>(wAddr[i]);
+        float f;
+        memcpy(&f, &v, 4);
+        bool du = v < wVal[i] && wVal[i] >= 10 && wVal[i] <= 1200;
+        bool df = f < wF[i] && wF[i] >= 0.1f && wF[i] <= 1200.0f;
+        if (du || df) {
+            char path[120];
+            int n = 0;
+            for (int j = wObj[i]; j > 0 && n < 100; j = par[j]) {
+                n += snprintf(path + n, sizeof(path) - n, "0x%llx<-",
+                              (unsigned long long)plink[j]);
+            }
+            log_user("[IMM] twdrop path=%sk=0x%llx d=%d u=%u->%u f=%.2f->%.2f\n",
+                     path, (unsigned long long)wK[i], depth[wObj[i]],
+                     wVal[i], v, wF[i], f);
+            hits++;
+        }
+        wVal[i] = v;
+        wF[i] = f;
+    }
+}
+
 void TickAttributes(uint64_t localPawn) {
     uint64_t attrs = isValidPtr(localPawn)
         ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
@@ -1247,6 +1318,8 @@ void TickAttributes(uint64_t localPawn) {
                 aFSnap[idx] = f;
             }
             aHave = true;
+
+            WatchHpTree(localPawn);
         }
     }
 }
