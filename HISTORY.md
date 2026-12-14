@@ -2756,3 +2756,16 @@ also carries `p5ec` (Player+0x5EC) to show whether a second, non-replicated HP
 word exists.
 
 | 2026-12-14 fix142 | `releases/BlackSword-2026-12-14-fix142.ipa` (run 49268226784) | arm64 `4D7DBA15-234A-3842-A3F9-A005960CDC24` | arm64e `A3584BAC-2AA0-39EF-A522-2F6FF521A296` | [IMM] hp= |
+
+## fix143 (2026-12-14) — who writes HP between ticks?
+
+`chain-20261214-135101.log` (fix142) showed `[IMM] hp=60000 max=60000` for the
+whole match, and the device still showed `150-60000` and died. The value sticks,
+so the remaining question is whether the game writes the variable itself
+(client-side damage) or never touches it (server-side death).
+
+The writer now prints `[IMM] seen hp=.. max=..` whenever the tick reads a value
+that is not 60000, and `[IMM] hold` every 5 s. No `seen` line during a death
+means the pool is never damaged locally and the kill arrives from the network.
+
+| 2026-12-14 fix143 | `releases/BlackSword-2026-12-14-fix143.ipa` (run 49270106283) | arm64 `A37948AF-9575-381A-A44C-2C01B451B3D3` | arm64e `8BDBB85D-9503-3988-918B-23059B81AF45` | [IMM] seen |
