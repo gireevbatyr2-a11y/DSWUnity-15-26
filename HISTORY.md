@@ -2657,3 +2657,16 @@ The probe reads `[Player+0x70]`, scans it `0..0x200` for values in 100..300
 `[IMM] odrop`).
 
 | 2026-12-14 fix137 | `releases/BlackSword-2026-12-14-fix137.ipa` (run 49237954842) | arm64 `CF126127-05D1-37D6-AB60-9A3EA8DA929B` | arm64e `4F7416E7-9D38-3028-8394-87D3460A14FB` | o70 probe |
+
+## fix138 (2026-12-14) — the owner stores HP as a float
+
+`chain-20261214-105226.log`: `[IMM] o70=0x13a0e7a50` is valid and the dump
+shows a 0x50-strided table (`k=0x18/0x68/0xb8/0x108/0x158/0x1a8/0x1f8` all
+read 260), but `odrop` never fired while HP walked
+200 -> 193 -> 186 -> 179 -> 163 -> 96 -> 78 -> 60 -> 50 -> 0.
+
+A float HP is invisible to the uint32 drop filter (`200.0f` is `0x43480000`,
+far above the 20000 ceiling). The owner scan now runs `0..0x400` and logs
+`[IMM] ofdrop k=0x… old=200.000 new=193.000`.
+
+| 2026-12-14 fix138 | `releases/BlackSword-2026-12-14-fix138.ipa` (run 49239543932) | arm64 `0C858AF8-5BE6-384B-85D8-0A6332535745` | arm64e `5CC2028E-AED0-3090-BFD8-A52AD5D15D43` | ofdrop |
