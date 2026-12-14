@@ -2670,3 +2670,17 @@ far above the 20000 ceiling). The owner scan now runs `0..0x400` and logs
 `[IMM] ofdrop k=0x… old=200.000 new=193.000`.
 
 | 2026-12-14 fix138 | `releases/BlackSword-2026-12-14-fix138.ipa` (run 49239543932) | arm64 `0C858AF8-5BE6-384B-85D8-0A6332535745` | arm64e `5CC2028E-AED0-3090-BFD8-A52AD5D15D43` | ofdrop |
+
+## fix139 (2026-12-14) — scan PlayerAttributes itself
+
+`chain-20261214-111742.log`: `[IMM] o70=0x1423d1b40` valid, and neither
+`odrop` nor `ofdrop` fired while HP walked 200 -> 185 -> 169 -> 152 -> 135 ->
+117 -> 98 -> 78 -> 57 -> 0. The `Player+0x70` object is therefore not the
+health holder (its 0x50-strided table of 260s is a stat table).
+
+`PlayerAttributes` is the next holder to rule out: the probe scans `0..0x400`
+as uint32 and float and logs `[IMM] adrop` / `[IMM] afdrop` on any decrease.
+Run 49244630586 was cancelled by the runner (no compile error); rebuilt as
+49247111155.
+
+| 2026-12-14 fix139 | `releases/BlackSword-2026-12-14-fix139.ipa` (run 49247111155) | arm64 `88D37778-B35F-3CBC-AFE2-3D3CEB58414E` | arm64e `1D1EB522-0176-39AE-BD27-21467310E791` | adrop |
