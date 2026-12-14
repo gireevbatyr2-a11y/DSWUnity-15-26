@@ -2607,3 +2607,20 @@ and `[IMM] fdrop` for decreases, and once dumps every word reading 190..200
 taking a hit.
 
 | 2026-12-14 fix134 | `releases/BlackSword-2026-12-14-fix134.ipa` (run 49230640947) | 86C37034-5D85-3D9B-97D3-DB85733B69B0 | 8E207406-0D13-397E-AB8A-A47DE3DF9567 | hp probe v2 |
+
+## fix135 (2026-12-14) — HP is not on Player, chase its pointers
+
+`chain-20261214-102021.log`: no `is200` line at all and no `200 -> N` drop in
+`0..0x2800`. The float drops present (`0x1aac`, `0x1ab0` walking 327 -> 302 ->
+270 -> 196 -> 81, `0x1b08` ~1.0 -> 0.46) are cooldown/charge curves, not HP,
+and `0x1b30`/`0x8c4` (257 -> 256 / 257 -> 1) are ammo counters.
+
+So on this build HP is not a direct field of `Player`. The probe now reads
+every pointer field of `Player` and walks each valid one for `0x200` bytes,
+logging any word whose uint32, float, low16 or high16 is 190..200:
+
+    [IMM] hp2 field=0x<player+off> obj=0x<object> k=0x<inner off> u=.. f=.. lo=.. hi=..
+
+At full HP (200) that names the container and the offset directly.
+
+| 2026-12-14 fix135 | `releases/BlackSword-2026-12-14-fix135.ipa` (run 49234651882) | arm64 `504F0EDA-637D-32C8-B1DD-39AE3005CAA1` | arm64e `35A9FCFF-A7A9-380E-9D57-AC8C5B096EAB` | hp chase |
