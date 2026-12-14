@@ -2883,3 +2883,43 @@ toggle now probes every float in 20..500 m on the weapon entity once per swap
 from spawn still produces a hit.
 
 | 2026-12-14 fix148 | `releases/BlackSword-2026-12-14-fix148.ipa` (run 49294281169) | arm64 `10FC008F-AA99-37D5-97D4-F70240F36C82` | arm64e `B5AEFF36-B016-3620-BF4B-FBA8EC485FF5` | [RANGE] weapon+ |
+
+## fix149 (2026-12-13) — Magnet ported from OpenBrMods; Immortal removed
+
+Donor: `LegiteriumZ/OpenBrMods`, `example_win32_directx11/EspLines/Exploits/Others/PullEnemy.cpp`
+(`PullEnemy::Run` + `ApplyInstantPull` + `RestoreAllPositions`, wired to the
+"Magnet Lite" bind). The donor is a 32-bit Unity external, so the transform
+chain was re-expressed against our own layout instead of copied:
+
+    donor: bone -> +0x8 -> +0x8 -> +0x20 -> matrix, write Vector3 @ matrix+0x60
+    ours : bone -> UnityObjectCachedPtr(0x10) -> TransformAccess(0x38)
+           -> index @ TransformIndex(0x40), matrix list @ TransformData(0x18),
+           write Vector3 @ list + sizeof(TMatrix)*index
+
+That is the same slot `GXGetPositionExt` reads, so a delta written there is
+carried through the parent chain unchanged (parent rotation of the hips root is
+identity). The donor's per-axis 5 m clamp, the y lock and the restore-on-release
+are kept verbatim.
+
+Differences forced by the platform:
+
+- fire line = `PlayerLastAimInfo + HitInfoRayDirection` (normalized), not the
+  camera forward: that is the ray the game resolves the shot along, and it is
+  the same field the silent writer targets.
+- camera = `Player.MainCameraTransform` world position.
+- trigger = `PlayerUGCStartFiring` (0x259), the same flag TickSilentAim uses.
+- bone = hips (index 4 in `UMASkeleton`'s hash table), resolved through a new
+  `UMAExternal::CachedBoneTransform` that shares the collector's cache and
+  refresh cadence, so a respawn invalidates the pointer before it is written.
+
+`TickMagnet` runs after `TickSilentAim` in `FeatureTick`, restores on disable,
+on target change, on losing the aim ray, and in `FeatureReset`.
+
+Immortal is deleted with it: `AttrPatchHpLock`, `PriPool`, `PriValueAddr`,
+`PriClearHandler`, `kImmortalHp`, `attrImmortal`, `sA_HpLock`, and the Settings
+/ ESP-menu rows. BUG-061 showed the online HP path never applies local damage,
+so the feature could not do what its name promised. The `renew.attrImmortal`
+key is gone; `renew.attrMagnet` replaces it in Settings, the local menu and the
+overlay menu.
+
+| 2026-12-13 fix149 | run 49315466171 | see artifact `BlackSword-...-fix149.ipa` | - | [MAGNET] |

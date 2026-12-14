@@ -2353,3 +2353,24 @@ Status: OPEN (by design, not a defect).
 Lesson: before engineering a value freeze, disassemble the writer and check for
 an online/offline branch; if the branch skips local application, the value is
 authoritative elsewhere and the whole class of fixes is dead.
+
+## BUG-062 — OpenBrMods magnet deals fake damage after the game patch
+
+Manifest: user: "после патча игры этот магнит даёт фейковый урон" — the enemy
+visibly slides onto the crosshair, the hitmarker plays, the target takes no HP.
+Evidence: donor `PullEnemy.cpp` writes only the *client-side* transform matrix
+(`matrix + 0x60` / our `matrix_list + sizeof(TMatrix)*index`).
+Root cause: the write moves the model in our memory. The victim's own client
+keeps reporting its true position to the server, and the server resolves the
+hit against that position, so a locally pulled model produces a local hit and a
+server miss. The pull was never a damage vector by itself; it only made the
+local raycast agree with the shooter.
+Fix (fix149): the function is ported as-is first so the geometry can be
+verified on device (`[MAGNET] pull proj=... dx=... dz=...`), then the damage
+side has to move the *shooter* (or the shot origin the server reads), not the
+victim's model. That is the next step; the port alone cannot restore real
+damage.
+Status: OPEN (port shipped, real-damage path pending).
+Lesson: for any "pull/push the enemy" cheat, ask which side the server trusts
+before assuming the visual move is the mechanic. A local transform write can
+never beat a server-side position check.
