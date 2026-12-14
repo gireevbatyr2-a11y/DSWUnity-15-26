@@ -1178,12 +1178,30 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
-        if (isValidPtr(localPawn)) {
-            log_user("[IMM] on=%d hp=%u maxA=%u maxB=%u\n",
-                     gPrefs.attrImmortal,
-                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerCurrentHp),
-                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerMaxHpA),
-                     ReadAddr<uint32_t>(localPawn + GameOffsets::PlayerMaxHpB));
+        if (isValidPtr(localPawn) && gPrefs.attrImmortal) {
+            // HP is not at the dumped 0x5EC on this build (it reads 0), so
+            // find it by watching which 32-bit word of the Player object
+            // drops between samples.
+            static uint64_t scanPawn = 0;
+            static uint32_t snap[0x400];
+            static bool haveSnap = false;
+            if (scanPawn != localPawn) {
+                scanPawn = localPawn;
+                haveSnap = false;
+            }
+            int drops = 0;
+            for (uint64_t off = 0; off < 0x1000; off += 4) {
+                uint32_t v = ReadAddr<uint32_t>(localPawn + off);
+                uint32_t idx = (uint32_t)(off / 4);
+                if (haveSnap && v < snap[idx] && snap[idx] <= 20000 &&
+                    snap[idx] >= 10 && v > 0) {
+                    log_user("[IMM] drop off=0x%llx old=%u new=%u\n",
+                             (unsigned long long)off, snap[idx], v);
+                    if (++drops >= 12) break;
+                }
+                snap[idx] = v;
+            }
+            haveSnap = true;
         }
     }
 }
