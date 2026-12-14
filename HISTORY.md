@@ -2594,3 +2594,16 @@ inert until that offset is known (guard `1..20000`, `hp <= max`), so it
 cannot write a bogus value.
 
 | 2026-12-14 fix133 | `releases/BlackSword-2026-12-14-fix133.ipa` (run 49229428371) | arm64 `CF46B084-DC39-3850-B51F-11F84092A9D2` | arm64e `E96949BF-096E-309B-929E-91C366A6C642` | hp probe |
+
+## fix134 (2026-12-14) — probe widened after a false positive
+
+`chain-20261214-095147.log` produced exactly one drop:
+`off=0x508 old=257 new=1`. The player has 200 HP, so 257→1 is a counter, not
+health. HP must therefore live beyond the first 4 KB or be a float.
+
+The probe now walks `0..0x2800` as both `uint32` and `float`, logs `[IMM] drop`
+and `[IMM] fdrop` for decreases, and once dumps every word reading 190..200
+(`[IMM] is200 off=… u=… f=…`) so the max-HP word is identifiable even without
+taking a hit.
+
+| 2026-12-14 fix134 | `releases/BlackSword-2026-12-14-fix134.ipa` (run 49230640947) | 86C37034-5D85-3D9B-97D3-DB85733B69B0 | 8E207406-0D13-397E-AB8A-A47DE3DF9567 | hp probe v2 |
