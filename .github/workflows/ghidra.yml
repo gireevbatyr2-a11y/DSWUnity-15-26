@@ -26,7 +26,7 @@ on:
       timeout_minutes:
         description: "Auto-analysis time limit"
         required: false
-        default: "40"
+        default: "10"
 
 env:
   DUMP_BRANCH: dump/ob55-20261207
@@ -83,7 +83,7 @@ jobs:
           "$GHIDRA_HOME/support/analyzeHeadless" "$PWD/ghproj" ob55 \
             -import tools/ghidra/UnityFramework \
             -processor AARCH64:LE:64:v8A \
-            -analysisTimeoutPerFile $(( ${{ inputs.timeout_minutes || '40' }} * 60 )) \
+            -analysisTimeoutPerFile $(( ${{ inputs.timeout_minutes || '10' }} * 60 )) \
             -scriptPath "$PWD/tools/ghidra" \
             -preScript Targeted.java \
             -postScript Targeted.java \
