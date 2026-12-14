@@ -2550,3 +2550,28 @@ Removed from every menu and from `TickAttributes`:
 Remaining attribute toggles: No Reload, Wpn Speed, Big Mag, Radar, Immortal.
 
 | 2026-12-14 fix131 | `releases/BlackSword-2026-12-14-fix131.ipa` (run 49224801500) | arm64 `A02B884A-B597-3070-A85F-004DD28E7C68` | arm64e `55384875-C51A-39E5-8C2C-6C2883ECF62D` | immortal in settings |
+
+## fix132 (2026-12-14) — the skill bit was a trap: HP lock instead
+
+Device log `chain-20261214-092636.log` had `flags=0x2 mode=1` for the whole
+match — the immortality-skill bit really was set — and damage still landed.
+Two things came out of it:
+
+1. `Player.TakeDamage` only takes the `IsInvincible()` early-out when its
+   first `int` argument is `>= 1` (`cmp w28,#1; b.lt <body>`), so ordinary
+   bullet damage walks past the flag. The flag is not a damage switch.
+2. The skill state also disables the in-game **sprint button** — that is the
+   "cannot run fast, only via the joystick" report. Turning the bit on was a
+   net loss: no protection, broken sprint.
+
+So the bit, `IsSuperArmorEnable` and `Eighth_GP_InfiniteHealer` writes are
+gone. `Immortal` now pins `Player.HPLOIMEIFNF` (0x5EC, the only field in the
+dump whose obfuscated name starts with `HP`) to the max-HP candidate at
+0x5F0/0x5F4 whenever it drops below it. The lock refuses to write unless the
+candidate is in `1..20000` and `hp <= max`, so a wrong neighbour cannot make
+it scribble a random value.
+
+`[IMM] on= hp= maxA= maxB=` prints once a second — the next log shows whether
+0x5EC is really current HP and which neighbour is the max.
+
+| 2026-12-14 fix132 | `releases/BlackSword-2026-12-14-fix132.ipa` (run 49227482655) | arm64 `D9D6DEC5-21C7-30F8-BD00-C789123F475A` | arm64e `050FF7D6-EAF1-36FA-BB2F-115F0EA67074` | hp lock |
