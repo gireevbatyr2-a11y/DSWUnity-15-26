@@ -2398,3 +2398,23 @@ height offset. New log lines: `[MAGNET] force ... persist=N/M` and
 Status: FIXED-UNVERIFIED (needs the device run of fix150).
 Lesson: a per-frame feature that fights an animation system must run faster
 than the animation, and must not treat a flapping input flag as "still firing".
+
+## BUG-063 — magnet pulled "everyone" and only weakly (fix151)
+
+Manifest: user: "магнитит всех подряд но магнитит слабо что они дергаются и
+отпускаются… цель которую уже примагнитил не меняет пока я не отпущу стрельбу".
+Evidence: `chain-20261214-185651.log` — `engine` equals `target` every second
+and `persist=301/303`, so the write path was already correct; the pawn address
+in the `force` line changes almost every second (`0x147ffa000 -> 0x147f45000 ->
+0x147dfc000 -> ...`).
+Root cause: the magnet reused the silent-aim target, which is re-selected every
+frame by the aim engine; each switch restored the old pawn and pulled a new one,
+which is exactly the visible twitch. The 5 m clamp capped the pull at a few
+metres, and there was no trigger selector at all.
+Fix: own candidate (nearest to screen centre), lock for the whole engagement,
+`FeatureShotCounter`-based fire window (700 ms tail), trigger modes
+Always/Fire/Scope/Fire+Scope, clamp removed.
+Status: FIXED-UNVERIFIED.
+Lesson: when a write feature "looks weak", check whether the *target* is
+changing before touching the write path — a stable engine position plus a
+changing pawn id points at selection, not at transport.

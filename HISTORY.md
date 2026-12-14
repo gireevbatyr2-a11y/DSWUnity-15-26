@@ -2978,3 +2978,37 @@ Full offset map (every hop with the owning class) is in the comment block
 above `TickMagnet`.
 
 | 2026-12-14 fix150 | run 49324642178 | artifact `BlackSword-...-fix150.ipa` | - | [MAGNET] force/engine |
+
+## fix151 (2026-12-14) — magnet: trigger modes, own target, burst lock
+
+The fix150 device log (`chain-20261214-185651.log`) proved the transport is
+sound: `engine=(x,y,z)` equals the locked `target` every second, and
+`persist=301/303` shows the write survives the frame. The remaining complaints
+were selection problems, not write problems: "magnит всех подряд", "магнит
+слабый, они дёргаются и отпускаются".
+
+Three fixes:
+
+1. **Trigger modes.** `renew.magnetMode` — 0 Always, 1 Fire, 2 Scope,
+   3 Fire+Scope, exposed in Settings, the local menu and the overlay menu.
+   Scope is the follow camera FOV (`FollowCameraFOVOffset 0x84`) measured
+   against a self-calibrating baseline (the widest FOV seen in the last 5 s),
+   so it does not depend on a graphics preset.
+2. **Own target, nearest the screen centre.** The magnet no longer borrows the
+   silent-aim target. `SelectMagnetTarget` (esp.mm) projects every enemy head
+   with the same calibrated matrix the ESP uses and hands the closest-to-centre
+   pawn to `FeatureSetMagnetCandidate`. Priority is purely screen distance.
+3. **Burst lock.** The locked pawn is kept for the whole engagement; it is
+   re-picked only when the trigger condition ends or the enemy dies/despawns.
+   The fire window comes from `FeatureShotCounter` with a 700 ms tail — the
+   same rule as the silent burst lock. `PlayerUGCStartFiring` is set for the
+   whole weapon session, which is what produced the pull/restore churn in the
+   previous log.
+
+Also removed the 5 m clamp: the donor places the target at its own 3D distance
+along the fire line, and the clamp was what made the pull feel weak.
+
+New log line: `[MAGNET] mode=N fire=X scope=Y want=Z cand=0x.. lock=0x..`
+every 2 s — it shows whether the trigger condition or the selection is wrong.
+
+| 2026-12-14 fix151 | run 49330495936 | artifact `BlackSword-...-fix151.ipa` | - | [MAGNET] mode/ |
