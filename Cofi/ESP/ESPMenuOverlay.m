@@ -337,6 +337,7 @@ static void esp_menu_build_rows(void) {
         { "renew.attrBigMag",            "toggle", 0,    0,     0 },
         { "renew.attrRadar",             "toggle", 0,    0,     0 },
         { "renew.attrImmortal",          "toggle", 0,    0,     0 },
+        { "renew.attrLongRange",         "toggle", 0,    0,     0 },
         { "renew.invertGloo",            "toggle", 0,    0,     0 },
         { "renew.fireSpeed",             "toggle", 0,    0,     0 },
     };

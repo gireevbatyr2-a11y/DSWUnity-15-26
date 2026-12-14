@@ -212,6 +212,11 @@ inline constexpr uint64_t PlayerPriDataPool                 = 0x70ULL;
 // IFix.WrappersManagerImpl type info: [base+off] -> Il2CppClass,
 // [class+0xB8] -> static_fields, [static_fields] -> wrapperArray.
 inline constexpr uint64_t IFixWrappersManager               = 0xBB481D0ULL;
+// GameVarDef static floats (static_fields offsets) that clamp shooting range.
+inline constexpr uint64_t GameVarDefShootRangeUpperLimit    = 0x3080ULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperBuildGun = 0x3084ULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperSquat    = 0x3094ULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperLie      = 0x309CULL;
 inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
 inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint
 

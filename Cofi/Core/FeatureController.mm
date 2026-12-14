@@ -48,6 +48,7 @@ struct FeatureState {
     bool attrBigMag = false;
     bool attrRadar = false;
     bool attrImmortal = false;
+    bool attrLongRange = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -405,7 +406,8 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrImmortal;
+           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrImmortal ||
+           gPrefs.attrLongRange;
 }
 
 void WriteFixedDelta(float value) {
@@ -1202,6 +1204,52 @@ AttrPatch sA_HpLock;
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
 
+// GameVarDef clamps the shooting range on the client: with the upper limits
+// raised the weapon ray is allowed to reach across the map, so an aimed shot
+// from spawn is still a valid hit for the fire path.
+constexpr float kLongRangeMeters = 500.0f;
+struct LongRangeState {
+    bool active = false;
+    float original[4] = {};
+};
+LongRangeState sLongRange;
+
+void TickLongRange(void) {
+    if (!isValidPtr(ModuleBase)) return;
+    uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
+    if (!isValidPtr(typeInfo)) return;
+    uint64_t statics = ReadAddr<uint64_t>(typeInfo + GameOffsets::Il2CppClassStaticFields);
+    if (!isValidPtr(statics)) return;
+    const uint64_t offsets[4] = {
+        GameOffsets::GameVarDefShootRangeUpperLimit,
+        GameOffsets::GameVarDefShootRangeUpperBuildGun,
+        GameOffsets::GameVarDefShootRangeUpperSquat,
+        GameOffsets::GameVarDefShootRangeUpperLie,
+    };
+    if (!gPrefs.attrLongRange) {
+        if (!sLongRange.active) return;
+        for (int i = 0; i < 4; i++) {
+            FeatureWrite<float>(statics + offsets[i], sLongRange.original[i]);
+        }
+        sLongRange.active = false;
+        return;
+    }
+    if (!sLongRange.active) {
+        for (int i = 0; i < 4; i++) {
+            sLongRange.original[i] = ReadAddr<float>(statics + offsets[i]);
+        }
+        sLongRange.active = true;
+        log_user("[RANGE] original=%.1f %.1f %.1f %.1f\n",
+                 sLongRange.original[0], sLongRange.original[1],
+                 sLongRange.original[2], sLongRange.original[3]);
+    }
+    for (int i = 0; i < 4; i++) {
+        if (ReadAddr<float>(statics + offsets[i]) != kLongRangeMeters) {
+            FeatureWrite<float>(statics + offsets[i], kLongRangeMeters);
+        }
+    }
+}
+
 void TickAttributes(uint64_t localPawn) {
     uint64_t attrs = isValidPtr(localPawn)
         ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
@@ -1561,6 +1609,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.attrImmortal   = [d boolForKey:@"renew.attrImmortal"];
+    gPrefs.attrLongRange  = [d boolForKey:@"renew.attrLongRange"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1667,6 +1716,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickNoRecoil(localPawn);
     TickAttributes(localPawn);
+    TickLongRange();
     TickFireSpeed(localPawn);
     TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
@@ -1683,6 +1733,7 @@ void FeatureReset(void) {
     gPrefs.invertGloo = false;
     gPrefs.attrRadar = false;
     gPrefs.attrImmortal = false;
+    gPrefs.attrLongRange = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrWeaponSpeed = false;
