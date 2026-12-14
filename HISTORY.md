@@ -2856,3 +2856,30 @@ Reached through `ModuleBase+GameVarDefTypeInfo -> Il2CppClass.static_fields`,
 the same path `TickBackJump` already uses.
 
 | 2026-12-14 fix147 | `releases/BlackSword-2026-12-14-fix147.ipa` (run 49290853297) | arm64 `6F1A51E3-19FF-3933-9C55-32C37E7C9275` | arm64e `D0229096-A854-338B-ACF8-28869C5D177B` | [RANGE] |
+
+## fix148 (2026-12-14) — why online HP cannot be frozen, and the weapon-range probe
+
+fix147's log shows the IFix table is real (`[IFIX] wrappers=155701`) but neither
+`get_CurHP` nor `get_MaxHP` is patched (`=0x0`), so the HP path already ran the
+dump code. The player still died with the CurHP handler cleared.
+
+`Player.TakeDamage` -> `0x56A8D64` settles it:
+
+    bl IsOnlineGame
+    tbnz w0,#0 -> 0x56A98A8     ; online: local subtraction is skipped
+    ...
+    bl set_CurHP(hp - damage)   ; offline only
+    bl get_CurHP; cbnz w0 -> skip death
+
+In an online match the client never applies damage itself; the server owns HP
+and only mirrors it into the PRI pool. A frame-rate re-write therefore always
+loses to the server value that lands between the tick and the death check.
+Local HP immortality in an online BR is not reachable from this side.
+
+What is reachable is the shooter side. The reach of a shot lives on the weapon
+entity `HBIBDMMOOOK`; its float block is unnamed in the dump, so the Long Range
+toggle now probes every float in 20..500 m on the weapon entity once per swap
+(`[RANGE] weapon+0xNNN = value`) and pushes those slots to 1000 m so a shot
+from spawn still produces a hit.
+
+| 2026-12-14 fix148 | `releases/BlackSword-2026-12-14-fix148.ipa` (run 49294281169) | arm64 `10FC008F-AA99-37D5-97D4-F70240F36C82` | arm64e `B5AEFF36-B016-3620-BF4B-FBA8EC485FF5` | [RANGE] weapon+ |
