@@ -206,6 +206,9 @@ inline constexpr uint64_t PlayerAttributesSuperArmor      = 0x2B8ULL;  // bool I
 // BuffEcaHpLossScale (OLLPOLAHFAI @ 0x148) scales incoming HP loss.
 inline constexpr uint64_t PlayerAttributesHpLossScale      = 0x148ULL;
 inline constexpr uint64_t PlayerCurrentHp                  = 0x5ECULL;  // uint
+// ReplicationEntity.m_PRIDataPool: the replicated-property pool that owns
+// CurHP (varID 0) and MaxHP (varID 1).
+inline constexpr uint64_t PlayerPriDataPool                 = 0x70ULL;
 inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
 inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint
 

@@ -1062,29 +1062,68 @@ static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
     }
 }
 
-// The immortality-skill bit (BitArrayBoolean @ attrs+0x2B0, bit 1) does not
-// stop bullet damage on this build: Player.TakeDamage only honours it when its
-// first int argument is >= 1, and it also locks the sprint button while set.
-// So Immortal keeps current HP pinned to the max instead.
+// Immortality writes the replicated HP pair, not an attribute bit: the skill
+// bit (BitArrayBoolean @ attrs+0x2B0) is ignored by Player.TakeDamage on this
+// build and locks the sprint button.
+//
+// CurHP/MaxHP are PRIDataPool entries, not Player fields:
+//   Player.get_CurHP -> IRepDataPool.GetDataInt32(0)
+//   Player.get_MaxHP -> IRepDataPool.GetDataInt32(1)
+// and GetDataInt32 is
+//   datas = [pool+0x10]; if (varID >= [pool+0x18]) return 0;
+//   elem  = [datas + 0x20 + 8*varID];
+//   ReplicationDataUnsafe: value = *(int*)[elem+0x18]
+//   ReplicationData:       value = *(int*)(elem+0x18)
+static uint64_t PriValueAddr(uint64_t player, uint32_t varID) {
+    uint64_t pool = ReadAddr<uint64_t>(player + GameOffsets::PlayerPriDataPool);
+    if (!isValidPtr(pool)) return 0;
+    uint64_t datas = ReadAddr<uint64_t>(pool + 0x10);
+    if (!isValidPtr(datas)) return 0;
+    int32_t count = ReadAddr<int32_t>(pool + 0x18);
+    int32_t length = ReadAddr<int32_t>(datas + 0x18);
+    if (count <= (int32_t)varID || length <= (int32_t)varID) return 0;
+    uint64_t elem = ReadAddr<uint64_t>(datas + 0x20 + 8 * (uint64_t)varID);
+    if (!isValidPtr(elem)) return 0;
+    uint64_t inner = ReadAddr<uint64_t>(elem + 0x18);
+    return isValidPtr(inner) ? inner : elem + 0x18;
+}
+
+// 100000 survives any per-shot damage, and both fields move together so the
+// game's hp<=max clamp has nothing to correct.
+constexpr int32_t kImmortalHp = 100000;
+
 static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
     if (!isValidPtr(player)) return;
     if (state->attrs != player) {
         state->attrs = player;
         state->active = false;
     }
-    uint32_t hp = ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp);
-    uint32_t maxA = ReadAddr<uint32_t>(player + GameOffsets::PlayerMaxHpA);
-    uint32_t maxB = ReadAddr<uint32_t>(player + GameOffsets::PlayerMaxHpB);
-    uint32_t maxHp = 0;
-    if (maxA >= 1 && maxA <= 20000 && hp <= maxA) maxHp = maxA;
-    else if (maxB >= 1 && maxB <= 20000 && hp <= maxB) maxHp = maxB;
-    if (!on || !maxHp) {
+    if (!on) {
+        state->active = false;
+        return;
+    }
+    uint64_t hpAddr = PriValueAddr(player, 0);
+    uint64_t maxAddr = PriValueAddr(player, 1);
+    if (!hpAddr || !maxAddr) {
+        state->active = false;
+        return;
+    }
+    int32_t hp = ReadAddr<int32_t>(hpAddr);
+    int32_t maxHp = ReadAddr<int32_t>(maxAddr);
+    if (maxHp < 1 || maxHp > 1000000 || hp < 0 || hp > 1000000) {
         state->active = false;
         return;
     }
     state->active = true;
-    if (hp < maxHp) {
-        FeatureWrite<uint32_t>(player + GameOffsets::PlayerCurrentHp, maxHp);
+    if (maxHp != kImmortalHp) FeatureWrite<int32_t>(maxAddr, kImmortalHp);
+    if (hp != kImmortalHp) FeatureWrite<int32_t>(hpAddr, kImmortalHp);
+
+    static uint64_t lastLogMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - lastLogMs >= 1000) {
+        lastLogMs = now;
+        log_user("[IMM] hp=%d max=%d wrote=%d\n", hp, maxHp,
+                 ReadAddr<int32_t>(hpAddr));
     }
 }
 
@@ -1115,77 +1154,6 @@ AttrPatch sA_HpLock;
 
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
-
-// Watches every HP-sized word in the Player object graph (depth 2, 0x200
-// bytes per object) and logs the pointer chain of anything that decreases.
-// HP is not a direct field of Player, Player+0x70 or PlayerAttributes, so the
-// remaining possibility is a deeper sub-object.
-static void WatchHpTree(uint64_t root) {
-    enum { MAXO = 48, MAXW = 2048 };
-    static uint64_t wAddr[MAXW], wK[MAXW];
-    static uint32_t wVal[MAXW];
-    static float wF[MAXW];
-    static int wObj[MAXW];
-    static int wN = 0;
-    static uint64_t built = 0;
-    static uint64_t obj[MAXO], plink[MAXO];
-    static int par[MAXO], depth[MAXO];
-
-    if (built != root) {
-        built = root;
-        wN = 0;
-        int qh = 0, qt = 1;
-        obj[0] = root; par[0] = -1; plink[0] = 0; depth[0] = 0;
-        while (qh < qt && wN < MAXW) {
-            int i = qh++;
-            for (uint64_t k = 0; k < 0x200 && wN < MAXW; k += 4) {
-                uint32_t v = ReadAddr<uint32_t>(obj[i] + k);
-                float f;
-                memcpy(&f, &v, 4);
-                bool ok = (v >= 5 && v <= 1200) || (f >= 0.05f && f <= 1200.0f);
-                if (!ok) continue;
-                wAddr[wN] = obj[i] + k; wK[wN] = k; wObj[wN] = i;
-                wVal[wN] = v; wF[wN] = f; wN++;
-            }
-            if (depth[i] >= 2) continue;
-            for (uint64_t k = 8; k < 0x200 && qt < MAXO; k += 8) {
-                uint64_t ptr = ReadAddr<uint64_t>(obj[i] + k);
-                if (!isValidPtr(ptr) || ptr == root) continue;
-                bool dup = false;
-                for (int j = 0; j < qt; j++) {
-                    if (obj[j] == ptr) { dup = true; break; }
-                }
-                if (dup) continue;
-                obj[qt] = ptr; par[qt] = i; plink[qt] = k;
-                depth[qt] = depth[i] + 1; qt++;
-            }
-        }
-        log_user("[IMM] tw built words=%d objects=%d\n", wN, qt);
-    }
-
-    int hits = 0;
-    for (int i = 0; i < wN && hits < 10; i++) {
-        uint32_t v = ReadAddr<uint32_t>(wAddr[i]);
-        float f;
-        memcpy(&f, &v, 4);
-        bool du = v < wVal[i] && wVal[i] >= 10 && wVal[i] <= 1200;
-        bool df = f < wF[i] && wF[i] >= 0.1f && wF[i] <= 1200.0f;
-        if (du || df) {
-            char path[120];
-            int n = 0;
-            for (int j = wObj[i]; j > 0 && n < 100; j = par[j]) {
-                n += snprintf(path + n, sizeof(path) - n, "0x%llx<-",
-                              (unsigned long long)plink[j]);
-            }
-            log_user("[IMM] twdrop path=%sk=0x%llx d=%d u=%u->%u f=%.2f->%.2f\n",
-                     path, (unsigned long long)wK[i], depth[wObj[i]],
-                     wVal[i], v, wF[i], f);
-            hits++;
-        }
-        wVal[i] = v;
-        wF[i] = f;
-    }
-}
 
 void TickAttributes(uint64_t localPawn) {
     uint64_t attrs = isValidPtr(localPawn)
@@ -1249,78 +1217,6 @@ void TickAttributes(uint64_t localPawn) {
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
-        if (isValidPtr(localPawn) && gPrefs.attrImmortal) {
-            // HP is not a plain word of the Player object (no 190..200 value
-            // and no 200 -> N drop in 0x2800), so it lives in a sub-object.
-            // Chase every pointer field one level and look for the HP value.
-            static uint64_t scanPawn = 0;
-            static uint32_t snap[0x800];
-            static float fsnap[0x800];
-            static bool haveSnap = false;
-            static bool chased = false;
-            if (scanPawn != localPawn) {
-                scanPawn = localPawn;
-                haveSnap = false;
-                chased = false;
-            }
-            int hits = 0;
-            for (uint64_t off = 0; off < 0x2000; off += 4) {
-                uint32_t idx = (uint32_t)(off / 4);
-                uint32_t v = ReadAddr<uint32_t>(localPawn + off);
-                float f;
-                memcpy(&f, &v, 4);
-                if (haveSnap && v < snap[idx] && snap[idx] <= 20000 &&
-                    snap[idx] >= 10 && v > 0 && hits < 6) {
-                    log_user("[IMM] drop off=0x%llx old=%u new=%u\n",
-                             (unsigned long long)off, snap[idx], v);
-                    hits++;
-                }
-                if (haveSnap && f < fsnap[idx] && fsnap[idx] <= 4000.0f &&
-                    fsnap[idx] >= 1.0f && f > 0.0f && hits < 10) {
-                    log_user("[IMM] fdrop off=0x%llx old=%.3f new=%.3f\n",
-                             (unsigned long long)off, fsnap[idx], f);
-                    hits++;
-                }
-                snap[idx] = v;
-                fsnap[idx] = f;
-            }
-            haveSnap = true;
-
-            // PlayerAttributes carries the combat stats; scan it as both
-            // uint32 and float for a word that decreases when HP drops.
-            static uint32_t aSnap[0x100];
-            static float aFSnap[0x100];
-            static uint64_t aPawn = 0;
-            static bool aHave = false;
-            if (aPawn != attrs) {
-                aPawn = attrs;
-                aHave = false;
-            }
-            int ahits = 0;
-            for (uint64_t k = 0; k < 0x400; k += 4) {
-                uint32_t idx = (uint32_t)(k / 4);
-                uint32_t v = ReadAddr<uint32_t>(attrs + k);
-                float f;
-                memcpy(&f, &v, 4);
-                if (aHave && v < aSnap[idx] && aSnap[idx] <= 5000 &&
-                    aSnap[idx] >= 10 && ahits < 8) {
-                    log_user("[IMM] adrop k=0x%llx old=%u new=%u\n",
-                             (unsigned long long)k, aSnap[idx], v);
-                    ahits++;
-                }
-                if (aHave && f < aFSnap[idx] && aFSnap[idx] <= 5000.0f &&
-                    aFSnap[idx] >= 10.0f && f > 0.0f && ahits < 12) {
-                    log_user("[IMM] afdrop k=0x%llx old=%.2f new=%.2f\n",
-                             (unsigned long long)k, aFSnap[idx], f);
-                    ahits++;
-                }
-                aSnap[idx] = v;
-                aFSnap[idx] = f;
-            }
-            aHave = true;
-
-            WatchHpTree(localPawn);
-        }
     }
 }
 
