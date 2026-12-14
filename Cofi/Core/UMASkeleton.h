@@ -118,6 +118,29 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
     return true;
 }
 
+// Single-bone accessor for writers (the magnet needs the transform itself,
+// not a world position). Shares the same cache and refresh cadence as
+// ReadPositions so a respawn/skin change invalidates both together.
+static inline uint64_t CachedBoneTransform(uint64_t player, int index,
+                                           uint64_t frame,
+                                           uint64_t refreshInterval = 30) {
+    if (!ValidPtr(player) || index < 0 || index >= kUmaBoneCount) return 0;
+    auto &entries = Cache();
+    auto it = entries.find(player);
+    if (it == entries.end() ||
+        (refreshInterval && frame - it->second.resolvedFrame >= refreshInterval)) {
+        BoneSet resolved{};
+        if (!ResolveBoneSet(player, &resolved)) {
+            if (it != entries.end()) entries.erase(it);
+            return 0;
+        }
+        if (entries.size() > 128) entries.clear();
+        resolved.resolvedFrame = frame;
+        it = entries.emplace(player, resolved).first;
+    }
+    return it->second.transforms[(size_t)index];
+}
+
 static inline bool ReadPositions(uint64_t player,
                                  std::array<Vector3, kUmaBoneCount> *out,
                                  std::array<bool, kUmaBoneCount> *validOut,

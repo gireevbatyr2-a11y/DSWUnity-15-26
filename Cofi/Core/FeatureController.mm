@@ -3,6 +3,7 @@
 #import "GameOffsets.h"
 #import "GameLogic.h"
 #import "UnityMath.h"
+#import "UMASkeleton.h"
 #import "../drawing_view/ESPDataCollector.h"
 #import "../LogTextView.h"
 extern "C" {
@@ -47,8 +48,8 @@ struct FeatureState {
     bool attrWeaponSpeed = false;
     bool attrBigMag = false;
     bool attrRadar = false;
-    bool attrImmortal = false;
     bool attrLongRange = false;
+    bool attrMagnet = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -406,8 +407,8 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrImmortal ||
-           gPrefs.attrLongRange;
+           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrLongRange ||
+           gPrefs.attrMagnet;
 }
 
 void WriteFixedDelta(float value) {
@@ -1064,118 +1065,6 @@ static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
     }
 }
 
-// Immortality writes the replicated HP pair, not an attribute bit: the skill
-// bit (BitArrayBoolean @ attrs+0x2B0) is ignored by Player.TakeDamage on this
-// build and locks the sprint button.
-//
-// CurHP/MaxHP are PRIDataPool entries, not Player fields:
-//   Player.get_CurHP -> IRepDataPool.GetDataUInt16(0)   (interface slot 0xd)
-//   Player.get_MaxHP -> IRepDataPool.GetDataUInt16(1)
-// and GetDataUInt16 is
-//   datas = [pool+0x10]; if (varID >= [pool+0x18]) return 0;
-//   elem  = [datas + 0x20 + 8*varID];
-//   ReplicationDataUnsafe: value = *(uint16_t*)[elem+0x18]
-//   ReplicationData:       value = *(uint16_t*)(elem+0x18)
-//
-// The width matters: both are 16-bit. A 32-bit store of 100000 lands as
-// 0x86A0 = 34464 in the field and spills 0x0001 into the next variable, which
-// is exactly what the device showed.
-static uint64_t PriPool(uint64_t player) {
-    uint64_t pool = ReadAddr<uint64_t>(player + GameOffsets::PlayerPriDataPool);
-    return isValidPtr(pool) ? pool : 0;
-}
-
-static uint64_t PriValueAddr(uint64_t pool, uint32_t varID) {
-    if (!isValidPtr(pool)) return 0;
-    uint64_t datas = ReadAddr<uint64_t>(pool + 0x10);
-    if (!isValidPtr(datas)) return 0;
-    int32_t count = ReadAddr<int32_t>(pool + 0x18);
-    int32_t length = ReadAddr<int32_t>(datas + 0x18);
-    if (count <= (int32_t)varID || length <= (int32_t)varID) return 0;
-    uint64_t elem = ReadAddr<uint64_t>(datas + 0x20 + 8 * (uint64_t)varID);
-    if (!isValidPtr(elem)) return 0;
-    uint64_t inner = ReadAddr<uint64_t>(elem + 0x18);
-    return isValidPtr(inner) ? inner : elem + 0x18;
-}
-
-// SetData stores the value and then invokes m_Handlers[varID] (a
-// DataChangedHanlder delegate). The delegate is what reacts to the write: HUD
-// refresh, hit feedback and the death transition. Clearing the slot keeps the
-// store but drops the reaction, so an HP update from the server can no longer
-// kill the local player. SetData checks the slot for null (cbz) and skips.
-static void PriClearHandler(uint64_t pool, uint32_t varID, bool *logged) {
-    if (!isValidPtr(pool)) return;
-    uint64_t handlers = ReadAddr<uint64_t>(pool + 0x20);
-    if (!isValidPtr(handlers)) return;
-    int32_t length = ReadAddr<int32_t>(handlers + 0x18);
-    if (length <= (int32_t)varID) return;
-    uint64_t slot = handlers + 0x20 + 8 * (uint64_t)varID;
-    uint64_t handler = ReadAddr<uint64_t>(slot);
-    if (!handler) return;
-    if (!*logged) {
-        *logged = true;
-        log_user("[IMM] handler[%u]=0x%llx m=0x%llx t=0x%llx cleared\n", varID,
-                 (unsigned long long)handler,
-                 (unsigned long long)ReadAddr<uint64_t>(handler + 0x18),
-                 (unsigned long long)ReadAddr<uint64_t>(handler + 0x40));
-    }
-    FeatureWrite<uint64_t>(slot, 0ULL);
-}
-
-constexpr uint16_t kImmortalHp = 60000;
-
-static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
-    if (!isValidPtr(player)) return;
-    if (state->attrs != player) {
-        state->attrs = player;
-        state->active = false;
-    }
-    if (!on) {
-        state->active = false;
-        return;
-    }
-    uint64_t pool = PriPool(player);
-    uint64_t hpAddr = PriValueAddr(pool, 0);
-    uint64_t maxAddr = PriValueAddr(pool, 1);
-    if (!hpAddr || !maxAddr) {
-        state->active = false;
-        return;
-    }
-    uint16_t hp = ReadAddr<uint16_t>(hpAddr);
-    uint16_t maxHp = ReadAddr<uint16_t>(maxAddr);
-    if (maxHp < 1) {
-        state->active = false;
-        return;
-    }
-    state->active = true;
-    if (maxHp != kImmortalHp) FeatureWrite<uint16_t>(maxAddr, kImmortalHp);
-    if (hp != kImmortalHp) FeatureWrite<uint16_t>(hpAddr, kImmortalHp);
-
-    // 0 CurHP, 1 MaxHP, 10 CUR_LIFE_COUNT, 11 STATUS (alive/knocked/dead):
-    // the status variable is what carries the death transition, so the
-    // reaction has to go with the HP one.
-    static bool handlerLogged = false;
-    PriClearHandler(pool, 0, &handlerLogged);
-    PriClearHandler(pool, 1, &handlerLogged);
-    PriClearHandler(pool, 10, &handlerLogged);
-    PriClearHandler(pool, 11, &handlerLogged);
-
-    static uint64_t lastSeenMs = 0;
-    static uint64_t lastTickMs = 0;
-    uint64_t now = SilentNowMs();
-    if ((hp != kImmortalHp || maxHp != kImmortalHp) && now - lastSeenMs >= 100) {
-        lastSeenMs = now;
-        log_user("[IMM] seen hp=%u max=%u p5ec=%u\n", hp, maxHp,
-                 ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp));
-    }
-    if (now - lastTickMs >= 5000) {
-        lastTickMs = now;
-        log_user("[IMM] hold hp=%u max=%u p5ec=%u\n",
-                 ReadAddr<uint16_t>(hpAddr), ReadAddr<uint16_t>(maxAddr),
-                 ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp));
-    }
-}
-
 static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
                           AttrPatch *state, bool on) {
     if (state->attrs != attrs) {
@@ -1199,7 +1088,6 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
 AttrPatch sA_NoReload, sA_WeaponSpeed, sA_AmmoClip;
 AttrPatch sA_MapTarget, sA_HudTarget, sA_Footstep;
 AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
-AttrPatch sA_HpLock;
 
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
@@ -1326,12 +1214,12 @@ void TickAttributes(uint64_t localPawn) {
     }
     bool anyToggle = gPrefs.attrNoReload ||
         gPrefs.attrWeaponSpeed || gPrefs.attrBigMag ||
-        gPrefs.attrRadar || gPrefs.attrImmortal;
+        gPrefs.attrRadar || gPrefs.attrMagnet;
     if (!anyToggle && !sA_NoReload.active &&
         !sA_WeaponSpeed.active && !sA_AmmoClip.active &&
         !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
         !sA_FootstepMax.active && !sA_FootstepMin.active &&
-        !sA_FootstepLimit.active && !sA_HpLock.active) {
+        !sA_FootstepLimit.active) {
         return;
     }
     if (!isValidPtr(attrs)) return;
@@ -1358,7 +1246,6 @@ void TickAttributes(uint64_t localPawn) {
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepLimit,
                  10, &sA_FootstepLimit, gPrefs.attrRadar);
 
-    AttrPatchHpLock(localPawn, &sA_HpLock, gPrefs.attrImmortal);
 
     static uint64_t lastProbeMs = 0;
     uint64_t now = SilentNowMs();
@@ -1669,7 +1556,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
-    gPrefs.attrImmortal   = [d boolForKey:@"renew.attrImmortal"];
+    gPrefs.attrMagnet     = [d boolForKey:@"renew.attrMagnet"];
     gPrefs.attrLongRange  = [d boolForKey:@"renew.attrLongRange"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
@@ -1760,6 +1647,147 @@ static void DisableIFixPatchesOnce(void) {
              (unsigned long long)array);
 }
 
+// ---------------------------------------------------------------------------
+// Magnet — port of LegiteriumZ/OpenBrMods PullEnemy.cpp.
+//
+// While the trigger is held the target's root bone (hips) is slid onto the
+// fire line, clamped to 5 m per horizontal axis, and restored when the
+// trigger is released. The fire line is the game's own aim ray
+// (PlayerLastAimInfo + HitInfoRayDirection), i.e. the direction the shot is
+// resolved along, not the camera forward.
+//
+// The write goes into the transform's local matrix slot (TMatrix at
+// matrix_list + sizeof(TMatrix)*index). GXGetPositionExt builds the world
+// position by multiplying the parent chain, so a delta applied to the local
+// translation produces the same delta in world space as long as the parent
+// rotation is identity, which is the case for the hips root.
+constexpr float kMagnetClampMeters = 5.0f;
+constexpr int kMagnetHipsBone = 4;  // UMASkeleton hashes[] order
+
+struct MagnetState {
+    uint64_t enemy = 0;
+    uint64_t slot = 0;
+    Vector3 localOriginal{};
+    bool active = false;
+    uint64_t lastLogMs = 0;
+    uint64_t pulls = 0;
+};
+MagnetState sMagnet;
+
+static bool MagnetFinite(const Vector3 &v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
+           !(v.x == 0.0f && v.y == 0.0f && v.z == 0.0f);
+}
+
+static void MagnetRestore(void) {
+    if (!sMagnet.active) return;
+    FeatureWrite<Vector3>(sMagnet.slot, sMagnet.localOriginal);
+    log_user("[MAGNET] restored enemy=0x%llx pulls=%llu\n",
+             (unsigned long long)sMagnet.enemy,
+             (unsigned long long)sMagnet.pulls);
+    sMagnet.active = false;
+    sMagnet.enemy = 0;
+    sMagnet.slot = 0;
+    sMagnet.pulls = 0;
+}
+
+static bool MagnetBoneSlot(uint64_t enemy, uint64_t *slotOut,
+                           Vector3 *localOut, Vector3 *worldOut) {
+    static uint64_t sFrame = 0;
+    uint64_t transform = UMAExternal::CachedBoneTransform(
+        enemy, kMagnetHipsBone, ++sFrame);
+    if (!isValidPtr(transform)) return false;
+    uint64_t transObj = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
+    if (!isValidPtr(transObj)) return false;
+    uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
+    int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
+    if (!isValidPtr(matrix) || index < 0 || index > 100000) return false;
+    uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
+    if (!isValidPtr(list)) return false;
+    uint64_t addr = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
+    Vector3 local(ReadAddr<float>(addr), ReadAddr<float>(addr + 4),
+                  ReadAddr<float>(addr + 8));
+    if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z))
+        return false;
+    Vector3 world = getPositionExt(transform);
+    if (!MagnetFinite(world)) return false;
+    *slotOut = addr;
+    *localOut = local;
+    *worldOut = world;
+    return true;
+}
+
+void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
+    if (!gPrefs.attrMagnet) {
+        MagnetRestore();
+        return;
+    }
+    bool firing = isValidPtr(localPawn) &&
+        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    if (!firing || !isValidPtr(targetPawn)) {
+        MagnetRestore();
+        return;
+    }
+    uint64_t camTransform = ReadAddr<uint64_t>(
+        localPawn + GameOffsets::PlayerMainCameraTransform);
+    if (!isValidPtr(camTransform)) { MagnetRestore(); return; }
+    Vector3 cam = getPositionExt(camTransform);
+    if (!MagnetFinite(cam)) { MagnetRestore(); return; }
+
+    Vector3 dir{};
+    uint64_t info = SilentAimDonorAimInfo();
+    if (isValidPtr(info)) {
+        dir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
+    }
+    float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+    if (!MagnetFinite(dir) || len < 1e-4f) {
+        MagnetRestore();
+        return;
+    }
+    dir = dir / len;
+
+    uint64_t slot = 0;
+    Vector3 local{}, world{};
+    if (!MagnetBoneSlot(targetPawn, &slot, &local, &world)) {
+        MagnetRestore();
+        return;
+    }
+    if (sMagnet.enemy != targetPawn || sMagnet.slot != slot) {
+        sMagnet.enemy = targetPawn;
+        sMagnet.slot = slot;
+        sMagnet.localOriginal = local;
+        sMagnet.active = false;
+        sMagnet.pulls = 0;
+    }
+
+    float proj = Vector3::Dot(world - cam, dir);
+    Vector3 finalPos = cam + dir * proj;
+    Vector3 delta = finalPos - world;
+    delta.y = 0.0f;
+    if (fabsf(delta.x) > kMagnetClampMeters)
+        delta.x = copysignf(kMagnetClampMeters, delta.x);
+    if (fabsf(delta.z) > kMagnetClampMeters)
+        delta.z = copysignf(kMagnetClampMeters, delta.z);
+
+    Vector3 newLocal = local + delta;
+    if (!std::isfinite(newLocal.x) || !std::isfinite(newLocal.y) ||
+        !std::isfinite(newLocal.z)) {
+        MagnetRestore();
+        return;
+    }
+    FeatureWrite<Vector3>(slot, newLocal);
+    sMagnet.active = true;
+    sMagnet.pulls++;
+
+    uint64_t now = SilentNowMs();
+    if (now - sMagnet.lastLogMs >= 1000) {
+        sMagnet.lastLogMs = now;
+        log_user("[MAGNET] pull enemy=0x%llx proj=%.1f dx=%.2f dz=%.2f pulls=%llu\n",
+                 (unsigned long long)targetPawn, proj, delta.x, delta.z,
+                 (unsigned long long)sMagnet.pulls);
+    }
+}
+
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     DisableIFixPatchesOnce();
     FeatureSyncPreferences();
@@ -1768,7 +1796,10 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
          gSilentHasData.load(std::memory_order_relaxed))) {
         SilentStop();
     }
-    if (!AnyWriteFeatureEnabled()) return;
+    if (!AnyWriteFeatureEnabled()) {
+        MagnetRestore();
+        return;
+    }
 
     TickSpeed(localPawn);
     TickSpeedTimer();
@@ -1781,6 +1812,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickFireSpeed(localPawn);
     TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
+    TickMagnet(localPawn, targetPawn);
 }
 
 void FeatureReset(void) {
@@ -1793,7 +1825,7 @@ void FeatureReset(void) {
     gPrefs.noRecoil = false;
     gPrefs.invertGloo = false;
     gPrefs.attrRadar = false;
-    gPrefs.attrImmortal = false;
+    gPrefs.attrMagnet = false;
     gPrefs.attrLongRange = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
@@ -1813,6 +1845,7 @@ void FeatureReset(void) {
     TickHighCamera(0);
     TickNoRecoil(0);
     TickAttributes(0);
+    TickMagnet(0, 0);
     GunFeelRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }
