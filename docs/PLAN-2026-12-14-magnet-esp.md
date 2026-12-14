@@ -78,8 +78,11 @@ ESP path; it should be off by default in a shipped build.
 - uploads `ghidra-out/`.
 
 Runs on any push that touches `tools/ghidra/**`, or manually with
-`rvas=0x...,0x...` / `symbols=...` inputs. Default analysis budget is 40 min so
-a run cannot block a build; raise `timeout_minutes` for a full sweep.
+`rvas=0x...,0x...` / `symbols=...` inputs. Default analysis budget is 10 min
+(a run must not block a build) — and it does not need more: the decompiler
+works on a no-analysis import, verified in run 49381872442. Setup, the three
+headless traps and the first decompiled functions:
+`docs/RE-2026-12-14-ghidra.md`.
 
 Local: same thing works from a Linux box —
 `MAXMEM=8G RVAS=0x... OUT_DIR=./out analyzeHeadless ./proj ob55 -import UnityFramework.bin -noanalysis -postScript Targeted.java`.
