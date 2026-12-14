@@ -1067,13 +1067,17 @@ static void AttrPatchInt(uint64_t attrs, uint64_t offset, int value,
 // build and locks the sprint button.
 //
 // CurHP/MaxHP are PRIDataPool entries, not Player fields:
-//   Player.get_CurHP -> IRepDataPool.GetDataInt32(0)
-//   Player.get_MaxHP -> IRepDataPool.GetDataInt32(1)
-// and GetDataInt32 is
+//   Player.get_CurHP -> IRepDataPool.GetDataUInt16(0)   (interface slot 0xd)
+//   Player.get_MaxHP -> IRepDataPool.GetDataUInt16(1)
+// and GetDataUInt16 is
 //   datas = [pool+0x10]; if (varID >= [pool+0x18]) return 0;
 //   elem  = [datas + 0x20 + 8*varID];
-//   ReplicationDataUnsafe: value = *(int*)[elem+0x18]
-//   ReplicationData:       value = *(int*)(elem+0x18)
+//   ReplicationDataUnsafe: value = *(uint16_t*)[elem+0x18]
+//   ReplicationData:       value = *(uint16_t*)(elem+0x18)
+//
+// The width matters: both are 16-bit. A 32-bit store of 100000 lands as
+// 0x86A0 = 34464 in the field and spills 0x0001 into the next variable, which
+// is exactly what the device showed.
 static uint64_t PriValueAddr(uint64_t player, uint32_t varID) {
     uint64_t pool = ReadAddr<uint64_t>(player + GameOffsets::PlayerPriDataPool);
     if (!isValidPtr(pool)) return 0;
@@ -1088,9 +1092,7 @@ static uint64_t PriValueAddr(uint64_t player, uint32_t varID) {
     return isValidPtr(inner) ? inner : elem + 0x18;
 }
 
-// 100000 survives any per-shot damage, and both fields move together so the
-// game's hp<=max clamp has nothing to correct.
-constexpr int32_t kImmortalHp = 100000;
+constexpr uint16_t kImmortalHp = 60000;
 
 static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
     if (!isValidPtr(player)) return;
@@ -1108,22 +1110,23 @@ static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
         state->active = false;
         return;
     }
-    int32_t hp = ReadAddr<int32_t>(hpAddr);
-    int32_t maxHp = ReadAddr<int32_t>(maxAddr);
-    if (maxHp < 1 || maxHp > 1000000 || hp < 0 || hp > 1000000) {
+    uint16_t hp = ReadAddr<uint16_t>(hpAddr);
+    uint16_t maxHp = ReadAddr<uint16_t>(maxAddr);
+    if (maxHp < 1) {
         state->active = false;
         return;
     }
     state->active = true;
-    if (maxHp != kImmortalHp) FeatureWrite<int32_t>(maxAddr, kImmortalHp);
-    if (hp != kImmortalHp) FeatureWrite<int32_t>(hpAddr, kImmortalHp);
+    if (maxHp != kImmortalHp) FeatureWrite<uint16_t>(maxAddr, kImmortalHp);
+    if (hp != kImmortalHp) FeatureWrite<uint16_t>(hpAddr, kImmortalHp);
 
     static uint64_t lastLogMs = 0;
     uint64_t now = SilentNowMs();
     if (now - lastLogMs >= 1000) {
         lastLogMs = now;
-        log_user("[IMM] hp=%d max=%d wrote=%d\n", hp, maxHp,
-                 ReadAddr<int32_t>(hpAddr));
+        log_user("[IMM] hp=%u max=%u wrote=%u p5ec=%u\n", hp, maxHp,
+                 ReadAddr<uint16_t>(hpAddr),
+                 ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp));
     }
 }
 
