@@ -2575,3 +2575,22 @@ it scribble a random value.
 0x5EC is really current HP and which neighbour is the max.
 
 | 2026-12-14 fix132 | `releases/BlackSword-2026-12-14-fix132.ipa` (run 49227482655) | arm64 `D9D6DEC5-21C7-30F8-BD00-C789123F475A` | arm64e `050FF7D6-EAF1-36FA-BB2F-115F0EA67074` | hp lock |
+
+## fix133 (2026-12-14) — HP offset is not 0x5EC; find it by observation
+
+`chain-20261214-094155.log` printed `[IMM] on=1 hp=0 maxA=0 maxB=0` for the
+whole match, so the field the dump calls `HPLOIMEIFNF` (0x5EC) is not the
+live current HP on this build (it may be the replicated/serialised copy).
+
+Guessing further is waste. Immortal now samples every 32-bit word of the
+Player object (0x0..0x1000, 4-byte step) once a second, keeps the previous
+snapshot and logs every word that decreases while its old value was in
+`10..20000`:
+
+    [IMM] drop off=0x... old=... new=...
+
+One match with the toggle on names the real HP offset. The HP lock stays
+inert until that offset is known (guard `1..20000`, `hp <= max`), so it
+cannot write a bogus value.
+
+| 2026-12-14 fix133 | `releases/BlackSword-2026-12-14-fix133.ipa` (run 49229428371) | arm64 `CF46B084-DC39-3850-B51F-11F84092A9D2` | arm64e `E96949BF-096E-309B-929E-91C366A6C642` | hp probe |
