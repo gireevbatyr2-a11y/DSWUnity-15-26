@@ -2508,7 +2508,7 @@ Fix (fix156):
   `sLocked` survives the flicker.
 - the worker seeds `worldTarget` from the body's real position (the first write
   used to teleport it, and the engine snapped it back).
-- `magnetMode` defaults to always-on, with a one-PrestaR migration
+- `magnetMode` defaults to always-on, with a one-time migration
   (`renew.magnetModeAlways`) so an existing `1` does not survive the update.
 - `[MAGNET] ... why=pull|hold|hold-edge|no-candidate|no-camera|no-root|
   enemy-garbage|on-top|off` so the next log names the state.

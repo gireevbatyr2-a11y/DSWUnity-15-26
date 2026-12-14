@@ -3102,3 +3102,34 @@ Build run 49392043007 (macOS, both targets) and 49392076368 (Linux toolchain)
 succeeded on `61f1905`; the IPA is `releases/BlackSword-2026-12-14-fix155.ipa`,
 arm64 `383235C5-DA66-34F4-B03A-590C8980EAAD` / arm64e
 `5DB5B706-33FE-32E0-9044-2EE2DB569CEB`.
+
+## 2026-12-15 fix156 — the magnet holds, and it pulls to the shooter
+
+`chain-20261215-001318.log` ended the guesswork. Each engagement was one
+second long: ~40-150 writes, then `restored`; and `persist=0/0` in every line,
+which proves the persistence check never even ran.
+
+Three faults, one symptom ("не удерживается"):
+
+- `magnetMode` defaulted to `1` (fire), driven by `FeatureShotCounter()`, which
+  blips between bursts, so `want` fell to 0 and the worker restored the body;
+- the target **required** `SilentAimDonorAimInfo()`, which is null whenever a
+  shot is not in flight, so `armed` fell to 0 even with `want=1`;
+- the target was `cam + aimDir * enemyDistance`: a sideways slide along the
+  crosshair at the enemy's own range. That is why a body behind a wall stayed
+  behind the wall and no damage registered.
+
+`fix156`: the pull runs along the camera→enemy line and stops 3 m from the
+camera, `y` from the enemy, so the body lands in front of the shooter with a
+clear line of sight; `kMagnetHoldMs` 1200 keeps it across a burst gap; the
+worker seeds its first step from the body's real position instead of
+teleporting; `magnetMode` is now always-on with a one-time migration; and
+`[MAGNET] ... why=` names the state on every line.
+
+What a client-side pull can and cannot do: it moves the body in **our** client,
+never on the server. A block of damage that comes from the server's own view of
+the target's position cannot be fixed by moving the target faster; the pull is
+there to put the target in the open at short range before the shot, which is
+what the 3 m endpoint does.
+
+Build run 49395876416.
