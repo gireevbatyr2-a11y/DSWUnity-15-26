@@ -115,8 +115,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrWeaponSpeed", @"Wpn Speed",       @"toggle"],
         @[@"renew.attrBigMag",      @"Big Mag",         @"toggle"],
         @[@"renew.attrRadar",       @"Radar",           @"toggle"],
-        @[@"renew.attrMagnet",      @"Magnet",          @"toggle"],
-        @[@"renew.magnetMode",      @"Magnet Trigger",  @"slider", @0, @3],
+        @[@"renew.downPlayer",      @"Down Player",     @"toggle"],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];

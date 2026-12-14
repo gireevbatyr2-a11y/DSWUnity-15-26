@@ -9,9 +9,9 @@
 // a task port or task_for_pid.
 void FeatureSyncPreferences(void);
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn);
-// Magnet target: the ESP pass owns the snapshot and projection, so it picks the
-// enemy nearest the screen centre and hands it over here.
-void FeatureSetMagnetCandidate(uint64_t pawn);
+// DownPlayer target: the ESP pass owns the snapshot and projection, so it picks
+// the enemy nearest the screen centre and hands it over here.
+void FeatureSetDownCandidate(uint64_t pawn);
 bool FeatureSilentAimEnabled(void);
 // Monotonic shot counter. The burst lock uses a gap in this counter to tell a
 // released trigger from a held one: PlayerUGCStartFiring stays set for the

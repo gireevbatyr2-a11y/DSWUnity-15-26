@@ -153,5 +153,8 @@ layout), start here — each entry says **what it was used for**.
 - `minhhai1356tq-sudo/dllexe` — `EspLines/Exploits/Exploit/EnemyPull360.cpp`.
   Lock-once + force thread + `PullHeightOffset`.
 - `minhhai1356tq-sudo/builld-dll` — `Cheat/EnemyPull360.cpp`.
+- `minhhai1356tq-sudo/builld-dll` — `Cheat/DownPlayer.cpp` + `DownPlayer.hpp`
+  (2026-12-15): the DownPlayer feature ported in fix157. Holds the root 0.45 m
+  below the position captured when the target was picked, restores on release.
   Modern transform resolver (`index * 0x30 + list`), two offset generations.
 - `tchungctee/AotForms` — `AotForms/pull360.cs`. C# il2cpp variant of the same.

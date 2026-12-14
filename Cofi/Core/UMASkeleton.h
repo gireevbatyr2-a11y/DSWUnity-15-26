@@ -118,7 +118,7 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
     return true;
 }
 
-// Single-bone accessor for writers (the magnet needs the transform itself,
+// Single-bone accessor for writers (a writer needs the transform itself,
 // not a world position). Shares the same cache and refresh cadence as
 // ReadPositions so a respawn/skin change invalidates both together.
 static inline uint64_t CachedBoneTransform(uint64_t player, int index,

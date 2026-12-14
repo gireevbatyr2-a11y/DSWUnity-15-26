@@ -286,10 +286,10 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     return best;
 }
 
-// Magnet target: the enemy whose head projects nearest the screen centre.
-// The magnet keeps its own pick so it never depends on the aimbot/silent
-// target selection.
-static uint64_t SelectMagnetTarget(ESPFrameSnapshot *snapshot, const float *matrix,
+// DownPlayer target: the enemy whose head projects nearest the screen centre.
+// It keeps its own pick so it never depends on the aimbot/silent target
+// selection.
+static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix,
                                    CameraMatrixLayout layout,
                                    float screenWidth, float screenHeight) {
     if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f) return 0;
@@ -360,7 +360,7 @@ static uint64_t SelectMagnetTarget(ESPFrameSnapshot *snapshot, const float *matr
         packet->count = 0;
         uint64_t silentFallback = FeatureSilentAimEnabled()
             ? SelectSilentTargetRaw(snapshot) : 0;
-        FeatureSetMagnetCandidate(0);
+        FeatureSetDownCandidate(0);
         FeatureTick(snapshot.localPlayer, silentFallback);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
         packet->fovRadius = [_aimEngine fovRadius];
@@ -559,8 +559,8 @@ static uint64_t SelectMagnetTarget(ESPFrameSnapshot *snapshot, const float *matr
                      (unsigned long long)shots);
         }
     }
-    FeatureSetMagnetCandidate(SelectMagnetTarget(snapshot, matrix, matrixLayout,
-                                                 screenWidth, screenHeight));
+    FeatureSetDownCandidate(SelectDownTarget(snapshot, matrix, matrixLayout,
+                                             screenWidth, screenHeight));
     FeatureTick(snapshot.localPlayer, silentTarget);
     packet->showFov = aim.showFov ? 1 : 0;   // FOV follows Silent, not aimbot
     packet->fovRadius = aim.fovRadius;
