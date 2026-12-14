@@ -49,7 +49,6 @@ struct FeatureState {
     bool attrWeaponSpeed = false;
     bool attrBigMag = false;
     bool attrRadar = false;
-    bool attrLongRange = false;
     bool attrMagnet = false;
     int  magnetMode = 1;   // 0=always 1=fire 2=scope 3=fire+scope
     int  speedLiteLevel = 3;
@@ -409,7 +408,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.invertGloo || gPrefs.fireSpeed ||
            gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrLongRange ||
+           gPrefs.attrBigMag || gPrefs.attrRadar ||
            gPrefs.attrMagnet;
 }
 
@@ -1109,121 +1108,6 @@ AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
 
-// Range work has two halves.
-//
-// 1. GameVarDef holds the client-side pitch/aim clamps that are read while the
-//    fire camera is resolved (Player.IIPHPPIPEIL reads 0x3080), so they are
-//    raised as well.
-// 2. The real reach of a shot lives on the weapon entity (HBIBDMMOOOK). Its
-//    float block has no names left in the dump, so the probe records every
-//    float in a metres-plausible window (20..500) once per weapon swap, logs
-//    the offset and value, and pushes those slots to 1000 m while the toggle
-//    is on. A value that is not a range simply reads back as garbage and is
-//    restored when the toggle goes off.
-constexpr float kLongRangeMeters = 500.0f;
-constexpr float kWeaponRangeTarget = 1000.0f;
-
-struct LongRangeState {
-    bool active = false;
-    float original[4] = {};
-    uint64_t weapon = 0;
-    int slotCount = 0;
-    uint64_t slotAddr[24] = {};
-    float slotOriginal[24] = {};
-};
-LongRangeState sLongRange;
-
-// Only the cluster where the weapon's own range lives. The wider probe
-// (0x500-0x640, 0x890-0x930) also hit bullet-speed/spread fields; after two
-// respawns that left the gun firing blanks (BUG-064).
-static const uint64_t kWeaponScanA = 0x5A0;
-static const uint64_t kWeaponScanB = 0x5B0;
-static const uint64_t kWeaponScanC = 0x5A0;
-static const uint64_t kWeaponScanD = 0x5A0;
-
-static void LongRangeScanWeapon(uint64_t weapon) {
-    // The previous weapon's slots must go back to their stock values before
-    // the table is reused, otherwise that gun keeps 1000 in every slot it had.
-    for (int i = 0; i < sLongRange.slotCount; i++) {
-        FeatureWrite<float>(sLongRange.slotAddr[i], sLongRange.slotOriginal[i]);
-    }
-    sLongRange.slotCount = 0;
-    sLongRange.weapon = weapon;
-    if (!isValidPtr(weapon)) return;
-    for (uint64_t off = kWeaponScanA; off < kWeaponScanB; off += 4) {
-        float v = ReadAddr<float>(weapon + off);
-        if (!std::isfinite(v) || v < 20.0f || v > 500.0f) continue;
-        if (sLongRange.slotCount >= 24) break;
-        int i = sLongRange.slotCount++;
-        sLongRange.slotAddr[i] = weapon + off;
-        sLongRange.slotOriginal[i] = v;
-        log_user("[RANGE] weapon+0x%llx = %.3f\n",
-                 (unsigned long long)off, v);
-    }
-    for (uint64_t off = kWeaponScanC; off < kWeaponScanD; off += 4) {
-        float v = ReadAddr<float>(weapon + off);
-        if (!std::isfinite(v) || v < 20.0f || v > 500.0f) continue;
-        if (sLongRange.slotCount >= 24) break;
-        int i = sLongRange.slotCount++;
-        sLongRange.slotAddr[i] = weapon + off;
-        sLongRange.slotOriginal[i] = v;
-        log_user("[RANGE] weapon+0x%llx = %.3f\n",
-                 (unsigned long long)off, v);
-    }
-    log_user("[RANGE] weapon=0x%llx candidates=%d\n",
-             (unsigned long long)weapon, sLongRange.slotCount);
-}
-
-void TickLongRange(uint64_t localPawn) {
-    if (!isValidPtr(ModuleBase)) return;
-    uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
-    if (!isValidPtr(typeInfo)) return;
-    uint64_t statics = ReadAddr<uint64_t>(typeInfo + GameOffsets::Il2CppClassStaticFields);
-    if (!isValidPtr(statics)) return;
-    const uint64_t offsets[4] = {
-        GameOffsets::GameVarDefShootRangeUpperLimit,
-        GameOffsets::GameVarDefShootRangeUpperBuildGun,
-        GameOffsets::GameVarDefShootRangeUpperSquat,
-        GameOffsets::GameVarDefShootRangeUpperLie,
-    };
-    if (!gPrefs.attrLongRange) {
-        if (!sLongRange.active) return;
-        for (int i = 0; i < 4; i++) {
-            FeatureWrite<float>(statics + offsets[i], sLongRange.original[i]);
-        }
-        for (int i = 0; i < sLongRange.slotCount; i++) {
-            FeatureWrite<float>(sLongRange.slotAddr[i], sLongRange.slotOriginal[i]);
-        }
-        sLongRange.active = false;
-        sLongRange.slotCount = 0;
-        sLongRange.weapon = 0;
-        return;
-    }
-    if (!sLongRange.active) {
-        for (int i = 0; i < 4; i++) {
-            sLongRange.original[i] = ReadAddr<float>(statics + offsets[i]);
-        }
-        sLongRange.active = true;
-        log_user("[RANGE] aim limits %.1f %.1f %.1f %.1f\n",
-                 sLongRange.original[0], sLongRange.original[1],
-                 sLongRange.original[2], sLongRange.original[3]);
-    }
-    for (int i = 0; i < 4; i++) {
-        if (ReadAddr<float>(statics + offsets[i]) != kLongRangeMeters) {
-            FeatureWrite<float>(statics + offsets[i], kLongRangeMeters);
-        }
-    }
-    uint64_t weapon = ResolveWeapon(localPawn);
-    if (isValidPtr(weapon) && weapon != sLongRange.weapon) {
-        LongRangeScanWeapon(weapon);
-    }
-    for (int i = 0; i < sLongRange.slotCount; i++) {
-        if (ReadAddr<float>(sLongRange.slotAddr[i]) != kWeaponRangeTarget) {
-            FeatureWrite<float>(sLongRange.slotAddr[i], kWeaponRangeTarget);
-        }
-    }
-}
-
 void TickAttributes(uint64_t localPawn) {
     uint64_t attrs = isValidPtr(localPawn)
         ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
@@ -1584,7 +1468,6 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrMagnet     = [d boolForKey:@"renew.attrMagnet"];
     gPrefs.magnetMode     = (int)[d integerForKey:@"renew.magnetMode"];
     if (gPrefs.magnetMode < 0 || gPrefs.magnetMode > 3) gPrefs.magnetMode = 1;
-    gPrefs.attrLongRange  = [d boolForKey:@"renew.attrLongRange"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -2153,7 +2036,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickNoRecoil(localPawn);
     TickAttributes(localPawn);
-    TickLongRange(localPawn);
     TickFireSpeed(localPawn);
     TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
@@ -2171,7 +2053,6 @@ void FeatureReset(void) {
     gPrefs.invertGloo = false;
     gPrefs.attrRadar = false;
     gPrefs.attrMagnet = false;
-    gPrefs.attrLongRange = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrWeaponSpeed = false;

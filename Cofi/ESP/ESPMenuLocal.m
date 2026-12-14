@@ -117,7 +117,6 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrRadar",       @"Radar",           @"toggle"],
         @[@"renew.attrMagnet",      @"Magnet",          @"toggle"],
         @[@"renew.magnetMode",      @"Magnet Trigger",  @"slider", @0, @3],
-        @[@"renew.attrLongRange",   @"Long Range",      @"toggle"],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];
