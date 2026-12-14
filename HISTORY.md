@@ -2702,3 +2702,35 @@ chain of any decrease:
 The path is stable across matches, so the next build locks the exact field.
 
 | 2026-12-14 fix140 | `releases/BlackSword-2026-12-14-fix140.ipa` (run 49262145384) | arm64 `DCEB5A97-228B-3596-806F-60AE86B104D6` | arm64e `3052EEA6-4305-34A8-A22D-3A25FE93E1E0` | twdrop |
+
+## fix141 (2026-12-14) — HP found in the OB55 dump: it is a PRI pool entry
+
+Seven probe builds (fix133-fix140) failed because they scanned the wrong
+object. The answer was already in the branch: `dump/ob55-20261207` carries
+`dump/ob55/dump.cs`, `UnityFramework.bin.gz`, `script.json.gz` and
+`global-metadata.dat`. Disassembling with capstone (VA == file offset in this
+Mach-O) gives the whole chain:
+
+    Player.get_CurHP   0x56AA7C8:  pool = [Player+0x70]; pool.GetDataInt32(0)
+    Player.get_MaxHP   0x5613110:  pool = [Player+0x70]; pool.GetDataInt32(1)
+    ReplicationDataPool.GetDataInt32 0x6BDCFB4:
+        datas  = [pool+0x10]
+        if (varID >= [pool+0x18]) return 0
+        elem   = [datas + 0x20 + 8*varID]
+        ReplicationDataUnsafe: value = *(int*)[elem+0x18]
+        ReplicationData:       value = *(int*)(elem+0x18)
+
+`Player+0x70` is `ReplicationEntity.m_PRIDataPool` (dump.cs: ReplicationEntity
+fields 0x68/0x70/0x78), so the HP word never appears in Player, in the pool
+object, or in PlayerAttributes - it sits behind the pool's `datas` array.
+That is exactly what the three probe scans and the tree watcher reported.
+
+Immortal now resolves varID 0 and 1 each frame and pins both to 100000, so the
+`hp <= 0` death check inside TakeDamage cannot be crossed by a single shot.
+Probe scans and WatchHpTree deleted (~2k kernel reads/s saved).
+
+Rule: before writing another offset guess, disassemble the dump. `dump.cs`
+gives the field owner, `script.json` gives the address, and the Mach-O maps
+VA to file offset 1:1.
+
+| 2026-12-14 fix141 | `releases/BlackSword-2026-12-14-fix141.ipa` (run 49264865079) | arm64 `51B8BDF7-0C4D-3A53-9081-F2A0E8BB6549` | arm64e `F149AE7E-6CAF-3FCA-8116-945C98EFED7D` | [IMM] hp |
