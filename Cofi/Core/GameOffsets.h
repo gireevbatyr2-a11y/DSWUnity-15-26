@@ -203,6 +203,8 @@ inline constexpr uint64_t PlayerAttributesSuperArmor      = 0x2B8ULL;  // bool I
 // Player.HPLOIMEIFNF - current HP. The neighbours at +0x5F0/+0x5F4 are the
 // max-HP candidates; the lock probes them at run time and only writes when the
 // value passes a sanity range.
+// BuffEcaHpLossScale (OLLPOLAHFAI @ 0x148) scales incoming HP loss.
+inline constexpr uint64_t PlayerAttributesHpLossScale      = 0x148ULL;
 inline constexpr uint64_t PlayerCurrentHp                  = 0x5ECULL;  // uint
 inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
 inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint

@@ -1116,6 +1116,53 @@ AttrPatch sA_HpLock;
 uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
 
+// Breadth-first walk of the Player object graph looking for the HP value.
+// Logs the pointer chain so the same field can be reached with plain offsets
+// next build: [IMM] hp3 path=0x10->0x18 k=0x34 u=200
+static void ProbeHpTree(uint64_t root) {
+    enum { MAXN = 320 };
+    static uint64_t obj[MAXN], link[MAXN];
+    static int parent[MAXN], depth[MAXN];
+    int head = 0, tail = 0, visited = 0, found = 0;
+    obj[0] = root; link[0] = 0; parent[0] = -1; depth[0] = 0; tail = 1;
+    while (head < tail && found < 16 && visited < 300) {
+        int i = head++;
+        visited++;
+        for (uint64_t k = 0; k < 0x100 && found < 16; k += 4) {
+            uint32_t v = ReadAddr<uint32_t>(obj[i] + k);
+            float f;
+            memcpy(&f, &v, 4);
+            uint32_t lo = v & 0xFFFF, hi = v >> 16;
+            bool hit = (v >= 190 && v <= 200) ||
+                       (f >= 190.0f && f <= 200.0f) ||
+                       (lo >= 190 && lo <= 200) || (hi >= 190 && hi <= 200);
+            if (!hit) continue;
+            char path[160];
+            int n = 0;
+            for (int j = i; j > 0 && n < 140; j = parent[j]) {
+                n += snprintf(path + n, sizeof(path) - n, "0x%llx<-",
+                              (unsigned long long)link[j]);
+            }
+            log_user("[IMM] hp3 path=%sk=0x%llx d=%d u=%u f=%.2f lo=%u hi=%u\n",
+                     path, (unsigned long long)k, depth[i], v, f, lo, hi);
+            found++;
+        }
+        if (depth[i] >= 3) continue;
+        for (uint64_t k = 0; k < 0x100 && tail < MAXN; k += 8) {
+            uint64_t p = ReadAddr<uint64_t>(obj[i] + k);
+            if (!isValidPtr(p) || p == root) continue;
+            bool dup = false;
+            for (int j = 0; j < tail; j++) {
+                if (obj[j] == p) { dup = true; break; }
+            }
+            if (dup) continue;
+            obj[tail] = p; link[tail] = k; parent[tail] = i;
+            depth[tail] = depth[i] + 1; tail++;
+        }
+    }
+    log_user("[IMM] hp3 visited=%d found=%d\n", visited, found);
+}
+
 void TickAttributes(uint64_t localPawn) {
     uint64_t attrs = isValidPtr(localPawn)
         ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
@@ -1217,33 +1264,19 @@ void TickAttributes(uint64_t localPawn) {
 
             if (!chased) {
                 chased = true;
-                int found = 0;
-                int objects = 0;
-                for (uint64_t po = 0; po < 0x2000 && objects < 64 && found < 24;
-                     po += 8) {
-                    uint64_t obj = ReadAddr<uint64_t>(localPawn + po);
-                    if (!isValidPtr(obj)) continue;
-                    objects++;
-                    for (uint64_t k = 0; k < 0x200 && found < 24; k += 4) {
-                        uint32_t v = ReadAddr<uint32_t>(obj + k);
+                ProbeHpTree(localPawn);
+                uint64_t loss = ReadAddr<uint64_t>(
+                    attrs + GameOffsets::PlayerAttributesHpLossScale);
+                log_user("[IMM] hploss obj=0x%llx\n", (unsigned long long)loss);
+                if (isValidPtr(loss)) {
+                    for (uint64_t k = 0; k < 0x40; k += 4) {
+                        uint32_t v = ReadAddr<uint32_t>(loss + k);
                         float f;
                         memcpy(&f, &v, 4);
-                        uint32_t lo = v & 0xFFFF, hi = v >> 16;
-                        bool hit = (v >= 190 && v <= 200) ||
-                                   (f >= 190.0f && f <= 200.0f) ||
-                                   (lo >= 190 && lo <= 200) ||
-                                   (hi >= 190 && hi <= 200);
-                        if (hit) {
-                            log_user("[IMM] hp2 field=0x%llx obj=0x%llx k=0x%llx "
-                                     "u=%u f=%.2f lo=%u hi=%u\n",
-                                     (unsigned long long)po,
-                                     (unsigned long long)obj,
-                                     (unsigned long long)k, v, f, lo, hi);
-                            found++;
-                        }
+                        log_user("[IMM] hploss k=0x%llx u=%u f=%.4f\n",
+                                 (unsigned long long)k, v, f);
                     }
                 }
-                log_user("[IMM] chase objects=%d found=%d\n", objects, found);
             }
         }
     }
