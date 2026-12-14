@@ -28,7 +28,10 @@ public class Targeted extends GhidraScript {
         if (rvas == null || rvas.trim().isEmpty()) return;
 
         DecompInterface decompiler = new DecompInterface();
-        decompiler.openProgram(currentProgram);
+        decompiler.toggleCCode(true);
+        decompiler.toggleSyntaxTree(true);
+        boolean opened = decompiler.openProgram(currentProgram);
+        println("Targeted: decompiler open=" + opened + " msg=" + decompiler.getLastMessage());
         FunctionManager fm = currentProgram.getFunctionManager();
         PrintWriter index = new PrintWriter(new FileWriter(outDir + "/index.txt"));
 
@@ -37,7 +40,7 @@ public class Targeted extends GhidraScript {
             if (part.isEmpty()) continue;
             long rva = Long.parseLong(part.replace("0x", ""), 16);
             Address addr = currentProgram.getImageBase().add(rva);
-            AddressSet window = new AddressSet(addr, addr.add(0x1000));
+            AddressSet window = new AddressSet(addr, addr.add(0x4000));
             DisassembleCommand cmd = new DisassembleCommand(addr, window, true);
             cmd.applyTo(currentProgram, monitor);
 
@@ -56,7 +59,17 @@ public class Targeted extends GhidraScript {
             }
             println("Targeted: " + addr + " body=" + f.getBody().getNumAddresses());
             index.println(addr + " " + f.getName());
-            DecompileResults res = decompiler.decompileFunction(f, 120, monitor);
+            DecompileResults res = decompiler.decompileFunction(f, 180, monitor);
+            if (res == null || res.getDecompiledFunction() == null) {
+                // A tail-call or jump-table tail can leave the body short of the
+                // real end; re-disassemble the whole function body and retry.
+                println("Targeted: retry at " + addr + " :: " +
+                        (res == null ? "null" : res.getErrorMessage()));
+                new DisassembleCommand(f.getBody(), null, true).applyTo(currentProgram, monitor);
+                Function again = fm.getFunctionContaining(addr);
+                if (again != null) f = again;
+                res = decompiler.decompileFunction(f, 180, monitor);
+            }
             if (res == null || res.getDecompiledFunction() == null) {
                 println("Targeted: decompile failed at " + addr + " :: " +
                         (res == null ? "null" : res.getErrorMessage()));
@@ -64,6 +77,9 @@ public class Targeted extends GhidraScript {
             }
             if (!res.decompileCompleted()) {
                 println("Targeted: partial decompile at " + addr);
+            }
+            if (res.getErrorMessage() != null && !res.getErrorMessage().isEmpty()) {
+                println("Targeted: note at " + addr + " :: " + res.getErrorMessage());
             }
             PrintWriter w = new PrintWriter(new FileWriter(outDir + "/" + part + ".c"));
             w.println("// " + f.getName() + " @ " + addr);

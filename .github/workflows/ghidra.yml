@@ -70,6 +70,7 @@ jobs:
           sudo apt-get install -y -qq openjdk-21-jdk-headless unzip >/dev/null
           curl -fL -o ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.3.2_build/ghidra_11.3.2_PUBLIC_20250415.zip
           unzip -q ghidra.zip
+          chmod -R +x "$PWD"/ghidra_11.3.2_PUBLIC/Ghidra/Features/Decompiler/os/linux_x86_64 || true
           echo "GHIDRA_HOME=$PWD/ghidra_11.3.2_PUBLIC" >> $GITHUB_ENV
 
       - name: Analyze
