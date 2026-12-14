@@ -4,6 +4,7 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "UMASkeleton.h"
+#import "CpuGuard.h"
 #import "../drawing_view/ESPDataCollector.h"
 #import "../LogTextView.h"
 extern "C" {
@@ -1648,29 +1649,104 @@ static void DisableIFixPatchesOnce(void) {
 }
 
 // ---------------------------------------------------------------------------
-// Magnet — port of LegiteriumZ/OpenBrMods PullEnemy.cpp.
+// Magnet — port of the donor pull implementations, re-expressed for iOS arm64
+// il2cpp (Unity 2022).
 //
-// While the trigger is held the target's root bone (hips) is slid onto the
-// fire line, clamped to 5 m per horizontal axis, and restored when the
-// trigger is released. The fire line is the game's own aim ray
-// (PlayerLastAimInfo + HitInfoRayDirection), i.e. the direction the shot is
-// resolved along, not the camera forward.
+// Donors, in the order they shaped this code:
+//   LegiteriumZ/OpenBrMods  example_win32_directx11/EspLines/Exploits/Others/PullEnemy.cpp
+//       ApplyInstantPull(): project the target onto the fire line, clamp the
+//       horizontal delta to 5 m, keep Y, write the bone, restore on release.
+//   minhhai1356tq-sudo/dllexe  EspLines/Exploits/Exploit/EnemyPull360.cpp
+//       Lock the target ONCE per burst, then force that locked position from a
+//       dedicated thread (1 ms), restore when firing stops.
+//   tchungctee/AotForms  AotForms/pull360.cs
+//       Same engine generation as ours: one target, absolute position write,
+//       restore on release.
 //
-// The write goes into the transform's local matrix slot (TMatrix at
-// matrix_list + sizeof(TMatrix)*index). GXGetPositionExt builds the world
-// position by multiplying the parent chain, so a delta applied to the local
-// translation produces the same delta in world space as long as the parent
-// rotation is identity, which is the case for the hips root.
+// OFFSET MAP — every hop, with the owning class:
+//
+//   COW.GamePlay.Player
+//     +0x058  CachedTransform            (Transform*)  EntityCachedTransform
+//     +0x259  IsFiring                   (bool)        PlayerUGCStartFiring
+//     +0x3E8  MainCameraTransform        (Transform*)  PlayerMainCameraTransform
+//     +0xE50  LastAimInfo                (HitInfo*)    PlayerLastAimInfo
+//   COW.GamePlay.HitInfo
+//     +0x040  RayDirection               (Vector3)     HitInfoRayDirection
+//   AvatarManager
+//     +0x028  UMAData                    (UMAData*)    UmaDataOffsetAvatarBase
+//   UMA.UMAData
+//     +0x138  UMASkeleton                (UMASkeleton*) UmaSkeletonOffset
+//   UMA.UMASkeleton
+//     +0x020  boneHashDataBackup         (List<BoneData*>) UmaBoneListOffset
+//   System.Collections.Generic.List<BoneData*>
+//     +0x010  _items                     (Il2CppArray*) UmaListItemsOffset
+//     +0x018  _size                      (int32)       UmaListSizeOffset
+//   Il2CppArray<BoneData*>
+//     +0x020  first element              UmaArrayItemsOffset
+//   UMA.BoneData
+//     +0x010  boneNameHash               (int32)       UmaBoneNameHashOffset
+//     +0x014  parentBoneNameHash         (int32)       UmaBoneParentHashOffset
+//     +0x018  boneTransform              (Transform*)  UmaBoneTransformOffset
+//   UnityEngine.Transform (managed wrapper)
+//     +0x010  m_CachedPtr -> native Transform           UnityObjectCachedPtr
+//   UnityEngine.Transform (native)
+//     +0x038  TransformAccess*                          TransformAccess
+//     +0x040  hierarchy index            (int32)       TransformIndex
+//   TransformAccess (native)
+//     +0x018  m_Transforms               (TMatrix[])   TransformData
+//     +0x020  m_ParentIndices            (int32[])     TransformParents
+//   TMatrix (0x30 bytes, local -> parent)
+//     +0x000  position (Vector4, xyz used)
+//     +0x010  rotation (Quaternion)
+//     +0x020  scale    (Vector4, xyz used)
+//
+// Bone name hashes are Unity's Animator.StringToHash values and are stable
+// across builds: head -2111735698, neck 96688289, hips 1529948125.
+//
+// Why the donor's world-position write cannot be copied literally: their
+// 32-bit build exposes the world position on the transform object
+// (transformObj + 0x20 -> matrix, position at matrix + 0x60/0x80). Ours only
+// has the local matrix array, and GXGetPositionExt composes the parent chain.
+// So the locked WORLD position is converted back into the bone's parent space
+// (rotation + translation + scale of every ancestor) and written into the
+// local matrix slot. Same end state, different arithmetic.
+//
+// Why a dedicated thread: the animation system rewrites bone transforms every
+// frame. A 14 Hz write from the ESP tick (what fix149 shipped) is overwritten
+// before the frame renders — that is exactly the "enemies do not move" report.
+// The donor threads run at 1-6 ms; this one runs at 8 ms and honours
+// FeatureCpuThrottled().
 constexpr float kMagnetClampMeters = 5.0f;
-constexpr int kMagnetHipsBone = 4;  // UMASkeleton hashes[] order
+constexpr int kMagnetHipsBone = 4;      // index in UMASkeleton's hash table
+constexpr uint64_t kMagnetTickMs = 4;
+constexpr uint64_t kMagnetFireGraceMs = 250;
+constexpr uint64_t kMagnetResolveMs = 250;
+
+struct MagnetXform {
+    Vector3 pos{};
+    Quaternion rot{};
+    Vector3 scale{1.0f, 1.0f, 1.0f};
+};
 
 struct MagnetState {
+    std::mutex lock;
+    bool armed = false;
     uint64_t enemy = 0;
+    Vector3 target{};
+    // worker-owned
     uint64_t slot = 0;
+    uint64_t parents = 0;
+    int32_t index = -1;
     Vector3 localOriginal{};
-    bool active = false;
+    Vector3 worldTarget{};
+    uint64_t resolvedMs = 0;
+    bool writing = false;
+    uint64_t writes = 0;
     uint64_t lastLogMs = 0;
-    uint64_t pulls = 0;
+    Vector3 lastWritten{};
+    uint64_t checks = 0;
+    uint64_t persisted = 0;
+    bool threadStarted = false;
 };
 MagnetState sMagnet;
 
@@ -1679,20 +1755,78 @@ static bool MagnetFinite(const Vector3 &v) {
            !(v.x == 0.0f && v.y == 0.0f && v.z == 0.0f);
 }
 
-static void MagnetRestore(void) {
-    if (!sMagnet.active) return;
-    FeatureWrite<Vector3>(sMagnet.slot, sMagnet.localOriginal);
-    log_user("[MAGNET] restored enemy=0x%llx pulls=%llu\n",
-             (unsigned long long)sMagnet.enemy,
-             (unsigned long long)sMagnet.pulls);
-    sMagnet.active = false;
-    sMagnet.enemy = 0;
-    sMagnet.slot = 0;
-    sMagnet.pulls = 0;
+static bool MagnetReadTMatrix(uint64_t list, int32_t index, TMatrix *out) {
+    if (!isValidPtr(list) || index < 0) return false;
+    uint64_t addr = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
+    if (!_read(addr, out, (int)sizeof(TMatrix))) return false;
+    return std::isfinite(out->position.x) && std::isfinite(out->position.y) &&
+           std::isfinite(out->position.z);
 }
 
-static bool MagnetBoneSlot(uint64_t enemy, uint64_t *slotOut,
-                           Vector3 *localOut, Vector3 *worldOut) {
+static MagnetXform MagnetCompose(const MagnetXform &local, const MagnetXform &child) {
+    MagnetXform out;
+    Vector3 scaled(child.pos.x * local.scale.x,
+                   child.pos.y * local.scale.y,
+                   child.pos.z * local.scale.z);
+    out.pos = local.pos + local.rot * scaled;
+    out.rot = local.rot * child.rot;
+    out.scale = Vector3(local.scale.x * child.scale.x,
+                        local.scale.y * child.scale.y,
+                        local.scale.z * child.scale.z);
+    return out;
+}
+
+// Compose local matrices from `index` up to the scene root, giving that node's
+// world transform.
+static bool MagnetComposeChain(uint64_t list, uint64_t parents, int32_t index,
+                               MagnetXform *out) {
+    if (!isValidPtr(list) || !isValidPtr(parents) || index < 0) return false;
+    MagnetXform acc;
+    acc.rot = Quaternion::Identity();
+    int32_t i = index;
+    for (int depth = 0; i >= 0 && depth < 128; depth++) {
+        TMatrix m{};
+        if (!MagnetReadTMatrix(list, i, &m)) return false;
+        MagnetXform local;
+        local.pos = Vector3(m.position.x, m.position.y, m.position.z);
+        local.rot = m.rotation;
+        local.scale = Vector3(m.scale.x, m.scale.y, m.scale.z);
+        acc = MagnetCompose(local, acc);
+        int32_t parent = -1;
+        if (!_read(parents + sizeof(int32_t) * (uint64_t)i, &parent, sizeof(parent)))
+            return false;
+        i = parent;
+    }
+    *out = acc;
+    return true;
+}
+
+static bool MagnetWriteLocal(uint64_t slot, const Vector3 &local) {
+    if (!isValidPtr(slot)) return false;
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature, slot, local);
+    SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
+    return ok;
+}
+
+static void MagnetWorkerRestore(void) {
+    if (sMagnet.writing && isValidPtr(sMagnet.slot)) {
+        MagnetWriteLocal(sMagnet.slot, sMagnet.localOriginal);
+        log_user("[MAGNET] restored enemy=0x%llx writes=%llu\n",
+                 (unsigned long long)sMagnet.enemy,
+                 (unsigned long long)sMagnet.writes);
+    }
+    sMagnet.writing = false;
+    sMagnet.writes = 0;
+    sMagnet.checks = 0;
+    sMagnet.persisted = 0;
+    sMagnet.slot = 0;
+    sMagnet.index = -1;
+    sMagnet.resolvedMs = 0;
+}
+
+// Bone transform -> local matrix slot.
+static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
     static uint64_t sFrame = 0;
     uint64_t transform = UMAExternal::CachedBoneTransform(
         enemy, kMagnetHipsBone, ++sFrame);
@@ -1703,89 +1837,177 @@ static bool MagnetBoneSlot(uint64_t enemy, uint64_t *slotOut,
     int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
     if (!isValidPtr(matrix) || index < 0 || index > 100000) return false;
     uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
-    if (!isValidPtr(list)) return false;
-    uint64_t addr = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
-    Vector3 local(ReadAddr<float>(addr), ReadAddr<float>(addr + 4),
-                  ReadAddr<float>(addr + 8));
-    if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z))
+    uint64_t parents = ReadAddr<uint64_t>(matrix + GameOffsets::TransformParents);
+    if (!isValidPtr(list) || !isValidPtr(parents)) return false;
+
+    uint64_t slot = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
+    Vector3 localOriginal(ReadAddr<float>(slot), ReadAddr<float>(slot + 4),
+                          ReadAddr<float>(slot + 8));
+    if (!std::isfinite(localOriginal.x) || !std::isfinite(localOriginal.y) ||
+        !std::isfinite(localOriginal.z))
         return false;
-    Vector3 world = getPositionExt(transform);
-    if (!MagnetFinite(world)) return false;
-    *slotOut = addr;
-    *localOut = local;
-    *worldOut = world;
+
+    if (sMagnet.index != index || sMagnet.slot != slot) {
+        sMagnet.localOriginal = localOriginal;
+        sMagnet.writing = false;
+    }
+    sMagnet.slot = slot;
+    sMagnet.parents = parents;
+    sMagnet.index = index;
+    sMagnet.resolvedMs = nowMs;
     return true;
 }
 
-void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
-    if (!gPrefs.attrMagnet) {
-        MagnetRestore();
-        return;
+static void MagnetWorkerLoop(void) {
+    for (;;) {
+        uint64_t sleepMs = kMagnetTickMs;
+        uint64_t now = SilentNowMs();
+        bool armed = false;
+        uint64_t enemy = 0;
+        {
+            std::lock_guard<std::mutex> guard(sMagnet.lock);
+            armed = sMagnet.armed;
+            enemy = sMagnet.enemy;
+            if (armed && !sMagnet.writing) {
+                sMagnet.worldTarget = sMagnet.target;
+            }
+        }
+        if (!armed || !isValidPtr(enemy)) {
+            MagnetWorkerRestore();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+        if (FeatureCpuThrottled()) sleepMs = kMagnetTickMs * 4;
+
+        if (!sMagnet.writing || now - sMagnet.resolvedMs >= kMagnetResolveMs) {
+            if (!MagnetResolve(enemy, now)) {
+                MagnetWorkerRestore();
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                continue;
+            }
+        }
+
+        uint64_t listAddr = sMagnet.slot -
+            (uint64_t)sizeof(TMatrix) * (uint64_t)sMagnet.index;
+        int32_t parentIndex = -1;
+        if (!_read(sMagnet.parents + sizeof(int32_t) * (uint64_t)sMagnet.index,
+                   &parentIndex, sizeof(parentIndex))) {
+            MagnetWorkerRestore();
+            continue;
+        }
+
+        Vector3 localTarget = sMagnet.worldTarget;
+        if (parentIndex >= 0) {
+            MagnetXform parent{};
+            if (!MagnetComposeChain(listAddr, sMagnet.parents, parentIndex, &parent)) {
+                MagnetWorkerRestore();
+                continue;
+            }
+            Vector3 rel = sMagnet.worldTarget - parent.pos;
+            Vector3 unrot = Quaternion::Inverse(parent.rot) * rel;
+            float sx = parent.scale.x != 0.0f ? parent.scale.x : 1.0f;
+            float sy = parent.scale.y != 0.0f ? parent.scale.y : 1.0f;
+            float sz = parent.scale.z != 0.0f ? parent.scale.z : 1.0f;
+            localTarget = Vector3(unrot.x / sx, unrot.y / sy, unrot.z / sz);
+        }
+        if (!std::isfinite(localTarget.x) || !std::isfinite(localTarget.y) ||
+            !std::isfinite(localTarget.z)) {
+            MagnetWorkerRestore();
+            continue;
+        }
+
+        // Did the previous write survive the frame's animation update? This is
+        // the difference between "the slot is live" and "the game rewrites it
+        // before the renderer reads it".
+        if (sMagnet.writing) {
+            Vector3 now3 = ReadAddr<Vector3>(sMagnet.slot);
+            sMagnet.checks++;
+            if (fabsf(now3.x - sMagnet.lastWritten.x) < 0.01f &&
+                fabsf(now3.y - sMagnet.lastWritten.y) < 0.01f &&
+                fabsf(now3.z - sMagnet.lastWritten.z) < 0.01f) {
+                sMagnet.persisted++;
+            }
+        }
+        if (!MagnetWriteLocal(sMagnet.slot, localTarget)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+        sMagnet.writing = true;
+        sMagnet.writes++;
+        sMagnet.lastWritten = localTarget;
+        if (now - sMagnet.lastLogMs >= 1000) {
+            sMagnet.lastLogMs = now;
+            Vector3 back = ReadAddr<Vector3>(sMagnet.slot);
+            log_user("[MAGNET] force enemy=0x%llx target=(%.1f,%.1f,%.1f) back=(%.1f,%.1f,%.1f) writes=%llu persist=%llu/%llu\n",
+                     (unsigned long long)enemy,
+                     sMagnet.worldTarget.x, sMagnet.worldTarget.y, sMagnet.worldTarget.z,
+                     back.x, back.y, back.z,
+                     (unsigned long long)sMagnet.writes,
+                     (unsigned long long)sMagnet.persisted,
+                     (unsigned long long)sMagnet.checks);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
     }
+}
+
+// Called from FeatureTick (ESP frame): publishes the burst request.
+void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
+    static uint64_t sLastFireMs = 0;
+    uint64_t now = SilentNowMs();
+
     bool firing = isValidPtr(localPawn) &&
         ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
-    if (!firing || !isValidPtr(targetPawn)) {
-        MagnetRestore();
-        return;
-    }
-    uint64_t camTransform = ReadAddr<uint64_t>(
-        localPawn + GameOffsets::PlayerMainCameraTransform);
-    if (!isValidPtr(camTransform)) { MagnetRestore(); return; }
-    Vector3 cam = getPositionExt(camTransform);
-    if (!MagnetFinite(cam)) { MagnetRestore(); return; }
+    if (firing) sLastFireMs = now;
+    bool inBurst = firing || (sLastFireMs != 0 && now - sLastFireMs < kMagnetFireGraceMs);
 
-    Vector3 dir{};
-    uint64_t info = SilentAimDonorAimInfo();
-    if (isValidPtr(info)) {
-        dir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-    }
-    float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-    if (!MagnetFinite(dir) || len < 1e-4f) {
-        MagnetRestore();
-        return;
-    }
-    dir = dir / len;
+    bool armed = false;
+    uint64_t enemy = 0;
+    Vector3 target{};
 
-    uint64_t slot = 0;
-    Vector3 local{}, world{};
-    if (!MagnetBoneSlot(targetPawn, &slot, &local, &world)) {
-        MagnetRestore();
-        return;
-    }
-    if (sMagnet.enemy != targetPawn || sMagnet.slot != slot) {
-        sMagnet.enemy = targetPawn;
-        sMagnet.slot = slot;
-        sMagnet.localOriginal = local;
-        sMagnet.active = false;
-        sMagnet.pulls = 0;
+    if (gPrefs.attrMagnet && inBurst && isValidPtr(localPawn) && isValidPtr(targetPawn)) {
+        uint64_t camTransform = ReadAddr<uint64_t>(
+            localPawn + GameOffsets::PlayerMainCameraTransform);
+        if (isValidPtr(camTransform)) {
+            Vector3 cam = getPositionExt(camTransform);
+            Vector3 dir{};
+            uint64_t info = SilentAimDonorAimInfo();
+            if (isValidPtr(info)) {
+                dir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
+            }
+            float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+            if (MagnetFinite(cam) && MagnetFinite(dir) && len > 1e-4f) {
+                dir = dir / len;
+                uint64_t rootTransform = ReadAddr<uint64_t>(
+                    targetPawn + GameOffsets::EntityCachedTransform);
+                Vector3 enemyPos = isValidPtr(rootTransform)
+                    ? getPositionExt(rootTransform) : Vector3::zero();
+                if (MagnetFinite(enemyPos)) {
+                    float proj = Vector3::Dot(enemyPos - cam, dir);
+                    if (proj > 0.5f) {
+                        Vector3 finalPos = cam + dir * proj;
+                        Vector3 delta = finalPos - enemyPos;
+                        delta.y = 0.0f;
+                        if (fabsf(delta.x) > kMagnetClampMeters)
+                            delta.x = copysignf(kMagnetClampMeters, delta.x);
+                        if (fabsf(delta.z) > kMagnetClampMeters)
+                            delta.z = copysignf(kMagnetClampMeters, delta.z);
+                        target = enemyPos + delta;
+                        enemy = targetPawn;
+                        armed = true;
+                    }
+                }
+            }
+        }
     }
 
-    float proj = Vector3::Dot(world - cam, dir);
-    Vector3 finalPos = cam + dir * proj;
-    Vector3 delta = finalPos - world;
-    delta.y = 0.0f;
-    if (fabsf(delta.x) > kMagnetClampMeters)
-        delta.x = copysignf(kMagnetClampMeters, delta.x);
-    if (fabsf(delta.z) > kMagnetClampMeters)
-        delta.z = copysignf(kMagnetClampMeters, delta.z);
-
-    Vector3 newLocal = local + delta;
-    if (!std::isfinite(newLocal.x) || !std::isfinite(newLocal.y) ||
-        !std::isfinite(newLocal.z)) {
-        MagnetRestore();
-        return;
+    std::lock_guard<std::mutex> guard(sMagnet.lock);
+    if (!sMagnet.threadStarted) {
+        sMagnet.threadStarted = true;
+        std::thread(MagnetWorkerLoop).detach();
     }
-    FeatureWrite<Vector3>(slot, newLocal);
-    sMagnet.active = true;
-    sMagnet.pulls++;
-
-    uint64_t now = SilentNowMs();
-    if (now - sMagnet.lastLogMs >= 1000) {
-        sMagnet.lastLogMs = now;
-        log_user("[MAGNET] pull enemy=0x%llx proj=%.1f dx=%.2f dz=%.2f pulls=%llu\n",
-                 (unsigned long long)targetPawn, proj, delta.x, delta.z,
-                 (unsigned long long)sMagnet.pulls);
-    }
+    sMagnet.armed = armed;
+    sMagnet.enemy = enemy;
+    sMagnet.target = target;
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
@@ -1797,7 +2019,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         SilentStop();
     }
     if (!AnyWriteFeatureEnabled()) {
-        MagnetRestore();
+        TickMagnet(0, 0);
         return;
     }
 
