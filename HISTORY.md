@@ -2624,3 +2624,19 @@ logging any word whose uint32, float, low16 or high16 is 190..200:
 At full HP (200) that names the container and the offset directly.
 
 | 2026-12-14 fix135 | `releases/BlackSword-2026-12-14-fix135.ipa` (run 49234651882) | arm64 `504F0EDA-637D-32C8-B1DD-39AE3005CAA1` | arm64e `35A9FCFF-A7A9-380E-9D57-AC8C5B096EAB` | hp chase |
+
+## fix136 (2026-12-14) — depth-3 walk + HP-loss scale dump
+
+`chain-20261214-103225.log` reported 200 -> 128 -> 43 -> 12 -> 0 but no
+logged word ever held those values, and fix135's one-level walk found 0 hits
+(it also stopped at 64 objects). Two probes now run once per Player:
+
+1. `ProbeHpTree` — breadth-first over the Player object graph, depth 3, 300
+   objects, 0x100 bytes each, logging the pointer chain to any word whose
+   uint32 / float / low16 / high16 is 190..200:
+   `[IMM] hp3 path=0x10<-0x18<-k=0x34 d=2 u=200 …`
+2. `[IMM] hploss obj=…` plus 0x40 bytes of `BuffEcaHpLossScale`
+   (`PlayerAttributes+0x148`) as float and uint — the damage scale is the
+   other way to stop HP loss without knowing where HP lives.
+
+| 2026-12-14 fix136 | `releases/BlackSword-2026-12-14-fix136.ipa` (run 49236581521) | arm64 `9DC1EF4A-CDB4-3DE0-8E77-2913B06D90F0` | arm64e `57D55A0F-7C07-3AAB-A4CE-78B780E0A6B6` | hp tree |
