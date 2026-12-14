@@ -1120,12 +1120,22 @@ static void AttrPatchHpLock(uint64_t player, AttrPatch *state, bool on) {
     if (maxHp != kImmortalHp) FeatureWrite<uint16_t>(maxAddr, kImmortalHp);
     if (hp != kImmortalHp) FeatureWrite<uint16_t>(hpAddr, kImmortalHp);
 
-    static uint64_t lastLogMs = 0;
+    // A value other than ours means the game wrote the variable itself
+    // between two ticks, i.e. damage is applied client-side. If this never
+    // prints while the player dies, the death comes from the server and no
+    // local HP write can stop it.
+    static uint64_t lastSeenMs = 0;
+    static uint64_t lastTickMs = 0;
     uint64_t now = SilentNowMs();
-    if (now - lastLogMs >= 1000) {
-        lastLogMs = now;
-        log_user("[IMM] hp=%u max=%u wrote=%u p5ec=%u\n", hp, maxHp,
-                 ReadAddr<uint16_t>(hpAddr),
+    if ((hp != kImmortalHp || maxHp != kImmortalHp) && now - lastSeenMs >= 100) {
+        lastSeenMs = now;
+        log_user("[IMM] seen hp=%u max=%u p5ec=%u\n", hp, maxHp,
+                 ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp));
+    }
+    if (now - lastTickMs >= 5000) {
+        lastTickMs = now;
+        log_user("[IMM] hold hp=%u max=%u p5ec=%u\n",
+                 ReadAddr<uint16_t>(hpAddr), ReadAddr<uint16_t>(maxAddr),
                  ReadAddr<uint32_t>(player + GameOffsets::PlayerCurrentHp));
     }
 }
