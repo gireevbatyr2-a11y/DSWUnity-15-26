@@ -297,15 +297,21 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
     const float cy = screenHeight * 0.5f;
     uint64_t best = 0;
     float bestD2 = FLT_MAX;
+    // The donor clamps to its RageFov; 0.30 * height is the same idea in screen
+    // units, so the pick stays on what the crosshair is actually looking at.
+    const float fovLimit = screenHeight * 0.30f;
+    const float fovLimit2 = fovLimit * fovLimit;
     for (ESPPlayerData *p in snapshot.players) {
         if (!isValidPtr(p.pawn) || p.pawn == snapshot.localPlayer) continue;
-        if (p.currentHP <= 0 && !p.isKnocked) continue;
+        if (p.currentHP <= 0) continue;
+        if (p.isKnocked) continue;
         if (!(p.distance > 0.0f) || p.distance > 400.0f) continue;
         Vector3 head = WorldToScreen(p.headWorld, matrix, layout, screenWidth, screenHeight);
         if (!(head.z > 0.001f)) continue;
         float dx = head.x - cx;
         float dy = head.y - cy;
         float d2 = dx * dx + dy * dy;
+        if (d2 > fovLimit2) continue;
         if (d2 < bestD2) { bestD2 = d2; best = p.pawn; }
     }
     return best;

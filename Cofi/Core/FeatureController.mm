@@ -19,6 +19,7 @@ extern "C" {
 #include <chrono>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 
 #include <pthread/qos.h>
 
@@ -1618,51 +1619,63 @@ static void DisableIFixPatchesOnce(void) {
 // before the frame renders — that is exactly the "enemies do not move" report.
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
-// DownPlayer - ported from minhhai1356tq-sudo/builld-dll `Cheat/DownPlayer.cpp`
-// (their FF max-beta build). Donor rule: while the feature is on, take the
-// enemy nearest the crosshair and hold its root transform `kDownOffset` below
-// the position it had when it was picked; restore the moment it is dropped.
-// The donor writes 0.45 m into the bone chain; here the same end state is
-// produced on the entity root through the TransformAccess matrix, because that
-// is the node the game itself moves and the write is device-proven to survive
-// the frame (device log: root writes persist 139/139).
+// DownPlayer — one-to-one port of minhhai1356tq-sudo/builld-dll
+// `Cheat/DownPlayer.cpp`. Their loop, kept intact:
+//
+//   while (on) {
+//     if (!firing) { RestoreAllPositions(); current = 0; continue; }
+//     current = FindClosestTarget();          // every iteration, never sticky
+//     if (current) ApplyDown(current);
+//     else RestoreAllPositions();
+//   }
+//
+// ApplyDown records one original position per entity and writes
+// `original.Y - offset` as an absolute value; RestoreAllPositions puts every
+// recorded entity back. Nothing is applied while the trigger is up.
+//
+// Two substitutions, because their offsets belong to a different build:
+//   * their Root bone (+0x4B0) -> our UMA hips bone, the root-most node the
+//     skeleton resolver knows; the body drops, the entity capsule stays put;
+//   * their `isfiring` bool (+0x58C) -> our monotonic shot counter with a
+//     kDownFireGraceMs window, the only fire signal proven on this device.
 constexpr uint64_t kDownTickMs = 6;
+constexpr uint64_t kDownFireGraceMs = 300;
 constexpr uint64_t kDownResolveMs = 250;
+constexpr int kDownHipsBoneIndex = 4;   // UMASkeleton hash order: head,neck,spine,spine1,hips
 
-struct DownXform {
-    Vector3 pos{};
-    Quaternion rot{};
-    Vector3 scale{1.0f, 1.0f, 1.0f};
+struct DownBone {
+    uint64_t transform = 0;
+    uint64_t slot = 0;
+    uint64_t parents = 0;
+    int32_t index = -1;
+    uint64_t resolvedMs = 0;
+    bool writing = false;
+    Vector3 localOriginal{};
 };
 
 struct DownState {
     std::mutex lock;
     bool armed = false;
     float offset = 0.45f;
-    uint64_t enemy = 0;
-    uint64_t lastEnemy = 0;
     bool threadStarted = false;
-    // worker-owned
-    uint64_t transform = 0;
-    uint64_t slot = 0;
-    uint64_t parents = 0;
-    int32_t index = -1;
-    Vector3 worldOriginal{};
-    Vector3 localOriginal{};
-    uint64_t resolvedMs = 0;
-    bool writing = false;
-    uint64_t writes = 0;
-    uint64_t checks = 0;
-    uint64_t persisted = 0;
-    uint64_t lastLogMs = 0;
-    Vector3 lastWritten{};
 };
 DownState sDown;
+
+// Worker-owned. enemy -> world Y (and full vector) captured on first apply.
+static std::unordered_map<uint64_t, Vector3> sDownOriginals;
+static uint64_t sDownCurrent = 0;
+static DownBone sDownBone;
 
 static bool DownFinite(const Vector3 &v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
            !(v.x == 0.0f && v.y == 0.0f && v.z == 0.0f);
 }
+
+struct DownXform {
+    Vector3 pos{};
+    Quaternion rot{};
+    Vector3 scale{1.0f, 1.0f, 1.0f};
+};
 
 static bool DownReadTMatrix(uint64_t list, int32_t index, TMatrix *out) {
     if (!isValidPtr(list) || index < 0) return false;
@@ -1716,25 +1729,21 @@ static bool DownWriteLocal(uint64_t slot, const Vector3 &local) {
     return ok;
 }
 
-static void DownRestore(void) {
-    if (sDown.writing && isValidPtr(sDown.slot)) {
-        DownWriteLocal(sDown.slot, sDown.localOriginal);
-        log_user("[DOWN] restored enemy=0x%llx writes=%llu\n",
-                 (unsigned long long)sDown.lastEnemy,
-                 (unsigned long long)sDown.writes);
-    }
-    sDown.writing = false;
-    sDown.writes = 0;
-    sDown.checks = 0;
-    sDown.persisted = 0;
-    sDown.slot = 0;
-    sDown.index = -1;
-    sDown.resolvedMs = 0;
+// Bone first (the donor's Root), entity root as the fallback when the skeleton
+// chain is not readable yet.
+static uint64_t DownTargetTransform(uint64_t enemy) {
+    uint64_t bone = UMAExternal::CachedBoneTransform(
+        enemy, kDownHipsBoneIndex, SilentNowMs() / 16);
+    if (isValidPtr(bone)) return bone;
+    return ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
 }
 
-static bool DownResolve(uint64_t enemy, uint64_t nowMs) {
-    uint64_t transform = ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
+static bool DownResolve(uint64_t transform, uint64_t nowMs) {
     if (!isValidPtr(transform)) return false;
+    if (sDownBone.transform == transform && sDownBone.writing &&
+        nowMs - sDownBone.resolvedMs < kDownResolveMs) {
+        return true;
+    }
     uint64_t transObj = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
     if (!isValidPtr(transObj)) return false;
     uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
@@ -1745,126 +1754,79 @@ static bool DownResolve(uint64_t enemy, uint64_t nowMs) {
     if (!isValidPtr(list) || !isValidPtr(parents)) return false;
 
     uint64_t slot = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
-    Vector3 localOriginal(ReadAddr<float>(slot), ReadAddr<float>(slot + 4),
-                          ReadAddr<float>(slot + 8));
-    if (!std::isfinite(localOriginal.x) || !std::isfinite(localOriginal.y) ||
-        !std::isfinite(localOriginal.z))
+    Vector3 local(ReadAddr<float>(slot), ReadAddr<float>(slot + 4),
+                  ReadAddr<float>(slot + 8));
+    if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z))
         return false;
 
-    if (sDown.index != index || sDown.slot != slot) {
-        sDown.localOriginal = localOriginal;
-        sDown.writing = false;
-        sDown.worldOriginal = getPositionExt(transform);
+    if (sDownBone.slot != slot) {
+        sDownBone.localOriginal = local;
+        sDownBone.writing = false;
     }
-
-    sDown.transform = transform;
-    sDown.slot = slot;
-    sDown.parents = parents;
-    sDown.index = index;
-    sDown.resolvedMs = nowMs;
+    sDownBone.transform = transform;
+    sDownBone.slot = slot;
+    sDownBone.parents = parents;
+    sDownBone.index = index;
+    sDownBone.resolvedMs = nowMs;
     return true;
 }
 
-static void DownWorkerLoop(void) {
-    for (;;) {
-        uint64_t sleepMs = kDownTickMs;
-        uint64_t now = SilentNowMs();
-        bool armed = false;
-        uint64_t enemy = 0;
-        float offset = 0.45f;
-        {
-            std::lock_guard<std::mutex> guard(sDown.lock);
-            armed = sDown.armed;
-            enemy = sDown.enemy;
-            offset = sDown.offset;
-        }
-        if (!armed || !isValidPtr(enemy)) {
-            DownRestore();
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        if (FeatureCpuThrottled()) sleepMs = kDownTickMs * 4;
+static void DownWriteBone(uint64_t enemy, float offset, uint64_t nowMs) {
+    uint64_t transform = DownTargetTransform(enemy);
+    if (!DownResolve(transform, nowMs)) return;
 
-        if (!sDown.writing || now - sDown.resolvedMs >= kDownResolveMs) {
-            if (!DownResolve(enemy, now)) {
-                DownRestore();
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                continue;
-            }
-            if (!sDown.writing) {
-                sDown.worldOriginal = getPositionExt(sDown.transform);
-                if (!DownFinite(sDown.worldOriginal)) {
-                    DownRestore();
-                    continue;
-                }
-            }
-        }
-        if (!DownFinite(sDown.worldOriginal)) {
-            DownRestore();
-            continue;
-        }
-
-        // Absolute target, never relative to the current slot: a relative write
-        // compounds every tick and buries the body.
-        Vector3 worldTarget = Vector3(sDown.worldOriginal.x,
-                                      sDown.worldOriginal.y - offset,
-                                      sDown.worldOriginal.z);
-        Vector3 localTarget = worldTarget;
-        uint64_t listAddr = sDown.slot -
-            (uint64_t)sizeof(TMatrix) * (uint64_t)sDown.index;
-        int32_t parentIndex = -1;
-        if (!_read(sDown.parents + sizeof(int32_t) * (uint64_t)sDown.index,
-                   &parentIndex, sizeof(parentIndex))) {
-            DownRestore();
-            continue;
-        }
-        if (parentIndex >= 0) {
-            DownXform parent{};
-            if (!DownComposeChain(listAddr, sDown.parents, parentIndex, &parent)) {
-                DownRestore();
-                continue;
-            }
-            Vector3 rel = worldTarget - parent.pos;
-            Vector3 unrot = Quaternion::Inverse(parent.rot) * rel;
-            float sx = parent.scale.x != 0.0f ? parent.scale.x : 1.0f;
-            float sy = parent.scale.y != 0.0f ? parent.scale.y : 1.0f;
-            float sz = parent.scale.z != 0.0f ? parent.scale.z : 1.0f;
-            localTarget = Vector3(unrot.x / sx, unrot.y / sy, unrot.z / sz);
-        }
-        if (!std::isfinite(localTarget.x) || !std::isfinite(localTarget.y) ||
-            !std::isfinite(localTarget.z)) {
-            DownRestore();
-            continue;
-        }
-
-        if (sDown.writing) {
-            Vector3 now3 = ReadAddr<Vector3>(sDown.slot);
-            sDown.checks++;
-            if (fabsf(now3.x - sDown.lastWritten.x) < 0.01f &&
-                fabsf(now3.y - sDown.lastWritten.y) < 0.01f &&
-                fabsf(now3.z - sDown.lastWritten.z) < 0.01f) {
-                sDown.persisted++;
-            }
-        }
-        if (!DownWriteLocal(sDown.slot, localTarget)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        sDown.writing = true;
-        sDown.writes++;
-        sDown.lastWritten = localTarget;
-        if (now - sDown.lastLogMs >= 1000) {
-            sDown.lastLogMs = now;
-            Vector3 engine = isValidPtr(sDown.transform)
-                ? getPositionExt(sDown.transform) : Vector3::zero();
-            log_user("[DOWN] enemy=0x%llx y=%.2f base=%.2f writes=%llu persist=%llu/%llu\n",
-                     (unsigned long long)enemy, engine.y, sDown.worldOriginal.y,
-                     (unsigned long long)sDown.writes,
-                     (unsigned long long)sDown.persisted,
-                     (unsigned long long)sDown.checks);
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
+    auto it = sDownOriginals.find(enemy);
+    if (it == sDownOriginals.end()) {
+        Vector3 cur = getPositionExt(transform);
+        if (!DownFinite(cur)) return;
+        it = sDownOriginals.emplace(enemy, cur).first;
     }
+
+    Vector3 worldTarget(it->second.x, it->second.y - offset, it->second.z);
+    Vector3 localTarget = worldTarget;
+    uint64_t listAddr = sDownBone.slot -
+        (uint64_t)sizeof(TMatrix) * (uint64_t)sDownBone.index;
+    int32_t parentIndex = -1;
+    if (!_read(sDownBone.parents + sizeof(int32_t) * (uint64_t)sDownBone.index,
+               &parentIndex, sizeof(parentIndex)))
+        return;
+    if (parentIndex >= 0) {
+        DownXform parent{};
+        if (!DownComposeChain(listAddr, sDownBone.parents, parentIndex, &parent)) return;
+        Vector3 rel = worldTarget - parent.pos;
+        Vector3 unrot = Quaternion::Inverse(parent.rot) * rel;
+        float sx = parent.scale.x != 0.0f ? parent.scale.x : 1.0f;
+        float sy = parent.scale.y != 0.0f ? parent.scale.y : 1.0f;
+        float sz = parent.scale.z != 0.0f ? parent.scale.z : 1.0f;
+        localTarget = Vector3(unrot.x / sx, unrot.y / sy, unrot.z / sz);
+    }
+    if (!std::isfinite(localTarget.x) || !std::isfinite(localTarget.y) ||
+        !std::isfinite(localTarget.z))
+        return;
+
+    if (DownWriteLocal(sDownBone.slot, localTarget)) sDownBone.writing = true;
+}
+
+// The donor's RestoreAllPositions(): put every recorded entity back and forget
+// the record. Entities that vanished are simply dropped from the map.
+static void DownRestoreAll(void) {
+    for (auto &kv : sDownOriginals) {
+        uint64_t enemy = kv.first;
+        uint64_t transform = DownTargetTransform(enemy);
+        if (!isValidPtr(transform)) continue;
+        if (sDownBone.transform != transform) {
+            sDownBone = DownBone{};
+            if (!DownResolve(transform, SilentNowMs())) continue;
+        }
+        DownWriteLocal(sDownBone.slot, sDownBone.localOriginal);
+    }
+    if (!sDownOriginals.empty()) {
+        log_user("[DOWN] restored %zu entr%s\n", sDownOriginals.size(),
+                 sDownOriginals.size() == 1 ? "y" : "ies");
+    }
+    sDownOriginals.clear();
+    sDownBone = DownBone{};
+    sDownCurrent = 0;
 }
 
 // The ESP pass owns the snapshot and the projection matrix, so it picks the
@@ -1875,38 +1837,68 @@ void FeatureSetDownCandidate(uint64_t pawn) {
     gDownCandidate.store(pawn, std::memory_order_relaxed);
 }
 
-static bool DownPawnAlive(uint64_t pawn) {
-    if (!isValidPtr(pawn)) return false;
-    uint64_t root = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(root)) return false;
-    return DownFinite(getPositionExt(root));
+static bool DownFiring(void) {
+    static uint64_t sLastShots = 0;
+    static uint64_t sLastShotMs = 0;
+    uint64_t now = SilentNowMs();
+    uint64_t shots = FeatureShotCounter();
+    if (shots != sLastShots) {
+        sLastShots = shots;
+        sLastShotMs = now;
+    }
+    return sLastShotMs != 0 && now - sLastShotMs < kDownFireGraceMs;
 }
 
-// Called from FeatureTick (ESP frame).
-void TickDownPlayer(void) {
-    static uint64_t sLocked = 0;
-    static uint64_t sLastModeLogMs = 0;
-    static const char *sWhy = "idle";
-    uint64_t now = SilentNowMs();
+static void DownWorkerLoop(void) {
+    for (;;) {
+        uint64_t now = SilentNowMs();
+        bool armed = false;
+        float offset = 0.45f;
+        {
+            std::lock_guard<std::mutex> guard(sDown.lock);
+            armed = sDown.armed;
+            offset = sDown.offset;
+        }
+        if (!armed) {
+            DownRestoreAll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+        if (!DownFiring()) {
+            DownRestoreAll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+        if (FeatureCpuThrottled()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs * 4));
+            continue;
+        }
 
-    uint64_t candidate = gDownCandidate.load(std::memory_order_relaxed);
-    uint64_t enemy = 0;
-
-    if (gPrefs.downPlayer) {
-        if (sLocked != 0 && !DownPawnAlive(sLocked)) sLocked = 0;
-        if (sLocked == 0) sLocked = candidate;
-        enemy = sLocked;
-        sWhy = (enemy != 0) ? "down" : "no-candidate";
-    } else {
-        sLocked = 0;
-        sWhy = "off";
+        uint64_t target = gDownCandidate.load(std::memory_order_relaxed);
+        if (!isValidPtr(target)) {
+            DownRestoreAll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs));
+            continue;
+        }
+        sDownCurrent = target;
+        DownWriteBone(target, offset, now);
+        std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs));
     }
+}
+
+// Called from FeatureTick (ESP frame): mirrors the toggle and the depth into the
+// worker, which runs the donor loop on its own.
+void TickDownPlayer(void) {
+    static uint64_t sLastModeLogMs = 0;
+    uint64_t now = SilentNowMs();
+    uint64_t candidate = gDownCandidate.load(std::memory_order_relaxed);
 
     if (now - sLastModeLogMs >= 2000) {
         sLastModeLogMs = now;
-        log_user("[DOWN] mode=%d cand=0x%llx lock=0x%llx why=%s\n",
-                 gPrefs.downPlayer ? 1 : 0,
-                 (unsigned long long)candidate, (unsigned long long)sLocked, sWhy);
+        log_user("[DOWN] mode=%d fire=%d cand=0x%llx cur=0x%llx tracked=%zu\n",
+                 gPrefs.downPlayer ? 1 : 0, DownFiring() ? 1 : 0,
+                 (unsigned long long)candidate, (unsigned long long)sDownCurrent,
+                 sDownOriginals.size());
     }
 
     std::lock_guard<std::mutex> guard(sDown.lock);
@@ -1914,9 +1906,7 @@ void TickDownPlayer(void) {
         sDown.threadStarted = true;
         std::thread(DownWorkerLoop).detach();
     }
-    if (enemy != 0) sDown.lastEnemy = enemy;
-    sDown.armed = enemy != 0;
-    sDown.enemy = enemy;
+    sDown.armed = gPrefs.downPlayer;
     sDown.offset = gPrefs.downDepth;
 }
 
