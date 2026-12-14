@@ -1827,7 +1827,8 @@ per weapon.
 | 2026-12-14 fix155 | `releases/BlackSword-2026-12-14-fix155.ipa` | run 49392043007 | arm64 `383235C5-DA66-34F4-B03A-590C8980EAAD` / arm64e `5DB5B706-33FE-32E0-9044-2EE2DB569CEB` | Long Range removed (fix153), dump map + Ghidra decompiles (fix154), `[PROJ]` failure reasons (fix155) |
 
 | 2026-12-15 fix156 | `releases/BlackSword-2026-12-15-fix156.ipa` | run 49396038426 | arm64 `A6387F48-F07E-3636-AD01-86E118AC0F50` / arm64e `DEBEC065-A22D-3E44-A56E-D484A441F0CD` | magnet pulls to the shooter (3 m) and holds across bursts; always-on mode |
-## fix83 — icons from the game's own weapon meshes
+
+| 2026-12-15 fix157 | `releases/BlackSword-2026-12-15-fix157.ipa` | run 49401820829 | arm64 `8C8B3D7A-D531-36E0-8704-1BA2336DA535` / arm64e `1810AA8E-F568-3684-A562-D5849EE3D21A` | magnet removed; DownPlayer ported (root held 0.45 m low while locked) |## fix83 — icons from the game's own weapon meshes
 
 `fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
 does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
@@ -3134,3 +3135,34 @@ there to put the target in the open at short range before the shot, which is
 what the 3 m endpoint does.
 
 Build run 49395876416.
+
+## 2026-12-15 fix157 — magnet out, DownPlayer in
+
+The magnet went away the same day fix156 shipped: on device it held a body at
+`persist 139/139` but a held body is not what was asked for, and the damage
+question behind walls cannot be answered by moving the target in our client.
+Everything magnet-specific is gone (worker, target maths, `renew.attrMagnet`,
+`renew.magnetMode`, both menu rows, the Settings rows). The transform write path
+survived under neutral names — it is the part that worked.
+
+DownPlayer is the port of `minhhai1356tq-sudo/builld-dll` `Cheat/DownPlayer.cpp`
+(donor registered in `docs/RESOURCES.md`). Their rule, kept one-to-one:
+
+- pick the enemy nearest the screen centre (our ESP pass already owns that pick,
+  so `SelectDownTarget`/`FeatureSetDownCandidate` feed it in);
+- capture the root position when the target is locked, then hold it
+  `kDownOffset = 0.45 m` lower;
+- write an **absolute** Y from that capture — a relative `-= 0.45` per tick
+  buries the body;
+- restore the captured position the moment the lock drops or the toggle is off.
+
+Difference from the donor: they write the `Root` bone through 32-bit offsets;
+this build writes the entity root through `TransformAccess` and composes the
+parent chain back to local space, the same arithmetic the magnet proved on
+device.
+
+`[DOWN]` logs `mode/cand/lock/why` every 2 s and `enemy/y/base/writes/persist`
+once a second, so the next log says whether the engine keeps the offset
+(`persist` near `checks`) or snaps the body back.
+
+Build run 49401820829.
