@@ -2684,3 +2684,21 @@ Run 49244630586 was cancelled by the runner (no compile error); rebuilt as
 49247111155.
 
 | 2026-12-14 fix139 | `releases/BlackSword-2026-12-14-fix139.ipa` (run 49247111155) | arm64 `88D37778-B35F-3CBC-AFE2-3D3CEB58414E` | arm64e `1D1EB522-0176-39AE-BD27-21467310E791` | adrop |
+
+## fix140 (2026-12-14) — tree-wide HP watcher
+
+`chain-20261214-122332.log` (HP 200 -> 172 -> 157 -> 141 -> 125 -> 109 -> 92 ->
+74 -> 56 -> 37 -> 17 -> 0) produced no `adrop`/`afdrop`, so `PlayerAttributes`
+does not hold HP either. Three holders are now ruled out: Player, the
+interface object at Player+0x70, and PlayerAttributes 0..0x400.
+
+`WatchHpTree` indexes every HP-sized word of the Player graph once per Player
+(depth 2, 48 objects, 0x200 bytes each; words whose uint is 5..1200 or float
+0.05..1200), then re-reads only those words each second and logs the pointer
+chain of any decrease:
+
+    [IMM] twdrop path=0x70<-0x18<-k=0x24 d=2 u=200->172 f=200.00->172.00
+
+The path is stable across matches, so the next build locks the exact field.
+
+| 2026-12-14 fix140 | `releases/BlackSword-2026-12-14-fix140.ipa` (run 49262145384) | arm64 `DCEB5A97-228B-3596-806F-60AE86B104D6` | arm64e `3052EEA6-4305-34A8-A22D-3A25FE93E1E0` | twdrop |
