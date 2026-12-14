@@ -1721,6 +1721,8 @@ constexpr int kMagnetHipsBone = 4;      // index in UMASkeleton's hash table
 constexpr uint64_t kMagnetTickMs = 4;
 constexpr uint64_t kMagnetFireGraceMs = 250;
 constexpr uint64_t kMagnetResolveMs = 250;
+// Donor PullHeightOffset (minhhai/dllexe Globals: -1.4).
+constexpr float kMagnetHeightOffset = -1.4f;
 
 struct MagnetXform {
     Vector3 pos{};
@@ -1734,6 +1736,7 @@ struct MagnetState {
     uint64_t enemy = 0;
     Vector3 target{};
     // worker-owned
+    uint64_t transform = 0;
     uint64_t slot = 0;
     uint64_t parents = 0;
     int32_t index = -1;
@@ -1851,6 +1854,7 @@ static bool MagnetResolve(uint64_t enemy, uint64_t nowMs) {
         sMagnet.localOriginal = localOriginal;
         sMagnet.writing = false;
     }
+    sMagnet.transform = transform;
     sMagnet.slot = slot;
     sMagnet.parents = parents;
     sMagnet.index = index;
@@ -1938,13 +1942,17 @@ static void MagnetWorkerLoop(void) {
         if (now - sMagnet.lastLogMs >= 1000) {
             sMagnet.lastLogMs = now;
             Vector3 back = ReadAddr<Vector3>(sMagnet.slot);
-            log_user("[MAGNET] force enemy=0x%llx target=(%.1f,%.1f,%.1f) back=(%.1f,%.1f,%.1f) writes=%llu persist=%llu/%llu\n",
-                     (unsigned long long)enemy,
-                     sMagnet.worldTarget.x, sMagnet.worldTarget.y, sMagnet.worldTarget.z,
-                     back.x, back.y, back.z,
+            Vector3 engine = isValidPtr(sMagnet.transform)
+                ? getPositionExt(sMagnet.transform) : Vector3::zero();
+            log_user("[MAGNET] engine=(%.1f,%.1f,%.1f) writes=%llu persist=%llu/%llu\n",
+                     engine.x, engine.y, engine.z,
                      (unsigned long long)sMagnet.writes,
                      (unsigned long long)sMagnet.persisted,
                      (unsigned long long)sMagnet.checks);
+            log_user("[MAGNET] force enemy=0x%llx target=(%.1f,%.1f,%.1f) back=(%.1f,%.1f,%.1f)\n",
+                     (unsigned long long)enemy,
+                     sMagnet.worldTarget.x, sMagnet.worldTarget.y, sMagnet.worldTarget.z,
+                     back.x, back.y, back.z);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
     }
@@ -1982,11 +1990,15 @@ void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
                 Vector3 enemyPos = isValidPtr(rootTransform)
                     ? getPositionExt(rootTransform) : Vector3::zero();
                 if (MagnetFinite(enemyPos)) {
-                    float proj = Vector3::Dot(enemyPos - cam, dir);
-                    if (proj > 0.5f) {
-                        Vector3 finalPos = cam + dir * proj;
+                    // Donor rule: place the target at its own 3D distance along
+                    // the fire line, not at its depth projection.
+                    float distance = Vector3::Magnitude(enemyPos - cam);
+                    if (distance > 0.5f) {
+                        Vector3 finalPos = cam + dir * distance;
+                        finalPos.y += kMagnetHeightOffset;
                         Vector3 delta = finalPos - enemyPos;
-                        delta.y = 0.0f;
+                        if (fabsf(delta.y) > 3.0f)
+                            delta.y = copysignf(3.0f, delta.y);
                         if (fabsf(delta.x) > kMagnetClampMeters)
                             delta.x = copysignf(kMagnetClampMeters, delta.x);
                         if (fabsf(delta.z) > kMagnetClampMeters)
