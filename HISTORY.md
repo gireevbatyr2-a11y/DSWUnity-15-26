@@ -1830,6 +1830,7 @@ per weapon.
 
 | 2026-12-15 fix157 | `releases/BlackSword-2026-12-15-fix157.ipa` | run 49401820829 | arm64 `8C8B3D7A-D531-36E0-8704-1BA2336DA535` / arm64e `1810AA8E-F568-3684-A562-D5849EE3D21A` | magnet removed; DownPlayer ported (root held 0.45 m low while locked) |## fix83 — icons from the game's own weapon meshes
 
+| 2026-12-15 fix157b | `releases/BlackSword-2026-12-15-fix157b.ipa` | run 49403540623 | arm64 `B638449E-BDE8-369E-9037-3876BF185077` / arm64e `0BC0B549-8516-333C-A579-18B8B4C46D5E` | Down depth slider (10-200 cm, `renew.downDepth`) |
 `fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
 does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
 the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
