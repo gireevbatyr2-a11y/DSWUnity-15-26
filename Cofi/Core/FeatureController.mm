@@ -1219,6 +1219,7 @@ void TickAttributes(uint64_t localPawn) {
             // Player+0x70, so that object owns the health value.
             uint64_t owner = ReadAddr<uint64_t>(localPawn + 0x70);
             static uint64_t ownerSnap[0x100];
+            static float ownerFSnap[0x100];
             static bool ownerHave = false;
             static uint64_t ownerPawn = 0;
             if (ownerPawn != localPawn) {
@@ -1244,16 +1245,25 @@ void TickAttributes(uint64_t localPawn) {
                     }
                 }
                 int ohits = 0;
-                for (uint64_t k = 0; k < 0x200; k += 4) {
+                for (uint64_t k = 0; k < 0x400; k += 4) {
                     uint32_t idx = (uint32_t)(k / 4);
                     uint32_t v = ReadAddr<uint32_t>(owner + k);
+                    float f;
+                    memcpy(&f, &v, 4);
                     if (ownerHave && v < ownerSnap[idx] && ownerSnap[idx] <= 20000 &&
                         ownerSnap[idx] >= 10 && v > 0 && ohits < 8) {
                         log_user("[IMM] odrop k=0x%llx old=%u new=%u\n",
                                  (unsigned long long)k, ownerSnap[idx], v);
                         ohits++;
                     }
+                    if (ownerHave && f < ownerFSnap[idx] && ownerFSnap[idx] <= 2000.0f &&
+                        ownerFSnap[idx] >= 1.0f && f > 0.0f && ohits < 12) {
+                        log_user("[IMM] ofdrop k=0x%llx old=%.3f new=%.3f\n",
+                                 (unsigned long long)k, ownerFSnap[idx], f);
+                        ohits++;
+                    }
                     ownerSnap[idx] = v;
+                    ownerFSnap[idx] = f;
                 }
                 ownerHave = true;
             }
