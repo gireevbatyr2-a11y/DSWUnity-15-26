@@ -2808,3 +2808,29 @@ Immortal clears the reaction for 0, 1, 10 and 11 on the local player's pool
 only; values still replicate, transitions do not fire.
 
 | 2026-12-14 fix145 | `releases/BlackSword-2026-12-14-fix145.ipa` (run 49284628333) | arm64 `C61A5948-6263-3988-83BD-8CF9DD231E2F` | arm64e `A52D5CFD-58EE-30D7-B8F2-E16E02FC75E0` | [IMM] handler[11] |
+
+## fix146 (2026-12-14) — the IFix layer is why none of the HP work matched the disassembly
+
+fix145's log shows only `handler[0]` cleared and no `handler[10]`/`handler[11]`
+line at all, so STATUS does not travel through the PRI handler table, and the
+player still died while `[IMM] seen hp=165/158/121/96/60/36/12` streamed in.
+
+The answer is above every method: each Player function opens with a
+`GetPatch(id)` probe (`bl 0x7104A58`, `bl 0x7104B40`). `WrappersManagerImpl.
+GetPatch` is
+
+    klass = [ModuleBase+0xBB481D0]      ; Il2CppClass for WrappersManagerImpl
+    arr   = [[klass+0xB8]]              ; static_fields -> wrapperArray
+    if ([arr+0x18] <= id) return null
+    return arr[0x20+8*id]
+
+so the shipped body only runs when the id is unpatched. The build ships a
+populated table, which means the code that actually ran for CurHP/MaxHP/damage
+was never the code we disassembled from the Mach-O.
+
+Immortal now zeroes `wrapperArray`'s length once the module base is known.
+Every lookup returns null and the original, dump-verified bodies run again.
+This also targets the reported regression where the aim/damage path stopped
+dealing real damage after this build's patch.
+
+| 2026-12-14 fix146 | `releases/BlackSword-2026-12-14-fix146.ipa` (run 49287413800) | arm64 `8CB9ACF7-103E-374F-A38D-1B0E40FF7B2C` | arm64e `EBB6D6BD-005E-32F8-B64A-A4D1A21D95E1` | [IFIX] wrappers= |
