@@ -1831,7 +1831,8 @@ per weapon.
 | 2026-12-15 fix157 | `releases/BlackSword-2026-12-15-fix157.ipa` | run 49401820829 | arm64 `8C8B3D7A-D531-36E0-8704-1BA2336DA535` / arm64e `1810AA8E-F568-3684-A562-D5849EE3D21A` | magnet removed; DownPlayer ported (root held 0.45 m low while locked) |## fix83 — icons from the game's own weapon meshes
 
 | 2026-12-15 fix157b | `releases/BlackSword-2026-12-15-fix157b.ipa` | run 49403540623 | arm64 `B638449E-BDE8-369E-9037-3876BF185077` / arm64e `0BC0B549-8516-333C-A579-18B8B4C46D5E` | Down depth slider (10-200 cm, `renew.downDepth`) |
-`fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
+
+| 2026-12-15 fix158 | `releases/BlackSword-2026-12-15-fix158.ipa` | run 49415816786 | arm64 `9812CBAC-63D3-398D-9CDA-D3518E868091` / arm64e `20F5CE07-5E16-36D9-AD4D-34A6E2DB6BAA` | DownPlayer = donor loop verbatim: fire-gated, target re-picked every tick, hips bone write, restore-all on release |`fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
 does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
 the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
 produce the right picture per weapon.
@@ -3167,3 +3168,47 @@ once a second, so the next log says whether the engine keeps the offset
 (`persist` near `checks`) or snaps the body back.
 
 Build run 49401820829.
+
+## 2026-12-15 fix158 — DownPlayer, the donor loop verbatim
+
+The device logs (`chain-20261215-015756`, `-015951`) proved the first port was
+three things the donor is not:
+
+1. **sticky lock** — `[DOWN] mode=1 cand=0x14c84b000 lock=0x14c819000 why=down`
+   for a whole match; `sLocked` was only ever set when it was 0, so the first
+   enemy stayed the target until it left the world;
+2. **always-on** — it wrote with the trigger up (`mode=1` while no shot was
+   being fired), which is why the body was being dragged with no input;
+3. **entity root, not the root bone** — `y=6.35 base=8.35` on the entity
+   transform, `persist` 607/1713 ≈ 35%, so the capsule sank while the model
+   fought back — the "he fights to get back to his spot" report.
+
+Donor 1 (`minhhai1356tq-sudo/builld-dll Cheat/DownPlayer.cpp`) does none of
+that. Its thread is:
+
+```
+while (on) {
+  if (!firing) { RestoreAllPositions(); current = 0; continue; }
+  current = FindClosestTarget();      // every iteration, FOV-clamped
+  if (current) ApplyDown(current); else RestoreAllPositions();
+}
+```
+
+fix158 is that loop, statement for statement. `ApplyDown` keeps
+`enemy -> original world position` in a map, so each new target gets its own
+baseline, and writes `original.Y - offset` as an **absolute** value. Restore
+runs on release, on "no target", and on toggle-off.
+
+Substitutions (their offsets are a different build):
+
+| donor | here |
+|---|---|
+| `Root` bone, Player+0x4B0 | UMA hips bone (`CachedBoneTransform`, index 4), entity root as fallback |
+| `isfiring` bool, Player+0x58C | monotonic shot counter + 300 ms window |
+| `RageFov` pixels | 0.30 × screen height around the crosshair |
+
+`[DOWN] mode/fire/cand/cur/tracked` every 2 s names the state directly: `fire=0`
+means nothing is being written, `cur` must follow `cand` when the crosshair
+moves, `tracked` counts the bodies currently sunk.
+
+Build run 49415816786.
