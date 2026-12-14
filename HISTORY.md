@@ -2791,3 +2791,20 @@ death transition). Only the local player's pool is touched, so other players
 still react normally.
 
 | 2026-12-14 fix144 | `releases/BlackSword-2026-12-14-fix144.ipa` (run 49275037685) | arm64 `E87F4731-B159-32BA-809A-1FD8FF30B467` | arm64e `323499F3-EEB3-3F57-9D94-8B976115CC45` | [IMM] handler |
+
+## fix145 (2026-12-14) — the death rides on EPRI_PLAYER_STATUS, not on CurHP
+
+fix144's log shows `[IMM] handler[0]=0x... cleared` and `handler[1]` absent
+(no handler registered for MaxHP), yet the run still ended in death while
+`[IMM] seen hp=153/75/48/20` kept arriving. So the HP change reaction is not
+what kills.
+
+The PRI enum settles it: `EPRI_PLAYER_CUR_HP = 0`, `MAX_HP = 1`,
+`CUR_LIFE_COUNT = 10`, **`STATUS = 11`**. `PlayerNetwork.Dead(int state, uint
+id, ...)` is the STATUS handler - the death is a state transition replicated
+by the server, not an HP value.
+
+Immortal clears the reaction for 0, 1, 10 and 11 on the local player's pool
+only; values still replicate, transitions do not fire.
+
+| 2026-12-14 fix145 | `releases/BlackSword-2026-12-14-fix145.ipa` (run 49284628333) | arm64 `C61A5948-6263-3988-83BD-8CF9DD231E2F` | arm64e `A52D5CFD-58EE-30D7-B8F2-E16E02FC75E0` | [IMM] handler[11] |
