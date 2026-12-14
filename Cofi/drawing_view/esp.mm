@@ -387,6 +387,7 @@ static uint64_t SelectMagnetTarget(ESPFrameSnapshot *snapshot, const float *matr
     static uint64_t sLastProjectionMatch = 0;
     CameraProjection projection = {};
     uint64_t nowProjMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    const char *projFail = nullptr;
     if (!FindCameraProjection(snapshot.camera, altCamera,
                               snapshot.localPosition,
                               snapshot.viewRotation,
@@ -394,7 +395,17 @@ static uint64_t SelectMagnetTarget(ESPFrameSnapshot *snapshot, const float *matr
                               snapshot.match,
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
-                              &projection)) {
+                              &projection, &projFail)) {
+        {
+            static uint64_t sProjFailLogMs = 0;
+            if (projFail && nowProjMs - sProjFailLogMs >= 1000) {
+                sProjFailLogMs = nowProjMs;
+                log_user("[PROJ] fail=%s cam=0x%llx alt=0x%llx match=%llu\n",
+                         projFail, (unsigned long long)snapshot.camera,
+                         (unsigned long long)altCamera,
+                         (unsigned long long)snapshot.match);
+            }
+        }
         if (sLastProjectionMs != 0 && sLastProjectionMatch == snapshot.match &&
             nowProjMs - sLastProjectionMs < 3000) {
             projection = sLastProjection;

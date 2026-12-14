@@ -306,14 +306,16 @@ bool FindCameraProjection(uint64_t cameraMain,
                           size_t sampleCount,
                           float screenX,
                           float screenY,
-                          CameraProjection *projection) {
+                          CameraProjection *projection,
+                          const char **reason) {
+    if (reason) *reason = nullptr;
     if (!projection || !samples || sampleCount == 0 ||
         !isValidPtr(cameraMain) ||
         !isfinite(cameraPos.x) || !isfinite(cameraPos.y) ||
         !isfinite(cameraPos.z) ||
         !isfinite(screenX) || !isfinite(screenY) ||
         screenX <= 1.0f || screenY <= 1.0f) {
-        return false;
+        PROJ_FAIL("inputs");
     }
 
     // Camera's native C++ layout changes between Unity revisions and is not
@@ -367,6 +369,8 @@ bool FindCameraProjection(uint64_t cameraMain,
     static Quaternion previousViewRotation = Quaternion::Identity();
     static bool hasTemporalSample = false;
     static int frozenMatrixViewMotionFrames = 0;
+
+    #define PROJ_FAIL(msg) do { if (reason) *reason = (msg); return false; } while (0)
 
     auto AnchorResidual = [cameraPos](const float *matrix,
                                       CameraMatrixLayout layout) -> float {
@@ -433,13 +437,13 @@ bool FindCameraProjection(uint64_t cameraMain,
                &nativeCamera, sizeof(nativeCamera)) ||
         !isValidPtr(nativeCamera)) {
         chosenCameraFailFrames++;
-        return false;
+        PROJ_FAIL("camera-ptr");
     }
 
     uint8_t cameraBytes[kCameraScanSize] = {};
     if (!_read(nativeCamera, cameraBytes, sizeof(cameraBytes))) {
         chosenCameraFailFrames++;
-        return false;
+        PROJ_FAIL("camera-read");
     }
 
     size_t scoringSamples = sampleCount < 24 ? sampleCount : 24;
@@ -512,7 +516,7 @@ bool FindCameraProjection(uint64_t cameraMain,
             if (frozenMatrixViewMotionFrames >= 2) {
                 DropLock();
                 chosenCameraFailFrames++;
-                return false;
+                PROJ_FAIL("frozen-matrix");
             }
 
             locked.layout = lockedLayout;
@@ -528,10 +532,10 @@ bool FindCameraProjection(uint64_t cameraMain,
                 lockedInvalidFrames++;
                 if (lockedInvalidFrames >= kAnchorDriftFrameLimit) {
                     DropLock();
-                    return false;
+                    PROJ_FAIL("anchor-drift");
                 }
                 // Keep selection during grace, but never publish a stale matrix.
-                return false;
+                PROJ_FAIL("anchor-drift-grace");
             } else if (isfinite(lockedScore) &&
                        lockedScore >= kLockedScoreThreshold) {
                 // High confidence projection on active enemies. Geometric
@@ -559,7 +563,7 @@ bool FindCameraProjection(uint64_t cameraMain,
                 lockedInvalidFrames++;
                 if (lockedInvalidFrames >= kLockedInvalidFrameLimit) {
                     DropLock();
-                    return false;
+                    PROJ_FAIL("locked-invalid");
                 }
                 // If the anchor residual is still glued to baseline, the matrix is
                 // live in game memory. Allow a short 4-frame grace before suppressing visuals.
@@ -570,7 +574,7 @@ bool FindCameraProjection(uint64_t cameraMain,
                     return true;
                 }
                 // Keep the lock for recovery, suppress distorted frames.
-                return false;
+                PROJ_FAIL("distortion");
             }
 
             *projection = locked;
@@ -580,7 +584,7 @@ bool FindCameraProjection(uint64_t cameraMain,
         // Structural invalidity (camera destroyed or memory corrupted on match exit):
         chosenCameraFailFrames++;
         lockedInvalidFrames++;
-        if (lockedInvalidFrames < kLockedInvalidFrameLimit) return false;
+        if (lockedInvalidFrames < kLockedInvalidFrameLimit) PROJ_FAIL("structural");
         DropLock();
     }
 
@@ -681,7 +685,7 @@ bool FindCameraProjection(uint64_t cameraMain,
             }
         }
         chosenCameraFailFrames++;
-        return false;
+        PROJ_FAIL("calibrating");
     }
 
     size_t winningSlot = kCandidateSlotCount;
@@ -701,7 +705,7 @@ bool FindCameraProjection(uint64_t cameraMain,
         !isfinite(winningAverage) || winningAverage < 4.0f) {
         ResetCalibration();
         chosenCameraFailFrames++;
-        return false;
+        PROJ_FAIL("no-candidate");
     }
 
     size_t winningCandidate = winningSlot / 2;
@@ -728,7 +732,7 @@ bool FindCameraProjection(uint64_t cameraMain,
         // Fresh lock must prove itself on this very frame; otherwise return
         // no projection and let the locked path start counting invalid frames.
         chosenCameraFailFrames++;
-        return false;
+        PROJ_FAIL("lock-unproven");
     }
     lockedAnchorBaseline = AnchorResidual(locked.matrix, lockedLayout);
     hasAnchorBaseline = true;
@@ -736,6 +740,7 @@ bool FindCameraProjection(uint64_t cameraMain,
     chosenCameraFailFrames = 0;
     *projection = locked;
     return true;
+    #undef PROJ_FAIL
 }
 
 // Native Unity Transform hierarchy layout (not emitted by IL2CPP metadata).

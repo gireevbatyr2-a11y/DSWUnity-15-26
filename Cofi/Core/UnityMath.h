@@ -107,7 +107,8 @@ bool FindCameraProjection(uint64_t cameraMain,
                           size_t sampleCount,
                           float screenX,
                           float screenY,
-                          CameraProjection *projection);
+                          CameraProjection *projection,
+                          const char **reason = nullptr);
 Vector3 getPositionExt(uint64_t transObj2);
 Vector3 getPositionExtUncached(uint64_t transObj2);
 
