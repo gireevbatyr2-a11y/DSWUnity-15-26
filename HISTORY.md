@@ -1824,6 +1824,7 @@ per weapon.
 |---|---|---|---|---|
 
 | 2026-12-13 fix82 | `releases/BlackSword-2026-12-13-fix82-weapon-icons.ipa` | run 49091668937 | arm64 `56074FE1-2B81-36E2-A8F5-BABB700928B3` / arm64e `2E11E134-4924-3AFF-A884-E5A3A3576422` | one icon per weapon family; throwable names/icons |
+| 2026-12-14 fix155 | `releases/BlackSword-2026-12-14-fix155.ipa` | run 49392043007 | arm64 `383235C5-DA66-34F4-B03A-590C8980EAAD` / arm64e `5DB5B706-33FE-32E0-9044-2EE2DB569CEB` | Long Range removed (fix153), dump map + Ghidra decompiles (fix154), `[PROJ]` failure reasons (fix155) |
 
 ## fix83 — icons from the game's own weapon meshes
 
@@ -3068,3 +3069,36 @@ the whole body moves, nothing deforms, and a respawn cannot leave a stale bone
 pointer behind. The pull is velocity limited to 30 m/s instead of an instant
 teleport, so the game's own position update does not snap the body back every
 frame.
+
+## 2026-12-14 fix155 — Ghidra works headless, ESP freeze gets a name
+
+`fix155` makes every `FindCameraProjection()` failure say why
+(`frozen-matrix`, `anchor-drift`, `distortion`, `no-candidate`, `lock-unproven`,
+…) and logs `[PROJ] fail=<reason> cam=.. alt=.. match=..` once a second. The
+frozen overlay and the frozen ESP snapshot stopped being a guess.
+
+The real blocker of this session was Ghidra, and it is now solved. Three
+separate faults, each with its own signature:
+
+1. `SCRIPT ERROR: … The class could not be found` — Ghidra's in-process script
+   compiler does not work headless here. The workflow compiles
+   `Targeted.java`/`Export.java` with `javac` against Ghidra's jars and hands
+   Ghidra `.class` files via `-scriptPath ghidra-classes -preScript Targeted.class`.
+2. `decompile failed ::` with an **empty** message — the native
+   `Ghidra/Features/Decompiler/os/linux_x86_64/decompile` was not executable
+   (`Exec failed, error: 13`), which only surfaces through
+   `DecompInterface.getLastMessage()`. The workflow `chmod -R +x`es it.
+3. `MAXMEM` 12G on a 16 GB runner gets the JVM OOM-killed mid-import; 8G works.
+
+With those fixed the decompiler runs on a `-noanalysis` import, so a 208 MB
+`UnityFramework` no longer needs a multi-hour analysis. Run 49381872442 shipped
+`ghidra-out` with real C for `Entity.set_Position`, `Entity.get_Position`,
+`Player.RootTF`, `Player.ForceMoveByClientHit`, `Player.APICCTMove`,
+`Player.APICCTTeleport`, `UMA.UMASkeleton.SetPosition` and
+`UMASkeleton.get_boneHashData`. `Export.java` names them from `script.json`,
+so the symbol table path works too. Details: `docs/RE-2026-12-14-ghidra.md`.
+
+Build run 49392043007 (macOS, both targets) and 49392076368 (Linux toolchain)
+succeeded on `61f1905`; the IPA is `releases/BlackSword-2026-12-14-fix155.ipa`,
+arm64 `383235C5-DA66-34F4-B03A-590C8980EAAD` / arm64e
+`5DB5B706-33FE-32E0-9044-2EE2DB569CEB`.
