@@ -693,3 +693,28 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
 - `tools/`-less call-site scanning recipe: decode `bl` (0x94000000, imm26
   sign-extended) over __TEXT; `__TEXT vmaddr = 0` in this dylib so RVA == file
   offset.
+
+## 2026-12-14 fix153/fix154 — dump.cs is the reference, no blind probes
+
+- **Long Range is deleted.** Its weapon scan (`+0x500..0x640`, `+0x890..0x930`,
+  "any float in 20..500 → 1000") wrote bullet speed and spread, not range, and
+  is the standing suspect for BUG-064 ("no bullets after two respawns").
+  Do not reintroduce a probe-and-write-anything feature.
+- **`docs/OB55-DUMP-MAP.md` is generated from `dump/ob55-20261207:dump/ob55/dump.cs`**
+  by `tools/dumpmap/extract.py`. Every offset this app uses is cross-checked
+  there. New offsets come from that file, never from a scan.
+- **The game moves entities through `Transform`.** `Entity.set_Position`
+  (`0x6B49E10`) resolves the transform via vtable slot `0x1e8` and writes it;
+  `Player.ForceMoveByClientHit` (`0x562D798`) and `APICCTTeleport`
+  (`0x562BBD0`) both tail-call the same `Transform.set_position`
+  (`0x6D47D90`, `transform+0x10` object, `+0x18` index, `+0x20` access).
+  A feature that writes a transform matrix directly is fighting that path.
+- **Magnet writes the entity root** (`Player+0x58` = `Entity.m_CachedTransform`),
+  not a bone: no avatar deformation, no stale bone pointer after a respawn.
+  Target = enemy XZ + the enemy's own Y (a camera ray's Y is the ground).
+  Pull speed is capped (`kMagnetMaxSpeed`), never an instant teleport.
+- **Ghidra**: `tools/ghidra/Targeted.java` decompiles by il2cpp RVA on a
+  no-analysis import; `.github/workflows/ghidra.yml` fetches the binary and
+  `script.json` from the dump branch by itself and runs on any push to
+  `tools/ghidra/**`. Full auto-analysis of the 208 MB binary exceeds a normal
+  runner's budget — the post-scripts still run when the analysis timeout hits.
