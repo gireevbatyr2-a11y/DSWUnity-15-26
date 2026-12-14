@@ -2640,3 +2640,20 @@ logged word ever held those values, and fix135's one-level walk found 0 hits
    other way to stop HP loss without knowing where HP lives.
 
 | 2026-12-14 fix136 | `releases/BlackSword-2026-12-14-fix136.ipa` (run 49236581521) | arm64 `9DC1EF4A-CDB4-3DE0-8E77-2913B06D90F0` | arm64e `57D55A0F-7C07-3AAB-A4CE-78B780E0A6B6` | hp tree |
+
+## fix137 (2026-12-14) — HP belongs to the object at Player+0x70
+
+`chain-20261214-104325.log`: the depth-3 walk returned only
+`path=0x18<-0x0<-k=0x28` with floats 194.31 / 199.27 / 195.26 — it followed the
+klass pointer (link 0x0) into il2cpp metadata, and the `hploss` object at
+`PlayerAttributes+0x148` is all zeros (empty SafeReference).
+
+The real lead is in the `get_CurHP` / `set_CurHP` thunks recorded earlier:
+they do `ldr x19, [this, #0x70]` and then an interface dispatch on that object.
+So the health value is owned by the object at **Player+0x70**, not by Player.
+
+The probe reads `[Player+0x70]`, scans it `0..0x200` for values in 100..300
+(uint32 / float / low16 / high16) and for decreases (`[IMM] o70`,
+`[IMM] odrop`).
+
+| 2026-12-14 fix137 | `releases/BlackSword-2026-12-14-fix137.ipa` (run 49237954842) | arm64 `CF126127-05D1-37D6-AB60-9A3EA8DA929B` | arm64e `4F7416E7-9D38-3028-8394-87D3460A14FB` | o70 probe |
