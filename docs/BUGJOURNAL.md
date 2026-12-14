@@ -2418,3 +2418,52 @@ Status: FIXED-UNVERIFIED.
 Lesson: when a write feature "looks weak", check whether the *target* is
 changing before touching the write path — a stable engine position plus a
 changing pawn id points at selection, not at transport.
+
+## BUG-064 — "no bullets after two respawns": fire animation plays, nothing spawns
+
+Manifest: after two respawns the weapon still animates (crosshair spread), the
+shot counter keeps rising, but no projectile appears. `[ATTR] ... clip=0` on
+every sample, including the samples where bullets did work, so the clip field
+this app reads is not the live ammo count.
+
+Evidence: `chain-20261214-193526.log` — `[RANGE] weapon+0x560 = 46.498`,
+`weapon+0x5a4 = 70.424`, `weapon+0x8ac = 68.411` were all pushed to 1000 by
+Long Range's "any float in 20..500" scan, and `[RDIFF] wpn +0x5a8
+28.0850->1000.0000`. The scan window (0x500-0x640, 0x890-0x930) is exactly the
+block that holds bullet speed and spread on a real weapon.
+
+Root cause (leading hypothesis): Long Range wrote 1000 m into non-range fields
+of the weapon entity, and the previous weapon's slots were never restored when
+the weapon changed — so the gun that the game keeps firing from had a corrupt
+ballistic block.
+
+Fix: fix153 removes Long Range entirely. The second suspect — a magnet write
+through a recycled bone transform after a respawn — is closed by fix154 moving
+the magnet to the entity root, which has no per-bone pointer to go stale.
+
+Status: FIXED-UNVERIFIED (needs a device run: respawn twice, fire).
+
+Lesson: a "probe every float in a window and write them all" feature is a
+write-anything primitive, not a feature. Named offsets from `dump.cs`
+(`HBIBDMMOOOK` fields) or nothing.
+
+## BUG-065 — magnet pulls the enemy down into the ground plane
+
+Manifest: "магнит совсем не тот, но почти реализован — он магнитит так, что
+враг уходит вниз в плоскость".
+
+Evidence: the locked point was `cam + aimDir * distance`. `aimDir` is the
+crosshair ray, which points at the ground in front of the player in almost
+every stance, so its Y is a ground height, not a body height. The donor's
+`PullHeightOffset -1.4` made it worse.
+
+Root cause: the vertical component of the target was taken from the aim ray
+instead of from the enemy.
+
+Fix: `target.y = enemyPos.y` (horizontal pull only), then the whole write moved
+from the hips bone to the entity root, with a 30 m/s velocity cap.
+
+Status: FIXED-UNVERIFIED.
+
+Lesson: for a pull, take XZ from the ray and Y from the target. Any feature
+that copies a whole `Vector3` from a camera ray inherits the ray's pitch.

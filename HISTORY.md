@@ -3012,3 +3012,59 @@ New log line: `[MAGNET] mode=N fire=X scope=Y want=Z cand=0x.. lock=0x..`
 every 2 s — it shows whether the trigger condition or the selection is wrong.
 
 | 2026-12-14 fix151 | run 49330495936 | artifact `BlackSword-...-fix151.ipa` | - | [MAGNET] mode/ |
+
+## 2026-12-14 fix153/fix154 — Long Range removed, the game's own code as the source of truth
+
+**fix153 — Long Range is gone.** The weapon half of the feature walked
+`weapon+0x500..0x640` and `+0x890..0x930`, took every float in `20..500` as a
+range and pushed it to 1000 m. On a real weapon those slots are bullet speed,
+spread and recoil, not range: `[RANGE] weapon+0x560 = 46.498`,
+`weapon+0x5a4 = 70.424`, `weapon+0x8ac = 68.411` were all written to 1000.
+That is the standing suspect for "no bullets after two respawns". Removed
+everywhere: controller block, pref, tick call, Settings row, local menu row,
+overlay menu row.
+
+**fix154 — the dump becomes the reference.** The `dump/ob55-20261207` branch
+carries `dump.cs` (82 MB), `il2cpp.h` (struct layouts), `script.json`,
+`global-metadata.dat` and `UnityFramework.bin.gz`. Two tools now read them:
+
+- `tools/dumpmap/extract.py` — `dump.cs` → field/offset tables.
+  `docs/OB55-DUMP-MAP.md` is the generated result for `Player`, `Entity`,
+  `AttackableEntity`, `UMASkeleton`, the aim-info class `CGKJLKPMGDJ`,
+  `HBIBDMMOOOK`, `PlayerAttributes` and `FollowCamera`.
+- `tools/ghidra/Targeted.java` — a no-analysis Ghidra post-script that
+  disassembles, creates and decompiles the functions named by their il2cpp
+  RVA. `.github/workflows/ghidra.yml` now pulls the binary and `script.json`
+  straight from the dump branch, so the job needs no manual upload.
+
+Every offset this app uses was cross-checked against the dump and matches:
+`Entity.m_CachedTransform 0x58`, `AttackableEntity.CGJLEBOGBNP 0x7C`,
+`Player.UGCStartFiring 0x259`, `MainCameraTransform 0x3E8`,
+`ActiveUISightingWeapon 0x600`, `0x614` Quaternion, `FollowCamera 0x690`,
+`PlayerAttributes 0x768`, `m_CurrentAimRotation 0x1A8C`, and the aim-info
+`direction 0x40` / `origin 0x4C`.
+
+What the binary says about movement (the part the magnet needed):
+
+| function | RVA | note |
+|---|---|---|
+| `Entity.set_Position` | `0x6B49E10` | writes through the transform vtable slot `0x1e8` |
+| `Entity.get_Position` | `0x6B49D04` | reads `m_CachedTransform` |
+| `Player.RootTF` | `0x5634C98` | root `Transform` |
+| `Player.ForceMoveByClientHit` | `0x562D798` | knockback path: `0x6d47d90(this,pos,0)` |
+| `Player.APICCTMove` / `APICCTTeleport` | `0x562BB44` / `0x562BBD0` | `IPhysicalCharacter` |
+| `UMASkeleton.SetPosition` | `0x1ACBAFC` | bone-level only |
+
+The game never writes a transform matrix behind its own back — it goes through
+`Transform`. A magnet that writes a bone's `TransformAccess` entry is fighting
+the animation pass, and that is what produced both the sinking body and the
+deformation.
+
+**Magnet, current shape.** Target = the enemy root's own `(x, y, z)`, pulled
+horizontally along the aim line (the ray's Y is where the crosshair points,
+usually the ground — that was the "enemy goes down into the plane" report).
+The write now targets the **entity root** (`Player+0x58`), not the hips bone:
+the whole body moves, nothing deforms, and a respawn cannot leave a stale bone
+pointer behind. The pull is velocity limited to 30 m/s instead of an instant
+teleport, so the game's own position update does not snap the body back every
+frame.
