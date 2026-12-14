@@ -2467,3 +2467,55 @@ Status: FIXED-UNVERIFIED.
 
 Lesson: for a pull, take XZ from the ray and Y from the target. Any feature
 that copies a whole `Vector3` from a camera ray inherits the ray's pitch.
+
+## BUG-092 — magnet drags for 0.7 s and snaps back; nothing is ever held
+
+Manifest: "цель не удерживается нормально, не магнитится" — with Magnet on,
+the target twitches toward the crosshair and returns, and enemies behind a wall
+take no damage after being moved.
+
+Evidence (`chain-20261215-001318.log`):
+
+```
+[00:13:44.239] [MAGNET] engine=(0.0,8.4,87.3) writes=1 persist=0/0
+[00:13:44.964] [MAGNET] restored enemy=0x0 writes=147
+[00:13:45.161] [MAGNET] mode=1 fire=0 scope=0 want=0 cand=0x135df8000 lock=0x0
+```
+
+Every engagement is one second long: ~40-150 writes, then `restored`. The mode
+line shows `want=0` and `lock=0x0` between bursts, and `persist=0/0` in every
+single log line — the persistence check never ran, because the worker was
+disarmed before the next tick.
+
+Root causes, three of them:
+
+1. `magnetMode` defaulted to 1 (fire). `want` comes from `FeatureShotCounter()`
+   and that counter is bumped from the no-recoil tick, so it blips; every blip
+   disarmed the pull and the worker restored the body.
+2. The target **required** `SilentAimDonorAimInfo()` + a valid ray direction.
+   That info is only populated while silent aim is mid-shot; between shots it is
+   null, so `armed` fell to false even with `want=1`.
+3. The target itself was `cam + aimDir * enemyDistance` — a sideways slide of
+   the body along the crosshair **at its own range**. A body behind a wall stays
+   behind that wall: the shot still has to pass the wall, the server sees the
+   old position, damage is rejected.
+
+Fix (fix156):
+
+- target = camera point + (camera→enemy XZ) * 3 m, `y` from the enemy. The body
+  ends up in front of the shooter, in the open, 3 m away.
+- `kMagnetHoldMs = 1200` keeps the pull alive across the trigger edge and
+  `sLocked` survives the flicker.
+- the worker seeds `worldTarget` from the body's real position (the first write
+  used to teleport it, and the engine snapped it back).
+- `magnetMode` defaults to always-on, with a one-PrestaR migration
+  (`renew.magnetModeAlways`) so an existing `1` does not survive the update.
+- `[MAGNET] ... why=pull|hold|hold-edge|no-candidate|no-camera|no-root|
+  enemy-garbage|on-top|off` so the next log names the state.
+
+Status: FIXED-UNVERIFIED (build run 49395876416).
+
+Lesson: a trigger that depends on a shot counter is not a hold condition, and a
+pull target taken from the aim ray is a slide, not a pull. Aim-ray data is only
+valid while a shot is in flight; nothing that must persist between shots may
+depend on it.
