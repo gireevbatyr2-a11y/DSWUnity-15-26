@@ -1215,58 +1215,38 @@ void TickAttributes(uint64_t localPawn) {
             }
             haveSnap = true;
 
-            // get_CurHP/set_CurHP dispatch through the interface object at
-            // Player+0x70, so that object owns the health value.
-            uint64_t owner = ReadAddr<uint64_t>(localPawn + 0x70);
-            static uint64_t ownerSnap[0x100];
-            static float ownerFSnap[0x100];
-            static bool ownerHave = false;
-            static uint64_t ownerPawn = 0;
-            if (ownerPawn != localPawn) {
-                ownerPawn = localPawn;
-                ownerHave = false;
+            // PlayerAttributes carries the combat stats; scan it as both
+            // uint32 and float for a word that decreases when HP drops.
+            static uint32_t aSnap[0x100];
+            static float aFSnap[0x100];
+            static uint64_t aPawn = 0;
+            static bool aHave = false;
+            if (aPawn != attrs) {
+                aPawn = attrs;
+                aHave = false;
             }
-            if (isValidPtr(owner)) {
-                if (!chased) {
-                    chased = true;
-                    log_user("[IMM] o70=0x%llx\n", (unsigned long long)owner);
-                    for (uint64_t k = 0; k < 0x200; k += 4) {
-                        uint32_t v = ReadAddr<uint32_t>(owner + k);
-                        float f;
-                        memcpy(&f, &v, 4);
-                        uint32_t lo = v & 0xFFFF, hi = v >> 16;
-                        bool hit = (v >= 100 && v <= 300) ||
-                                   (f >= 100.0f && f <= 300.0f) ||
-                                   (lo >= 100 && lo <= 300) || (hi >= 100 && hi <= 300);
-                        if (hit) {
-                            log_user("[IMM] o70 k=0x%llx u=%u f=%.2f lo=%u hi=%u\n",
-                                     (unsigned long long)k, v, f, lo, hi);
-                        }
-                    }
+            int ahits = 0;
+            for (uint64_t k = 0; k < 0x400; k += 4) {
+                uint32_t idx = (uint32_t)(k / 4);
+                uint32_t v = ReadAddr<uint32_t>(attrs + k);
+                float f;
+                memcpy(&f, &v, 4);
+                if (aHave && v < aSnap[idx] && aSnap[idx] <= 5000 &&
+                    aSnap[idx] >= 10 && ahits < 8) {
+                    log_user("[IMM] adrop k=0x%llx old=%u new=%u\n",
+                             (unsigned long long)k, aSnap[idx], v);
+                    ahits++;
                 }
-                int ohits = 0;
-                for (uint64_t k = 0; k < 0x400; k += 4) {
-                    uint32_t idx = (uint32_t)(k / 4);
-                    uint32_t v = ReadAddr<uint32_t>(owner + k);
-                    float f;
-                    memcpy(&f, &v, 4);
-                    if (ownerHave && v < ownerSnap[idx] && ownerSnap[idx] <= 20000 &&
-                        ownerSnap[idx] >= 10 && v > 0 && ohits < 8) {
-                        log_user("[IMM] odrop k=0x%llx old=%u new=%u\n",
-                                 (unsigned long long)k, ownerSnap[idx], v);
-                        ohits++;
-                    }
-                    if (ownerHave && f < ownerFSnap[idx] && ownerFSnap[idx] <= 2000.0f &&
-                        ownerFSnap[idx] >= 1.0f && f > 0.0f && ohits < 12) {
-                        log_user("[IMM] ofdrop k=0x%llx old=%.3f new=%.3f\n",
-                                 (unsigned long long)k, ownerFSnap[idx], f);
-                        ohits++;
-                    }
-                    ownerSnap[idx] = v;
-                    ownerFSnap[idx] = f;
+                if (aHave && f < aFSnap[idx] && aFSnap[idx] <= 5000.0f &&
+                    aFSnap[idx] >= 10.0f && f > 0.0f && ahits < 12) {
+                    log_user("[IMM] afdrop k=0x%llx old=%.2f new=%.2f\n",
+                             (unsigned long long)k, aFSnap[idx], f);
+                    ahits++;
                 }
-                ownerHave = true;
+                aSnap[idx] = v;
+                aFSnap[idx] = f;
             }
+            aHave = true;
         }
     }
 }
