@@ -47,12 +47,9 @@ NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
 NSString * const kSettingsInvertGloo        = @"renew.invertGloo";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
-NSString * const kSettingsAttrNoAmmo        = @"renew.attrNoAmmo";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
-NSString * const kSettingsAttrIceWall       = @"renew.attrIceWall";
-NSString * const kSettingsAttrSkillCD       = @"renew.attrSkillCD";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsAttrImmortal      = @"renew.attrImmortal";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
@@ -395,12 +392,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *attrSection = @[
-        ToggleRow(@"No Ammo Consume", kSettingsAttrNoAmmo),
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Infinite Gloo Wall", kSettingsAttrIceWall),
-        ToggleRow(@"Skill CD Reduction", kSettingsAttrSkillCD),
         ToggleRow(@"Immortal (no damage)", kSettingsAttrImmortal),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),

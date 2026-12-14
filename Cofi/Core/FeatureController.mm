@@ -43,12 +43,9 @@ struct FeatureState {
     bool noRecoil = false;
     bool invertGloo = false;
     bool fireSpeed = false;
-    bool attrNoAmmo = false;
     bool attrNoReload = false;
     bool attrWeaponSpeed = false;
     bool attrBigMag = false;
-    bool attrIceWall = false;
-    bool attrSkillCD = false;
     bool attrRadar = false;
     bool attrImmortal = false;
     int  speedLiteLevel = 3;
@@ -407,9 +404,8 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.invertGloo || gPrefs.fireSpeed ||
-           gPrefs.attrNoAmmo || gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrIceWall ||
-           gPrefs.attrSkillCD || gPrefs.attrRadar || gPrefs.attrImmortal;
+           gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
+           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.attrImmortal;
 }
 
 void WriteFixedDelta(float value) {
@@ -1115,9 +1111,7 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
     }
 }
 
-AttrPatch sA_NoAmmo, sA_NoReload, sA_WeaponSpeed, sA_AmmoClip, sA_IceWall;
-AttrPatch sA_AmmoFree, sA_PreIceWall;
-AttrPatch sA_PetCD, sA_SkillCD;
+AttrPatch sA_NoReload, sA_WeaponSpeed, sA_AmmoClip;
 AttrPatch sA_MapTarget, sA_HudTarget, sA_Footstep;
 AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
 AttrPatch sA_Invincible;
@@ -1139,13 +1133,11 @@ void TickAttributes(uint64_t localPawn) {
         // float into a recycled object is a zone panic.
         attrs = sLastAttrs;
     }
-    bool anyToggle = gPrefs.attrNoAmmo || gPrefs.attrNoReload ||
-        gPrefs.attrWeaponSpeed || gPrefs.attrBigMag || gPrefs.attrIceWall ||
-        gPrefs.attrSkillCD || gPrefs.attrRadar || gPrefs.attrImmortal;
-    if (!anyToggle && !sA_NoAmmo.active && !sA_NoReload.active &&
-        !sA_WeaponSpeed.active && !sA_AmmoClip.active && !sA_IceWall.active &&
-        !sA_PetCD.active &&
-        !sA_SkillCD.active && !sA_AmmoFree.active && !sA_PreIceWall.active &&
+    bool anyToggle = gPrefs.attrNoReload ||
+        gPrefs.attrWeaponSpeed || gPrefs.attrBigMag ||
+        gPrefs.attrRadar || gPrefs.attrImmortal;
+    if (!anyToggle && !sA_NoReload.active &&
+        !sA_WeaponSpeed.active && !sA_AmmoClip.active &&
         !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
         !sA_FootstepMax.active && !sA_FootstepMin.active &&
         !sA_FootstepLimit.active && !sA_Invincible.active &&
@@ -1154,27 +1146,12 @@ void TickAttributes(uint64_t localPawn) {
     }
     if (!isValidPtr(attrs)) return;
 
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesNoAmmoConsume,
-                  true, &sA_NoAmmo, gPrefs.attrNoAmmo);
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesAmmoFree,
-                  true, &sA_AmmoFree, gPrefs.attrNoAmmo);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesShootNoReload,
                   true, &sA_NoReload, gPrefs.attrNoReload);
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesWeaponMoveSpeed,
                    1.35f, &sA_WeaponSpeed, gPrefs.attrWeaponSpeed);
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesAmmoClip,
                  60, &sA_AmmoClip, gPrefs.attrBigMag);
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesIceWall,
-                  true, &sA_IceWall, gPrefs.attrIceWall);
-    AttrPatchBool(attrs, GameOffsets::PlayerAttributesPreIceWall,
-                  true, &sA_PreIceWall, gPrefs.attrIceWall);
-    // The field scales the base cooldown: 600 gave 35000 * 600 = 21.0M, and
-    // 1.0 is simply the untouched 35 s, which is why "1.0" looked like the
-    // skill still did not work. 0.05 leaves ~1.7 s.
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesPetSkillCD,
-                   1.0f, &sA_PetCD, gPrefs.attrSkillCD);
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesSkillCD,
-                   0.05f, &sA_SkillCD, gPrefs.attrSkillCD);
 
     // Radar: the game's own enemy markers and footstep indicators are client
     // side talent flags - no world data has to be spoofed.
@@ -1201,21 +1178,13 @@ void TickAttributes(uint64_t localPawn) {
     uint64_t now = SilentNowMs();
     if (now - lastProbeMs >= 1000) {
         lastProbeMs = now;
-        log_user("[ATTR] on=%d%d%d%d%d%d%d attrs=0x%llx ammoFree=%d noReload=%d ice=%d/%d "
-                 "dmgAdd=%.2f dmgScale=%.2f cd=%.2f/%.2f cd2=%.2f wms=%.2f clip=%d\n",
-                 gPrefs.attrNoAmmo, gPrefs.attrNoReload, gPrefs.attrWeaponSpeed,
-                 gPrefs.attrBigMag, gPrefs.attrIceWall, gPrefs.attrSkillCD,
-                 gPrefs.fireSpeed,
+        log_user("[ATTR] on=%d%d%d attrs=0x%llx noReload=%d dmgAdd=%.2f dmgScale=%.2f "
+                 "wms=%.2f clip=%d\n",
+                 gPrefs.attrNoReload, gPrefs.attrWeaponSpeed, gPrefs.attrBigMag,
                  (unsigned long long)attrs,
-                 ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesAmmoFree),
                  ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesShootNoReload),
-                 ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesIceWall),
-                 ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesPreIceWall),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageAddition),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
-                 ReadAddr<float>(attrs + GameOffsets::PlayerAttributesPetSkillCD),
-                 ReadAddr<float>(attrs + 0x1E0),
-                 ReadAddr<float>(attrs + GameOffsets::PlayerAttributesSkillCD),
                  ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
                  ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
         uint64_t inv = ReadAddr<uint64_t>(
@@ -1518,12 +1487,9 @@ void FeatureSyncPreferences(void) {
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
     gPrefs.invertGloo  = [d boolForKey:@"renew.invertGloo"];
     gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
-    gPrefs.attrNoAmmo     = [d boolForKey:@"renew.attrNoAmmo"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
-    gPrefs.attrIceWall    = [d boolForKey:@"renew.attrIceWall"];
-    gPrefs.attrSkillCD    = [d boolForKey:@"renew.attrSkillCD"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.attrImmortal   = [d boolForKey:@"renew.attrImmortal"];
 
@@ -1617,12 +1583,9 @@ void FeatureReset(void) {
     gPrefs.attrRadar = false;
     gPrefs.attrImmortal = false;
     gPrefs.fireSpeed = false;
-    gPrefs.attrNoAmmo = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrWeaponSpeed = false;
     gPrefs.attrBigMag = false;
-    gPrefs.attrIceWall = false;
-    gPrefs.attrSkillCD = false;
     gPrefs.silentAim = false;
     GunFeelRestoreAll();
     RestoreNoRecoilFlag();
