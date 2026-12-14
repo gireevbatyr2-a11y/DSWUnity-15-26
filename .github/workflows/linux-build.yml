@@ -1,14 +1,9 @@
 name: "build BlackSword (Linux toolchain)"
 
+# Manual only: the maintainer ships the macOS/Xcode IPA, the Linux toolchain
+# build is kept for emergencies.
 on:
   workflow_dispatch:
-  push:
-    branches: ['*']
-    paths:
-      - 'Cofi/**'
-      - 'scripts/linux-*'
-      - 'scripts/xpcshim/**'
-      - '.github/workflows/linux-build.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

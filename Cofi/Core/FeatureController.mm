@@ -50,7 +50,7 @@ struct FeatureState {
     bool attrBigMag = false;
     bool attrRadar = false;
     bool attrMagnet = false;
-    int  magnetMode = 1;   // 0=always 1=fire 2=scope 3=fire+scope
+    int  magnetMode = 0;   // 0=always 1=fire 2=scope 3=fire+scope
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -1467,7 +1467,16 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.attrMagnet     = [d boolForKey:@"renew.attrMagnet"];
     gPrefs.magnetMode     = (int)[d integerForKey:@"renew.magnetMode"];
-    if (gPrefs.magnetMode < 0 || gPrefs.magnetMode > 3) gPrefs.magnetMode = 1;
+    if (gPrefs.magnetMode < 0 || gPrefs.magnetMode > 3) gPrefs.magnetMode = 0;
+    if (![d boolForKey:@"renew.magnetModeAlways"]) {
+        // fix156: "fire only" never engaged on device - the shot counter lags
+        // enough that `want` blipped and the pull was restored between bursts.
+        // Upgrade every install once to always-on; the slider still offers the
+        // other triggers afterwards.
+        gPrefs.magnetMode = 0;
+        [d setInteger:0 forKey:@"renew.magnetMode"];
+        [d setBool:YES forKey:@"renew.magnetModeAlways"];
+    }
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1635,6 +1644,13 @@ constexpr uint64_t kMagnetTickMs = 4;
 constexpr float kMagnetMaxSpeed = 30.0f;
 constexpr uint64_t kMagnetFireGraceMs = 700;
 constexpr uint64_t kMagnetResolveMs = 250;
+// The pull stops this far from the camera, on the camera->enemy line. Pulling
+// to the target's own distance (the old rule) slid the body sideways along the
+// crosshair instead of bringing it to the shooter, so nothing was ever held.
+constexpr float kMagnetPullDistance = 3.0f;
+// After the trigger condition ends the body stays pulled this long, otherwise a
+// burst gap restored it and the next shot started from behind cover again.
+constexpr uint64_t kMagnetHoldMs = 1200;
 
 struct MagnetXform {
     Vector3 pos{};
@@ -1655,6 +1671,7 @@ struct MagnetState {
     Vector3 localOriginal{};
     Vector3 worldTarget{};
     uint64_t resolvedMs = 0;
+    uint64_t lastEnemy = 0;
     bool writing = false;
     uint64_t writes = 0;
     uint64_t lastLogMs = 0;
@@ -1729,7 +1746,7 @@ static void MagnetWorkerRestore(void) {
     if (sMagnet.writing && isValidPtr(sMagnet.slot)) {
         MagnetWriteLocal(sMagnet.slot, sMagnet.localOriginal);
         log_user("[MAGNET] restored enemy=0x%llx writes=%llu\n",
-                 (unsigned long long)sMagnet.enemy,
+                 (unsigned long long)sMagnet.lastEnemy,
                  (unsigned long long)sMagnet.writes);
     }
     sMagnet.writing = false;
@@ -1780,27 +1797,12 @@ static void MagnetWorkerLoop(void) {
         uint64_t now = SilentNowMs();
         bool armed = false;
         uint64_t enemy = 0;
+        Vector3 wanted{};
         {
             std::lock_guard<std::mutex> guard(sMagnet.lock);
             armed = sMagnet.armed;
             enemy = sMagnet.enemy;
-            if (armed) {
-                if (!sMagnet.writing) {
-                    sMagnet.worldTarget = sMagnet.target;
-                    sMagnet.lastStepMs = now;
-                } else {
-                    Vector3 delta = sMagnet.target - sMagnet.worldTarget;
-                    float dist = Vector3::Magnitude(delta);
-                    float step = kMagnetMaxSpeed *
-                        (float)(now - sMagnet.lastStepMs) / 1000.0f;
-                    if (dist > step && dist > 0.0f) {
-                        sMagnet.worldTarget = sMagnet.worldTarget + delta * (step / dist);
-                    } else {
-                        sMagnet.worldTarget = sMagnet.target;
-                    }
-                    sMagnet.lastStepMs = now;
-                }
-            }
+            wanted = sMagnet.target;
         }
         if (!armed || !isValidPtr(enemy)) {
             MagnetWorkerRestore();
@@ -1815,7 +1817,27 @@ static void MagnetWorkerLoop(void) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 continue;
             }
+            if (!sMagnet.writing) {
+                // A pull starts where the body actually is and drags from
+                // there. Seeding worldTarget with the goal teleported the enemy
+                // on the first write and the engine snapped it straight back.
+                Vector3 cur = getPositionExt(sMagnet.transform);
+                if (MagnetFinite(cur)) sMagnet.worldTarget = cur;
+                sMagnet.lastStepMs = now;
+            }
         }
+        if (sMagnet.lastStepMs == 0) sMagnet.lastStepMs = now;
+
+        Vector3 delta = wanted - sMagnet.worldTarget;
+        float dist = Vector3::Magnitude(delta);
+        float step = kMagnetMaxSpeed *
+            (float)(now - sMagnet.lastStepMs) / 1000.0f;
+        if (dist > step && dist > 0.0f) {
+            sMagnet.worldTarget = sMagnet.worldTarget + delta * (step / dist);
+        } else {
+            sMagnet.worldTarget = wanted;
+        }
+        sMagnet.lastStepMs = now;
 
         uint64_t listAddr = sMagnet.slot -
             (uint64_t)sizeof(TMatrix) * (uint64_t)sMagnet.index;
@@ -1951,62 +1973,91 @@ void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
     bool armed = false;
     uint64_t enemy = 0;
     Vector3 target{};
+    const char *why = "idle";
+    static Vector3 sLastTarget{};
+    static uint64_t sHoldUntil = 0;
 
-    if (gPrefs.attrMagnet && want) {
-        // A locked target is kept for the whole engagement: it changes only
-        // when the trigger condition ends (release fire / leave scope / the
-        // enemy dies or despawns).
+    // Device log 2026-12-15: `armed` fell back to false inside a burst and the
+    // worker restored the body every ~0.7 s, so the target was dragged and
+    // snapped back forever. Two things kept it false: the aim-info ray is null
+    // whenever silent aim is not mid-shot, and the lock was cleared by the same
+    // flicker. The pull no longer depends on the aim ray at all - it runs along
+    // the camera->enemy line - and it survives the trigger edge for
+    // kMagnetHoldMs.
+    if (gPrefs.attrMagnet) {
+        if (want) {
+            if (sLocked != 0 && !MagnetPawnAlive(sLocked)) sLocked = candidate;
+            if (sLocked == 0) sLocked = candidate;
+            if (sLocked != 0) {
+                sHoldUntil = now + kMagnetHoldMs;
+                why = "armed";
+            } else {
+                why = "no-candidate";
+            }
+        }
         if (sLocked != 0 && !MagnetPawnAlive(sLocked)) sLocked = 0;
-        if (sLocked == 0) sLocked = candidate;
         enemy = sLocked;
     } else {
         sLocked = 0;
+        sHoldUntil = 0;
+        why = "off";
     }
 
     if (enemy != 0 && isValidPtr(localPawn)) {
         uint64_t camTransform = ReadAddr<uint64_t>(
             localPawn + GameOffsets::PlayerMainCameraTransform);
-        if (isValidPtr(camTransform)) {
+        uint64_t rootTransform = ReadAddr<uint64_t>(
+            enemy + GameOffsets::EntityCachedTransform);
+        if (!isValidPtr(camTransform)) {
+            why = "no-camera";
+        } else if (!isValidPtr(rootTransform)) {
+            why = "no-root";
+        } else {
             Vector3 cam = getPositionExt(camTransform);
-            Vector3 dir{};
-            uint64_t info = SilentAimDonorAimInfo();
-            if (isValidPtr(info)) {
-                dir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-            }
-            float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-            if (MagnetFinite(cam) && MagnetFinite(dir) && len > 1e-4f) {
-                dir = dir / len;
-                uint64_t rootTransform = ReadAddr<uint64_t>(
-                    enemy + GameOffsets::EntityCachedTransform);
-                Vector3 enemyPos = isValidPtr(rootTransform)
-                    ? getPositionExt(rootTransform) : Vector3::zero();
-                if (MagnetFinite(enemyPos)) {
-                    // Donor rule (minhhai EnemyPull360): the locked point is the
-                    // target's own 3D distance along the fire line, lowered by
-                    // PullHeightOffset. No distance clamp — the pull is full.
-                    // Horizontal pull only: the aim ray points wherever the
-                    // crosshair is (often at the ground), so taking its Y drags
-                    // the body under the terrain. The donor keeps the target's
-                    // own height for exactly this reason.
-                    float dx = enemyPos.x - cam.x;
-                    float dz = enemyPos.z - cam.z;
-                    float distance = sqrtf(dx * dx + dz * dz);
-                    if (distance > 0.5f) {
-                        target = cam + dir * distance;
-                        target.y = enemyPos.y;
-                        armed = true;
-                    }
+            Vector3 enemyPos = getPositionExt(rootTransform);
+            if (!MagnetFinite(cam)) {
+                why = "camera-garbage";
+            } else if (!MagnetFinite(enemyPos)) {
+                why = "enemy-garbage";
+            } else {
+                float dx = enemyPos.x - cam.x;
+                float dz = enemyPos.z - cam.z;
+                float distance = sqrtf(dx * dx + dz * dz);
+                if (distance < 0.05f) {
+                    why = "on-top";
+                } else if (distance > kMagnetPullDistance) {
+                    // The enemy keeps its own height (a wall may stand on
+                    // different ground); only XZ is pulled.
+                    target = Vector3(cam.x + dx / distance * kMagnetPullDistance,
+                                     enemyPos.y,
+                                     cam.z + dz / distance * kMagnetPullDistance);
+                    sLastTarget = target;
+                    armed = true;
+                    why = "pull";
+                } else {
+                    target = enemyPos;
+                    sLastTarget = target;
+                    armed = true;
+                    why = "hold";
                 }
             }
         }
     }
-    if (!armed) sLocked = 0;
+    if (!armed && enemy != 0 && now < sHoldUntil && MagnetFinite(sLastTarget)) {
+        target = sLastTarget;
+        armed = true;
+        why = "hold-edge";
+    }
+    if (!armed) {
+        sLocked = 0;
+        sHoldUntil = 0;
+    }
 
     if (now - sLastModeLogMs >= 2000) {
         sLastModeLogMs = now;
-        log_user("[MAGNET] mode=%d fire=%d scope=%d want=%d cand=0x%llx lock=0x%llx\n",
+        log_user("[MAGNET] mode=%d fire=%d scope=%d want=%d cand=0x%llx lock=0x%llx why=%s\n",
                  gPrefs.magnetMode, firing ? 1 : 0, scoping ? 1 : 0, want ? 1 : 0,
-                 (unsigned long long)candidate, (unsigned long long)sLocked);
+                 (unsigned long long)candidate, (unsigned long long)sLocked, why);
     }
 
     std::lock_guard<std::mutex> guard(sMagnet.lock);
@@ -2014,6 +2065,7 @@ void TickMagnet(uint64_t localPawn, uint64_t targetPawn) {
         sMagnet.threadStarted = true;
         std::thread(MagnetWorkerLoop).detach();
     }
+    if (enemy != 0) sMagnet.lastEnemy = enemy;
     sMagnet.armed = armed;
     sMagnet.enemy = enemy;
     sMagnet.target = target;
