@@ -117,6 +117,8 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.attrRadar",       @"Radar",           @"toggle"],
         @[@"renew.downPlayer",      @"Down Player",     @"toggle"],
         @[@"renew.downDepth",       @"Down Depth",      @"slider", @10, @200],
+        @[@"renew.downSelf",        @"Down Self",       @"toggle"],
+        @[@"renew.downSelfDepth",   @"Down Self Depth", @"slider", @10, @300],
         @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];

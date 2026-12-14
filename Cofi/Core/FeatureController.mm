@@ -51,7 +51,9 @@ struct FeatureState {
     bool attrBigMag = false;
     bool attrRadar = false;
     bool downPlayer = false;
-    float downDepth = 0.45f;   // metres; menu exposes it in centimetres
+    bool downSelf = false;
+    float downDepth = 0.45f;      // metres; menu exposes it in centimetres
+    float downSelfDepth = 1.0f;   // donor DownLocalPlayer teleportDownDistance
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -1471,6 +1473,10 @@ void FeatureSyncPreferences(void) {
     float downDepth = [d floatForKey:@"renew.downDepth"];
     if (!(downDepth >= 10.0f) || !(downDepth <= 200.0f)) downDepth = 45.0f;
     gPrefs.downDepth = downDepth / 100.0f;
+    gPrefs.downSelf = [d boolForKey:@"renew.downSelf"];
+    float selfDepth = [d floatForKey:@"renew.downSelfDepth"];
+    if (!(selfDepth >= 10.0f) || !(selfDepth <= 300.0f)) selfDepth = 100.0f;
+    gPrefs.downSelfDepth = selfDepth / 100.0f;
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1619,224 +1625,144 @@ static void DisableIFixPatchesOnce(void) {
 // before the frame renders — that is exactly the "enemies do not move" report.
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
-// DownPlayer — one-to-one port of minhhai1356tq-sudo/builld-dll
-// `Cheat/DownPlayer.cpp`. Their loop, kept intact:
+// ---------------------------------------------------------------------------
+// DownPlayer + DownLocalPlayer — port of minhhai1356tq-sudo/builld-dll
+// `Cheat/DownPlayer.cpp` and `Cheat/DownLocalPlayer.cpp`.
 //
-//   while (on) {
-//     if (!firing) { RestoreAllPositions(); current = 0; continue; }
-//     current = FindClosestTarget();          // every iteration, never sticky
-//     if (current) ApplyDown(current);
-//     else RestoreAllPositions();
-//   }
+// The donor writes the ROOT TRANSFORM'S OWN MATRIX SLOT, in local space, with
+// no parent composition:
 //
-// ApplyDown records one original position per entity and writes
-// `original.Y - offset` as an absolute value; RestoreAllPositions puts every
-// recorded entity back. Nothing is applied while the trigger is up.
+//   bone  = Read(entity + Root)                  // Transform*
+//   nat   = Read(bone + 0x8)                     // native Transform
+//   acc   = Read(nat + 0x8)                      // TransformAccess
+//   index = Read(acc + 0x24)                     // (32-bit build)
+//   list  = Read(acc + 0x14/0x18)                // (32-bit build)
+//   slot  = list + index * 0x30
+//   pos   = Read(slot);  Write(slot, pos with Y = originalY - 0.45)
 //
-// Two substitutions, because their offsets belong to a different build:
-//   * their Root bone (+0x4B0) -> our UMA hips bone, the root-most node the
-//     skeleton resolver knows; the body drops, the entity capsule stays put;
-//   * their `isfiring` bool (+0x58C) -> our monotonic shot counter with a
-//     kDownFireGraceMs window, the only fire signal proven on this device.
+// Our build only differs in the 64-bit hop offsets (GameOffsets.h), so the
+// donor's own chain is used verbatim below with those constants. Local space is
+// correct for a root node, which is world-aligned.
+//
+// DownPlayer loop (donor DownPlayer::DownPlayerr::DownPlayer):
+//   if (!toggle) sleep
+//   if (!key) { RestoreAllPositions(); current = 0; last = 0; sleep }
+//   firing = IsLocalFiring()
+//   if (firing) { current = FindClosestTarget();
+//                 if (current) ApplyDown(current); else RestoreAllPositions(); }
+//   else { RestoreAllPositions(); current = 0; last = 0; }
+//   sleep 6 ms
+//
+// DownLocalPlayer loop (donor DownLocalPlayerr::DownLocal):
+//   capture once, hold frozenPos = original - 1.0 m, rewrite every 10 ms,
+//   recapture when the body drifts more than 2 m from the frozen spot.
 constexpr uint64_t kDownTickMs = 6;
+constexpr uint64_t kSelfTickMs = 10;
 constexpr uint64_t kDownFireGraceMs = 300;
-constexpr uint64_t kDownResolveMs = 250;
-constexpr int kDownHipsBoneIndex = 4;   // UMASkeleton hash order: head,neck,spine,spine1,hips
-
-struct DownBone {
-    uint64_t transform = 0;
-    uint64_t slot = 0;
-    uint64_t parents = 0;
-    int32_t index = -1;
-    uint64_t resolvedMs = 0;
-    bool writing = false;
-    Vector3 localOriginal{};
-};
+constexpr float kDownDefaultDepth = 0.45f;   // donor DownOffset
+constexpr float kSelfDefaultDepth = 1.0f;    // donor teleportDownDistance
+constexpr float kSelfDriftLimit = 2.0f;      // donor 2.0 m recapture
 
 struct DownState {
     std::mutex lock;
     bool armed = false;
-    float offset = 0.45f;
+    bool selfArmed = false;
+    float offset = kDownDefaultDepth;
+    float selfOffset = kSelfDefaultDepth;
     bool threadStarted = false;
 };
 DownState sDown;
 
-// Worker-owned. enemy -> world Y (and full vector) captured on first apply.
+// Worker-owned. local-space original position per entity.
 static std::unordered_map<uint64_t, Vector3> sDownOriginals;
 static uint64_t sDownCurrent = 0;
-static DownBone sDownBone;
+static uint64_t sDownWrites = 0;
+
+// The ESP pass owns the snapshot and the projection matrix, so it picks the
+// candidate; DownPlayer never does its own target selection.
+static std::atomic<uint64_t> gDownCandidate{0};
+static std::atomic<uint64_t> gDownLocalPawn{0};
+
+void FeatureSetDownCandidate(uint64_t pawn) {
+    gDownCandidate.store(pawn, std::memory_order_relaxed);
+}
 
 static bool DownFinite(const Vector3 &v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
            !(v.x == 0.0f && v.y == 0.0f && v.z == 0.0f);
 }
 
-struct DownXform {
-    Vector3 pos{};
-    Quaternion rot{};
-    Vector3 scale{1.0f, 1.0f, 1.0f};
-};
-
-static bool DownReadTMatrix(uint64_t list, int32_t index, TMatrix *out) {
-    if (!isValidPtr(list) || index < 0) return false;
-    uint64_t addr = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
-    if (!_read(addr, out, (int)sizeof(TMatrix))) return false;
-    return std::isfinite(out->position.x) && std::isfinite(out->position.y) &&
-           std::isfinite(out->position.z);
+static bool DownReadVec(uint64_t addr, Vector3 *out) {
+    if (!isValidPtr(addr) || !_read(addr, out, (int)sizeof(Vector3))) return false;
+    return DownFinite(*out);
 }
 
-static DownXform DownCompose(const DownXform &local, const DownXform &child) {
-    DownXform out;
-    Vector3 scaled(child.pos.x * local.scale.x,
-                   child.pos.y * local.scale.y,
-                   child.pos.z * local.scale.z);
-    out.pos = local.pos + local.rot * scaled;
-    out.rot = local.rot * child.rot;
-    out.scale = Vector3(local.scale.x * child.scale.x,
-                        local.scale.y * child.scale.y,
-                        local.scale.z * child.scale.z);
-    return out;
-}
-
-static bool DownComposeChain(uint64_t list, uint64_t parents, int32_t index,
-                             DownXform *out) {
-    if (!isValidPtr(list) || !isValidPtr(parents) || index < 0) return false;
-    DownXform acc;
-    acc.rot = Quaternion::Identity();
-    int32_t i = index;
-    for (int depth = 0; i >= 0 && depth < 128; depth++) {
-        TMatrix m{};
-        if (!DownReadTMatrix(list, i, &m)) return false;
-        DownXform local;
-        local.pos = Vector3(m.position.x, m.position.y, m.position.z);
-        local.rot = m.rotation;
-        local.scale = Vector3(m.scale.x, m.scale.y, m.scale.z);
-        acc = DownCompose(local, acc);
-        int32_t parent = -1;
-        if (!_read(parents + sizeof(int32_t) * (uint64_t)i, &parent, sizeof(parent)))
-            return false;
-        i = parent;
-    }
-    *out = acc;
+// Donor ResolveTransformPositionAddress(): the raw 0x30-byte matrix slot.
+static bool DownSlotFor(uint64_t transform, uint64_t *slotOut) {
+    if (!isValidPtr(transform)) return false;
+    uint64_t native = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
+    if (!isValidPtr(native)) return false;
+    uint64_t access = ReadAddr<uint64_t>(native + GameOffsets::TransformAccess);
+    int32_t index = ReadAddr<int32_t>(native + GameOffsets::TransformIndex);
+    if (!isValidPtr(access) || index < 0 || index > 200000) return false;
+    uint64_t list = ReadAddr<uint64_t>(access + GameOffsets::TransformData);
+    if (!isValidPtr(list)) return false;
+    *slotOut = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
     return true;
 }
 
-static bool DownWriteLocal(uint64_t slot, const Vector3 &local) {
+static bool DownWriteLocal(uint64_t slot, const Vector3 &value) {
     if (!isValidPtr(slot)) return false;
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature, slot, local);
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature, slot, value);
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
     return ok;
 }
 
-// Bone first (the donor's Root), entity root as the fallback when the skeleton
-// chain is not readable yet.
-static uint64_t DownTargetTransform(uint64_t enemy) {
-    uint64_t bone = UMAExternal::CachedBoneTransform(
-        enemy, kDownHipsBoneIndex, SilentNowMs() / 16);
-    if (isValidPtr(bone)) return bone;
-    return ReadAddr<uint64_t>(enemy + GameOffsets::EntityCachedTransform);
-}
+// Donor ApplyDown(): record the original once, then force Y = original.Y - offset.
+static bool DownApply(uint64_t entity, float offset) {
+    uint64_t transform = ReadAddr<uint64_t>(entity + GameOffsets::EntityCachedTransform);
+    uint64_t slot = 0;
+    if (!DownSlotFor(transform, &slot)) return false;
+    Vector3 cur{};
+    if (!DownReadVec(slot, &cur)) return false;
 
-static bool DownResolve(uint64_t transform, uint64_t nowMs) {
-    if (!isValidPtr(transform)) return false;
-    if (sDownBone.transform == transform && sDownBone.writing &&
-        nowMs - sDownBone.resolvedMs < kDownResolveMs) {
-        return true;
+    auto it = sDownOriginals.find(entity);
+    if (it == sDownOriginals.end()) {
+        it = sDownOriginals.emplace(entity, cur).first;
     }
-    uint64_t transObj = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
-    if (!isValidPtr(transObj)) return false;
-    uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
-    int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
-    if (!isValidPtr(matrix) || index < 0 || index > 100000) return false;
-    uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
-    uint64_t parents = ReadAddr<uint64_t>(matrix + GameOffsets::TransformParents);
-    if (!isValidPtr(list) || !isValidPtr(parents)) return false;
-
-    uint64_t slot = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
-    Vector3 local(ReadAddr<float>(slot), ReadAddr<float>(slot + 4),
-                  ReadAddr<float>(slot + 8));
-    if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z))
-        return false;
-
-    if (sDownBone.slot != slot) {
-        sDownBone.localOriginal = local;
-        sDownBone.writing = false;
-    }
-    sDownBone.transform = transform;
-    sDownBone.slot = slot;
-    sDownBone.parents = parents;
-    sDownBone.index = index;
-    sDownBone.resolvedMs = nowMs;
+    float targetY = it->second.y - offset;
+    if (cur.y == targetY) return true;
+    Vector3 out(cur.x, targetY, cur.z);
+    if (!DownWriteLocal(slot, out)) return false;
+    sDownWrites++;
     return true;
 }
 
-static void DownWriteBone(uint64_t enemy, float offset, uint64_t nowMs) {
-    uint64_t transform = DownTargetTransform(enemy);
-    if (!DownResolve(transform, nowMs)) return;
-
-    auto it = sDownOriginals.find(enemy);
-    if (it == sDownOriginals.end()) {
-        Vector3 cur = getPositionExt(transform);
-        if (!DownFinite(cur)) return;
-        it = sDownOriginals.emplace(enemy, cur).first;
-    }
-
-    Vector3 worldTarget(it->second.x, it->second.y - offset, it->second.z);
-    Vector3 localTarget = worldTarget;
-    uint64_t listAddr = sDownBone.slot -
-        (uint64_t)sizeof(TMatrix) * (uint64_t)sDownBone.index;
-    int32_t parentIndex = -1;
-    if (!_read(sDownBone.parents + sizeof(int32_t) * (uint64_t)sDownBone.index,
-               &parentIndex, sizeof(parentIndex)))
-        return;
-    if (parentIndex >= 0) {
-        DownXform parent{};
-        if (!DownComposeChain(listAddr, sDownBone.parents, parentIndex, &parent)) return;
-        Vector3 rel = worldTarget - parent.pos;
-        Vector3 unrot = Quaternion::Inverse(parent.rot) * rel;
-        float sx = parent.scale.x != 0.0f ? parent.scale.x : 1.0f;
-        float sy = parent.scale.y != 0.0f ? parent.scale.y : 1.0f;
-        float sz = parent.scale.z != 0.0f ? parent.scale.z : 1.0f;
-        localTarget = Vector3(unrot.x / sx, unrot.y / sy, unrot.z / sz);
-    }
-    if (!std::isfinite(localTarget.x) || !std::isfinite(localTarget.y) ||
-        !std::isfinite(localTarget.z))
-        return;
-
-    if (DownWriteLocal(sDownBone.slot, localTarget)) sDownBone.writing = true;
-}
-
-// The donor's RestoreAllPositions(): put every recorded entity back and forget
-// the record. Entities that vanished are simply dropped from the map.
+// Donor RestoreAllPositions(): put every recorded entity back, drop the record.
 static void DownRestoreAll(void) {
     for (auto &kv : sDownOriginals) {
-        uint64_t enemy = kv.first;
-        uint64_t transform = DownTargetTransform(enemy);
-        if (!isValidPtr(transform)) continue;
-        if (sDownBone.transform != transform) {
-            sDownBone = DownBone{};
-            if (!DownResolve(transform, SilentNowMs())) continue;
-        }
-        DownWriteLocal(sDownBone.slot, sDownBone.localOriginal);
+        uint64_t transform = ReadAddr<uint64_t>(kv.first + GameOffsets::EntityCachedTransform);
+        uint64_t slot = 0;
+        if (!DownSlotFor(transform, &slot)) continue;
+        Vector3 cur{};
+        if (!DownReadVec(slot, &cur)) continue;
+        if (cur.y == kv.second.y) continue;
+        DownWriteLocal(slot, Vector3(cur.x, kv.second.y, cur.z));
     }
     if (!sDownOriginals.empty()) {
-        log_user("[DOWN] restored %zu entr%s\n", sDownOriginals.size(),
-                 sDownOriginals.size() == 1 ? "y" : "ies");
+        log_user("[DOWN] restored %zu entr%s writes=%llu\n", sDownOriginals.size(),
+                 sDownOriginals.size() == 1 ? "y" : "ies",
+                 (unsigned long long)sDownWrites);
     }
     sDownOriginals.clear();
-    sDownBone = DownBone{};
     sDownCurrent = 0;
+    sDownWrites = 0;
 }
 
-// The ESP pass owns the snapshot and the projection matrix, so it picks the
-// candidate; DownPlayer never does its own target selection.
-static std::atomic<uint64_t> gDownCandidate{0};
-
-void FeatureSetDownCandidate(uint64_t pawn) {
-    gDownCandidate.store(pawn, std::memory_order_relaxed);
-}
-
+// Donor IsLocalFiring(). Their bool lives at an offset this build does not
+// share, so the equivalent here is the monotonic shot counter: a shot inside
+// kDownFireGraceMs means the trigger is being held.
 static bool DownFiring(void) {
     static uint64_t sLastShots = 0;
     static uint64_t sLastShotMs = 0;
@@ -1849,31 +1775,73 @@ static bool DownFiring(void) {
     return sLastShotMs != 0 && now - sLastShotMs < kDownFireGraceMs;
 }
 
+// Donor DownLocalPlayerr: one capture, rewritten while the toggle is on.
+struct SelfState {
+    bool captured = false;
+    Vector3 frozen{};
+};
+static SelfState sSelf;
+
+static void DownSelfTick(float depth) {
+    uint64_t local = gDownLocalPawn.load(std::memory_order_relaxed);
+    if (!isValidPtr(local)) {
+        sSelf.captured = false;
+        return;
+    }
+    uint64_t transform = ReadAddr<uint64_t>(local + GameOffsets::EntityCachedTransform);
+    uint64_t slot = 0;
+    if (!DownSlotFor(transform, &slot)) {
+        sSelf.captured = false;
+        return;
+    }
+    Vector3 cur{};
+    if (!DownReadVec(slot, &cur)) {
+        sSelf.captured = false;
+        return;
+    }
+    if (!sSelf.captured) {
+        sSelf.frozen = cur;
+        sSelf.frozen.y -= depth;
+        sSelf.captured = true;
+    }
+    float dx = cur.x - sSelf.frozen.x;
+    float dy = cur.y - sSelf.frozen.y;
+    float dz = cur.z - sSelf.frozen.z;
+    if (sqrtf(dx * dx + dy * dy + dz * dz) > kSelfDriftLimit) {
+        sSelf.captured = false;
+        return;
+    }
+    if (cur.y != sSelf.frozen.y) DownWriteLocal(slot, sSelf.frozen);
+}
+
 static void DownWorkerLoop(void) {
     for (;;) {
-        uint64_t now = SilentNowMs();
-        bool armed = false;
-        float offset = 0.45f;
+        bool armed = false, selfArmed = false;
+        float offset = kDownDefaultDepth, selfOffset = kSelfDefaultDepth;
         {
             std::lock_guard<std::mutex> guard(sDown.lock);
             armed = sDown.armed;
+            selfArmed = sDown.selfArmed;
             offset = sDown.offset;
+            selfOffset = sDown.selfOffset;
         }
+        if (!selfArmed) sSelf.captured = false;
+        else DownSelfTick(selfOffset);
+
         if (!armed) {
             DownRestoreAll();
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(kSelfTickMs));
             continue;
         }
         if (!DownFiring()) {
             DownRestoreAll();
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(kSelfTickMs));
             continue;
         }
         if (FeatureCpuThrottled()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs * 4));
             continue;
         }
-
         uint64_t target = gDownCandidate.load(std::memory_order_relaxed);
         if (!isValidPtr(target)) {
             DownRestoreAll();
@@ -1881,24 +1849,25 @@ static void DownWorkerLoop(void) {
             continue;
         }
         sDownCurrent = target;
-        DownWriteBone(target, offset, now);
+        DownApply(target, offset);
         std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs));
     }
 }
 
-// Called from FeatureTick (ESP frame): mirrors the toggle and the depth into the
-// worker, which runs the donor loop on its own.
-void TickDownPlayer(void) {
+// Called from FeatureTick (ESP frame): mirrors the toggles and the depths into
+// the worker, which runs the donor loops on its own thread.
+void TickDownPlayer(uint64_t localPawn) {
     static uint64_t sLastModeLogMs = 0;
     uint64_t now = SilentNowMs();
+    if (isValidPtr(localPawn)) gDownLocalPawn.store(localPawn, std::memory_order_relaxed);
     uint64_t candidate = gDownCandidate.load(std::memory_order_relaxed);
 
     if (now - sLastModeLogMs >= 2000) {
         sLastModeLogMs = now;
-        log_user("[DOWN] mode=%d fire=%d cand=0x%llx cur=0x%llx tracked=%zu\n",
+        log_user("[DOWN] mode=%d fire=%d cand=0x%llx cur=0x%llx tracked=%zu self=%d\n",
                  gPrefs.downPlayer ? 1 : 0, DownFiring() ? 1 : 0,
                  (unsigned long long)candidate, (unsigned long long)sDownCurrent,
-                 sDownOriginals.size());
+                 sDownOriginals.size(), gPrefs.downSelf ? 1 : 0);
     }
 
     std::lock_guard<std::mutex> guard(sDown.lock);
@@ -1907,7 +1876,9 @@ void TickDownPlayer(void) {
         std::thread(DownWorkerLoop).detach();
     }
     sDown.armed = gPrefs.downPlayer;
+    sDown.selfArmed = gPrefs.downSelf;
     sDown.offset = gPrefs.downDepth;
+    sDown.selfOffset = gPrefs.downSelfDepth;
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
@@ -1919,7 +1890,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         SilentStop();
     }
     if (!AnyWriteFeatureEnabled()) {
-        TickDownPlayer();
+        TickDownPlayer(localPawn);
         return;
     }
 
@@ -1933,7 +1904,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickFireSpeed(localPawn);
     TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
-    TickDownPlayer();
+    TickDownPlayer(localPawn);
 }
 
 void FeatureReset(void) {
@@ -1947,6 +1918,7 @@ void FeatureReset(void) {
     gPrefs.invertGloo = false;
     gPrefs.attrRadar = false;
     gPrefs.downPlayer = false;
+    gPrefs.downSelf = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrWeaponSpeed = false;
@@ -1965,7 +1937,7 @@ void FeatureReset(void) {
     TickHighCamera(0);
     TickNoRecoil(0);
     TickAttributes(0);
-    TickDownPlayer();
+    TickDownPlayer(0);
     GunFeelRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }

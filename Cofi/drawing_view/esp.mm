@@ -286,33 +286,43 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     return best;
 }
 
-// DownPlayer target: the enemy whose head projects nearest the screen centre.
-// It keeps its own pick so it never depends on the aimbot/silent target
-// selection.
+// DownPlayer target: the enemy whose head projects nearest the screen centre
+// (donor FindClosestTarget). The pick is made every ESP frame, never cached.
 static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix,
-                                   CameraMatrixLayout layout,
-                                   float screenWidth, float screenHeight) {
+                                 CameraMatrixLayout layout,
+                                 float screenWidth, float screenHeight) {
     if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f) return 0;
     const float cx = screenWidth * 0.5f;
     const float cy = screenHeight * 0.5f;
+    // Donor clamps to RageFov; 0.45 * height keeps the pick on what the
+    // crosshair is looking at without starving the feature on a wide screen.
+    const float fovLimit = screenHeight * 0.45f;
     uint64_t best = 0;
     float bestD2 = FLT_MAX;
-    // The donor clamps to its RageFov; 0.30 * height is the same idea in screen
-    // units, so the pick stays on what the crosshair is actually looking at.
-    const float fovLimit = screenHeight * 0.30f;
-    const float fovLimit2 = fovLimit * fovLimit;
+    int onScreen = 0;
     for (ESPPlayerData *p in snapshot.players) {
         if (!isValidPtr(p.pawn) || p.pawn == snapshot.localPlayer) continue;
-        if (p.currentHP <= 0) continue;
+        if (p.currentHP <= 0 && !p.isKnocked) continue;
         if (p.isKnocked) continue;
         if (!(p.distance > 0.0f) || p.distance > 400.0f) continue;
         Vector3 head = WorldToScreen(p.headWorld, matrix, layout, screenWidth, screenHeight);
         if (!(head.z > 0.001f)) continue;
+        if (head.x < 1.0f || head.y < 1.0f ||
+            head.x > screenWidth || head.y > screenHeight) continue;
+        onScreen++;
         float dx = head.x - cx;
         float dy = head.y - cy;
         float d2 = dx * dx + dy * dy;
-        if (d2 > fovLimit2) continue;
+        if (d2 > fovLimit * fovLimit) continue;
         if (d2 < bestD2) { bestD2 = d2; best = p.pawn; }
+    }
+    static uint64_t sPickLogMs = 0;
+    uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (nowMs - sPickLogMs > 2000) {
+        sPickLogMs = nowMs;
+        log_user("[DOWN] pick players=%lu onscreen=%d best=%.0f limit=%.0f\n",
+                 (unsigned long)snapshot.players.count, onScreen,
+                 best ? sqrtf(bestD2) : -1.0f, fovLimit);
     }
     return best;
 }

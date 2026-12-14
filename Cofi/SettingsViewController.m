@@ -53,6 +53,8 @@ NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsDownPlayer        = @"renew.downPlayer";
 NSString * const kSettingsDownDepth         = @"renew.downDepth";
+NSString * const kSettingsDownSelf          = @"renew.downSelf";
+NSString * const kSettingsDownSelfDepth     = @"renew.downSelfDepth";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
@@ -399,6 +401,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Down Player", kSettingsDownPlayer),
         SliderRow(@"Down depth", @"How far the body is held below its spot",
                   kSettingsDownDepth, 10.0f, 200.0f, @"cm"),
+        ToggleRow(@"Down Self", kSettingsDownSelf),
+        SliderRow(@"Down Self depth", @"Local model drop (donor: 100 cm)",
+                  kSettingsDownSelfDepth, 10.0f, 300.0f, @"cm"),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];
