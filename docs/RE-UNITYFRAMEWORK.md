@@ -185,3 +185,37 @@ Conclusions:
   the game's own aim assist be widened so the shot bends natively, with no
   camera movement? That is the clean silent path if it exists.
 * `Player+0x970 FMLJAIMHDOE` (Vector3) — possible cached aim direction.
+
+## 9. 2026-12-16 night session — added findings
+
+* `Player` has **four** hit-info slots, not two: `+0x0E50` (FDMIEDDNCEC,
+  `get_LastAimingInfoFromWeapon`), `+0x0E58` (PKIOAMDCOPB,
+  `get_LastAuxAimingInfoFromWeapon`), `+0x0B10` (AEJHONDBJAD), `+0x0B20`
+  (IACGJCEFEBD). `silent` writes only the first two.
+* `Player.UpdateAiming` @0x56a64c4 acquires a hit-info (call 0x56a7660) and
+  stores it at `Player+0xE50` (0x56a70a8) — the per-frame crosshair raycast.
+* Weapon-side raycasts: `HBIBDMMOOOK.MKNOPMMPDPO` @0x5c1664c (private void) and
+  `HBIBDMMOOOK.JBHNJLDLJBH` @0x5c1dc00 (protected virtual) both acquire from the
+  same pool, so the shot uses its own instance.
+* Packet builders: `FBOPIGOLLIF.BBCCPLBEBOJ` @0x5b60e00 (base `JNFGDECABIH`,
+  which also declares `IDIKOLLGKHJ` / `FEDKLJJPBEO` / `NABPKHLEGJK` taking a
+  hit-info) and `DEHPDPPLOML.BBCCPLBEBOJ` @0x5bb4044. The first instruction of
+  the first one reads `[x22,#0x28]` — the packet carries the point.
+* `EAimAssist` = { AllOn=0, OffOnSighting=1, AllOff=2 }, stored at
+  `Player+0x660`; `SetEAimAssitMode` @0x5633fe4 and `get_EAimAssit` @0x5633e84
+  are IFix-wrapped, so the real body lives in the hotfix assembly.
+* `Player.m_MinAngleX` (0xE3C) / `m_MaxAngleX` (0xE40) are not read anywhere in
+  the static image — either dead, or only read from patched code.
+
+### Next experiments, in order
+
+1. Find which slot the fire path serialises. `Player+0xB10`/`+0xB20` are the
+   untested ones; a writer that fills **all four** slots with the lead-corrected
+   point is a cheap next test.
+2. Trace the caller of `FBOPIGOLLIF.BBCCPLBEBOJ` through its vtable (no BL xref;
+   `JNFGDECABIH` subclasses). Whoever passes the hit-info decides which object
+   matters.
+3. Native aim assist: `Player+0x660` (`EAimAssist`) and `Player+0x638`
+   (`m_AimAssist`) are the game's own assist path. If a mode/param combination
+   makes the shot bend without touching the camera, that is a true silent aim —
+   it is also indistinguishable from the game's own feature.
