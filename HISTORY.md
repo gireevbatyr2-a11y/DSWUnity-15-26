@@ -1835,7 +1835,8 @@ per weapon.
 | 2026-12-15 fix158 | `releases/BlackSword-2026-12-15-fix158.ipa` | run 49415816786 | arm64 `9812CBAC-63D3-398D-9CDA-D3518E868091` / arm64e `20F5CE07-5E16-36D9-AD4D-34A6E2DB6BAA` | DownPlayer = donor loop verbatim: fire-gated, target re-picked every tick, hips bone write, restore-all on release |`fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
 
 | 2026-12-15 fix159 | `releases/BlackSword-2026-12-15-fix159.ipa` | run 49419470458 | arm64 `4EE3F579-22EA-31BB-A9DF-EA79DD61BA13` / arm64e `9C63CEAC-832C-3D2A-BE0C-D2927EE9CFEF` | donor write path verbatim (local slot, no parent compose), pick log, Down Self |does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
-the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
+
+| 2026-12-15 fix160 | `releases/BlackSword-2026-12-15-fix160.ipa` | run 49480170670 | arm64 `783C39F7-FF33-3724-8F29-9A2792CD599F` / arm64e `B800850D-62B8-302C-B501-45A574626EBE` | donor-1 only: fixed 0.45/1.0 m, sliders gone, root-bone write (capsule untouched) |the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
 produce the right picture per weapon.
 
 What changed:
@@ -3243,3 +3244,36 @@ donor and it was never exercised (no candidate reached it).
 says whether the pick exists and how far it is from the crosshair.
 
 Build run 49419470458.
+
+## 2026-12-15 fix160 — donor 1 only, and the write target was the real bug
+
+Two device reports against fix159:
+
+- "меня всё время выталкивает, а если вглубь — проваливаюсь" (Down Self);
+- "работу downplayer не заметил".
+
+The 09:26 log answers the second one first: `[DOWN] mode=0 ... self=0` for the
+whole session — both toggles were off in that run, so nothing could happen. The
+same log shows why it would still have missed with them on:
+`[DOWN] pick players=5 onscreen=0 best=-1 limit=176`. The pick radius was
+0.45 × **height**, and the app reports landscape (844 × 390), so the radius
+collapsed to 176 px and every head fell outside it.
+
+The first complaint is the write target. fix157–fix159 wrote the **entity
+transform**, which is the node the CharacterController drives: lowering it makes
+the controller resolve the penetration by pushing the body back up, and pushing
+into the ground makes it fall through. Donor 1 never does that — it writes the
+character's **Root bone** (`entity + Root`), so the capsule keeps its position
+and only the model drops. That is now `DownRootBone`: the root-most bone of the
+UMA list, found by parent hash (no fixed index, no hash constant), cached 250 ms.
+
+Also, per the "exactly donor 1, nothing else" rule, the depth sliders are gone:
+`kDownDepth = 0.45f` (their `DownOffset`) and `kSelfDepth = 1.0f` (their
+`teleportDownDistance`) are constants, and `renew.downDepth` /
+`renew.downSelfDepth` no longer exist in Settings or either menu. The two
+toggles remain: `Down Player` and `Down Self`.
+
+The pick radius is now taken from the larger screen side (0.45 × max(w, h)), so
+landscape keeps a usable radius.
+
+Build run 49480170670.
