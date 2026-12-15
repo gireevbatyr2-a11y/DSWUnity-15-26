@@ -259,6 +259,12 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     // name the filter instead of guessing from the next log.
     static uint64_t sSelLogMs = 0;
     uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (result == 0 && nowMs - sSelLogMs >= 2000 && skipBot > 0 &&
+        skipBot == seen) {
+        sSelLogMs = nowMs;
+        log_user("[SILENT] hint: all %d enemies are flagged bot and Ignore Bots is "
+                 "ON — this mode has no non-bot targets\n", seen);
+    }
     if (result == 0 && nowMs - sSelLogMs >= 2000) {
         sSelLogMs = nowMs;
         log_user("[SILENT] sel=none players=%lu local=%#llx cand=%d self=%d bot=%d "

@@ -1854,7 +1854,7 @@ per weapon.
 | 2026-12-15 fix171 | `releases/BlackSword-2026-12-15-fix171.ipa` | run 49603929549 | arm64 `E2380772-7C91-3504-B9C1-2EEC4E39AE3F` / arm64e `82793271-B0AF-35D6-982D-465306C7BB32` | silent aim in ranked squad battle: unknown avatar chain no longer counts as hidden, match=0 no longer aborts the worker, `[SILENT] diag` names every gate + probes all 9 aim-info slots |  z-buffered orthographic side view (`tools/weaponicons/*.png`).
 | 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run 49638791906 | arm64 `35A5C7B4-1AE2-3217-B18C-BBB553F19D57` / arm64e `BAA337B4-C078-3900-8B6F-4A712A7A96D3` | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
 | 2026-12-15 fix173 | `releases/BlackSword-2026-12-15-fix173.ipa` | run 49647052928 | arm64 `F55D5A62-FD3E-3309-AD7C-CD1A1851A16F` / arm64e `A2611174-A015-3D55-BD89-D243F42E11E6` | selector filter counters + first-candidate sample, donor honours Ignore Knocked, SB overlay push capped at 4 Hz and deduplicated |  `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
-  27 tiles) are generated.
+| 2026-12-16 fix174 | `releases/BlackSword-2026-12-16-fix174.ipa` | run PENDING | PENDING | silent engine replaced by the dump-verified V2 (normalized dir, one write per shot, no cone), overlay push cap reverted, corrected CGKJLKPMGDJ field map, bot-only roster hint |  27 tiles) are generated.
 - `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
   the tile with `CGImageCreateWithImageInRect` before the weapon name.
 - A weapon whose mesh is not in the shipped assets shows no icon at all; the
@@ -3557,3 +3557,30 @@ which is also why "aim through walls off" changed nothing.
   overlay, i.e. an EXC_GUARD hijack cycle. Pushes are now capped at 4 Hz and
   identical frames (sequence excluded) are dropped, so a static scene stops
   talking to SpringBoard entirely.
+
+## 2026-12-16 fix174 — V2 silent engine, ranked-mode truth, lag revert
+
+Log `BlackSword-log-20261216-002324.txt` (fix173) finally names the ranked-mode
+cause outright:
+
+```
+[SILENT] sel=none players=4 ... bot=4 ... ignoreBot=1 ignoreKnock=1
+         p0=(0x1453c7000 d=46.0 bot=1 knock=0)
+```
+
+Every enemy in that mode is flagged `isBot`, and `renew.aimIgnoreBot` is ON, so
+the selector correctly skipped all four. The mode is not "special" — its roster
+is bots. Turning **Ignore Bots** off is the fix; a `[SILENT] hint:` line now says
+so in the log instead of leaving it to guesswork.
+
+Engine: adopted the dump-verified V2 written against `UnityFramework.bin`
+(`IPBGFJNGLOH @0x63977F0`): direction must be unit-length (three `fdiv` after
+`fsqrt`), `0x40` = direction input, `0x4C` = origin input, `0x28` = hit point,
+`0x34` = hit normal (outputs — writing there corrupts the reported hit). V2
+writes one entry per shot by comparing the signature of `0x40`, has no angle
+cone, and never falls back to a body shot. It is dropped in under the old file
+name so the target list is untouched.
+
+Overlay: the 4 Hz push cap added in fix173 made the ESP lag while the camera
+turns — reverted to a push every tick. The respring comes from the SpringBoard
+remote-call path, not from the push rate.

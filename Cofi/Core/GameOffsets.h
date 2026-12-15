@@ -286,10 +286,14 @@ inline constexpr int PlayerAimInfoSlotCount =
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
 inline constexpr uint64_t HitInfoScatter = 0x5CULL;
-// OB55 CGKJLKPMGDJ also carries the canonical NOCPOPHMLFA ray (start/dir) at
-// 0x28/0x34; the 0x40/0x4C pair above is a second copy. Write both.
-inline constexpr uint64_t HitInfoStartPositionAlt = 0x28ULL;
-inline constexpr uint64_t HitInfoRayDirectionAlt = 0x34ULL;
+// CORRECTED (verified in UnityFramework.bin, IPBGFJNGLOH @0x63977F0):
+//   0x28 = RaycastHit.get_point()   -> hit POINT  (output)
+//   0x34 = RaycastHit.get_normal()  -> surface NORMAL (output)
+// The old note here claimed 0x28/0x34 were a second start/dir pair. They are
+// not: they are the raycast RESULT. Writing a direction into them corrupts the
+// reported hit. Only 0x40 (direction, input) and 0x4C (origin, input) are ours.
+inline constexpr uint64_t HitInfoHitPoint  = 0x28ULL;
+inline constexpr uint64_t HitInfoHitNormal = 0x34ULL;
 
 // Weapon data chain: Player.InventoryManager(0x740) -> itemOnHand(0xA0) ->
 // weapon object -> UGCWeaponRepItem(0x768). All floats/bools live on the
