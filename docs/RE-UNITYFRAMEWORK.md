@@ -219,3 +219,60 @@ Conclusions:
    (`m_AimAssist`) are the game's own assist path. If a mode/param combination
    makes the shot bend without touching the camera, that is a true silent aim —
    it is also indistinguishable from the game's own feature.
+
+## 10. Game map — where everything lives
+
+Generated dossiers (from `tools/il2cppdb/atlas.py`, regenerate any time):
+
+| file | contents |
+|---|---|
+| `docs/ATLAS-PLAYER.md` | every Player field + method with RVA |
+| `docs/ATLAS-WEAPON.md` | HBIBDMMOOOK (weapon), 798 methods |
+| `docs/ATLAS-AIM.md` | aim assist implementations, target record, camera, poser |
+| `docs/ATLAS-HIT.md` | hit-info, packet builders, PlayerNetwork |
+| `docs/ATLAS-NET.md` | PlayerNetwork |
+| `docs/ATLAS-ENTITY.md` | Avatar, AvatarManager, UMASkeleton, BoneData |
+| `docs/ATLAS-ANTICHEAT.md` | EAntiHackType, AntiHackCenterDesc, TssSdt* wrappers |
+
+Scale: 35 936 types in 292 namespaces — `COW` 12 738, no-namespace (Unity
+modules) 12 410, `proto` 3 927, `message` 3 590, `COW.GamePlay` 3 068,
+`tcp` 725, `COW.Gameplay.UGC` 517.
+
+| subsystem | entry points |
+|---|---|
+| Player | `Player` (4135 methods, 0x55fb330–0x57f7478) |
+| Aim/fire | `Player.UpdateAiming` 0x56a64c4, `SetAimRotation` 0x5636f80, `GetAimRotation` 0x5624594, weapon `HBIBDMMOOOK` |
+| Aim assist | `IILKFCMKIBG` (0x63b3490–0x63b62xx), `HBLIKOLAEMF` (0x63b8808+), interface `NLIMDENAFNN`, target `OGKFEMJNCGM` |
+| Hit record | `CGKJLKPMGDJ` (0x6394090 acquire, 0x639413c release) |
+| Damage | `Player.JGIEOGCGFEP(CGKJLKPMGDJ)` 0x56a7f5c, `PlayerNetwork.TakeDamage` 0x5a5a6e8 |
+| Packets | `FBOPIGOLLIF.BBCCPLBEBOJ` 0x5b60e00, `DEHPDPPLOML.BBCCPLBEBOJ` 0x5bb4044, base `JNFGDECABIH` |
+| Camera | `FollowCamera` (Player+0x690) |
+| Entity/ESP | `Avatar` (Player+0xc08), `AvatarManager` (Player+0x770), `UMASkeleton`, `BoneData` |
+| Anti-cheat | `EAntiHackType` {ReportConfirmed=0, Compensation=1}, `AntiHackCenterDesc`, `TssSdt*` |
+
+## 11. Aim assist — binary-verified
+
+`IILKFCMKIBG` is the concrete `NLIMDENAFNN` implementation. Its body
+(0x63b3490–0x63b6600) reads the weapon's soft-assist data directly:
+
+| WeaponGunFeelProfileData offset | field | loads in impl |
+|---|---|---|
+| +0x18 | hipSoftAssistStrengthCurve | 16 |
+| +0x20 | hipSoftAssistRegionWeights | 11 |
+| +0x28 | adsSoftAssistStrengthCurve | 5 |
+| +0x30 | adsSoftAssistRegionWeights | 25 |
+
+So the game's own magnetism is data-driven and reachable: the weapon feel row
+is a shared object (`HBIBDMMOOOK+0x4A0`) used by every copy of that weapon.
+Raising those curves/cones widens an assist the server already expects.
+
+`IILKFCMKIBG` also holds static tunables at class-static +0x00..+0x7C
+(`JMPODIHDFHC`, `BENILIIOFIP`, `NGKFAPGJFIG`, `OOBHPOPMAKP`, `AAFMMBBDKHC`,
+`GIJGOGPBODP`, `FOBEIKGGMGP`, `KPPMKBBLPOO`, `PDEHGMFDGKN`, `NJJEJFMEKJB`,
+`KDENEFFPABD`, `PFEBBJAOHHO`, `NOHPDDGFJCE`, `EMKOODEHFGC`, `OAFKDKNBHNI`,
+`ENJNHIIMFLA`) — global coefficients applied to every player.
+
+`HBLIKOLAEMF` (second implementation) exposes
+`PMPNKCIAPBC(Quaternion cur, Quaternion wanted, HBIBDMMOOOK, out bool) -> Quaternion`
+— the rotation the assist would apply. That is the function to understand if a
+"no camera movement, game-side bend" is ever wanted.
