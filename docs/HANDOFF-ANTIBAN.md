@@ -146,3 +146,139 @@ What the logs prove:
 Next run to collect, once p_comm is real: same two logs, `logOnly=1`, plus one
 match entered, so the `game sees ...` line can be compared with the p_comm
 value while the game is actually running.
+
+## 2026-12-16 — both failures from the first device run fixed
+
+Follow-up to the section above. The two defects it names are the only two things
+this commit changes; the layer structure, the prefs keys and the UI are unchanged.
+
+### 1. p_comm: resolved at runtime and *proven*, not taken from a table
+
+`BanBypass.mm` no longer renames through `kutils_set_proc_name()` (that helper
+writes `off_proc_p_name`). New flow, in `DiscoverPCommOffset()`:
+
+1. read our own comm **from `sysctl(KERN_PROC_ALL)`** — ground truth, not a guess;
+2. walk the first `0x1400` bytes of our own `proc` on 8-byte alignment and keep
+   every slot whose 17 bytes are that exact NUL-terminated string;
+3. for each candidate write a `"bbsent"` sentinel into the slot, re-read sysctl,
+   and accept **only** if the sysctl copy changed. Every candidate is restored
+   immediately, whether it matched or not.
+
+Consequences:
+
+- no `off_proc_p_comm` per band is needed, so a new iOS band cannot silently
+  break the mask;
+- `p_comm` and `p_name` are both masked now (`p_name` is written directly so the
+  original 33 bytes can be restored exactly, not the 32 `kutils` writes);
+- the status line prints the outcome of the measurement:
+
+```
+[BYPASS] p_comm resolved off=0x2a8 cand=1 sentinel=PASS comm=BlackSword
+[BYPASS] p_comm BlackSword -> com.apple.WebKit (off=0x2a8 verified=1)
+[BYPASS] game sees pid=959 comm=com.apple.WebKit flag=0x4004 pcomm=PASS
+```
+
+`pcomm=PASS` is the only line that matters. If it says `FAIL`, the offset was not
+found (the log then also says how many candidates matched the name), and nothing
+downstream should be trusted.
+
+Written length is exactly 17 bytes (`MAXCOMLEN + 1`). Names longer than 16 chars
+are truncated, same as the kernel would.
+
+### 2. Scan: the game's vm_map instead of 90 GB of user space
+
+`Cofi/Core/BanScanCore.hpp` (new, header-only, no Foundation, no kernel deps) does
+two things:
+
+- `WalkVMRegions()` — walks `game proc -> task -> map`, using the offsets that
+  already exist in `offsets.m` (`off_task_map`, `off_vm_map_hdr`,
+  `off_vm_map_header_links_next`, `off_vm_map_header_nentries`,
+  `off_vm_map_entry_links_next`, 0x10/0x8/0x20/0x8 on 16.x). The entry layout is
+  **detected**: layout A (`prev@0, next@0x8, start@0x10, end@0x18`) is tried
+  first, then B (pre-2018 `next@0, start@0x8, end@0x10`). A layout wins only if
+  the chain is monotonic, every range is inside user space, and the entry count
+  agrees with `hdr.nentries` within ±2. Otherwise the walk is reported
+  `verified=0` and nothing pretends it worked.
+- `FindDeviceIDs()` — matches `"{uuid}|Apple"` in ANSI and UTF-16LE, either any
+  well-formed UUID or one specific UUID.
+
+`BanBypass.mm` now:
+
+- builds the region list once (retried every 10 s if the game was not up yet),
+  sorts it **largest first** — the IL2CPP heap and the managed string pool are
+  the big anonymous mappings, so hits appear in the first minute;
+- reads 16 KB chunks (the provider's page size) with a 128-byte overlap so a
+  string split across a chunk boundary is still found;
+- takes the needle from the game's own `com.garena.freefire.plist`
+  (`IOS_DEV_ID_0`) when that file is readable — then the scan searches for the
+  value the game is using right now instead of any UUID-shaped string, which
+  both speeds it up and makes every hit verifiable;
+- **does not** fall back to the linear sweep unless the band has no vm_map
+  offsets at all. A failed walk is retried, not replaced by an 11-hour pass.
+
+New status line:
+
+```
+[BYPASS] vm_map walk: pid=817 map=0xffffffe0... regions=298 span=1837MB layout=prev/next/start/end verified=1
+[BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=... scan=37% regions=298 span=1837MB pages=47104 found=2 rew=2
+```
+
+### 3. What was tested here, and what was not
+
+Host-side only, `tools/banselftest/selftest.cpp` (plain g++, no Mac needed):
+
+```
+g++ -std=c++17 -O2 -Wall -Wextra -o selftest selftest.cpp && ./selftest
+SELFTEST_OK (0 failures)
+```
+
+16 checks: layout A detection, layout B detection, broken chain rejected, empty
+map, ANSI hit, UTF-16 hit, specific-UUID mode, wrong UUID finds nothing, two
+false-positive shapes, and a match at the very start of the buffer (no
+out-of-bounds read before it).
+
+**Not tested:** the Objective-C++ side has not been compiled here (no clang / no
+Xcode on this host) and nothing has run on a device. The kernel-facing pieces —
+`proc_find_by_name`, `kread_ptr` on a `vm_map` chain, the sentinel write — are
+exactly the calls the rest of the tool already makes, but only a device run can
+confirm them for this module.
+
+### 4. Next device run
+
+`renew.procMask=1`, `renew.devSpoof=1`, `renew.devLogOnly=1`, scan budget 1024:
+
+1. lobby → profile → shop, ~30 s. Expect `pcomm=PASS` in the first 5 s and
+   `vm_map walk: ... verified=1`.
+2. If `verified=0` — the walk lost the layout; the log names the layout it tried
+   and `regions=` will be small. Send that, do not iterate on it blindly.
+3. `found=N` with stable addresses → turn log-only off, restart the game, check
+   `rew=` climbs and the addresses stay the same.
+4. One match, then compare the lobby composition — that is the only measurement
+   of the blacklist itself.
+
+## Safety pass on top of the p_comm/vm_map commit (AR, 2026-12-15)
+
+The package above was reviewed line by line before it went in. Three things
+changed; everything else is as delivered.
+
+1. **Every kernel read in the walker is now gated by `is_kaddr_valid`.**
+   `kread_ptr`/`kread32` do not validate — `early_kread64` on a garbage pointer is
+   a panic (BUG-166 class). `bb::KernelOps` grew a `valid()` callback; the walk
+   checks `vm_map`, `hdr`, `first` and every `entry` before touching it, and
+   stops the chain instead of following a bad link. `tools/banselftest` has a
+   case for it: a garbage `next` yields `n=2, verified=false` instead of a read.
+
+2. **`p_comm` is probed structurally first.** `struct proc` declares
+   `char p_comm[17]; char p_name[33];` back to back, so `p_comm == p_name - 17`.
+   That single candidate is tried first (one write, sysctl decides), and only if
+   it fails does the 0x40..0x1400 slot scan run. The old "no proof, take the
+   first slot that matches the name" fallback would have returned `p_name` on a
+   kernel without a readable sysctl — the exact bug this commit fixes.
+
+3. **Two crash/robustness fixes in the new code**: `ExtractUUID` now checks
+   `isKindOfClass:[NSString class]` before `-length` (a non-string
+   `IOS_DEV_ID_0` would take the app down), and a prefs needle that finds nothing
+   for a whole pass is dropped so the next pass matches by shape instead of
+   silently scanning for a stale UUID forever.
+
+Selftest: 18 checks, `SELFTEST_OK (0 failures)`, `g++ -std=c++17 -Wall -Wextra`.
