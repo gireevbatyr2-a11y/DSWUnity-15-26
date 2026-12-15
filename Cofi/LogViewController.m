@@ -98,15 +98,21 @@
 }
 
 - (void)shareLogFile {
-    NSString *sessionPath = log_most_recent_session_path();
-    NSMutableArray *items = [NSMutableArray array];
+    NSString *text = log_inapp_buffer_snapshot();
+    if (text.length == 0) text = @"(empty)";
 
-    if (sessionPath && [[NSFileManager defaultManager] fileExistsAtPath:sessionPath]) {
-        [items addObject:[NSURL fileURLWithPath:sessionPath]];
+    NSDateFormatter *df = [[NSDateFormatter alloc] init];
+    df.dateFormat = @"yyyyMMdd-HHmmss";
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    NSString *name = [NSString stringWithFormat:@"BlackSword-log-%@.txt",
+                      [df stringFromDate:[NSDate date]]];
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
+
+    NSMutableArray *items = [NSMutableArray array];
+    if ([text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+        [items addObject:[NSURL fileURLWithPath:path]];
     } else {
-        NSString *snapshot = log_inapp_buffer_snapshot();
-        if (snapshot.length == 0) snapshot = @"(empty)";
-        [items addObject:snapshot];
+        [items addObject:text];
     }
 
     UIActivityViewController *avc = [[UIActivityViewController alloc] initWithActivityItems:items

@@ -191,6 +191,16 @@ static void log_prune_old_sessions(NSInteger keep) {
 }
 
 void log_session_begin(void) {
+    // File output is opt-in. The Log tab keeps the whole session in memory and
+    // shares it from there, so a normal run leaves nothing in Documents.
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"renew.logToFile"]) {
+        pthread_mutex_lock(&log_mutex);
+        if (log_file) { fclose(log_file); log_file = NULL; }
+        log_file_path_c[0] = '\0';
+        pthread_mutex_unlock(&log_mutex);
+        return;
+    }
+
     NSURL *fileURL = nil;
     @autoreleasepool {
         NSURL *dir = log_session_dir_url();
