@@ -574,3 +574,29 @@ All of this runs inside the game process — an external writer cannot inject a
 packet here without a code cave, and the server still validates the shot
 against its own state. That is why the HID path (real input) and the game's own
 assist data remain the only clean levers.
+
+## 25. Aim-assist component lifecycle
+
+`Player` fields around the assist:
+
+| offset | type | name |
+|---|---|---|
+| 0x638 | `NLIMDENAFNN` | `m_AimAssist` |
+| 0x640 | `PLOAJDMCLGB` | `m_AimAssistForIceWall` |
+| 0x648 | bool | `<OAOKFMELHON>` (backing) |
+| 0x64c | float | `LAOENCJCNBI` |
+| 0x650 | bool | `DKADELEBMBB` |
+
+Writers of `m_AimAssist` (from `tools/ufre/writers.py 0x638 --class Player`):
+
+```
+0x5631b58  Player.get_HasHelmet()          (read-only site, false positive)
+0x563dc14  Player.ClearData()
+0x5654094  Player.OnFireModeChanged(bool)  ← the assist object is swapped here
+```
+
+So the assist implementation is replaced when the fire mode changes (hip vs
+ADS), which matches `IILKFCMKIBG` reading separate hip/ADS curve pairs from
+`WeaponGunFeelProfileData`. A future feature that wants stronger magnetism
+should act on the weapon feel data, not on the component pointer: the pointer
+is replaced on every fire-mode change.
