@@ -1851,7 +1851,7 @@ per weapon.
 | 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run 49580012036 | arm64 `964F0326-D4D4-3170-81D8-8975FF7D903A` / arm64e `72B3A3C4-3F6C-3494-89A8-04E0D54AA91C` | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
 | 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run 49587453629 | arm64 `33EC25D8-EDB8-374B-A32B-E2E7D9E44EB3` / arm64e `BFE526F1-93F1-3398-9338-8388B99B1D8F` | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
 | 2026-12-15 fix170 | `releases/BlackSword-2026-12-15-fix170.ipa` | run 49597169310 | arm64 `875AA8D2-DF9C-33D6-8BB7-E18666995B5A` / arm64e `0EA8895F-064A-3FEB-9170-5B15EADCF721` | bypass scan off the ESP frame thread (own serial queue, 200 ms), silent-aim retarget on crosshair move (100 ms dwell), log file opt-in + Share from Log tab |  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
-  z-buffered orthographic side view (`tools/weaponicons/*.png`).
+| 2026-12-15 fix171 | `releases/BlackSword-2026-12-15-fix171.ipa` | run PENDING | PENDING | silent aim in ranked squad battle: unknown avatar chain no longer counts as hidden, match=0 no longer aborts the worker, `[SILENT] diag` names every gate + probes all 9 aim-info slots |  z-buffered orthographic side view (`tools/weaponicons/*.png`).
 - `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
   `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
   27 tiles) are generated.
@@ -3472,3 +3472,27 @@ primitive failed on the unmapped address.
   symbols. The device scan in fix170 stays opt-in (`renew.devSpoof` defaults to
   NO), so the fix170 build does not touch the unverified-walk path unless the
   toggle is switched on.
+
+## 2026-12-15 fix171 — silent aim dead in ranked squad battle
+
+Device log `BlackSword-log-20261215-203059.txt` (in-app share, no file): silent
+turned on at 20:30:24 and **not one `[SILENT]` line followed** — the donor worker
+never started, so the failure is upstream of the write, not in the ray math.
+
+Three gates can do that silently, and all three are mode-sensitive:
+
+1. `SilentAimDonorRun` returns at `!validPtr(match)`. `gEspCurrentMatch` is a
+   convenience pointer; a mode that keeps it 0 killed the whole feature. The
+   match value is only an identity for the reset/generation counters, so it now
+   falls back to `localPawn`.
+2. The LOS gate treated "avatar/UMA chain not built" as "hidden". In modes where
+   distant squad avatars are not streamed every visibility read returns 0, and
+   after `kLosGraceMs` (350 ms) `targetOk` went false forever. `AvatarChainResolves`
+   now distinguishes unknown from hidden: only a resolved chain with the flag
+   clear counts as hidden.
+3. The target selector can return 0 if `distance` is not populated in that mode.
+
+`[SILENT] diag` (every 2 s) now prints `local target match dead fire vis rend
+chain knock info` and then, for every aim-info slot that resolves, its pointer,
+`start` and `dir`. That answers "which hop is 0" and "did the slot move" from one
+ranked match without a dump.

@@ -147,6 +147,18 @@ static inline bool IsTargetVisible(uint64_t pawn) {
     return ReadAddr<uint8_t>(uma + GameOffsets::UmaAvatarIsVisible) != 0;
 }
 
+// "Invisible" and "chain not built" are different facts. In modes where the
+// avatar/UMA objects are not streamed for a distant squad (ranked squad battle
+// is the reported one), every visibility read returns 0 and the LOS gate then
+// kills the target after 350 ms — silent aim goes dead while the pawn is alive
+// and on screen. Only a resolved chain with the flag clear means hidden.
+static inline bool AvatarChainResolves(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t avatarManager = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
+    if (!validPtr(avatarManager)) return false;
+    return validPtr(ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar));
+}
+
 static inline bool IsPreparingAttack(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack) != 0;
@@ -589,6 +601,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     // node, so that clause disabled the gate entirely.
     bool visible = IsTargetVisible(target);
     if (!visible) visible = IsPlayerAvatarRendered(target);
+    if (!visible && !AvatarChainResolves(target)) visible = true;   // unknown, not hidden
     if (targetOk && visible) {
         s_lastVisibleMs.store(nowForLos, std::memory_order_release);
     } else if (targetOk &&
@@ -696,5 +709,45 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed));
+    }
+}
+
+// One line every two seconds that names every gate input. When silent aim dies
+// in a specific game mode this is the only way to tell "no target" from "match
+// pointer 0" from "avatar chain absent" from "aim-info slot moved".
+void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match) {
+    using namespace donor_silent;
+    static uint64_t sDiagMs = 0;
+    uint64_t now = NowMs();
+    if (now - sDiagMs < 2000) return;
+    sDiagMs = now;
+
+    uint8_t dead = validPtr(localPawn)
+        ? ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) : 0xFF;
+    uint8_t fire = validPtr(localPawn)
+        ? ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) : 0xFF;
+    bool knock = targetPawn ? IsPlayerKnockedDown(targetPawn) : false;
+    bool vis = targetPawn ? IsTargetVisible(targetPawn) : false;
+    bool rend = targetPawn ? IsPlayerAvatarRendered(targetPawn) : false;
+    bool chain = targetPawn ? AvatarChainResolves(targetPawn) : false;
+    uint64_t info = validPtr(localPawn) ? ResolveAimInfo(localPawn) : 0;
+
+    log_user("[SILENT] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d "
+             "vis=%d rend=%d chain=%d knock=%d info=%#llx\n",
+             (unsigned long long)localPawn, (unsigned long long)targetPawn,
+             (unsigned long long)match, dead, fire,
+             vis ? 1 : 0, rend ? 1 : 0, chain ? 1 : 0, knock ? 1 : 0,
+             (unsigned long long)info);
+
+    if (!validPtr(localPawn)) return;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t p = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(p)) continue;
+        Vector3 st = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
+        Vector3 dir = ReadAddr<Vector3>(p + GameOffsets::HitInfoRayDirection);
+        log_user("[SILENT] slot[%d] off=%#llx ptr=%#llx start=(%.1f,%.1f,%.1f) "
+                 "dir=(%.3f,%.3f,%.3f)\n",
+                 i, (unsigned long long)GameOffsets::PlayerAimInfoSlots[i],
+                 (unsigned long long)p, st.x, st.y, st.z, dir.x, dir.y, dir.z);
     }
 }

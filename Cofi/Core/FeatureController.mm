@@ -32,6 +32,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool boneRandom);
 void SilentAimDonorReset(void);
 uint64_t SilentAimDonorAimInfo(void);
+void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match);
 extern uint64_t gEspCurrentMatch;
 
 namespace {
@@ -788,8 +789,14 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     }
     bool firing = ReadAddr<uint8_t>(
         localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    // The match pointer is only an identity for the reset/generation counters.
+    // Some modes (ranked squad battle) leave it 0 while the pawn and the roster
+    // are perfectly valid; passing 0 made SilentAimDonorRun return at its first
+    // guard. Fall back to the local pawn as the identity.
+    uint64_t matchKey = gEspCurrentMatch ? gEspCurrentMatch : localPawn;
+    SilentAimDonorDiag(localPawn, targetPawn, gEspCurrentMatch);
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
-                      gEspCurrentMatch, gPrefs.headshotPercent,
+                      matchKey, gPrefs.headshotPercent,
                       gPrefs.boneRandom);
 }
 
