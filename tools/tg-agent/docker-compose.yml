@@ -1,0 +1,15 @@
+services:
+  tg-agent:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ./persona.md:/app/persona.md:ro
+    # the agent runs shell commands: keep it off the host network and give it
+    # only the workspace it needs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
+    mem_limit: 2g
+    pids_limit: 512

@@ -1,0 +1,18 @@
+[Unit]
+Description=Telegram agent (OpenHands)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/tg-agent
+EnvironmentFile=/opt/tg-agent/.env
+ExecStart=/usr/bin/python3 -m tg_agent
+Restart=always
+RestartSec=5
+# the agent executes shell commands, so do not run it as root
+User=tgagent
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
