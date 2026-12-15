@@ -1,6 +1,7 @@
 #import "SettingsViewController.h"
 #import "DSKeepAlive.h"
 #import "LogTextView.h"
+#import "Core/BanBypass.h"
 #import "ESP/ESPMenuOverlay.h"
 #import "TaskRop/RemoteCall.h"
 #import <sys/utsname.h>
@@ -55,6 +56,14 @@ NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
 
+NSString * const kSettingsProcMask          = @"renew.procMask";
+NSString * const kSettingsProcComm          = @"renew.procComm";
+NSString * const kSettingsDevSpoof          = @"renew.devSpoof";
+NSString * const kSettingsDevLogOnly        = @"renew.devLogOnly";
+NSString * const kSettingsDevScanLoop       = @"renew.devScanLoop";
+NSString * const kSettingsDevScanBudget     = @"renew.devScanBudget";
+NSString * const kSettingsDevSeed           = @"renew.devSeed";
+
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
         kSettingsKeepAlive:         @YES,
@@ -93,6 +102,13 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
+
+        kSettingsProcMask:          @NO,
+        kSettingsProcComm:          @"com.apple.WebKit",
+        kSettingsDevSpoof:          @NO,
+        kSettingsDevLogOnly:        @YES,
+        kSettingsDevScanLoop:       @YES,
+        kSettingsDevScanBudget:     @128.0,
     }];
 }
 
@@ -394,15 +410,27 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];
 
+    NSArray *bypassSection = @[
+        ToggleRow(@"Mask Process Identity", kSettingsProcMask),
+        ToggleRow(@"Rotate Device ID", kSettingsDevSpoof),
+        ToggleRow(@"Device ID - log only", kSettingsDevLogOnly),
+        ToggleRow(@"Rescan continuously", kSettingsDevScanLoop),
+        SliderRow(@"Scan Budget", @"4 KB pages per tick", kSettingsDevScanBudget, 32.0f, 4096.0f, @"pg"),
+        SettingsRow(@"doc.text.magnifyingglass", UIColor.systemTealColor,
+                    @"Log Bypass Status", @"Dump what the game currently sees: comm, p_flag, every device_id copy found.",
+                    nil, SettingsRowKindAction, nil),
+    ];
+
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",
-                        @"Attributes (kernel)"];
-    _sectionRows = @[drawSection, espSection, aimSection, exploitSection, attrSection];
+                        @"Attributes (kernel)", @"Anti-Ban / Blacklist"];
+    _sectionRows = @[drawSection, espSection, aimSection, exploitSection, attrSection, bypassSection];
     _sectionFooters = @[
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 60 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
         @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
-        @"Direct writes into PlayerAttributes (Player + 0x768). Every value is restored when its toggle goes off. Damage/Skill values are server-checked on some modes — if nothing changes in-game, the server owns that field."
+        @"Direct writes into PlayerAttributes (Player + 0x768). Every value is restored when its toggle goes off. Damage/Skill values are server-checked on some modes — if nothing changes in-game, the server owns that field.",
+        @"Mask = rename p_comm and clear P_PLATFORM_BINARY/P_TRACED on our own proc. Rotate = rewrite every device_id copy inside the game and keep rewriting it. Start with log only ON, read the log, then enable the write."
     ];
 }
 
@@ -681,6 +709,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             [self confirmCleanup];
         } else if ([title isEqualToString:@"Safe Shutdown"]) {
             settings_safe_shutdown_now();
+        } else if ([title isEqualToString:@"Log Bypass Status"]) {
+            BanBypassLogStatus();
         } else if ([title isEqualToString:@"Open ESP Menu"]) {
             [self espMenuButtonTapped:nil];
         }

@@ -2,6 +2,7 @@
 #import "MemoryUtils.h"
 #import "GameOffsets.h"
 #import "GameLogic.h"
+#import "BanBypass.h"
 #import "UnityMath.h"
 #import "UMASkeleton.h"
 #import "CpuGuard.h"
@@ -383,7 +384,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera || gPrefs.noRecoil ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
-           gPrefs.attrBigMag || gPrefs.attrRadar;
+           gPrefs.attrBigMag || gPrefs.attrRadar || BanBypassWantsWrite();
 }
 
 void WriteFixedDelta(float value) {
@@ -1129,6 +1130,9 @@ static void DisableIFixPatchesOnce(void) {
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     DisableIFixPatchesOnce();
     FeatureSyncPreferences();
+    // Before the write-feature gate: the process mask is kernel r/w on our own
+    // proc and the sentinel has to keep reporting with every cheat off.
+    BanBypassTick();
     if (!gPrefs.silentAim &&
         (gSilentStarted.load(std::memory_order_relaxed) ||
          gSilentHasData.load(std::memory_order_relaxed))) {
@@ -1148,6 +1152,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
 }
 
 void FeatureReset(void) {
+    BanBypassReset();
     gPrefs.speed = false;
     gPrefs.speedLite = false;
     gPrefs.speedTimer = false;
