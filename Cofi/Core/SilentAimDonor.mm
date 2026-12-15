@@ -1,6 +1,7 @@
 // Direct port of the Good donor's sources/silent.mm (95yd5qz4fb-gif/-exte).
 // Unnormalized RayDirection, 4-iteration lead, PhysX + bone velocity fuse,
 // primary LastAimInfo (0xE50) only, 45-degree anti-flag, worker thread.
+#import <Foundation/Foundation.h>
 #import "MemoryUtils.h"
 #import "GameOffsets.h"
 #import "GameLogic.h"
