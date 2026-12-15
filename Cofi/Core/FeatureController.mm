@@ -34,7 +34,7 @@ void SilentAimDonorReset(void);
 uint64_t SilentAimDonorAimInfo(void);
 void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match);
 extern uint64_t gEspSilentRawTarget;
-extern int esp_last_roster_enemy_count(void);
+extern "C" int esp_last_roster_enemy_count(void);
 extern uint64_t gEspCurrentMatch;
 
 namespace {
