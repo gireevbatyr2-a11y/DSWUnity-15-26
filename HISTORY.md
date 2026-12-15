@@ -1842,7 +1842,8 @@ per weapon.
 | 2026-12-15 fix163 | `releases/BlackSword-2026-12-15-fix163.ipa` | run 49489141122 | arm64 `96CA9CA4-B9F5-3AF9-9872-7D35A456841E` / arm64e `E1BFF898-472D-3EDD-81C0-D9BEA4B123A3` | DownPlayer/DownLocalPlayer donor port: Root = Player+0x6C8 -> TransformNode+0x10 |produce the right picture per weapon.
 
 | 2026-12-15 fix164 | `releases/BlackSword-2026-12-15-fix164.ipa` | run 49490482199 | arm64 `FA2ACC86-6151-3820-8224-60DC901F5EBE` / arm64e `3878026E-D3D5-3F78-AFE0-68109CDA8B8B` | one "Down Player" toggle arms both donor classes; second row removed from settings and local menu |
-What changed:
+
+| 2026-12-15 fix165 | `releases/BlackSword-2026-12-15-fix165.ipa` | run 49532312557 | arm64 `8A5E11D5-FB4E-3FC9-9A09-C9D132FE58D9` / arm64e `DF8C5907-8B1B-3561-98D3-C5A2FFBDBE4E` | DownPlayer / Invert Gloo / Weapon Move Speed removed, hot-path logging stripped |What changed:
 
 - `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
   game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
