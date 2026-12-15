@@ -2627,3 +2627,38 @@ bare copy.
 **Lesson:** a capped enumeration must report the total it saw, otherwise a cap
 looks like the truth. Never hardcode a third-party bundle id — read the container
 metadata.
+
+## BUG-169 — stale target vm_map read after the game died (crash + kernel panic)
+
+**Manifest:** device run `chain-20261215-190853.log`: at 19:10:12
+`[-] getsockopt failed!!!` then
+`early_kread -> vm_create_shmem_with_object_protection -> vm_map_remote_page_readonly ->
+mapPage -> readMemory -> phantom_read_bytes -> BanBypassTick -> FeatureTick ->
+buildDrawPacket -> rosterTick`; app died EXC_BAD_ACCESS at 0x1
+(`BlackSword-2026-12-15-191015.ips`, pid 1555). Six seconds later
+`SpringBoard-2026-12-15-191018.ips` died with `EXC_BAD_ACCESS/SIGBUS codes 0x101,0x401`
+(the EXC_GUARD signature of the overlay context) → respring. 77 s later
+`panic-full-2026-12-15-191132.000.ips`: `Mutex interlock timeout @lock_mtx.c:320`,
+panicked task `pid 1597 BlackSword` — the relaunched instance waiting on a kernel
+mutex the dying instance left held.
+**Evidence:** `[SILENT] ... writes=39731 fails=3633`, `[ESP] packet=FAIL count=0`
+for 30 s before the crash — the game's heap was already gone. `JetsamEvent-19:07:57`
+shows real memory pressure (`largestZone: vm objects`, 40 MB) but killed
+`iconservicesagent`, not Free Fire: the game restart is what invalidated the map.
+**Root cause:** `DarkSwordMemoryProvider` resolved `proc -> task -> vm_map` once at
+init and never re-checked. After the game died/restarted, `vm_map_remote_page_readonly`
+walked a freed map, `vm_get_object` returned a garbage-but-in-window object pointer,
+and `early_kread`'s socket primitive failed on the unmapped address — which the
+exploit answers by crashing deliberately. Dying inside that call left a kernel mutex
+held, so the next attach panicked the device.
+**Fix (fix169):** `-[DarkSwordMemoryProvider targetStillAlive]` compares
+`proc_find_by_name`, `proc_task` and `p_pid` against the values captured at init,
+once per second, at the top of every read and write; on mismatch the transport is
+halted (`_ready=NO`, page cache dropped, loud log) instead of reading freed memory.
+`BanBypass` does the same for its cached region list every 2 s and drops it on a pid
+change. Walk cap raised to 16384 entries (4096 still truncated at 1161 MB) and
+`truncated=` now also trips when the step cap is reached.
+**Status:** FIXED-UNVERIFIED (fix169 build).
+**Lesson:** every cached kernel pointer chain must carry a liveness check tied to the
+process it came from. A dead target is not a read failure — it is a garbage-pointer
+generator, and the exploit's own failure path turns that into a device panic.

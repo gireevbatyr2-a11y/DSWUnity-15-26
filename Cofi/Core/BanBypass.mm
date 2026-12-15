@@ -87,7 +87,7 @@ constexpr uint64_t kWinSize   = 0x01000000ULL;   // 16 MB probe window (fallback
 constexpr uint64_t kPageSize  = 0x1000ULL;
 constexpr size_t   kChunkSize = 0x4000ULL;       // provider page = 16 KB
 constexpr size_t   kOverlap   = 0x80ULL;         // keep a split "{uuid}|Apple" intact
-constexpr size_t   kMaxRegions = 8192;   // a Unity app has 2-4k entries; 1024 truncated at 268 MB
+constexpr size_t   kMaxRegions = 16384;  // 1024 cut the list at 268 MB; 4096 still stopped at 1161 MB
 constexpr size_t   kMaxHits    = 32;
 
 std::vector<bb::Region> sRegions;
@@ -595,7 +595,7 @@ void BuildRegionMap(void) {
     cfg.entry_links_next = off_vm_map_entry_links_next;
     cfg.user_lo = kScanStart;
     cfg.user_hi = kScanEnd;
-    cfg.max_entries = 4096;
+    cfg.max_entries = 16384;
 
     const char *layout = "none";
     size_t entries = 0;
@@ -627,7 +627,7 @@ void BuildRegionMap(void) {
              "layout=%s verified=%d truncated=%d\n",
              sRegionGamePid, map, entries, sRegions.size(),
              (unsigned long long)(span >> 20), layout, sRegionWalkVerified ? 1 : 0,
-             entries > n ? 1 : 0);
+             (entries >= cfg.max_entries || entries > n) ? 1 : 0);
 }
 
 void ScanBuffer(uint64_t base, const uint8_t *buf, size_t n) {
@@ -676,8 +676,38 @@ void LegacyScanTick(int budgetPages) {
     }
 }
 
+// The game can be jetsam-killed or restarted between passes. A cached region
+// list then describes a freed address space: vm_get_object returns a garbage
+// object and the read primitive dies on it (device run 19:10:12). One pid
+// compare every two seconds keeps the scanner honest.
+bool GameStillCurrent(void) {
+    if (!sRegionGamePid) return true;
+    uint64_t g = proc_find_by_name("FreeFire");
+    int pid = 0;
+    if (is_kaddr_valid(g)) {
+        pid = (int)kread32(g + (off_proc_p_pid ? off_proc_p_pid : 0x60));
+    }
+    if (pid == sRegionGamePid) return true;
+
+    log_user("[BYPASS] game pid %d -> %d, dropping cached regions\n",
+             sRegionGamePid, pid);
+    sRegions.clear();
+    sRegionIdx = 0;
+    sRegionCur = 0;
+    sBytesTotal = 0;
+    sBytesScanned = 0;
+    sRegionWalkDone = false;
+    sRegionGamePid = 0;
+    return false;
+}
+
 void RegionScanTick(int budgetPages) {
     uint64_t now = NowMs();
+    static uint64_t sLastAliveCheck = 0;
+    if (now - sLastAliveCheck >= 2000) {
+        sLastAliveCheck = now;
+        if (!GameStillCurrent()) return;
+    }
     if (!sRegionWalkDone || sRegions.empty()) {
         // No vm_map offsets on this band at all -> the old linear sweep is the
         // only option. Otherwise a failed walk is retried, never replaced by an

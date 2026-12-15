@@ -325,3 +325,27 @@ fix168:
   length it wrote instead of guessing the encoding from the bytes.
 
 Selftest: 23 checks, `SELFTEST_OK`.
+
+## 2026-12-15 19:08–19:11 — crash, respring, panic: one chain (fix169)
+
+Read the three reports together, in this order:
+
+1. `chain-20261215-190853.log` 19:10:12 — `getsockopt failed!!!` and the stack
+   `mapPage -> vm_create_shmem -> early_kread`. App died at 0x1 (its own guard).
+2. `SpringBoard-...-191018.ips` — SIGBUS `0x101/0x401`, the EXC_GUARD signature of
+   the hosted overlay context: SpringBoard went down 6 s after us → the respring.
+3. `panic-full-...-191132.ips` — `Mutex interlock timeout`, panicked task
+   `pid 1597 BlackSword`: the relaunch waited on a kernel mutex the dead instance
+   left held.
+
+Before the crash the log already said the target was gone: `[SILENT] fails=3633`,
+`[ESP] packet=FAIL count=0` for 30 s. The provider had cached `proc->task->vm_map`
+at 19:08:58 and never looked again.
+
+fix169 adds a liveness gate (`proc_find_by_name` + `proc_task` + `p_pid`, 1 Hz) to
+every provider read/write and a 2 s pid check to the BanBypass region cache; the
+walk cap goes to 16384 entries (the 19:08 run stopped at 4096 = 1161 MB).
+
+Note `JetsamEvent-19:07:57`: memory pressure was real (`largestZone: vm objects`
+40 MB) but the victim was `iconservicesagent`. The game restart, not the jetsam,
+is what invalidated the map.

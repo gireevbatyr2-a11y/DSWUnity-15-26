@@ -77,6 +77,9 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
         return self;
     }
 
+    _targetPid = (int32_t)kread32(_procAddress + off_proc_p_pid);
+    _lastLivenessCheck = 0;
+    _targetAlive = YES;
     _vmMapAddress = kread_ptr(_taskAddress + off_task_map);
     if (!_vmMapAddress || !is_kaddr_valid(_vmMapAddress)) {
         log_user("[DarkSwordMemoryProvider] invalid vm_map for %s (task=%#llx map=%#llx)\n",
@@ -106,6 +109,40 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
 - (BOOL)isReady {
     return _ready && !_shutDown;
+}
+
+// The game is a normal app: it can be jetsam-killed or restarted at any time,
+// and its proc/task/vm_map are freed with it. The provider used to resolve that
+// chain once and keep reading it forever — a read into a freed map returns a
+// garbage object, and early_kread then dies on the bad address (device run
+// 2026-12-15 19:10:12: mapPage -> vm_create_shmem -> early_kread -> crash, then
+// a kernel mutex left locked -> panic 77 s later). One pointer compare per
+// second is cheaper than that.
+- (BOOL)targetStillAlive {
+    if (!_ready || _shutDown) return NO;
+
+    double now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - _lastLivenessCheck < 1.0) return _targetAlive;
+    _lastLivenessCheck = now;
+
+    const char *name = [_targetProcessName UTF8String];
+    uint64_t found = proc_find_by_name(name);
+    uint64_t task = proc_task(_procAddress);
+    int32_t pid = (int32_t)kread32(_procAddress + off_proc_p_pid);
+
+    _targetAlive = (found == _procAddress) && (task == _taskAddress) &&
+                   (pid == _targetPid) && (pid > 0);
+    if (!_targetAlive) {
+        log_user("[provider] target lost: %s pid %d -> %d, proc %#llx -> %#llx; "
+                 "transport halted (relaunch the ESP session)\n",
+                 name, _targetPid, pid, _procAddress, found);
+        _degraded = YES;
+        _ready = NO;
+        _vmMapAddress = 0;
+        memset(_pageLookup, 0, sizeof(_pageLookup));
+        memset(_failedPages, 0, sizeof(_failedPages));
+    }
+    return _targetAlive;
 }
 
 #pragma mark - Transaction
@@ -305,6 +342,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
 - (BOOL)readMemory:(uint64_t)address into:(void *)buffer size:(size_t)size {
     if (!_ready || _shutDown || !buffer || size == 0) return NO;
+    if (![self targetStillAlive]) return NO;
     if (address < 0x100000000 || address >= 0x1600000000) return NO;
     if ((uint64_t)size > 0x100000ULL || address > UINT64_MAX - (uint64_t)size ||
         address + (uint64_t)size > 0x1600000000ULL) return NO;
@@ -419,6 +457,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
 - (BOOL)writeMemory:(uint64_t)address from:(const void *)buffer size:(size_t)size {
     if (!_ready || _shutDown || !buffer || size == 0) return NO;
+    if (![self targetStillAlive]) return NO;
     if (address < 0x100000000 || address >= 0x1600000000) return NO;
     if ((uint64_t)size > 0x100000ULL || address > UINT64_MAX - (uint64_t)size ||
         address + (uint64_t)size > 0x1600000000ULL) return NO;

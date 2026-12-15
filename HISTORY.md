@@ -1849,7 +1849,7 @@ per weapon.
 
 | 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
 | 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run 49580012036 | arm64 `964F0326-D4D4-3170-81D8-8975FF7D903A` / arm64e `72B3A3C4-3F6C-3494-89A8-04E0D54AA91C` | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
-  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
+| 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run PENDING | PENDING | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
   The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
   z-buffered orthographic side view (`tools/weaponicons/*.png`).
 - `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
@@ -3425,3 +3425,26 @@ and dylibs. The heap was never read; the pass restarted and re-read the same
   a bare string keeps its terminator. Shape mode still needs `|Apple`.
 - `sFoundAddrs` is `{addr, utf16, pipe}`, so `RefreshFound` re-reads exactly what
   was written.
+
+## 2026-12-15 fix169 — a dead target must not be read
+
+`chain-20261215-190853.log` 19:10:12: `getsockopt failed!!!` inside
+`mapPage -> vm_create_shmem_with_object_protection -> early_kread`; the app died at
+0x1, SpringBoard followed 6 s later (SIGBUS `0x101/0x401` — the overlay's EXC_GUARD
+signature), and 77 s later the relaunch hit `Mutex interlock timeout` — a kernel
+mutex the dying instance left held.
+
+The provider cached `proc -> task -> vm_map` at init (19:08:58) and never
+re-validated it. The game had restarted (`[SILENT] fails=3633`,
+`[ESP] packet=FAIL count=0` for 30 s before the crash), so the walk read a freed
+map, `vm_get_object` produced a garbage-but-in-window object, and the read
+primitive failed on the unmapped address.
+
+- `-[DarkSwordMemoryProvider targetStillAlive]`: compares `proc_find_by_name`,
+  `proc_task` and `p_pid` with the values captured at init, 1 Hz, at the top of
+  every `readMemory`/`writeMemory`. On mismatch: `_ready=NO`, page cache dropped,
+  loud log — reads fail cleanly instead of touching freed memory.
+- `BanBypass`: same check every 2 s against the cached region list's pid; a pid
+  change drops the list and forces a re-walk.
+- Walk cap 4096 → 16384 entries (4096 truncated at 1161 MB); `truncated=1` now
+  also fires when the step cap is reached.

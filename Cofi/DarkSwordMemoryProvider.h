@@ -41,6 +41,9 @@ struct DSFailedPageSlot {
     uint64_t _procAddress;
     uint64_t _taskAddress;
     uint64_t _vmMapAddress;
+    int32_t  _targetPid;
+    double   _lastLivenessCheck;
+    BOOL     _targetAlive;
     BOOL _ready;
     BOOL _shutDown;
     BOOL _degraded;
