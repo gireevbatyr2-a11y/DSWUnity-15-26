@@ -95,8 +95,12 @@ inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 
 inline constexpr uint64_t PlayerRootNode = 0x6C8ULL;         // ITransformNode read by Player.RootTF() (0x5634C98)
 inline constexpr uint64_t PlayerHeadNode = 0x6A0ULL;
+// 0x6A8 is the HIP node: Player.GetHipTF (0x56cac10) loads it. The name below
+// predates that check and is kept so existing aim behaviour does not change;
+// the verified neck node (0x2178) is a lazy cache filled by get_NeckBone and is
+// null until that getter runs, so it is unusable for remote players.
 inline constexpr uint64_t PlayerNeckNode = 0x6A8ULL;
-inline constexpr uint64_t PlayerChestNode = 0x6B0ULL;
+inline constexpr uint64_t PlayerChestNode = 0x6B0ULL;   // Player.GetChestPos 0x5634a30
 inline constexpr uint64_t PlayerHipNode = 0x6A8ULL;
 inline constexpr uint64_t PlayerLeftAnkleNode = 0x6D8ULL;
 inline constexpr uint64_t PlayerRightAnkleNode = 0x6E0ULL;
