@@ -132,6 +132,7 @@ inline constexpr uint64_t UmaAvatarIsVisible = 0x101ULL;       // IUmaAvatar.IsV
 // their Unity hash so the layout is independent of the avatar asset order.
 inline constexpr uint64_t UmaDataOffsetAvatarBase = 0x28ULL;   // IUmaAvatar: UMAData
 inline constexpr uint64_t UmaSkeletonOffset = 0x138ULL;        // UMAData: UMASkeleton
+inline constexpr uint64_t UmaRootBoneHashOffset = 0x18ULL;     // UMASkeleton: rootBoneHash
 inline constexpr uint64_t UmaBoneListOffset = 0x20ULL;         // UMASkeleton: boneHashDataBackup
 inline constexpr uint64_t UmaListItemsOffset = 0x10ULL;        // Unity List<T>: _items
 inline constexpr uint64_t UmaListSizeOffset = 0x18ULL;         // Unity List<T>: _size

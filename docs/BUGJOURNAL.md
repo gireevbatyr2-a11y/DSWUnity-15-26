@@ -2519,3 +2519,45 @@ Lesson: a trigger that depends on a shot counter is not a hold condition, and a
 pull target taken from the aim ray is a slide, not a pull. Aim-ray data is only
 valid while a shot is in flight; nothing that must persist between shots may
 depend on it.
+
+## BUG-093 — DownPlayer / Down Self resolve a bone but never write (fix157–fix160)
+
+**Manifest.** With `Down Self` on and `Down Player` armed, the chain log shows a
+live candidate and a resolved skeleton, but `tracked=0` and nothing moves:
+
+```
+[10:04:27.431] [DOWN] mode=0 fire=0 cand=0x0 cur=0x0 tracked=0 self=1
+[10:04:27.622] [DOWN] bone avm=0x1306aac80 data=0x126aa11c0 skel=0x127522b40 list=0x1301ff960 n=59 root=0x1318445c0 hips=0x131861700
+```
+
+No `[DOWN] self …` line ever follows, so the self path dies between the bone
+resolve and the write.
+
+**Evidence.** `n=59`, `root` and `hips` both resolve to valid transforms. The
+`[DOWN] bone` line is emitted by the same function that feeds `DownSelfTick`,
+so the UMA chain (PlayerAvatarManager 0x770 → AvatarManager.m_Avatar 0x138 →
+UMAData 0x28 → UMASkeleton 0x138 → boneHashDataBackup 0x20) is healthy — it is
+the same chain the ESP uses for heads, and heads project correctly.
+
+**Root cause.** `DownReadVec` rejected any position equal to `(0,0,0)` as
+"garbage". The root-most bone of a UMA humanoid legitimately stores local
+`(0,0,0)` — it is the anchor the hierarchy hangs from. The read succeeded, the
+guard threw the value away, `DownSelfTick`/`DownApply` returned before
+recording anything, and the write was never attempted. Donor 1 has no such
+guard: it reads whatever is there, stores it, and writes `Y - 0.45`.
+
+**Fix (fix162).** The root bone now comes from the field the game itself keeps
+for it — `UMASkeleton.rootBoneHash` (`UMASkeleton + 0x18`, dump-verified:
+`private int <rootBoneHash>k__BackingField`) — matched against
+`BoneData.boneNameHash`, with the parent-hash pass kept only as a fallback.
+`DownReadVec` now only rejects non-finite values. The resolve
+tries the root-most bone first and the hips second, skipping a `(0,0,0)`
+candidate when the other one has a real local position; the record stores the
+transform that was used, so the restore writes back to the same slot. Every
+failure hop is logged (`via=root|hips|transform|cachedptr|access|list|read`).
+
+**Status.** FIXED-UNVERIFIED (build pending).
+
+**Lesson.** A "sanity" guard that is not in the donor is a behavior change. The
+donor's contract is "whatever the matrix slot says is the truth"; (0,0,0) is a
+legal local position, not a failed read.

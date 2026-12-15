@@ -1620,33 +1620,26 @@ static void DisableIFixPatchesOnce(void) {
 // DownPlayer + DownLocalPlayer — port of minhhai1356tq-sudo/builld-dll
 // `Cheat/DownPlayer.cpp` and `Cheat/DownLocalPlayer.cpp`.
 //
-// The donor writes the ROOT TRANSFORM'S OWN MATRIX SLOT, in local space, with
-// no parent composition:
+// The donor resolves a bone transform and writes that transform's own matrix
+// slot in LOCAL space:
 //
-//   bone  = Read(entity + Root)                  // Transform*
-//   nat   = Read(bone + 0x8)                     // native Transform
-//   acc   = Read(nat + 0x8)                      // TransformAccess
-//   index = Read(acc + 0x24)                     // (32-bit build)
-//   list  = Read(acc + 0x14/0x18)                // (32-bit build)
+//   bone  = Read(entity + Root)
+//   nat   = Read(bone + 0x8)            -> m_CachedPtr   (our 0x10)
+//   acc   = Read(nat + 0x8)             -> TransformAccess (our 0x38)
+//   index = Read(acc + 0x24)            -> TransformIndex (our 0x40)
+//   list  = Read(acc + 0x14/0x18)       -> TransformData (our 0x18)
 //   slot  = list + index * 0x30
-//   pos   = Read(slot);  Write(slot, pos with Y = originalY - 0.45)
 //
-// Our build only differs in the 64-bit hop offsets (GameOffsets.h), so the
-// donor's own chain is used verbatim below with those constants. Local space is
-// correct for a root node, which is world-aligned.
+// `UMASkeleton.SetPosition` in the shipped binary does the same thing from the
+// other side: it looks the bone up by hash, then calls Transform.set_localPosition
+// on `*(long*)(node + 0x18)`. So the matrix slot is the channel the game itself
+// uses for a bone; nothing here needs the capsule or the entity transform.
 //
-// DownPlayer loop (donor DownPlayer::DownPlayerr::DownPlayer):
-//   if (!toggle) sleep
-//   if (!key) { RestoreAllPositions(); current = 0; last = 0; sleep }
-//   firing = IsLocalFiring()
-//   if (firing) { current = FindClosestTarget();
-//                 if (current) ApplyDown(current); else RestoreAllPositions(); }
-//   else { RestoreAllPositions(); current = 0; last = 0; }
-//   sleep 6 ms
-//
-// DownLocalPlayer loop (donor DownLocalPlayerr::DownLocal):
-//   capture once, hold frozenPos = original - 1.0 m, rewrite every 10 ms,
-//   recapture when the body drifts more than 2 m from the frozen spot.
+// Two candidates are tried in order, because a UMA root bone can legitimately
+// sit at (0,0,0) and move nothing: the root-most bone, then the hips bone.
+// Donor loops:
+//   DownPlayer: fire -> pick nearest on-screen head -> ApplyDown; else RestoreAll
+//   DownLocalPlayer: capture once, hold original - 1.0 m, recapture past 2 m
 constexpr uint64_t kDownTickMs = 6;
 constexpr uint64_t kSelfTickMs = 10;
 constexpr uint64_t kDownFireGraceMs = 300;
@@ -1663,8 +1656,13 @@ struct DownState {
 };
 DownState sDown;
 
-// Worker-owned. local-space original position per entity.
-static std::unordered_map<uint64_t, Vector3> sDownOriginals;
+struct DownRecord {
+    uint64_t transform;
+    Vector3 original;
+};
+
+// Worker-owned: one record per entity, keyed by pawn.
+static std::unordered_map<uint64_t, DownRecord> sDownOriginals;
 static uint64_t sDownCurrent = 0;
 static uint64_t sDownWrites = 0;
 
@@ -1677,27 +1675,24 @@ void FeatureSetDownCandidate(uint64_t pawn) {
     gDownCandidate.store(pawn, std::memory_order_relaxed);
 }
 
-static bool DownFinite(const Vector3 &v) {
-    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
-           !(v.x == 0.0f && v.y == 0.0f && v.z == 0.0f);
-}
-
 static bool DownReadVec(uint64_t addr, Vector3 *out) {
     if (!isValidPtr(addr) || !_read(addr, out, (int)sizeof(Vector3))) return false;
-    return DownFinite(*out);
+    return std::isfinite(out->x) && std::isfinite(out->y) && std::isfinite(out->z);
 }
 
 // Donor ResolveTransformPositionAddress(): the raw 0x30-byte matrix slot.
-static bool DownSlotFor(uint64_t transform, uint64_t *slotOut) {
-    if (!isValidPtr(transform)) return false;
+static bool DownSlotFor(uint64_t transform, uint64_t *slotOut, const char **why) {
+    *slotOut = 0;
+    if (!isValidPtr(transform)) { *why = "transform"; return false; }
     uint64_t native = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
-    if (!isValidPtr(native)) return false;
+    if (!isValidPtr(native)) { *why = "cachedptr"; return false; }
     uint64_t access = ReadAddr<uint64_t>(native + GameOffsets::TransformAccess);
     int32_t index = ReadAddr<int32_t>(native + GameOffsets::TransformIndex);
-    if (!isValidPtr(access) || index < 0 || index > 200000) return false;
+    if (!isValidPtr(access) || index < 0 || index > 200000) { *why = "access"; return false; }
     uint64_t list = ReadAddr<uint64_t>(access + GameOffsets::TransformData);
-    if (!isValidPtr(list)) return false;
+    if (!isValidPtr(list)) { *why = "list"; return false; }
     *slotOut = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
+    *why = "ok";
     return true;
 }
 
@@ -1709,23 +1704,22 @@ static bool DownWriteLocal(uint64_t slot, const Vector3 &value) {
     return ok;
 }
 
-// The donor writes its Root bone, not the entity transform: the capsule stays
-// put and only the model drops, which is why the body does not get pushed back
-// out of the ground. Our equivalent is the root-most bone of the UMA skeleton,
-// found by parent hash (the root's parent is not part of the list), with the
-// hips bone as the fallback when the list exposes no clean root.
+// Root-most bone (parent hash not present in the list) and hips, cached together.
+struct DownBones {
+    uint64_t root;
+    uint64_t hips;
+    int32_t count;
+};
 static uint64_t sBoneEnemy = 0;
-static uint64_t sBoneTransform = 0;
+static DownBones sBoneSet{};
 static uint64_t sBoneStamp = 0;
-static uint64_t sBoneLogMs = 0;
 
-static uint64_t DownRootBone(uint64_t enemy, uint64_t nowMs) {
-    if (sBoneEnemy == enemy && nowMs - sBoneStamp < kDownBoneCacheMs)
-        return sBoneTransform;
+static DownBones DownBonesFor(uint64_t enemy, uint64_t nowMs) {
+    if (sBoneEnemy == enemy && nowMs - sBoneStamp < kDownBoneCacheMs) return sBoneSet;
     sBoneEnemy = enemy;
-    sBoneTransform = 0;
+    sBoneSet = DownBones{};
     sBoneStamp = nowMs;
-    if (!isValidPtr(enemy)) return 0;
+    if (!isValidPtr(enemy)) return sBoneSet;
 
     uint64_t avatarManager = ReadAddr<uint64_t>(enemy + GameOffsets::PlayerAvatarManager);
     uint64_t avatar = isValidPtr(avatarManager)
@@ -1740,72 +1734,115 @@ static uint64_t DownRootBone(uint64_t enemy, uint64_t nowMs) {
         ? ReadAddr<int32_t>(list + GameOffsets::UmaListSizeOffset) : 0;
     uint64_t items = isValidPtr(list)
         ? ReadAddr<uint64_t>(list + GameOffsets::UmaListItemsOffset) : 0;
+    if (!isValidPtr(items) || count <= 0 || count > 512) return sBoneSet;
+    sBoneSet.count = count;
 
     int32_t hashes[512];
     int n = 0;
-    uint64_t hips = 0;
-    if (isValidPtr(items) && count > 0 && count <= 512) {
-        for (int32_t i = 0; i < count; i++) {
-            uint64_t bone = ReadAddr<uint64_t>(
-                items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
-            if (!isValidPtr(bone)) continue;
-            int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
-            hashes[n++] = hash;
-            if (hash == GameOffsets::UmaBoneHipsHash) {
-                uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
-                if (isValidPtr(tr)) hips = tr;
-            }
-        }
-        for (int32_t i = 0; i < count && sBoneTransform == 0; i++) {
-            uint64_t bone = ReadAddr<uint64_t>(
-                items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
-            if (!isValidPtr(bone)) continue;
-            int32_t parentHash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
-            bool parentKnown = false;
-            for (int k = 0; k < n; k++) {
-                if (hashes[k] == parentHash) { parentKnown = true; break; }
-            }
-            if (parentKnown) continue;
+    for (int32_t i = 0; i < count; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+        if (!isValidPtr(bone)) continue;
+        int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+        hashes[n++] = hash;
+        if (hash == GameOffsets::UmaBoneHipsHash) {
             uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
-            if (isValidPtr(tr)) sBoneTransform = tr;
+            if (isValidPtr(tr)) sBoneSet.hips = tr;
         }
     }
-    if (sBoneTransform == 0) sBoneTransform = hips;
-
+    // UMASkeleton.rootBoneHash is the game's own answer; the parent-hash pass
+    // below is only a fallback for a skeleton that did not fill it.
+    int32_t rootHash = ReadAddr<int32_t>(skeleton + GameOffsets::UmaRootBoneHashOffset);
+    for (int32_t i = 0; i < count && sBoneSet.root == 0; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+        if (!isValidPtr(bone)) continue;
+        if (ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset) != rootHash) continue;
+        uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+        if (isValidPtr(tr)) sBoneSet.root = tr;
+    }
+    for (int32_t i = 0; i < count && sBoneSet.root == 0; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+        if (!isValidPtr(bone)) continue;
+        int32_t parentHash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+        bool parentKnown = false;
+        for (int k = 0; k < n; k++) {
+            if (hashes[k] == parentHash) { parentKnown = true; break; }
+        }
+        if (parentKnown) continue;
+        uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+        if (isValidPtr(tr)) sBoneSet.root = tr;
+    }
+    static uint64_t sBoneLogMs = 0;
     if (nowMs - sBoneLogMs > 2000) {
         sBoneLogMs = nowMs;
-        log_user("[DOWN] bone avm=0x%llx data=0x%llx skel=0x%llx list=0x%llx n=%d root=0x%llx hips=0x%llx\n",
-                 (unsigned long long)avatarManager, (unsigned long long)data,
-                 (unsigned long long)skeleton, (unsigned long long)list, n,
-                 (unsigned long long)sBoneTransform, (unsigned long long)hips);
+        log_user("[DOWN] bone n=%d rootHash=%d root=0x%llx hips=0x%llx\n", count, rootHash,
+                 (unsigned long long)sBoneSet.root, (unsigned long long)sBoneSet.hips);
     }
-    return sBoneTransform;
+    return sBoneSet;
+}
+
+struct DownTarget {
+    uint64_t transform = 0;
+    uint64_t slot = 0;
+    Vector3 cur{};
+    const char *why = "none";
+};
+
+// Root first, hips second. A bone parked at (0,0,0) is a container node: it is
+// kept only when nothing else resolves, so the write lands on a body bone.
+static bool DownResolve(uint64_t entity, uint64_t nowMs, DownTarget *out) {
+    DownBones bones = DownBonesFor(entity, nowMs);
+    uint64_t candidates[2] = { bones.root, bones.hips };
+    DownTarget zero{};
+    bool haveZero = false;
+    for (int i = 0; i < 2; i++) {
+        if (!isValidPtr(candidates[i])) continue;
+        const char *why = "ok";
+        uint64_t slot = 0;
+        if (!DownSlotFor(candidates[i], &slot, &why)) { out->why = why; continue; }
+        Vector3 cur{};
+        if (!DownReadVec(slot, &cur)) { out->why = "read"; continue; }
+        DownTarget found{};
+        found.transform = candidates[i];
+        found.slot = slot;
+        found.cur = cur;
+        found.why = i == 0 ? "root" : "hips";
+        if (cur.x == 0.0f && cur.y == 0.0f && cur.z == 0.0f) {
+            if (!haveZero) { zero = found; haveZero = true; }
+            continue;
+        }
+        *out = found;
+        return true;
+    }
+    if (haveZero) { *out = zero; return true; }
+    return false;
 }
 
 // Donor ApplyDown(): record the original once, then force Y = original.Y - depth.
 static bool DownApply(uint64_t entity, uint64_t nowMs) {
     static uint64_t sApplyLogMs = 0;
-    uint64_t transform = DownRootBone(entity, nowMs);
-    uint64_t slot = 0;
-    bool slotOk = DownSlotFor(transform, &slot);
-    Vector3 cur{};
-    bool readOk = slotOk && DownReadVec(slot, &cur);
+    DownTarget t{};
+    bool ok = DownResolve(entity, nowMs, &t);
     if (nowMs - sApplyLogMs > 2000) {
         sApplyLogMs = nowMs;
-        log_user("[DOWN] apply enemy=0x%llx bone=0x%llx slot=0x%llx ok=%d y=%.2f\n",
-                 (unsigned long long)entity, (unsigned long long)transform,
-                 (unsigned long long)slot, readOk ? 1 : 0, readOk ? cur.y : 0.0f);
+        log_user("[DOWN] apply enemy=0x%llx via=%s bone=0x%llx slot=0x%llx y=%.2f\n",
+                 (unsigned long long)entity, t.why,
+                 (unsigned long long)t.transform, (unsigned long long)t.slot,
+                 ok ? t.cur.y : 0.0f);
     }
-    if (!slotOk || !readOk) return false;
+    if (!ok) return false;
 
     auto it = sDownOriginals.find(entity);
     if (it == sDownOriginals.end()) {
-        it = sDownOriginals.emplace(entity, cur).first;
+        it = sDownOriginals.emplace(entity, DownRecord{t.transform, t.cur}).first;
+    } else if (it->second.transform != t.transform) {
+        it->second = DownRecord{t.transform, t.cur};
     }
-    float targetY = it->second.y - kDownDepth;
-    if (cur.y == targetY) return true;
-    Vector3 out(cur.x, targetY, cur.z);
-    if (!DownWriteLocal(slot, out)) return false;
+    float targetY = it->second.original.y - kDownDepth;
+    if (t.cur.y == targetY) return true;
+    if (!DownWriteLocal(t.slot, Vector3(t.cur.x, targetY, t.cur.z))) return false;
     sDownWrites++;
     return true;
 }
@@ -1813,13 +1850,13 @@ static bool DownApply(uint64_t entity, uint64_t nowMs) {
 // Donor RestoreAllPositions(): put every recorded entity back, drop the record.
 static void DownRestoreAll(void) {
     for (auto &kv : sDownOriginals) {
-        uint64_t transform = DownRootBone(kv.first, SilentNowMs());
         uint64_t slot = 0;
-        if (!DownSlotFor(transform, &slot)) continue;
+        const char *why = "ok";
+        if (!DownSlotFor(kv.second.transform, &slot, &why)) continue;
         Vector3 cur{};
         if (!DownReadVec(slot, &cur)) continue;
-        if (cur.y == kv.second.y) continue;
-        DownWriteLocal(slot, Vector3(cur.x, kv.second.y, cur.z));
+        if (cur.y == kv.second.original.y) continue;
+        DownWriteLocal(slot, Vector3(cur.x, kv.second.original.y, cur.z));
     }
     if (!sDownOriginals.empty()) {
         log_user("[DOWN] restored %zu entr%s writes=%llu\n", sDownOriginals.size(),
@@ -1832,7 +1869,7 @@ static void DownRestoreAll(void) {
 }
 
 // Donor IsLocalFiring(). Their bool lives at an offset this build does not
-// share, so the equivalent here is the monotonic shot counter: a shot inside
+// share, so the equivalent is the monotonic shot counter: a shot inside
 // kDownFireGraceMs means the trigger is being held.
 static bool DownFiring(void) {
     static uint64_t sLastShots = 0;
@@ -1849,6 +1886,7 @@ static bool DownFiring(void) {
 // Donor DownLocalPlayerr: one capture, rewritten while the toggle is on.
 struct SelfState {
     bool captured = false;
+    uint64_t transform = 0;
     Vector3 frozen{};
 };
 static SelfState sSelf;
@@ -1861,36 +1899,36 @@ static void DownSelfTick(void) {
         sSelf.captured = false;
         return;
     }
-    uint64_t transform = DownRootBone(local, SilentNowMs());
-    uint64_t slot = 0;
-    if (!DownSlotFor(transform, &slot)) {
+    DownTarget t{};
+    if (!DownResolve(local, now, &t)) {
         sSelf.captured = false;
+        if (now - sSelfLogMs > 2000) {
+            sSelfLogMs = now;
+            log_user("[DOWN] self fail pawn=0x%llx why=%s\n",
+                     (unsigned long long)local, t.why);
+        }
         return;
     }
-    Vector3 cur{};
-    if (!DownReadVec(slot, &cur)) {
-        sSelf.captured = false;
-        return;
-    }
-    if (!sSelf.captured) {
-        sSelf.frozen = cur;
+    if (!sSelf.captured || sSelf.transform != t.transform) {
+        sSelf.frozen = t.cur;
         sSelf.frozen.y -= kSelfDepth;
+        sSelf.transform = t.transform;
         sSelf.captured = true;
     }
-    float dx = cur.x - sSelf.frozen.x;
-    float dy = cur.y - sSelf.frozen.y;
-    float dz = cur.z - sSelf.frozen.z;
+    float dx = t.cur.x - sSelf.frozen.x;
+    float dy = t.cur.y - sSelf.frozen.y;
+    float dz = t.cur.z - sSelf.frozen.z;
     if (sqrtf(dx * dx + dy * dy + dz * dz) > kSelfDriftLimit) {
         sSelf.captured = false;
         return;
     }
     bool wrote = false;
-    if (cur.y != sSelf.frozen.y) wrote = DownWriteLocal(slot, sSelf.frozen);
+    if (t.cur.y != sSelf.frozen.y) wrote = DownWriteLocal(t.slot, sSelf.frozen);
     if (now - sSelfLogMs > 2000) {
         sSelfLogMs = now;
-        log_user("[DOWN] self pawn=0x%llx bone=0x%llx slot=0x%llx cur=%.2f frozen=%.2f wrote=%d\n",
-                 (unsigned long long)local, (unsigned long long)transform,
-                 (unsigned long long)slot, cur.y, sSelf.frozen.y, wrote ? 1 : 0);
+        log_user("[DOWN] self via=%s bone=0x%llx slot=0x%llx cur=%.2f frozen=%.2f wrote=%d\n",
+                 t.why, (unsigned long long)t.transform, (unsigned long long)t.slot,
+                 t.cur.y, sSelf.frozen.y, wrote ? 1 : 0);
     }
 }
 
@@ -1932,8 +1970,8 @@ static void DownWorkerLoop(void) {
     }
 }
 
-// Called from FeatureTick (ESP frame): mirrors the toggles and the depths into
-// the worker, which runs the donor loops on its own thread.
+// Called from FeatureTick (ESP frame): mirrors the toggles into the worker,
+// which runs the donor loops on its own thread.
 void TickDownPlayer(uint64_t localPawn) {
     static uint64_t sLastModeLogMs = 0;
     uint64_t now = SilentNowMs();
