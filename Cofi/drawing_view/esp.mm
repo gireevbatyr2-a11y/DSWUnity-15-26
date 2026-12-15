@@ -172,18 +172,23 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     uint64_t bestOnModelPawn = 0;
     float bestScore = FLT_MAX;
     float bestOnModelDepth = FLT_MAX;
+    int cand = 0, skipNoDist = 0, skipFar = 0, skipRender = 0, skipLegit = 0;
     for (ESPPlayerData *p in snapshot.players) {
         if (p.pawn == 0 || p.pawn == snapshot.localPlayer) continue;
         if (ignoreBot && p.isBot) continue;
         if (ignoreKnock && p.isKnocked) continue;
-        if (!(p.distance > 0.0f) || p.distance > maxDistance) continue;
+        if (!(p.distance > 0.0f)) { skipNoDist++; continue; }
+        if (p.distance > maxDistance) { skipFar++; continue; }
+        cand++;
         // Same polarity as the aim engine: "aim through walls" ON skips the
         // rendered-avatar gate; turning it off restricts to rendered avatars.
         // Modes that do not stream squad avatars return "not rendered" for a
         // perfectly visible enemy — an absent chain is unknown, not hidden.
         if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn) &&
-            SilentAimAvatarChainKnown(p.pawn))
+            SilentAimAvatarChainKnown(p.pawn)) {
+            skipRender++;
             continue;
+        }
 
         Vector3 head = WorldToScreen(p.headWorld, matrix, layout,
                                      screenWidth, screenHeight);
@@ -216,7 +221,7 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
             }
             continue;
         }
-        if (legit) continue;
+        if (legit) { skipLegit++; continue; }
 
         float score;
         if (boxed) {
@@ -240,8 +245,20 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
             bestPawn = p.pawn;
         }
     }
+    uint64_t result = bestOnModelPawn ? bestOnModelPawn : bestPawn;
+    // A zero result with a live roster means a filter ate every candidate;
+    // name the filter instead of guessing from the next log.
+    static uint64_t sSelLogMs = 0;
+    uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (result == 0 && nowMs - sSelLogMs >= 2000) {
+        sSelLogMs = nowMs;
+        log_user("[SILENT] sel=none players=%lu cand=%d noDist=%d far=%d render=%d "
+                 "legit=%d checkVis=%d\n",
+                 (unsigned long)snapshot.players.count, cand, skipNoDist, skipFar,
+                 skipRender, skipLegit, checkVisible ? 1 : 0);
+    }
     if (outOnModel) *outOnModel = (bestOnModelPawn != 0);
-    return bestOnModelPawn ? bestOnModelPawn : bestPawn;
+    return result;
 }
 
 @implementation ESPFrameBuilder
