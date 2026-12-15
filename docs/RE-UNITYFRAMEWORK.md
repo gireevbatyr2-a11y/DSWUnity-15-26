@@ -377,3 +377,35 @@ can be resolved by hash without a fixed chain.
 * `TssSdt*` wrappers (`TssSdtInt`, `TssSdtFloat`, `TssSdtSmallFloat`,
   `TssSdtIntSlot`, `TssSdtFloatSlot`, `TssSdtLongSlot`) guard the integrity
   slots listed in `OB55-GOLDEN-FUNCTIONS.md` §8 — never write those.
+
+## 16. IFix scale + slot ownership (final facts of the night)
+
+* `bl 0x7104a58` (IFix `IsPatched`) appears **25 763** times in `__TEXT`;
+  `bl 0x7104b40` (`GetPatch`) **25 384** times. Roughly every gameplay method of
+  Assembly-CSharp is hotfix-wrapped. The app must keep calling
+  `DisableIFixPatchesOnce()` before any field write that expects vanilla logic.
+* `Player+0xE50` and `Player+0xE58` are both written by `Player.UpdateAiming`
+  (0x56a64c4) — the main and aux crosshair raycasts. `Player+0xB10` /
+  `Player+0xB20` are written only by `Player.ClearData` (0x563dc14),
+  `Player.HIAKKLNIKFM` (0x5651a38) and the constructor — they are not per-frame
+  aim records, so writing them will not affect a shot.
+* Server-side flags exist and cannot be cleared locally:
+  `tcp.AccountEmulatorTagInfo { emulator_tag, emulatorpool_time }`,
+  `tcp.AccountHackerTagInfo { hacker_tag, hackerpool_time, ban_type }`,
+  `tcp.AccountMatchBanInfo { ban_type, expire_time }`. Any anti-detection work
+  must assume the server already has these fields for the account.
+* Plain strings are mostly stripped from the image (IL2CPP metadata is
+  compressed); `DataDome` (15) and `AppAttest` (2) still appear as literals.
+
+## 17. How to use this for future features
+
+1. **Look up a field**: `q.py field 0x614` → every class with that offset;
+   `q.py find Aim` → names.
+2. **Look up a function**: `q.py rva 0x5636F80`; then
+   `ufre.py dis <rva> 60` and `ufre.py bl <rva>` for callers.
+3. **Find who writes a field**: the scans in §12/§16 (stores by offset) are the
+   fastest route from an offset to the code that owns it. Remember vtable slots
+   share the same `[xN,#off]` syntax — verify the base register is a field, not
+   an interface object.
+4. **Before any write**: check the TssSdt never-write list
+   (`OB55-GOLDEN-FUNCTIONS.md` §8) and the `NEVER-WRITE` map in `AGENTS.md`.
