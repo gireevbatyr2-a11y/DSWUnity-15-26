@@ -1849,7 +1849,7 @@ per weapon.
 
 | 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
 | 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run 49580012036 | arm64 `964F0326-D4D4-3170-81D8-8975FF7D903A` / arm64e `72B3A3C4-3F6C-3494-89A8-04E0D54AA91C` | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
-| 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run PENDING | PENDING | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
+| 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run 49587453629 | arm64 `33EC25D8-EDB8-374B-A32B-E2E7D9E44EB3` / arm64e `BFE526F1-93F1-3398-9338-8388B99B1D8F` | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
   The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
   z-buffered orthographic side view (`tools/weaponicons/*.png`).
 - `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
