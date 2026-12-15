@@ -525,3 +525,32 @@ That also means: nothing found so far proves the weapon update consumes
 `Player+0xE50`. The only proven consumers of `+0xE50` remain
 `UpdateAiming` (writer) and `JGIEOGCGFEP` (null-argument fallback reader,
 0x56a8030).
+
+## 23. Tool: field-writer scan, and the aim-target field
+
+`tools/ufre/writers.py <offset> [--class Player]` lists every `str*` site for a
+field offset and resolves it to the owning method (with the count of sites per
+method). It prints the caveat in its own header: a hit proves *some* object at
+that offset is written, not that it is the Player — trace the base register.
+
+First real use, `Player+0xE68` (`LastAimingTargetFromWeapon`, type
+`OGKFEMJNCGM`):
+
+```
+0x563dc14  Player.ClearData()                                sites=1
+0x56a596c  Player.set_LastAimingTargetFromWeapon(OGKFEMJNCGM) sites=1
+0x56a64c4  Player.UpdateAiming(...)                           sites=4
+0x573eff8  Player.IsReallyInStealth()                         sites=1
+0x5763984  Player.BJJGFJJJPCP(LevelTriggerFootball, bool)      sites=1
+```
+
+So `UpdateAiming` is the authority for "who is under the crosshair", and it
+writes that field four times per call. Getters:
+`get_LastAimingTargetFromWeapon` 0x56a5964,
+`get_LastAimingInfoFromWeapon` 0x562453c (both have no direct BL callers —
+they are used through properties/virtual dispatch).
+
+Practical consequence: the game keeps its own "current aim target" object. A
+silent aim that writes `+0xE50`'s point but leaves `+0xE68` pointing at the
+old target creates an internal contradiction. Any future silent-aim experiment
+should either write both consistently or write neither and rely on the HID path.
