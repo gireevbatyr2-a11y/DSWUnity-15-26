@@ -483,3 +483,21 @@ Patches are IL bytecode interpreted at runtime, keyed by method id; that is why
 `RegionID` 0x60, `m_GameServerAddr` 0x88, `m_GameServerPort` 0x90,
 `GameServerMatchID` 0xa8. `GameFacade.CurrentCameraControllerManager()` is
 called from the aim update (0x5927f58).
+
+## 21. Roster, identity, health
+
+* `BaseGame.sAllEntities` (static `Dictionary<uint, Entity>`, +0x8) and
+  `sTickedEntities` (+0x0), `sAllLEntities` (+0x10) — the global entity
+  registry; every Player is an `Entity` (`m_EntityInfo` 0x30,
+  `m_CachedTransform` 0x58, `m_UniqueID` 0x60, `m_ProxyType` 0x64).
+* `MatchGame.OnAddPlayer(Player)` 0x5aa158c / `OnDelPlayer` 0x5aa15e8 —
+  the per-match roster callbacks.
+* Player identity fields: `TeamModeID` 0x434, `OriginalNickName` 0x498,
+  `TeamMapMark` 0x52c. Team change event `PlayerChangeTeamEvt` (static 0xf0),
+  HP change event `m_PlayerHPChangeEvt` (static 0x8).
+* Health getters: `Player.get_CurHP` 0x56ab6c8, `Player.get_MaxHP` 0x5612d10.
+  The app already disables the IFix wrappers for these two (method ids 0x23bb /
+  0x23bc in the wrappers array) before reading HP — keep that order.
+* `PlayerAttributes` (Player+0x768) carries `BuffEcaHpLossScale` @0x148,
+  `DamageAdditionScale` 0x15c and the rest of the buff block; the full list is
+  in `docs/ATLAS-ATTRS.md`.
