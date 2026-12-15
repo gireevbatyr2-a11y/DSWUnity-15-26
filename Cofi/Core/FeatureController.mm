@@ -52,8 +52,6 @@ struct FeatureState {
     bool attrRadar = false;
     bool downPlayer = false;
     bool downSelf = false;
-    float downDepth = 0.45f;      // metres; menu exposes it in centimetres
-    float downSelfDepth = 1.0f;   // donor DownLocalPlayer teleportDownDistance
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -1469,14 +1467,7 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.downPlayer    = [d boolForKey:@"renew.downPlayer"];
-    // 45 cm is the donor's DownOffset; the slider runs 10..200 cm.
-    float downDepth = [d floatForKey:@"renew.downDepth"];
-    if (!(downDepth >= 10.0f) || !(downDepth <= 200.0f)) downDepth = 45.0f;
-    gPrefs.downDepth = downDepth / 100.0f;
     gPrefs.downSelf = [d boolForKey:@"renew.downSelf"];
-    float selfDepth = [d floatForKey:@"renew.downSelfDepth"];
-    if (!(selfDepth >= 10.0f) || !(selfDepth <= 300.0f)) selfDepth = 100.0f;
-    gPrefs.downSelfDepth = selfDepth / 100.0f;
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1659,16 +1650,15 @@ static void DisableIFixPatchesOnce(void) {
 constexpr uint64_t kDownTickMs = 6;
 constexpr uint64_t kSelfTickMs = 10;
 constexpr uint64_t kDownFireGraceMs = 300;
-constexpr float kDownDefaultDepth = 0.45f;   // donor DownOffset
-constexpr float kSelfDefaultDepth = 1.0f;    // donor teleportDownDistance
+constexpr float kDownDepth = 0.45f;          // donor DownOffset, fixed
+constexpr float kSelfDepth = 1.0f;           // donor teleportDownDistance, fixed
 constexpr float kSelfDriftLimit = 2.0f;      // donor 2.0 m recapture
+constexpr uint64_t kDownBoneCacheMs = 250;
 
 struct DownState {
     std::mutex lock;
     bool armed = false;
     bool selfArmed = false;
-    float offset = kDownDefaultDepth;
-    float selfOffset = kSelfDefaultDepth;
     bool threadStarted = false;
 };
 DownState sDown;
@@ -1719,9 +1709,66 @@ static bool DownWriteLocal(uint64_t slot, const Vector3 &value) {
     return ok;
 }
 
-// Donor ApplyDown(): record the original once, then force Y = original.Y - offset.
-static bool DownApply(uint64_t entity, float offset) {
-    uint64_t transform = ReadAddr<uint64_t>(entity + GameOffsets::EntityCachedTransform);
+// The donor writes its Root bone, not the entity transform: the capsule stays
+// put and only the model drops, which is why the body does not get pushed back
+// out of the ground. Our equivalent is the root-most bone of the UMA skeleton,
+// found by parent hash rather than by a fixed index.
+static uint64_t sBoneEnemy = 0;
+static uint64_t sBoneTransform = 0;
+static uint64_t sBoneStamp = 0;
+
+static uint64_t DownRootBone(uint64_t enemy, uint64_t nowMs) {
+    if (sBoneEnemy == enemy && nowMs - sBoneStamp < kDownBoneCacheMs)
+        return sBoneTransform;
+    sBoneEnemy = enemy;
+    sBoneTransform = 0;
+    sBoneStamp = nowMs;
+    if (!isValidPtr(enemy)) return 0;
+
+    uint64_t avatarManager = ReadAddr<uint64_t>(enemy + GameOffsets::PlayerAvatarManager);
+    if (!isValidPtr(avatarManager)) return 0;
+    uint64_t avatar = ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar);
+    if (!isValidPtr(avatar)) return 0;
+    uint64_t data = ReadAddr<uint64_t>(avatar + GameOffsets::UmaDataOffsetAvatarBase);
+    if (!isValidPtr(data)) return 0;
+    uint64_t skeleton = ReadAddr<uint64_t>(data + GameOffsets::UmaSkeletonOffset);
+    if (!isValidPtr(skeleton)) return 0;
+    uint64_t list = ReadAddr<uint64_t>(skeleton + GameOffsets::UmaBoneListOffset);
+    if (!isValidPtr(list)) return 0;
+    int32_t count = ReadAddr<int32_t>(list + GameOffsets::UmaListSizeOffset);
+    uint64_t items = ReadAddr<uint64_t>(list + GameOffsets::UmaListItemsOffset);
+    if (!isValidPtr(items) || count <= 0 || count > 256) return 0;
+
+    int32_t hashes[256];
+    int n = 0;
+    for (int32_t i = 0; i < count; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+        if (!isValidPtr(bone)) continue;
+        hashes[n++] = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+    }
+    for (int32_t i = 0; i < count; i++) {
+        uint64_t bone = ReadAddr<uint64_t>(
+            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+        if (!isValidPtr(bone)) continue;
+        int32_t parentHash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+        bool parentKnown = false;
+        for (int k = 0; k < n; k++) {
+            if (hashes[k] == parentHash) { parentKnown = true; break; }
+        }
+        if (parentKnown) continue;
+        uint64_t transform = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+        if (isValidPtr(transform)) {
+            sBoneTransform = transform;
+            break;
+        }
+    }
+    return sBoneTransform;
+}
+
+// Donor ApplyDown(): record the original once, then force Y = original.Y - depth.
+static bool DownApply(uint64_t entity, uint64_t nowMs) {
+    uint64_t transform = DownRootBone(entity, nowMs);
     uint64_t slot = 0;
     if (!DownSlotFor(transform, &slot)) return false;
     Vector3 cur{};
@@ -1731,7 +1778,7 @@ static bool DownApply(uint64_t entity, float offset) {
     if (it == sDownOriginals.end()) {
         it = sDownOriginals.emplace(entity, cur).first;
     }
-    float targetY = it->second.y - offset;
+    float targetY = it->second.y - kDownDepth;
     if (cur.y == targetY) return true;
     Vector3 out(cur.x, targetY, cur.z);
     if (!DownWriteLocal(slot, out)) return false;
@@ -1742,7 +1789,7 @@ static bool DownApply(uint64_t entity, float offset) {
 // Donor RestoreAllPositions(): put every recorded entity back, drop the record.
 static void DownRestoreAll(void) {
     for (auto &kv : sDownOriginals) {
-        uint64_t transform = ReadAddr<uint64_t>(kv.first + GameOffsets::EntityCachedTransform);
+        uint64_t transform = DownRootBone(kv.first, SilentNowMs());
         uint64_t slot = 0;
         if (!DownSlotFor(transform, &slot)) continue;
         Vector3 cur{};
@@ -1782,13 +1829,13 @@ struct SelfState {
 };
 static SelfState sSelf;
 
-static void DownSelfTick(float depth) {
+static void DownSelfTick(void) {
     uint64_t local = gDownLocalPawn.load(std::memory_order_relaxed);
     if (!isValidPtr(local)) {
         sSelf.captured = false;
         return;
     }
-    uint64_t transform = ReadAddr<uint64_t>(local + GameOffsets::EntityCachedTransform);
+    uint64_t transform = DownRootBone(local, SilentNowMs());
     uint64_t slot = 0;
     if (!DownSlotFor(transform, &slot)) {
         sSelf.captured = false;
@@ -1801,7 +1848,7 @@ static void DownSelfTick(float depth) {
     }
     if (!sSelf.captured) {
         sSelf.frozen = cur;
-        sSelf.frozen.y -= depth;
+        sSelf.frozen.y -= kSelfDepth;
         sSelf.captured = true;
     }
     float dx = cur.x - sSelf.frozen.x;
@@ -1816,17 +1863,15 @@ static void DownSelfTick(float depth) {
 
 static void DownWorkerLoop(void) {
     for (;;) {
+        uint64_t now = SilentNowMs();
         bool armed = false, selfArmed = false;
-        float offset = kDownDefaultDepth, selfOffset = kSelfDefaultDepth;
         {
             std::lock_guard<std::mutex> guard(sDown.lock);
             armed = sDown.armed;
             selfArmed = sDown.selfArmed;
-            offset = sDown.offset;
-            selfOffset = sDown.selfOffset;
         }
         if (!selfArmed) sSelf.captured = false;
-        else DownSelfTick(selfOffset);
+        else DownSelfTick();
 
         if (!armed) {
             DownRestoreAll();
@@ -1849,7 +1894,7 @@ static void DownWorkerLoop(void) {
             continue;
         }
         sDownCurrent = target;
-        DownApply(target, offset);
+        DownApply(target, now);
         std::this_thread::sleep_for(std::chrono::milliseconds(kDownTickMs));
     }
 }
@@ -1877,8 +1922,6 @@ void TickDownPlayer(uint64_t localPawn) {
     }
     sDown.armed = gPrefs.downPlayer;
     sDown.selfArmed = gPrefs.downSelf;
-    sDown.offset = gPrefs.downDepth;
-    sDown.selfOffset = gPrefs.downSelfDepth;
 }
 
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {

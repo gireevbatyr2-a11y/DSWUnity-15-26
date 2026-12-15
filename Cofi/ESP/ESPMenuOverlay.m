@@ -337,9 +337,7 @@ static void esp_menu_build_rows(void) {
         { "renew.attrBigMag",            "toggle", 0,    0,     0 },
         { "renew.attrRadar",             "toggle", 0,    0,     0 },
         { "renew.downPlayer",            "toggle", 0,    0,     0 },
-        { "renew.downDepth",             "slider", 0,    10,    200 },
         { "renew.downSelf",              "toggle", 0,    0,     0 },
-        { "renew.downSelfDepth",         "slider", 0,    10,    300 },
         { "renew.invertGloo",            "toggle", 0,    0,     0 },
         { "renew.fireSpeed",             "toggle", 0,    0,     0 },
     };

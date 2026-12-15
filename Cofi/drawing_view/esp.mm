@@ -294,9 +294,9 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
     if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f) return 0;
     const float cx = screenWidth * 0.5f;
     const float cy = screenHeight * 0.5f;
-    // Donor clamps to RageFov; 0.45 * height keeps the pick on what the
-    // crosshair is looking at without starving the feature on a wide screen.
-    const float fovLimit = screenHeight * 0.45f;
+    // Donor clamps to RageFov. The clamp is taken from the larger side so a
+    // landscape screen does not shrink the pick radius to a sliver.
+    const float fovLimit = (screenWidth > screenHeight ? screenWidth : screenHeight) * 0.45f;
     uint64_t best = 0;
     float bestD2 = FLT_MAX;
     int onScreen = 0;
