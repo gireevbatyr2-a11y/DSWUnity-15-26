@@ -760,3 +760,40 @@ Consequence for any aim feature: the local aim quaternion is reported to GGP
 whenever a verify check is pending. A rotation that jumps between frames is
 exactly what that channel is built to notice. This is the concrete reason the
 HID/smooth path is preferable to raw quaternion writes.
+
+## 30. `CGKJLKPMGDJ` — the hit/aim info object
+
+`Player+0xE50` and `+0xE58` are **references** (`CGKJLKPMGDJ`), not inline
+vectors: `Player+0xE50` is `FDMIEDDNCEC`, `+0xE58` is `PKIOAMDCOPB`. Every
+reader dereferences first (`ldr x19,[x20,#0xe50]` then `ldr x8,[x19,#0x18]`).
+
+Layout (COW.GamePlay, ObjectPoolCallbackBase):
+
+| offset | type | name |
+|---|---|---|
+| 0x18 | GameObject | JHAINOBIFMA |
+| 0x20 | Collider | JINDNOFABKB |
+| 0x28 | Vector3 | HPCOJHGFEEG |
+| 0x34 | Vector3 | DOJDNHCGFGK |
+| 0x40 | Vector3 | HLDECMJFKJK |
+| 0x4C | Vector3 | EKPLMDDKOGB |
+| 0x58 | int | OLGEMBBDBID |
+| 0x5C | float | CFIPDNFBKHK |
+| 0x60 | int | GABPHAKNADH |
+| 0x64 | LKOOALMKJND | DKPDBLLJEAA |
+| 0x68 | PhysicMaterial | DIDOKHNBBAD |
+| 0x70/0x71 | bool | EFMBNPNFGHM / CEOKOILBODN |
+| 0x74 | Vector3 | ONMKMEGMHOL |
+| 0x80 | short | CLOLKHNMNEK |
+| 0x88 | LazyDictionary | MGBCGEBLKJB |
+| 0x90 | string | ANJGNHKHOKO |
+
+The app writes the silent-aim ray at `+0x40` (direction) and `+0x4C` (origin),
+a convention taken from the Minhduchehe donor and device-proven there. The dump
+does not name those two fields semantically, so treat the mapping as
+donor-verified rather than disassembly-verified.
+
+`KNHLJENANKE(CGKJLKPMGDJ)` 0x639413c is a plain wrapper over the pooled copy
+(0x861cd10); `OnCollected` 0x6394204 returns the object to the pool, so a
+pointer cached across frames can be recycled — re-read `Player+0xE50` instead of
+holding it.
