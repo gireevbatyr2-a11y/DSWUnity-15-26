@@ -2592,3 +2592,19 @@ its own header. Never rely on the include site.
 **Lesson:** before wrapping a project header in `extern "C"`, check what the
 other headers in the same TU already declare. `.m` files can include it freely;
 `.mm` files inherit whatever linkage arrived first.
+
+## BUG-167 — walker read unvalidated kernel pointers
+
+**Manifest:** latent (not yet hit on device). The donor `WalkOneLayout()` read
+`entry + next_off` for every link without checking `entry` first.
+**Evidence:** `kread_ptr()`/`kread32()` in `kexploit/krw.m` call `early_kread64()`
+directly; `is_kaddr_valid()` is only called by callers. BUG-166's chain shows what
+a bad source address does: panic / SIGSEGV, not a failed read.
+**Root cause:** the walker treated `read_ptr` as a safe probe.
+**Fix:** `bb::KernelOps.valid` callback; `WalkVMRegions` checks `vm_map`, `hdr`,
+`first`; `WalkOneLayout` checks every `entry` and stops the chain on failure.
+Selftest case 8 proves a garbage `next` yields `n=2, verified=false`.
+**Status:** FIXED (fix167, build 49572604189).
+**Lesson:** a read helper without an address guard is not a probe. Every new
+kernel walk needs the guard wired in *before* the first device run, not after the
+first panic.

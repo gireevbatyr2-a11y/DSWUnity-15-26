@@ -1846,7 +1846,8 @@ per weapon.
 | 2026-12-15 fix165 | `releases/BlackSword-2026-12-15-fix165.ipa` | run 49532312557 | arm64 `8A5E11D5-FB4E-3FC9-9A09-C9D132FE58D9` / arm64e `DF8C5907-8B1B-3561-98D3-C5A2FFBDBE4E` | DownPlayer / Invert Gloo / Weapon Move Speed removed, hot-path logging stripped |What changed:
 
 | 2026-12-15 fix166 | `releases/BlackSword-2026-12-15-fix166.ipa` | run 49548890825 | arm64 `C6EEC6FA-24F3-313D-9E02-EDBFDCB038D3` / arm64e `F1E9AEDF-DFFB-39ED-BE35-E9DFB89D0609` | anti-ban / blacklist module (BanBypass) integrated; handoff in `docs/HANDOFF-ANTIBAN.md` |
-- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
+
+| 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
   game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
   in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
   The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
@@ -3378,3 +3379,31 @@ of one core.
 
 `docs/HANDOFF-ANTIBAN.md` is the handoff: log grammar, A/B/C protocol, known
 limits, and where the rest of the state lives.
+
+## 2026-12-15 fix167 — p_comm by proof, scan by vm_map
+
+Donor package `banbypass-pcomm-vmmap-fix.zip` (external agent), reviewed and
+landed with three safety changes.
+
+- **p_comm**: `struct proc` declares `char p_comm[17]; char p_name[33];` back to
+  back, so the candidate is `p_name - 17`. The module probes that slot with a
+  `"bbsent"` sentinel and re-reads `sysctl(KERN_PROC_ALL)`; the offset is accepted
+  only if the sysctl copy changes, and every candidate is restored either way.
+  Fallback: 8-aligned slots in `proc[0x40..0x1400]` holding our exact comm.
+- **Scan**: `Cofi/Core/BanScanCore.hpp` walks `game proc -> task -> map` with the
+  offsets already in `offsets.m` (16.x: `off_task_map 0x28`, `off_vm_map_hdr 0x10`,
+  header links next 0x8, nentries 0x20, entry links next 0x8). The entry layout is
+  detected (A: prev/next/start/end; B: next/start/end) and accepted only when the
+  chain is monotonic and the count matches `hdr.nentries` ±2. Regions are sorted
+  large-first, read 16 KB + 128 B overlap. The needle is the game's own
+  `IOS_DEV_ID_0` from `com.garena.freefire.plist` when readable.
+- **Guards (ours)**: `bb::KernelOps` gained `valid()`, so the walker never reads a
+  pointer that fails `is_kaddr_valid` — `kread_ptr`/`kread32` do not validate and
+  a garbage link is a panic, not a failed read. `ExtractUUID` checks
+  `isKindOfClass:` before `-length`. A prefs needle that hits nothing for a whole
+  pass is dropped instead of scanning for a stale UUID forever.
+- **Host test**: `tools/banselftest/selftest.cpp`, 18 checks, `SELFTEST_OK`
+  (`g++ -std=c++17 -Wall -Wextra`), including the garbage-link case.
+- CI run 49572604189 built `releases/BlackSword-2026-12-15-fix167.ipa`; device run
+  pending. Expected log: `p_comm resolved off=… sentinel=PASS`, `game sees … pcomm=PASS`,
+  `vm_map walk: pid=… regions=… span=…MB layout=… verified=1`.
