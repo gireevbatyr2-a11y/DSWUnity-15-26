@@ -709,3 +709,17 @@ itself.
 Also note the loop scans a list of colliders (`0x7e1fa4c` = list indexer,
 `Collider.bounds` at 0x63b7ee0) and skips entries closer than a small epsilon
 (3.35e-21 squared distance — effectively a zero check).
+
+## 28. Vehicle / camera / net message dossiers
+
+| file | classes |
+|---|---|
+| `docs/ATLAS-VEHICLE.md` | `Vehicle`, `LevelVehicle` (714 lines) |
+| `docs/ATLAS-CAMERA.md` | `CameraControllerManager`, `FollowCamera` (258) |
+| `docs/ATLAS-NETMSG.md` | `CDMMCIIFHGM` (message base), `JNFGDECABIH` (107) |
+
+`CameraControllerManager` is the camera mode authority the aim update queries:
+`IsTwoDimensionCtrlMode` 0x58e2404, `IsLookDownCtrlMode` 0x58e23a4,
+`GetCurrentECameraControllerType` 0x58e2034 — all called from
+`PAJGCLAPGNF` before it writes the aim rotation, which is why 2D (UGC/emote)
+modes need their own handling.
