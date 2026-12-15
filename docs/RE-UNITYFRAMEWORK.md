@@ -797,3 +797,35 @@ donor-verified rather than disassembly-verified.
 (0x861cd10); `OnCollected` 0x6394204 returns the object to the pool, so a
 pointer cached across frames can be recycled — re-read `Player+0xE50` instead of
 holding it.
+
+## 31. `m_AuxAimResetTime` — the aim Lerp time constant
+
+`Player.PAJGCLAPGNF` (0x5626d0c, the per-physics-tick aim update) ends its
+"aim toward target" branch with:
+
+```
+ldr  s15,[x19,#0xe38]              ; Player.m_AuxAimResetTime
+bl   0x5926b14                     ; GameFacade.GetRevisedValueBySystemFPS(v)
+bl   0x8d4d684                     ; Quaternion.Lerp(a, b, t)
+str  s0..s3,[x19,#0x628]           ; Player+0x628 <GKOPDDOCJMC> aux quaternion
+```
+
+So `0xE38` is the smoothing time constant of the engine's own aim blend, and
+`0x628..0x634` is where that blend lands each tick. A value of 0 makes the
+`Lerp` instant (the app's own comment already says "0 => immediate target
+switch"); a large value makes the aim crawl.
+
+This is the cleanest "snap" lever in the engine: it does not touch the primary
+aim quaternion (0x614), it only shortens the time constant the game itself uses.
+Pair it with whatever target the game already picked (`Player+0xE68`) and the
+snap looks like the engine's own assist.
+
+`Player.IsFiring` @0x56200f0 resolves `GetWeaponOnHand()` and then calls
+`CDMMCIIFHGM.DEIPJDIGKIP` @0x5b1d7bc (a null check on the weapon component in
+the native path; the real state lives behind the IFix patch). For a fire-window
+signal prefer the named flags: `Player+0x848` (`get_IsPrepareAttack`) and
+`Player+0x37C` (`LastStartFireTime`), both verified in `docs/OFFSET-AUDIT.md`.
+
+`Player.IsVisible` @0x563b10c is `BitArrayBoolean.op_Implicit(Player+0xAD0)` —
+i.e. visibility is bit 0 of the `BitArrayBoolean` at 0xAD0, which is what
+`GameOffsets::PlayerModelVisibilityState` already reads.
