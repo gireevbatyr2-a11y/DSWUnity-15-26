@@ -282,3 +282,46 @@ changed; everything else is as delivered.
    silently scanning for a stale UUID forever.
 
 Selftest: 18 checks, `SELFTEST_OK (0 failures)`, `g++ -std=c++17 -Wall -Wextra`.
+
+## 2026-12-15 18:35 device run — what the log proved (fix168)
+
+`chain-20261215-183507.log`, 1018 lines, no panic, clean shutdown.
+
+**Layer 1 is done.** `p_comm resolved off=0x568 sentinel=PASS` — exactly
+`p_name (0x579) - 17`, proven on the running kernel, and
+`game sees pid=1343 comm=com.apple.WebKit flag=0x4004 pcomm=PASS`. The mask is
+now visible from outside, which the previous two runs never achieved.
+
+**Layer 2 has two defects, both visible in the same lines:**
+
+1. `vm_map walk: ... regions=1024 span=269MB` — 1024 was `kMaxRegions`, i.e. the
+   walk was **cut off at the cap** after the first 1024 entries. Those are the
+   low-address code and dylib mappings (269 MB total). The Unity heap and the
+   managed string pool live further down the list, so `found=0` was guaranteed
+   no matter how long the scan ran: it re-scanned the same 268 MB twice
+   (`region pass done ... restarting` at 18:39:12) and never saw the heap.
+2. `prefs device_id not readable yet` — the path was hardcoded to
+   `com.garena.freefire.plist`, and Free Fire's bundle id is `com.dts.freefireth`
+   (MAX: `com.dts.freefiremax`). The file was simply never there, so the needle
+   was never available and the scan fell back to shape mode.
+
+Also visible: `[CPUGUARD] cpu=98% throttle=ON` pauses the scan outright, so a pass
+that takes minutes also stalls for minutes.
+
+fix168:
+
+- `kMaxRegions` 1024 → 8192, and the walker now **counts every entry** even past
+  the cap and logs `entries=… stored=… truncated=…`. The count is evidence: if
+  `entries > stored` we know the cap still bites.
+- The prefs needle is found by container **metadata** (`MCMMetadataIdentifier`
+  containing `freefire`/`garena`), then any container, then shared app groups.
+  No bundle id is guessed.
+- With a needle, the scan now matches the exact 36 characters **bare or followed
+  by `|Apple`**. A bare match is rewritten with 36 bytes (72 in UTF-16) — never
+  the pipe, so the byte after the string is untouched. Shape mode (no needle)
+  still requires `|Apple`, because bare UUIDs are session ids and every other
+  GUID in the heap.
+- Hits are stored as `{addr, utf16, pipe}` so the refresh loop re-reads the exact
+  length it wrote instead of guessing the encoding from the bytes.
+
+Selftest: 23 checks, `SELFTEST_OK`.

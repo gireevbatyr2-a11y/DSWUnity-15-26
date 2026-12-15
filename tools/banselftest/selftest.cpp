@@ -237,6 +237,34 @@ int main(void) {
         CHECK(!verified, "guard: garbage chain is not reported as verified");
     }
 
+    // ---------- 9. bare UUID (no "|Apple") is matched only with a needle ----------
+    {
+        const char *id = "9e749e56-624b-4309-887c-86da0c295d3b";
+        uint8_t buf[256] = {0};
+        memcpy(buf + 10, id, 36);                  // bare ANSI copy
+        memcpy(buf + 80, id, 36);
+        memcpy(buf + 80 + 36, "|Apple", 6);        // same id with vendor suffix
+
+        bb::DevIDHit hits[8];
+        size_t n = bb::FindDeviceIDs(buf, sizeof(buf), 0x100000000ULL, id, hits, 8);
+        CHECK(n == 2, "needle: bare + |Apple both found (%zu)", n);
+        CHECK(n == 2 && !hits[0].pipe, "needle: bare hit marked pipe=0");
+        CHECK(n == 2 && hits[1].pipe, "needle: suffixed hit marked pipe=1");
+
+        n = bb::FindDeviceIDs(buf, sizeof(buf), 0x100000000ULL, nullptr, hits, 8);
+        CHECK(n == 1, "shape mode ignores the bare copy (%zu, want 1)", n);
+
+        const char *other = "11111111-2222-3333-4444-555555555555";
+        n = bb::FindDeviceIDs(buf, sizeof(buf), 0x100000000ULL, other, hits, 8);
+        CHECK(n == 0, "needle: a different uuid matches nothing (%zu)", n);
+
+        // UTF-16 bare copy
+        uint8_t w[160] = {0};
+        for (int k = 0; k < 36; k++) w[20 + k * 2] = (uint8_t)id[k];
+        n = bb::FindDeviceIDs(w, sizeof(w), 0x200000000ULL, id, hits, 8);
+        CHECK(n == 1 && hits[0].utf16 && !hits[0].pipe, "needle: bare UTF-16 found (%zu)", n);
+    }
+
     printf("\n%s (%d failures)\n", gFail ? "SELFTEST_FAIL" : "SELFTEST_OK", gFail);
     return gFail ? 1 : 0;
 }

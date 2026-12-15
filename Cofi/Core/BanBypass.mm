@@ -87,7 +87,8 @@ constexpr uint64_t kWinSize   = 0x01000000ULL;   // 16 MB probe window (fallback
 constexpr uint64_t kPageSize  = 0x1000ULL;
 constexpr size_t   kChunkSize = 0x4000ULL;       // provider page = 16 KB
 constexpr size_t   kOverlap   = 0x80ULL;         // keep a split "{uuid}|Apple" intact
-constexpr size_t   kMaxRegions = 1024;
+constexpr size_t   kMaxRegions = 8192;   // a Unity app has 2-4k entries; 1024 truncated at 268 MB
+constexpr size_t   kMaxHits    = 32;
 
 std::vector<bb::Region> sRegions;
 size_t   sRegionIdx = 0;
@@ -106,7 +107,7 @@ uint64_t sHits = 0;
 uint64_t sRewrites = 0;
 uint64_t sLastProgressMs = 0;
 
-std::vector<uint64_t> sFoundAddrs;   // addresses of confirmed "uuid|Apple" strings
+std::vector<bb::DevIDHit> sFoundAddrs;   // confirmed device-id strings (addr + encoding)
 std::string sSpoofUUID;              // 36 chars, no NUL
 std::string sKnownUUID;              // live value read from the game's own prefs
 uint64_t    sKnownUUIDTried = 0;
@@ -395,48 +396,45 @@ void RewriteAt(uint64_t uuidAddr, bool utf16) {
 // prefs and allocate a fresh string, in which case the new copy must be hit too.
 void RefreshFound() {
     for (size_t i = 0; i < sFoundAddrs.size();) {
-        uint64_t addr = sFoundAddrs[i];
+        bb::DevIDHit hit = sFoundAddrs[i];
         unsigned char buf[74] = {0};
-        if (!_read(addr, buf, (int)sizeof(buf))) {
+        size_t len = hit.utf16 ? 72 : 36;
+        if (!_read(hit.addr, buf, (int)len)) {
             sFoundAddrs.erase(sFoundAddrs.begin() + (long)i);
             continue;
         }
-        bool utf16 = (buf[72] == '|' && buf[73] == 0);
-        bool ansi = (buf[36] == '|');
         char uuid[37] = {0};
-        if (utf16) {
+        if (hit.utf16) {
             for (int k = 0; k < 36; k++) uuid[k] = (char)buf[k * 2];
-            if (sSpoofUUID.compare(0, 36, uuid, 36) != 0) RewriteAt(addr, true);
-        } else if (ansi) {
-            memcpy(uuid, buf, 36);
-            if (sSpoofUUID.compare(0, 36, uuid, 36) != 0) RewriteAt(addr, false);
         } else {
-            sFoundAddrs.erase(sFoundAddrs.begin() + (long)i);
-            continue;
+            memcpy(uuid, buf, 36);
         }
+        if (sSpoofUUID.compare(0, 36, uuid, 36) != 0) RewriteAt(hit.addr, hit.utf16);
         i++;
     }
 }
 
 void OnHits(const bb::DevIDHit *hits, size_t n, const uint8_t *buf, uint64_t base) {
     for (size_t i = 0; i < n; i++) {
-        uint64_t at = hits[i].addr;
+        bb::DevIDHit hit = hits[i];
         bool known = false;
-        for (uint64_t a : sFoundAddrs) if (a == at) { known = true; break; }
+        for (const bb::DevIDHit &k : sFoundAddrs)
+            if (k.addr == hit.addr && k.utf16 == hit.utf16) { known = true; break; }
         if (known) continue;
-        if (sFoundAddrs.size() < 32) sFoundAddrs.push_back(at);
+        if (sFoundAddrs.size() < kMaxHits) sFoundAddrs.push_back(hit);
         sHits++;
 
         char uuid[37] = {0};
-        size_t rel = (size_t)(at - base);
-        if (hits[i].utf16) {
+        size_t rel = (size_t)(hit.addr - base);
+        if (hit.utf16) {
             for (int k = 0; k < 36; k++) uuid[k] = (char)buf[rel + k * 2];
         } else {
             memcpy(uuid, buf + rel, 36);
         }
-        log_user("[BYPASS] device_id found @%#llx (%s) = %.36s\n",
-                 at, hits[i].utf16 ? "utf16" : "ansi", uuid);
-        if (!gPrefs.devLogOnly) RewriteAt(at, hits[i].utf16);
+        log_user("[BYPASS] device_id found @%#llx (%s%s) = %.36s\n",
+                 hit.addr, hit.utf16 ? "utf16" : "ansi", hit.pipe ? "|Apple" : "",
+                 uuid);
+        if (!gPrefs.devLogOnly) RewriteAt(hit.addr, hit.utf16);
     }
 }
 
@@ -458,17 +456,67 @@ std::string ExtractUUID(id value) {
     return std::string();
 }
 
+std::string ReadDeviceIDFromPrefsDir(NSString *dir) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *files = [fm contentsOfDirectoryAtPath:dir error:nil];
+    if (!files) return std::string();
+    int seen = 0;
+    for (NSString *f in files) {
+        if (![f.pathExtension isEqualToString:@"plist"]) continue;
+        if (++seen > 300) break;
+        NSString *path = [dir stringByAppendingPathComponent:f];
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:path];
+        if (![d isKindOfClass:[NSDictionary class]]) continue;
+        std::string u = ExtractUUID(d[@"IOS_DEV_ID_0"]);
+        if (u.size() == 36) {
+            log_user("[BYPASS] prefs: IOS_DEV_ID_0 read from %s\n", path.UTF8String);
+            return u;
+        }
+    }
+    return std::string();
+}
+
+// The bundle id is not guessed: the container metadata names it. Free Fire ships
+// as com.dts.freefireth (MAX: com.dts.freefiremax), and older Garena builds use
+// com.garena.*, so both spellings are matched. If the metadata is unreadable the
+// search falls back to every container, then to the shared app groups.
 std::string LoadPrefsDeviceID(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *root = @"/var/mobile/Containers/Data/Application";
     NSArray<NSString *> *apps = [fm contentsOfDirectoryAtPath:root error:nil];
+    if (!apps) {
+        log_user("[BYPASS] prefs: cannot list %s\n", root.UTF8String);
+        return std::string();
+    }
+
     for (NSString *a in apps) {
-        NSString *plistPath = [NSString stringWithFormat:
-            @"%@/%@/Library/Preferences/com.garena.freefire.plist", root, a];
-        if (![fm fileExistsAtPath:plistPath]) continue;
-        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:plistPath];
-        if (![d isKindOfClass:[NSDictionary class]]) continue;
-        std::string u = ExtractUUID(d[@"IOS_DEV_ID_0"]);
+        NSString *meta = [NSString stringWithFormat:
+            @"%@/%@/.com.apple.mobile_container_manager.metadata.plist", root, a];
+        NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:meta];
+        id ident = m[@"MCMMetadataIdentifier"];
+        if (![ident isKindOfClass:[NSString class]]) continue;
+        NSString *name = (NSString *)ident;
+        if ([name rangeOfString:@"freefire" options:NSCaseInsensitiveSearch].location == NSNotFound &&
+            [name rangeOfString:@"garena" options:NSCaseInsensitiveSearch].location == NSNotFound) {
+            continue;
+        }
+        std::string u = ReadDeviceIDFromPrefsDir(
+            [NSString stringWithFormat:@"%@/%@/Library/Preferences", root, a]);
+        if (u.size() == 36) return u;
+    }
+
+    int tried = 0;
+    for (NSString *a in apps) {
+        if (++tried > 300) break;
+        std::string u = ReadDeviceIDFromPrefsDir(
+            [NSString stringWithFormat:@"%@/%@/Library/Preferences", root, a]);
+        if (u.size() == 36) return u;
+    }
+
+    NSString *groups = @"/var/mobile/Containers/Shared/AppGroup";
+    for (NSString *g in [fm contentsOfDirectoryAtPath:groups error:nil]) {
+        std::string u = ReadDeviceIDFromPrefsDir(
+            [NSString stringWithFormat:@"%@/%@/Library/Preferences", groups, g]);
         if (u.size() == 36) return u;
     }
     return std::string();
@@ -550,8 +598,9 @@ void BuildRegionMap(void) {
     cfg.max_entries = 4096;
 
     const char *layout = "none";
+    size_t entries = 0;
     size_t n = bb::WalkVMRegions(ops, map, cfg, sRawRegions, kMaxRegions,
-                                 &layout, &sRegionWalkVerified);
+                                 &layout, &sRegionWalkVerified, &entries);
     if (n == 0) {
         log_user("[BYPASS] vm_map: walk produced no regions (map=%#llx layout=%s)\n",
                  map, layout);
@@ -574,9 +623,11 @@ void BuildRegionMap(void) {
               });
     sBytesTotal = span;
 
-    log_user("[BYPASS] vm_map walk: pid=%d map=%#llx regions=%zu span=%lluMB layout=%s verified=%d\n",
-             sRegionGamePid, map, sRegions.size(),
-             (unsigned long long)(span >> 20), layout, sRegionWalkVerified ? 1 : 0);
+    log_user("[BYPASS] vm_map walk: pid=%d map=%#llx entries=%zu stored=%zu span=%lluMB "
+             "layout=%s verified=%d truncated=%d\n",
+             sRegionGamePid, map, entries, sRegions.size(),
+             (unsigned long long)(span >> 20), layout, sRegionWalkVerified ? 1 : 0,
+             entries > n ? 1 : 0);
 }
 
 void ScanBuffer(uint64_t base, const uint8_t *buf, size_t n) {

@@ -2608,3 +2608,22 @@ Selftest case 8 proves a garbage `next` yields `n=2, verified=false`.
 **Lesson:** a read helper without an address guard is not a probe. Every new
 kernel walk needs the guard wired in *before* the first device run, not after the
 first panic.
+
+## BUG-168 — scan capped at 1024 regions, never reached the game heap
+
+**Manifest:** device run `chain-20261215-183507.log`: `regions=1024 span=268MB`
+on every walk, `scan` cycling 0→92→0%, `found=0 rew=0`, `[CPUGUARD] cpu=98%`.
+**Evidence:** 1024 is `kMaxRegions` exactly. A Unity app's vm_map holds 2-4k
+entries; the list is address-ordered, so the cap kept the low code/dylib
+mappings and dropped everything above.
+**Root cause:** the walker stopped at `n < cap` instead of continuing to count,
+so the truncation was invisible in the log (`regions=` looked like a real count).
+**Fix:** cap 8192; the walker keeps walking past the cap and reports
+`entries`/`truncated`. Also: the prefs needle path was hardcoded to a bundle id
+that does not exist (`com.garena.freefire.plist` vs `com.dts.freefireth`), so the
+needle never loaded; and needle mode required `|Apple`, which would have missed a
+bare copy.
+**Status:** FIXED-UNVERIFIED (fix168 build).
+**Lesson:** a capped enumeration must report the total it saw, otherwise a cap
+looks like the truth. Never hardcode a third-party bundle id — read the container
+metadata.

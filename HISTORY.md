@@ -1848,7 +1848,7 @@ per weapon.
 | 2026-12-15 fix166 | `releases/BlackSword-2026-12-15-fix166.ipa` | run 49548890825 | arm64 `C6EEC6FA-24F3-313D-9E02-EDBFDCB038D3` / arm64e `F1E9AEDF-DFFB-39ED-BE35-E9DFB89D0609` | anti-ban / blacklist module (BanBypass) integrated; handoff in `docs/HANDOFF-ANTIBAN.md` |
 
 | 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
-  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
+| 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run PENDING | PENDING | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
   in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
   The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
   z-buffered orthographic side view (`tools/weaponicons/*.png`).
@@ -3407,3 +3407,21 @@ landed with three safety changes.
 - CI run 49572604189 built `releases/BlackSword-2026-12-15-fix167.ipa`; device run
   pending. Expected log: `p_comm resolved off=… sentinel=PASS`, `game sees … pcomm=PASS`,
   `vm_map walk: pid=… regions=… span=…MB layout=… verified=1`.
+
+## 2026-12-15 fix168 — the 1024-entry cliff
+
+Device run 18:35 proved layer 1 (`p_comm off=0x568 sentinel=PASS`,
+`pcomm=PASS`) and exposed why the scan still found nothing: `regions=1024` was
+the cap, and the first 1024 entries of a Unity app's vm_map are 269 MB of code
+and dylibs. The heap was never read; the pass restarted and re-read the same
+268 MB.
+
+- `kMaxRegions` 8192; `WalkOneLayout` counts every entry past the cap and reports
+  `total`, so `truncated=` is measured, not assumed.
+- Prefs needle: container discovered via `MCMMetadataIdentifier` (`freefire` /
+  `garena`), then any container, then `Shared/AppGroup`. The old hardcoded
+  `com.garena.freefire.plist` never existed — Free Fire is `com.dts.freefireth`.
+- Needle mode matches the id bare or with `|Apple`; rewrites stay 36/72 bytes so
+  a bare string keeps its terminator. Shape mode still needs `|Apple`.
+- `sFoundAddrs` is `{addr, utf16, pipe}`, so `RefreshFound` re-reads exactly what
+  was written.

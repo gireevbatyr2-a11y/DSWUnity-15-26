@@ -61,18 +61,19 @@ struct EntryLayout {
 // non-monotonic ranges, or a count that disagrees with nentries).
 inline size_t WalkOneLayout(const KernelOps &ops, uint64_t first, uint32_t nentries,
                             const WalkConfig &cfg, const EntryLayout &lay,
-                            Region *out, size_t cap, bool *ok) {
-    (void)cfg;
+                            Region *out, size_t cap, bool *ok, size_t *total_out = nullptr) {
     *ok = false;
+    if (total_out) *total_out = 0;
     if (!first || !out || cap == 0) return 0;
 
     uint64_t entry = first;
     uint64_t prevEnd = 0;
     size_t n = 0;
+    size_t total = 0;
     bool monotonic = true;
     uint32_t steps = 0;
 
-    while (entry && n < cap && steps < cfg.max_entries) {
+    while (entry && steps < cfg.max_entries) {
         steps++;
         if (!ops.valid(ops.ctx, entry)) break;   // garbage link: stop, never read it
         uint64_t next = ops.read_ptr(ops.ctx, entry + lay.next_off);
@@ -87,26 +88,32 @@ inline size_t WalkOneLayout(const KernelOps &ops, uint64_t first, uint32_t nentr
         }
         if (prevEnd && start < prevEnd) monotonic = false;
         prevEnd = end;
-        out[n].start = start;
-        out[n].end = end;
-        n++;
+        if (n < cap) {          // keep walking past the cap: the count is evidence
+            out[n].start = start;
+            out[n].end = end;
+            n++;
+        }
+        total++;
         if (next == entry) break;                          // self-referencing guard
         entry = next;
     }
 
     // A wrong layout almost always produces a handful of accidental ranges or
     // a wildly different entry count; require both signals to agree.
-    bool countAgrees = (nentries == 0) || (n + 2 >= nentries && n <= nentries + 2);
-    *ok = (n >= 3 && monotonic && countAgrees);
+    bool countAgrees = (nentries == 0) || (total + 2 >= nentries && total <= nentries + 2);
+    *ok = (total >= 3 && monotonic && countAgrees);
+    if (total_out) *total_out = total;
     return n;
 }
 
 // Enumerates the regions of a task's vm_map. Returns the region count written
 // to out; `layout_used` names the layout that won ("none" on failure).
 inline size_t WalkVMRegions(const KernelOps &ops, uint64_t vm_map, const WalkConfig &cfg,
-                            Region *out, size_t cap, const char **layout_used, bool *verified) {
+                            Region *out, size_t cap, const char **layout_used, bool *verified,
+                            size_t *total_entries = nullptr) {
     if (layout_used) *layout_used = "none";
     if (verified) *verified = false;
+    if (total_entries) *total_entries = 0;
     if (!vm_map || !out || cap == 0) return 0;
 
     if (!ops.valid(ops.ctx, vm_map)) return 0;
@@ -129,8 +136,10 @@ inline size_t WalkVMRegions(const KernelOps &ops, uint64_t vm_map, const WalkCon
 
     for (int i = 0; i < 2; i++) {
         bool ok = false;
-        size_t n = WalkOneLayout(ops, first, nentries, cfg, layouts[i], out, cap, &ok);
+        size_t total = 0;
+        size_t n = WalkOneLayout(ops, first, nentries, cfg, layouts[i], out, cap, &ok, &total);
         if (ok) {
+            if (total_entries) *total_entries = total;
             if (layout_used) *layout_used = layouts[i].name;
             if (verified) *verified = true;
             return n;
@@ -140,8 +149,10 @@ inline size_t WalkVMRegions(const KernelOps &ops, uint64_t vm_map, const WalkCon
 
     if (bestLayout >= 0) {
         bool ok = false;
+        size_t total = 0;
         // Re-walk so `out` holds the best partial result.
-        WalkOneLayout(ops, first, nentries, cfg, layouts[bestLayout], out, cap, &ok);
+        WalkOneLayout(ops, first, nentries, cfg, layouts[bestLayout], out, cap, &ok, &total);
+        if (total_entries) *total_entries = total;
         if (layout_used) *layout_used = layouts[bestLayout].name;
         if (verified) *verified = bestOk;
     }
@@ -154,6 +165,7 @@ inline size_t WalkVMRegions(const KernelOps &ops, uint64_t vm_map, const WalkCon
 struct DevIDHit {
     uint64_t addr;    // address of the first uuid character
     bool utf16;
+    bool pipe;        // followed by "|Apple" (rewrite length is the same either way)
 };
 
 inline bool LooksLikeUUID(const char *s) {
@@ -171,64 +183,75 @@ inline bool LooksLikeUUID(const char *s) {
     return true;
 }
 
-inline bool HitAlready(const DevIDHit *out, size_t n, uint64_t addr, bool utf16) {
+inline size_t HitAlready(const DevIDHit *out, size_t n, uint64_t addr, bool utf16) {
     for (size_t i = 0; i < n; i++)
-        if (out[i].addr == addr && out[i].utf16 == utf16) return true;
-    return false;
+        if (out[i].addr == addr && out[i].utf16 == utf16) return i + 1;
+    return 0;
 }
 
-// Scans one window for "<uuid>|Apple". When `uuid` is non-null (36 chars) only
-// that identity is matched — the live value read from the game's own prefs —
-// otherwise any well-formed UUID is accepted.
+// Scans one window for device identifiers.
+//
+//   uuid != nullptr -> the exact 36 characters of the live id, bare or followed
+//                      by "|Apple". The game keeps both forms (C# string copy,
+//                      native copy with the vendor suffix), so a needle-only
+//                      scan that insisted on "|Apple" would miss the bare one.
+//   uuid == nullptr -> any well-formed "<uuid>|Apple" (shape mode). Bare UUIDs
+//                      are NOT accepted here: without ground truth they are
+//                      session ids and every other GUID in the heap.
 inline size_t FindDeviceIDs(const uint8_t *buf, size_t n, uint64_t base,
                             const char *uuid, DevIDHit *out, size_t cap) {
     if (!buf || !out || cap == 0 || n < 8) return 0;
     size_t found = 0;
-    const uint8_t *p = buf;
-    const uint8_t *end = buf + n;
     const size_t uuidLen = 36;
 
-    // ---- ANSI: <36 chars> '|' 'A' 'p' 'p' 'l' 'e'
-    while (found < cap && (p = (const uint8_t *)memchr(p, '|', (size_t)(end - p))) != NULL) {
-        if ((size_t)(end - p) > 5 && memcmp(p + 1, "Apple", 5) == 0) {
-            if ((size_t)(p - buf) >= uuidLen) {
-                const uint8_t *u = p - uuidLen;
-                bool ok = uuid ? (memcmp(u, uuid, uuidLen) == 0) : LooksLikeUUID((const char *)u);
-                if (ok) {
-                    uint64_t addr = base + (uint64_t)(u - buf);
-                    if (!HitAlready(out, found, addr, false)) {
-                        out[found].addr = addr;
-                        out[found].utf16 = false;
-                        found++;
-                    }
-                }
-            }
+    auto push = [&](uint64_t addr, bool utf16, bool pipe) {
+        if (found >= cap || HitAlready(out, found, addr, utf16)) return;
+        out[found].addr = addr;
+        out[found].utf16 = utf16;
+        out[found].pipe = pipe;
+        found++;
+    };
+
+    // ---- ANSI: <36 chars> ('|' 'A' 'p' 'p' 'l' 'e')?
+    for (size_t i = 0; i + uuidLen <= n && found < cap; i++) {
+        if (uuid) {
+            if (buf[i] != (uint8_t)uuid[0] || memcmp(buf + i, uuid, uuidLen) != 0) continue;
+        } else {
+            if (i + uuidLen + 6 > n) break;
+            if (memcmp(buf + i + uuidLen, "|Apple", 6) != 0) continue;
+            if (!LooksLikeUUID((const char *)(buf + i))) continue;
         }
-        p++;
+        bool pipe = (i + uuidLen + 6 <= n) && memcmp(buf + i + uuidLen, "|Apple", 6) == 0;
+        push(base + i, false, pipe);
     }
 
-    // ---- UTF-16LE: <36 wchars> '|' 0 'A' 0 'p' 0 'p' 0 'l' 0 'e' 0
-    for (size_t i = 0; i + 2 < n && found < cap; i++) {
-        if (buf[i] != '|' || buf[i + 1] != 0) continue;
-        if (i + 12 > n) break;
-        bool apple = true;
-        static const char *lit = "Apple";
-        for (int k = 0; k < 5 && apple; k++) {
-            if (buf[i + 2 + k * 2] != (uint8_t)lit[k] || buf[i + 3 + k * 2] != 0) apple = false;
+    // ---- UTF-16LE: <36 wchars> ('|' 0 'A' 0 'p' 0 'p' 0 'l' 0 'e' 0)?
+    for (size_t i = 0; i + uuidLen * 2 <= n && found < cap; i++) {
+        if (buf[i + 1] != 0) continue;                 // every uuid char is ASCII
+        bool match = true;
+        if (uuid) {
+            if (buf[i] != (uint8_t)uuid[0]) continue;
+            for (int k = 0; k < 36 && match; k++)
+                if (buf[i + k * 2] != (uint8_t)uuid[k] || buf[i + k * 2 + 1] != 0) match = false;
+        } else {
+            char tmp[36];
+            for (int k = 0; k < 36 && match; k++) {
+                tmp[k] = (char)buf[i + k * 2];
+                if (buf[i + k * 2 + 1] != 0) match = false;
+            }
+            if (match && !LooksLikeUUID(tmp)) match = false;
         }
-        if (!apple) continue;
-        if (i < uuidLen * 2) continue;
-        const uint8_t *u = buf + i - uuidLen * 2;
-        char tmp[36];
-        for (int k = 0; k < 36; k++) tmp[k] = (char)u[k * 2];
-        bool ok = uuid ? (memcmp(tmp, uuid, uuidLen) == 0) : LooksLikeUUID(tmp);
-        if (!ok) continue;
-        uint64_t addr = base + (uint64_t)(u - buf);
-        if (!HitAlready(out, found, addr, true)) {
-            out[found].addr = addr;
-            out[found].utf16 = true;
-            found++;
+        if (!match) continue;
+
+        bool pipe = false;
+        size_t p = i + uuidLen * 2;
+        if (p + 12 <= n && buf[p] == '|' && buf[p + 1] == 0) {
+            static const char *lit = "Apple";
+            pipe = true;
+            for (int k = 0; k < 5; k++)
+                if (buf[p + 2 + k * 2] != (uint8_t)lit[k] || buf[p + 3 + k * 2] != 0) { pipe = false; break; }
         }
+        push(base + i, true, pipe);
     }
 
     return found;
