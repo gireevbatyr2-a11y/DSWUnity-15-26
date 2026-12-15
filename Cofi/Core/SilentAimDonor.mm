@@ -129,6 +129,10 @@ static std::atomic<uint64_t> g_aimPtr{0};
 static std::atomic<uint64_t> g_writes{0};     // реальные записи
 static std::atomic<uint64_t> g_skips{0};      // «движок уже согласен»
 static std::atomic<uint64_t> g_fails{0};      // запись не прошла
+static std::atomic<uint32_t> g_trigT{0};      // LastSmartFireTime (raw float bits)
+static std::atomic<uint32_t> g_trigFlag{0};   // IsLastSmartFire
+static std::atomic<uint32_t> g_trigUgc{0};    // UGCStartFiring
+static std::atomic<uint32_t> g_trigPrep{0};   // IsPrepareAttack
 static std::atomic<uint64_t> g_events{0};     // обнаружено новых выстрелов
 static uint64_t g_lastMatch = 0;
 
@@ -264,6 +268,12 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
         g_fails.fetch_add(1, std::memory_order_relaxed);
         return -1;
     }
+    // The shot packet is built from hitInfo+0x28 (the hit POINT) plus the aim
+    // rotation; +0x40 alone is rewritten by the engine's own raycast before the
+    // shot is consumed, which is why writing only the direction redirected
+    // nothing. Write the point we actually want reported.
+    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                       info + GameOffsets::HitInfoHitPoint, aim);
     seen = SigOf(want);
     g_writes.fetch_add(1, std::memory_order_relaxed);
     return 1;
@@ -303,6 +313,11 @@ static inline bool PollFire(uint64_t pawn, FireState &st, bool externalFiring, u
     }
     if (externalFiring && !st.lastUgcFiring) edge = true;
 
+    { float ft = t; uint32_t bits; memcpy(&bits, &ft, 4);
+      g_trigT.store(bits, std::memory_order_relaxed); }
+    g_trigFlag.store(flag, std::memory_order_relaxed);
+    g_trigUgc.store(ugc, std::memory_order_relaxed);
+    g_trigPrep.store(prep, std::memory_order_relaxed);
     st.lastSmartTime = std::isfinite(t) ? t : 0.f;
     st.lastSmartFlag = flag;
     st.lastUgcFiring = ugc;
@@ -321,6 +336,7 @@ static void Worker() {
     DirSig seen{};
     uint64_t seenInfo = 0;
     bool haveSeen = false;
+    int burstLeft = 0;
 
     while (true) {
         if (g_matchGen.load(std::memory_order_acquire) != localGen) {
@@ -375,10 +391,16 @@ static void Worker() {
             g_events.fetch_add(1, std::memory_order_relaxed);
             DirSig before = seen;
             int r = WriteOnce(info, s, seen);
-            // Неудачная запись (домен не взведён / объект протух) не должна
-            // превращаться в повтор каждые 400 мкс — это и есть «шторм».
             if (r < 0) seen = SigEq(before, curSig) ? before : curSig;
             haveSeen = true;
+            // The engine re-writes the field from its own raycast right around
+            // the shot, so one write loses the race with the packet builder.
+            // A short bounded follow-up (3 writes over ~1.2 ms) is enough and
+            // stays far from the old 64-round storm.
+            burstLeft = (r > 0) ? 3 : 0;
+        } else if (burstLeft > 0) {
+            if (WriteOnce(info, s, seen) < 0) seen = curSig;
+            burstLeft--;
         }
         std::this_thread::sleep_for(std::chrono::microseconds(kPollFireUs));
     }
@@ -510,6 +532,12 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
     uint8_t fire = validPtr(localPawn) ? ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) : 0xFF;
     float smart  = validPtr(localPawn) ? ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime) : 0.f;
 
+    { float ft; uint32_t bits = g_trigT.load(std::memory_order_relaxed);
+      memcpy(&ft, &bits, 4);
+      log_user("[SA2] trig t=%.3f flag=%u ugc=%u prep=%u\n", ft,
+               g_trigFlag.load(std::memory_order_relaxed),
+               g_trigUgc.load(std::memory_order_relaxed),
+               g_trigPrep.load(std::memory_order_relaxed)); }
     log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
              (unsigned long long)localPawn, (unsigned long long)targetPawn,
              (unsigned long long)match, dead, fire, smart);
