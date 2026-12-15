@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Blacklist / shadow-pool bypass surface for the external (kernel-rw) tool.
 //
 // Three independent layers, each switchable from NSUserDefaults so they can be
@@ -27,5 +31,9 @@ bool BanBypassWantsWrite(void);
 
 // Human-readable one-shot report of the current layer state (also logged).
 void BanBypassLogStatus(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* BanBypass_h */
