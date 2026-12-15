@@ -1833,7 +1833,8 @@ per weapon.
 | 2026-12-15 fix157b | `releases/BlackSword-2026-12-15-fix157b.ipa` | run 49403540623 | arm64 `B638449E-BDE8-369E-9037-3876BF185077` / arm64e `0BC0B549-8516-333C-A579-18B8B4C46D5E` | Down depth slider (10-200 cm, `renew.downDepth`) |
 
 | 2026-12-15 fix158 | `releases/BlackSword-2026-12-15-fix158.ipa` | run 49415816786 | arm64 `9812CBAC-63D3-398D-9CDA-D3518E868091` / arm64e `20F5CE07-5E16-36D9-AD4D-34A6E2DB6BAA` | DownPlayer = donor loop verbatim: fire-gated, target re-picked every tick, hips bone write, restore-all on release |`fix82` was rejected on device: `Scorp` showed an M249, `M7` showed a gun that
-does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
+
+| 2026-12-15 fix159 | `releases/BlackSword-2026-12-15-fix159.ipa` | run 49419470458 | arm64 `4EE3F579-22EA-31BB-A9DF-EA79DD61BA13` / arm64e `9C63CEAC-832C-3D2A-BE0C-D2927EE9CFEF` | donor write path verbatim (local slot, no parent compose), pick log, Down Self |does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
 the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
 produce the right picture per weapon.
 
@@ -3212,3 +3213,33 @@ means nothing is being written, `cur` must follow `cand` when the crosshair
 moves, `tracked` counts the bodies currently sunk.
 
 Build run 49415816786.
+
+## 2026-12-15 fix159 — donor functions, not a paraphrase
+
+`chain-20261215-021323` settled two questions at once:
+
+- `[DOWN] pick` did not exist yet, but `cand=0x0` for the whole session with
+  `[ESP] roster enemies=6 players=6` proved the 0.30 × height clamp was throwing
+  away every head that was not dead centre, so `ApplyDown` never ran once;
+- the write path was still my paraphrase. The donor writes the root transform's
+  **own matrix slot in local space** and never composes the parent chain.
+
+So both donor files were read end to end and re-expressed as their own
+functions, offset by offset:
+
+| donor | here |
+|---|---|
+| `ResolveTransformPositionAddress` (`+0x8`, `+0x8`, `+0x24`, `+0x20`, `+0x14/0x18`, `index*0x30`) | `DownSlotFor` (`m_CachedPtr`, `TransformAccess`, `TransformIndex`, `TransformData`, `index*sizeof(TMatrix)`) |
+| `ApplyDown` (record once, `Y = original.Y - 0.45`, skip when equal) | `DownApply` |
+| `RestoreAllPositions` (write back `original.Y`, clear map) | `DownRestoreAll` |
+| `FindClosestTarget` (on-screen head, nearest to centre inside RageFov) | `SelectDownTarget`, logged as `[DOWN] pick players/onscreen/best/limit` |
+| `DownLocalPlayerr::DownLocal` (capture once, 1.0 m, 10 ms, 2 m drift recapture) | `DownSelfTick` + `renew.downSelf` / `renew.downSelfDepth` |
+
+The parent-compose maths from fix157/fix158 is deleted: it was never in the
+donor and it was never exercised (no candidate reached it).
+
+`[DOWN]` now prints `mode fire cand cur tracked self` every 2 s and
+`[DOWN] pick players=N onscreen=M best=PX limit=LX` every 2 s, so the next log
+says whether the pick exists and how far it is from the crosshair.
+
+Build run 49419470458.
