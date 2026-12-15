@@ -554,3 +554,23 @@ Practical consequence: the game keeps its own "current aim target" object. A
 silent aim that writes `+0xE50`'s point but leaves `+0xE68` pointing at the
 old target creates an internal contradiction. Any future silent-aim experiment
 should either write both consistently or write neither and rely on the HID path.
+
+## 24. Shot send chain (trace complete)
+
+```
+GMOCOOEIFMK.NNBBLIAEGID(uint, uint, uint, uint, string) 0x5acb56c
+  └─ GMOCOOEIFMK.CGDBNPCDKPB(uint, uint, uint, string, uint) 0x5acf8f4
+       └─ GMOCOOEIFMK.AKMEHOPFCJC(IJHHJLDNMGH, bool, uint, string, ...) 0x5af24b8
+            ├─ new FBOPIGOLLIF (ctor 0x5b61070 @0x5af305c)
+            └─ GMOCOOEIFMK.NPGDGMFKCOJ(CDMMCIIFHGM) 0x5acfaa8   ← transport wrapper
+```
+
+`GMOCOOEIFMK` is the per-player weapon manager (static dictionaries keyed by
+weapon id at +0x0/+0x8, per-player instances at +0x38/+0x40/+0x50/+0x58).
+`NNBBLIAEGID` is the high-level "fire event" entry; `NPGDGMFKCOJ` is where the
+serialised message leaves the weapon layer.
+
+All of this runs inside the game process — an external writer cannot inject a
+packet here without a code cave, and the server still validates the shot
+against its own state. That is why the HID path (real input) and the game's own
+assist data remain the only clean levers.
