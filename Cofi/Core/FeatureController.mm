@@ -1712,10 +1712,12 @@ static bool DownWriteLocal(uint64_t slot, const Vector3 &value) {
 // The donor writes its Root bone, not the entity transform: the capsule stays
 // put and only the model drops, which is why the body does not get pushed back
 // out of the ground. Our equivalent is the root-most bone of the UMA skeleton,
-// found by parent hash rather than by a fixed index.
+// found by parent hash (the root's parent is not part of the list), with the
+// hips bone as the fallback when the list exposes no clean root.
 static uint64_t sBoneEnemy = 0;
 static uint64_t sBoneTransform = 0;
 static uint64_t sBoneStamp = 0;
+static uint64_t sBoneLogMs = 0;
 
 static uint64_t DownRootBone(uint64_t enemy, uint64_t nowMs) {
     if (sBoneEnemy == enemy && nowMs - sBoneStamp < kDownBoneCacheMs)
@@ -1726,53 +1728,75 @@ static uint64_t DownRootBone(uint64_t enemy, uint64_t nowMs) {
     if (!isValidPtr(enemy)) return 0;
 
     uint64_t avatarManager = ReadAddr<uint64_t>(enemy + GameOffsets::PlayerAvatarManager);
-    if (!isValidPtr(avatarManager)) return 0;
-    uint64_t avatar = ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar);
-    if (!isValidPtr(avatar)) return 0;
-    uint64_t data = ReadAddr<uint64_t>(avatar + GameOffsets::UmaDataOffsetAvatarBase);
-    if (!isValidPtr(data)) return 0;
-    uint64_t skeleton = ReadAddr<uint64_t>(data + GameOffsets::UmaSkeletonOffset);
-    if (!isValidPtr(skeleton)) return 0;
-    uint64_t list = ReadAddr<uint64_t>(skeleton + GameOffsets::UmaBoneListOffset);
-    if (!isValidPtr(list)) return 0;
-    int32_t count = ReadAddr<int32_t>(list + GameOffsets::UmaListSizeOffset);
-    uint64_t items = ReadAddr<uint64_t>(list + GameOffsets::UmaListItemsOffset);
-    if (!isValidPtr(items) || count <= 0 || count > 256) return 0;
+    uint64_t avatar = isValidPtr(avatarManager)
+        ? ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar) : 0;
+    uint64_t data = isValidPtr(avatar)
+        ? ReadAddr<uint64_t>(avatar + GameOffsets::UmaDataOffsetAvatarBase) : 0;
+    uint64_t skeleton = isValidPtr(data)
+        ? ReadAddr<uint64_t>(data + GameOffsets::UmaSkeletonOffset) : 0;
+    uint64_t list = isValidPtr(skeleton)
+        ? ReadAddr<uint64_t>(skeleton + GameOffsets::UmaBoneListOffset) : 0;
+    int32_t count = isValidPtr(list)
+        ? ReadAddr<int32_t>(list + GameOffsets::UmaListSizeOffset) : 0;
+    uint64_t items = isValidPtr(list)
+        ? ReadAddr<uint64_t>(list + GameOffsets::UmaListItemsOffset) : 0;
 
-    int32_t hashes[256];
+    int32_t hashes[512];
     int n = 0;
-    for (int32_t i = 0; i < count; i++) {
-        uint64_t bone = ReadAddr<uint64_t>(
-            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
-        if (!isValidPtr(bone)) continue;
-        hashes[n++] = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+    uint64_t hips = 0;
+    if (isValidPtr(items) && count > 0 && count <= 512) {
+        for (int32_t i = 0; i < count; i++) {
+            uint64_t bone = ReadAddr<uint64_t>(
+                items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+            if (!isValidPtr(bone)) continue;
+            int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+            hashes[n++] = hash;
+            if (hash == GameOffsets::UmaBoneHipsHash) {
+                uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+                if (isValidPtr(tr)) hips = tr;
+            }
+        }
+        for (int32_t i = 0; i < count && sBoneTransform == 0; i++) {
+            uint64_t bone = ReadAddr<uint64_t>(
+                items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
+            if (!isValidPtr(bone)) continue;
+            int32_t parentHash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+            bool parentKnown = false;
+            for (int k = 0; k < n; k++) {
+                if (hashes[k] == parentHash) { parentKnown = true; break; }
+            }
+            if (parentKnown) continue;
+            uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
+            if (isValidPtr(tr)) sBoneTransform = tr;
+        }
     }
-    for (int32_t i = 0; i < count; i++) {
-        uint64_t bone = ReadAddr<uint64_t>(
-            items + GameOffsets::UmaArrayItemsOffset + (uint64_t)i * sizeof(uint64_t));
-        if (!isValidPtr(bone)) continue;
-        int32_t parentHash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
-        bool parentKnown = false;
-        for (int k = 0; k < n; k++) {
-            if (hashes[k] == parentHash) { parentKnown = true; break; }
-        }
-        if (parentKnown) continue;
-        uint64_t transform = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
-        if (isValidPtr(transform)) {
-            sBoneTransform = transform;
-            break;
-        }
+    if (sBoneTransform == 0) sBoneTransform = hips;
+
+    if (nowMs - sBoneLogMs > 2000) {
+        sBoneLogMs = nowMs;
+        log_user("[DOWN] bone avm=0x%llx data=0x%llx skel=0x%llx list=0x%llx n=%d root=0x%llx hips=0x%llx\n",
+                 (unsigned long long)avatarManager, (unsigned long long)data,
+                 (unsigned long long)skeleton, (unsigned long long)list, n,
+                 (unsigned long long)sBoneTransform, (unsigned long long)hips);
     }
     return sBoneTransform;
 }
 
 // Donor ApplyDown(): record the original once, then force Y = original.Y - depth.
 static bool DownApply(uint64_t entity, uint64_t nowMs) {
+    static uint64_t sApplyLogMs = 0;
     uint64_t transform = DownRootBone(entity, nowMs);
     uint64_t slot = 0;
-    if (!DownSlotFor(transform, &slot)) return false;
+    bool slotOk = DownSlotFor(transform, &slot);
     Vector3 cur{};
-    if (!DownReadVec(slot, &cur)) return false;
+    bool readOk = slotOk && DownReadVec(slot, &cur);
+    if (nowMs - sApplyLogMs > 2000) {
+        sApplyLogMs = nowMs;
+        log_user("[DOWN] apply enemy=0x%llx bone=0x%llx slot=0x%llx ok=%d y=%.2f\n",
+                 (unsigned long long)entity, (unsigned long long)transform,
+                 (unsigned long long)slot, readOk ? 1 : 0, readOk ? cur.y : 0.0f);
+    }
+    if (!slotOk || !readOk) return false;
 
     auto it = sDownOriginals.find(entity);
     if (it == sDownOriginals.end()) {
@@ -1830,6 +1854,8 @@ struct SelfState {
 static SelfState sSelf;
 
 static void DownSelfTick(void) {
+    static uint64_t sSelfLogMs = 0;
+    uint64_t now = SilentNowMs();
     uint64_t local = gDownLocalPawn.load(std::memory_order_relaxed);
     if (!isValidPtr(local)) {
         sSelf.captured = false;
@@ -1858,7 +1884,14 @@ static void DownSelfTick(void) {
         sSelf.captured = false;
         return;
     }
-    if (cur.y != sSelf.frozen.y) DownWriteLocal(slot, sSelf.frozen);
+    bool wrote = false;
+    if (cur.y != sSelf.frozen.y) wrote = DownWriteLocal(slot, sSelf.frozen);
+    if (now - sSelfLogMs > 2000) {
+        sSelfLogMs = now;
+        log_user("[DOWN] self pawn=0x%llx bone=0x%llx slot=0x%llx cur=%.2f frozen=%.2f wrote=%d\n",
+                 (unsigned long long)local, (unsigned long long)transform,
+                 (unsigned long long)slot, cur.y, sSelf.frozen.y, wrote ? 1 : 0);
+    }
 }
 
 static void DownWorkerLoop(void) {
