@@ -233,6 +233,7 @@ Generated dossiers (from `tools/il2cppdb/atlas.py`, regenerate any time):
 | `docs/ATLAS-NET.md` | PlayerNetwork |
 | `docs/ATLAS-ENTITY.md` | Avatar, AvatarManager, UMASkeleton, BoneData |
 | `docs/ATLAS-ANTICHEAT.md` | EAntiHackType, AntiHackCenterDesc, TssSdt* wrappers |
+| `docs/ATLAS-GAMEVARDEF.md` | `GameVarDef` — 5 649 global tunables (static, one big block) |
 
 Scale: 35 936 types in 292 namespaces — `COW` 12 738, no-namespace (Unity
 modules) 12 410, `proto` 3 927, `message` 3 590, `COW.GamePlay` 3 068,
@@ -409,3 +410,13 @@ can be resolved by hash without a fixed chain.
    an interface object.
 4. **Before any write**: check the TssSdt never-write list
    (`OB55-GOLDEN-FUNCTIONS.md` §8) and the `NEVER-WRITE` map in `AGENTS.md`.
+
+## 18. GameVarDef — the global tunable block
+
+5 649 static fields in one class. Examples relevant to aim/fire:
+`EnableStropAimAssist` 0x153, `EnableBeAimAssistWhenStropDash` 0x154,
+`AssistantRaycastFPPOffsetDis` 0x88, `FollowEmoteFreeCameraInheritAimRotation`
+0x1a0, `EnableFixRedAimingSpot` 0xc98, `NoHeadshotTimeAfterPoseSwitch` 0x1050,
+`OneShotLimitInOneFrame` 0x113c, `BulletDropSoundDelay` 0x8f8.
+Static fields live in the il2cpp class object (resolved at runtime through the
+metadata), so patching them needs the class pointer, not a fixed address.
