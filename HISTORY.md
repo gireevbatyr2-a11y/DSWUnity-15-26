@@ -3330,3 +3330,22 @@ firing bool, `RestoreAllPositions` on every non-firing tick, erase-on-failure.
 Menu: one toggle. The donor has a checkbox for the self drop and a keybind for
 the enemy drop; a phone has no held key, so `renew.downPlayer` arms both donor
 classes and `renew.downSelf` is honoured as a legacy alias.
+
+## 2026-12-15 fix165 — three features removed, hot-path logging stripped
+
+He asked for the removal of DownPlayer (both donor classes), Invert Gloo Wall and
+Weapon Move Speed, and for the log noise that was costing frames.
+
+Removed end to end: the two donor port classes and the ESP target picker, the
+whole gloo section (slots, scan, the naked flip sequence, `TickGlooFlip`), the
+weapon-speed attribute patch, their menu rows in all three menus
+(Settings list, SB overlay, pre-17 local menu), their prefs, and their entries
+in `AnyWriteFeatureEnabled`.
+
+Logging removed from the per-frame path: `[RDIFF]` region diffs (2.8 KB memcmp
+every 100 ms), the per-shot `[SHOT]`/`LogQuat` dumps, the 1 s `[FIRE]`,
+`[ATTR]`, `[NORECOIL]`, `[SILENT] write`, `[SILENT] aimQ` lines, `[LOCK]`,
+`[PROJ]`, `[ESP] roster`, `[GLOO]` and the `[DOWN]` status line. The shot
+counter keeps running - only its prints are gone. Preference-change lines
+(`[SILENT] preference`, `[NORECOIL] preference`, `[SLIDER]`) stay: they fire on
+a menu action, not on a timer.

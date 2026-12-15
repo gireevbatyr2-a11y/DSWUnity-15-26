@@ -44,14 +44,10 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     bool noRecoil = false;
-    bool invertGloo = false;
     bool fireSpeed = false;
     bool attrNoReload = false;
-    bool attrWeaponSpeed = false;
     bool attrBigMag = false;
     bool attrRadar = false;
-    bool downPlayer = false;
-    bool downSelf = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
     float highCameraLevel = 1.0f;
@@ -262,21 +258,10 @@ void SilentWriteDir(uint64_t aimingInfo, Vector3 dir, bool force = false) {
     // Kernel-rw only. No task port, no mach_vm_write, no task_for_pid.
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
-    const char *via = "krw";
     if (ok) {
         gSilentWrites.fetch_add(1, std::memory_order_relaxed);
     } else {
         gSilentWriteFails.fetch_add(1, std::memory_order_relaxed);
-    }
-    static std::atomic<uint64_t> lastLogMs{0};
-    uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
-    uint64_t prev = lastLogMs.load(std::memory_order_relaxed);
-    if (nowMs - prev >= 1000 &&
-        lastLogMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
-        log_user("[SILENT] write info=0x%llx dir=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f) ok=%d via=%s\n",
-                 aimingInfo, dir.x, dir.y, dir.z,
-                 current.x, current.y, current.z, ok ? 1 : 0, via);
     }
 }
 
@@ -296,16 +281,6 @@ void SilentForceWrite(Vector3 dir) {
         SilentWriteDir(fresh, dir);
     }
 
-    static std::atomic<uint64_t> lastAimQLogMs{0};
-    uint64_t nowMs = (uint64_t)(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
-    uint64_t prev = lastAimQLogMs.load(std::memory_order_relaxed);
-    if (nowMs - prev >= 1000 &&
-        lastAimQLogMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) {
-        Quaternion aimQ = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
-        log_user("[SILENT] aimQ=(%.3f,%.3f,%.3f,%.3f) dir=(%.2f,%.2f,%.2f)\n",
-                 aimQ.x, aimQ.y, aimQ.z, aimQ.w, dir.x, dir.y, dir.z);
-    }
 }
 
 bool SilentComputeDir(uint64_t now, Vector3 *out) {
@@ -407,10 +382,8 @@ bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera || gPrefs.noRecoil ||
-           gPrefs.invertGloo || gPrefs.fireSpeed ||
-           gPrefs.attrNoReload || gPrefs.attrWeaponSpeed ||
-           gPrefs.attrBigMag || gPrefs.attrRadar ||
-           gPrefs.downPlayer;
+           gPrefs.fireSpeed || gPrefs.attrNoReload ||
+           gPrefs.attrBigMag || gPrefs.attrRadar;
 }
 
 void WriteFixedDelta(float value) {
@@ -677,77 +650,6 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
     return isValidPtr(item) ? item : 0;
 }
 
-// Read-only recoil probe. No writes at all, so the camera is never touched.
-//
-// The provider rejects a whole read when any page in it fails to map, so a
-// 0x900-byte weapon read silently produced nothing before. Every region is now
-// read page by page and only the pages that resolved are compared.
-static constexpr uint64_t kProbePage = 0x1000;
-
-static size_t ReadRegionPartial(uint64_t base, uint8_t *out, size_t size) {
-    if (!isValidPtr(base) || !out || size == 0) return 0;
-    size_t done = 0;
-    while (done < size) {
-        uint64_t addr = base + done;
-        size_t offsetInPage = (size_t)(addr & (kProbePage - 1));
-        size_t chunk = kProbePage - offsetInPage;
-        if (chunk > size - done) chunk = size - done;
-        if (!phantom_read_bytes(addr, out + done, chunk)) {
-            memset(out + done, 0, chunk);
-            break;
-        }
-        done += chunk;
-    }
-    return done;
-}
-
-struct ProbeRegion {
-    uint8_t prev[0x900];
-    bool valid;
-    uint64_t base;
-};
-
-static ProbeRegion sWeaponProbe = {};
-static ProbeRegion sPlayerProbe = {};
-static ProbeRegion sCameraProbe = {};
-static ProbeRegion sShakeProbe = {};
-static ProbeRegion sPostProbe = {};
-
-static void DiffRegion(const char *tag, ProbeRegion *region, uint64_t base, int size, int budget) {
-    if (!isValidPtr(base)) return;
-    if (region->base != base) {
-        region->base = base;
-        region->valid = false;
-    }
-    uint8_t current[0x900];
-    size_t got = ReadRegionPartial(base, current, (size_t)size);
-    if (got == 0) return;
-    if (!region->valid) {
-        memcpy(region->prev, current, (size_t)size);
-        region->valid = true;
-        return;
-    }
-    int left = budget;
-    for (int off = 0; off + 4 <= size && left > 0; off += 4) {
-        uint32_t before = 0, after = 0;
-        memcpy(&before, region->prev + off, 4);
-        memcpy(&after, current + off, 4);
-        if (before == after) continue;
-        float fBefore = 0.0f, fAfter = 0.0f;
-        memcpy(&fBefore, &before, 4);
-        memcpy(&fAfter, &after, 4);
-        log_user("[RDIFF] %s +0x%03x %08x->%08x  f %.4f->%.4f\n", tag, off, before, after,
-                 fBefore, fAfter);
-        left--;
-    }
-    memcpy(region->prev, current, (size_t)size);
-}
-
-static void LogQuat(const char *tag, uint64_t base, uint64_t offset) {
-    Quaternion q = ReadAddr<Quaternion>(base + offset);
-    log_user("[SHOT] %s %.5f %.5f %.5f %.5f\n", tag, q.x, q.y, q.z, q.w);
-}
-
 // No recoil, ported from the OB55 donor kgzgxkhdk-commits/silenttipa.
 //
 // The gun-feel stack (weapon+0x498 calculator, weapon+0x4A0 profile) is never
@@ -776,9 +678,7 @@ static void RestoreNoRecoilFlag(void) {
 }
 
 void TickNoRecoil(uint64_t localPawn) {
-    static uint64_t sLastDiagMs = 0;
-    static uint64_t sLastWeapon = 0;
-    static uint64_t sDiffLastMs = 0;
+    static uint64_t sShotPollMs = 0;
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
     uint64_t now = SilentNowMs();
@@ -791,9 +691,7 @@ void TickNoRecoil(uint64_t localPawn) {
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);
-    uint64_t feel = 0, profileA = 0, profileB = 0, skin = 0;
-    uint64_t owner = 0;
-    bool patched = false;
+    uint64_t feel = 0, profileA = 0, profileB = 0;
 
     if (isValidPtr(weapon)) {
         // Weapon-level switch first: it is the one the donor proved works
@@ -829,8 +727,6 @@ void TickNoRecoil(uint64_t localPawn) {
                 float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
                 sTangentValid = std::isfinite(cur) && fabsf(cur) <= 1.0f;
                 sTangentOriginal = sTangentValid ? cur : 0.0f;
-                log_user("[NORECOIL] tangent comp=0x%llx raw=%.6f ok=%d\n",
-                         (unsigned long long)comp, cur, sTangentValid ? 1 : 0);
             }
             if (sTangentValid) {
                 float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
@@ -843,147 +739,26 @@ void TickNoRecoil(uint64_t localPawn) {
     }
 
     if (isValidPtr(weapon)) {
-        owner = ReadAddr<uint64_t>(weapon + 0x60);
         feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
-        skin = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponSkinData);
         if (isValidPtr(feel)) {
             profileA = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary);
             profileB = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary);
-            patched |= DisableRecoilProfile(profileA);
-            patched |= DisableRecoilProfile(profileB);
+            DisableRecoilProfile(profileA);
+            DisableRecoilProfile(profileB);
         }
-        uint64_t weaponProfile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
-        patched |= DisableRecoilProfile(weaponProfile);
+        DisableRecoilProfile(
+            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile));
     }
 
-    if (weapon != sLastWeapon) {
-        sLastWeapon = weapon;
-        if (isValidPtr(weapon)) {
-            log_user("[NORECOIL] weapon=0x%llx owner=0x%llx ownerIsLocal=%d feel=0x%llx skin=0x%llx\n",
-                     (unsigned long long)weapon, (unsigned long long)owner,
-                     owner == localPawn ? 1 : 0, (unsigned long long)feel,
-                     (unsigned long long)skin);
-        }
-    }
-
-    if (now - sDiffLastMs >= 100) {
-        sDiffLastMs = now;
+    if (now - sShotPollMs >= 50) {
+        sShotPollMs = now;
         float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
         float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
         bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
                     (fireBtn != sLastFireBtn && fireBtn > 0.0f);
         sLastSmartFire = smartFire;
         sLastFireBtn = fireBtn;
-
-        uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
-        uint64_t shake = isValidPtr(camera)
-                             ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
-                             : 0;
-
-        static uint64_t sFireLogMs = 0;
-        if (now - sFireLogMs >= 1000) {
-            sFireLogMs = now;
-            uint64_t w = ResolveWeapon(localPawn);
-            uint64_t at = isValidPtr(localPawn)
-                ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes) : 0;
-            log_user("[FIRE] dead=%d firing=%d prep=%d shots=%llu weapon=0x%llx ammo=%d\n",
-                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead),
-                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring),
-                     (int)ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack),
-                     (unsigned long long)FeatureShotCounter(),
-                     (unsigned long long)w,
-                     isValidPtr(at) ? (int)ReadAddr<int32_t>(at + GameOffsets::PlayerAttributesAmmoClip) : -1);
-        }
-
-        if (shot) {
-            gShotCounter.fetch_add(1, std::memory_order_relaxed);
-            log_user("[SHOT] #%llu smart=%.3f btn=%.3f\n",
-                     (unsigned long long)gShotCounter.load(std::memory_order_relaxed),
-                     smartFire, fireBtn);
-            LogQuat("aim0x614", localPawn, GameOffsets::PlayerAimRotation);
-            LogQuat("cam0x1A8C", localPawn, GameOffsets::PlayerCurrentAimRotation);
-            if (isValidPtr(camera)) {
-                LogQuat("camQuat0x150", camera, GameOffsets::FollowCameraAimQuaternion);
-                log_user("[SHOT] camOff back=%.4f a8=%.4f ac=%.4f\n",
-                         ReadAddr<float>(camera + 0x80), ReadAddr<float>(camera + 0xA8),
-                         ReadAddr<float>(camera + 0xAC));
-            }
-            if (isValidPtr(weapon)) {
-                log_user("[SHOT] w4b0..bc %.5f %.5f %.5f %.5f tss4a8=0x%llx\n",
-                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat0),
-                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat1),
-                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat2),
-                         ReadAddr<float>(weapon + GameOffsets::WeaponRecoilFloat3),
-                         (unsigned long long)ReadAddr<uint64_t>(
-                             weapon + GameOffsets::WeaponRecoilTssSdtAccum));
-                log_user("[SHOT] w644=%.5f w628obj=0x%llx skin=0x%llx hitShake=%d\n",
-                         ReadAddr<float>(weapon + GameOffsets::WeaponFPPRecoilAccum),
-                         (unsigned long long)ReadAddr<uint64_t>(
-                             weapon + GameOffsets::WeaponRecoilTssSdt),
-                         (unsigned long long)skin,
-                         isValidPtr(skin)
-                             ? ReadAddr<uint8_t>(skin + GameOffsets::SkinHitShakeEnabled) : -1);
-            }
-            if (isValidPtr(shake)) {
-                log_user("[SHOT] shake=0x%llx active=%d amp=%.4f dir=%.4f,%.4f\n",
-                         (unsigned long long)shake,
-                         ReadAddr<uint8_t>(shake + GameOffsets::ShakeActive),
-                         ReadAddr<float>(shake + GameOffsets::ShakeAmplitude),
-                         ReadAddr<float>(shake + GameOffsets::ShakeDirection),
-                         ReadAddr<float>(shake + GameOffsets::ShakeDirection + 4));
-            }
-        }
-
-        DiffRegion("wpn", &sWeaponProbe, weapon, 0x900, 4);
-        DiffRegion("plr", &sPlayerProbe, localPawn + 0x1A60, 0xC0, 3);
-        DiffRegion("ppu", &sPostProbe, localPawn + 0x400, 0x60, 2);
-        DiffRegion("cam", &sCameraProbe, camera, 0x200, 3);
-        DiffRegion("shk", &sShakeProbe, shake, 0x80, 3);
-    }
-
-    if (now - sLastDiagMs >= 1000) {
-        sLastDiagMs = now;
-        uint64_t camera = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
-        uint64_t shake = isValidPtr(camera)
-                             ? ReadAddr<uint64_t>(camera + GameOffsets::FollowCameraShakeState)
-                             : 0;
-        log_user("[NORECOIL] weapon=0x%llx feel=0x%llx prof=0x%llx patched=%d flag=%d ctl=%.0f "
-                 "w600=0x%llx tan=%.6f rs=(%.4f,%.4f,%.4f,%.4f) head=%d recoil=%d visual=%d "
-                 "w644=%.4f shake=0x%llx act=%d amp=%.4f shots=%llu\n",
-                 (unsigned long long)weapon, (unsigned long long)feel,
-                 isValidPtr(weapon)
-                     ? (unsigned long long)ReadAddr<uint64_t>(
-                           weapon + GameOffsets::WeaponGunFeelProfile) : 0ULL,
-                 patched ? 1 : 0,
-                 isValidPtr(weapon)
-                     ? ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag) : -1,
-                 gPrefs.recoilControl,
-                 (unsigned long long)ReadAddr<uint64_t>(
-                     localPawn + GameOffsets::PlayerActiveSightingWeapon),
-                 [&]() -> float {
-                     if (!isValidPtr(weapon)) return 0.0f;
-                     uint64_t c = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
-                     return isValidPtr(c)
-                                ? ReadAddr<float>(c + GameOffsets::WeaponTangentTheta) : 0.0f;
-                 }(),
-                 isValidPtr(weapon)
-                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState) : 0.0f,
-                 isValidPtr(weapon)
-                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 4) : 0.0f,
-                 isValidPtr(weapon)
-                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 8) : 0.0f,
-                 isValidPtr(weapon)
-                     ? ReadAddr<float>(weapon + GameOffsets::WeaponRecoilState + 12) : 0.0f,
-                 gPrefs.headshotPercent,
-                 isValidPtr(profileA)
-                     ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableRecoil) : -1,
-                 isValidPtr(profileA)
-                     ? ReadAddr<uint8_t>(profileA + GameOffsets::GunFeelEnableVisualRecoil) : -1,
-                 ReadAddr<float>(weapon + GameOffsets::WeaponFPPRecoilAccum),
-                 (unsigned long long)shake,
-                 isValidPtr(shake) ? ReadAddr<uint8_t>(shake + GameOffsets::ShakeActive) : -1,
-                 isValidPtr(shake) ? ReadAddr<float>(shake + GameOffsets::ShakeAmplitude) : 0.0f,
-                 (unsigned long long)gShotCounter.load(std::memory_order_relaxed));
+        if (shot) gShotCounter.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -1005,17 +780,6 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
             float bt = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
             if ((sm != sLastSmart && sm > 0.0f) || (bt != sLastBtn && bt > 0.0f)) {
                 gShotCounter.fetch_add(1, std::memory_order_relaxed);
-                // What the game itself holds in the ray right after the shot.
-                // Equal to the written target direction means our write
-                // survives the fire; a camera-flavoured direction means the
-                // game rewrote it and the hit was resolved from its own ray.
-                uint64_t info = SilentAimDonorAimInfo();
-                if (isValidPtr(info)) {
-                    Vector3 gd = ReadAddr<Vector3>(
-                        info + GameOffsets::HitInfoRayDirection);
-                    log_user("[SILENT-SHOT] ray=(%.3f,%.3f,%.3f) |r|=%.3f\n",
-                             gd.x, gd.y, gd.z, sqrtf(gd.x * gd.x + gd.y * gd.y + gd.z * gd.z));
-                }
             }
             sLastSmart = sm;
             sLastBtn = bt;
@@ -1102,7 +866,7 @@ static void AttrPatchBool(uint64_t attrs, uint64_t offset, bool value,
     }
 }
 
-AttrPatch sA_NoReload, sA_WeaponSpeed, sA_AmmoClip;
+AttrPatch sA_NoReload, sA_AmmoClip;
 AttrPatch sA_MapTarget, sA_HudTarget, sA_Footstep;
 AttrPatch sA_FootstepMax, sA_FootstepMin, sA_FootstepLimit;
 
@@ -1122,11 +886,9 @@ void TickAttributes(uint64_t localPawn) {
         // float into a recycled object is a zone panic.
         attrs = sLastAttrs;
     }
-    bool anyToggle = gPrefs.attrNoReload ||
-        gPrefs.attrWeaponSpeed || gPrefs.attrBigMag ||
-        gPrefs.attrRadar || gPrefs.downPlayer;
+    bool anyToggle = gPrefs.attrNoReload || gPrefs.attrBigMag || gPrefs.attrRadar;
     if (!anyToggle && !sA_NoReload.active &&
-        !sA_WeaponSpeed.active && !sA_AmmoClip.active &&
+        !sA_AmmoClip.active &&
         !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
         !sA_FootstepMax.active && !sA_FootstepMin.active &&
         !sA_FootstepLimit.active) {
@@ -1136,8 +898,6 @@ void TickAttributes(uint64_t localPawn) {
 
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesShootNoReload,
                   true, &sA_NoReload, gPrefs.attrNoReload);
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesWeaponMoveSpeed,
-                   1.35f, &sA_WeaponSpeed, gPrefs.attrWeaponSpeed);
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesAmmoClip,
                  60, &sA_AmmoClip, gPrefs.attrBigMag);
 
@@ -1156,21 +916,6 @@ void TickAttributes(uint64_t localPawn) {
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepLimit,
                  10, &sA_FootstepLimit, gPrefs.attrRadar);
 
-
-    static uint64_t lastProbeMs = 0;
-    uint64_t now = SilentNowMs();
-    if (now - lastProbeMs >= 1000) {
-        lastProbeMs = now;
-        log_user("[ATTR] on=%d%d%d attrs=0x%llx noReload=%d dmgAdd=%.2f dmgScale=%.2f "
-                 "wms=%.2f clip=%d\n",
-                 gPrefs.attrNoReload, gPrefs.attrWeaponSpeed, gPrefs.attrBigMag,
-                 (unsigned long long)attrs,
-                 ReadAddr<uint8_t>(attrs + GameOffsets::PlayerAttributesShootNoReload),
-                 ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageAddition),
-                 ReadAddr<float>(attrs + GameOffsets::PlayerAttributesDamageScale),
-                 ReadAddr<float>(attrs + GameOffsets::PlayerAttributesWeaponMoveSpeed),
-                 ReadAddr<int>(attrs + GameOffsets::PlayerAttributesAmmoClip));
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1202,238 +947,6 @@ void TickFireSpeed(uint64_t localPawn) {
                    kFireSpeedScale, &sA_FireScaleTwo, gPrefs.fireSpeed);
 }
 
-// ---------------------------------------------------------------------------
-// Invert gloo wall
-//
-// The client decides the wall's position and rotation (server only owns the
-// wall id, RepID and HP), and LevelIceWall stores that quaternion at 0x1F0 —
-// LevelIceWall.SyncState(Vector3 pos, Quaternion rot, uint id) is what applies
-// it. Walls are reached through MatchGame.m_ReplicationEntitis: every
-// ReplicationEntity, read IceWall.LevelIceWall at +0x90, then validate the
-// LevelIceWall by its own IceWall[] array at +0x138 (self-referencing, 1..8
-// elements) and by a unit quaternion at 0x1F0.
-//
-// flip * rot is the donor transform flip (GOHANX1234/dripK hook_IceWallOnStart:
-// Quaternion flip = {0,1,0,0}).
-// ---------------------------------------------------------------------------
-constexpr int kGlooSlots = 8;
-
-struct GlooSlot {
-    uint64_t wall = 0;
-    Quaternion lastRef;    // orientation we flipped from
-    Quaternion lastQ;      // value we wrote
-    bool hasRef = false;
-    bool used = false;
-};
-
-GlooSlot gGloo[kGlooSlots];
-uint64_t gGlooLastScanMs = 0;
-
-void GlooClearSlots(void) {
-    for (int i = 0; i < kGlooSlots; i++) gGloo[i] = GlooSlot();
-}
-
-GlooSlot *GlooFind(uint64_t wall) {
-    for (int i = 0; i < kGlooSlots; i++) {
-        if (gGloo[i].used && gGloo[i].wall == wall) return &gGloo[i];
-    }
-    return nullptr;
-}
-
-GlooSlot *GlooAdd(uint64_t wall) {
-    for (int i = 0; i < kGlooSlots; i++) {
-        if (!gGloo[i].used) {
-            gGloo[i] = GlooSlot();
-            gGloo[i].wall = wall;
-            gGloo[i].used = true;
-            return &gGloo[i];
-        }
-    }
-    return nullptr;
-}
-
-bool GlooSeen(uint64_t wall) { return GlooFind(wall) != nullptr; }
-
-// The wall quaternion at LevelIceWall+0x1F0 is a cache the game writes FROM
-// transform.rotation (0x5DD1950 get_position / 0x5DD1970 get_rotation -> str
-// into 0x1E4 / 0x1F0), so writing it does nothing. The transform itself is
-// baked at spawn and OnFixedUpdate only interpolates position, so the lever is
-// the native Unity Transform behind Entity.m_CachedTransform (0x58): read its
-// m_CachedPtr (0x10) and find the slot that holds the world quaternion.
-int FindRotOffset(uint64_t nativeTf, const Quaternion &ref, bool haveRef) {
-    if (haveRef) {
-        for (int off = 0; off + 16 <= 0x100; off += 4) {
-            Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
-            float norm = Quaternion::Norm(q);
-            if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
-            if (fabsf(Quaternion::Dot(q, ref)) < 0.9999f) continue;
-            return off;
-        }
-        return -1;
-    }
-    // No reference: accept the layout only when exactly one unit quaternion
-    // exists in the header, so an unknown layout degrades to "no effect".
-    int found = 0;
-    int foundOff = -1;
-    for (int off = 0x20; off + 16 <= 0x120; off += 4) {
-        Quaternion q = ReadAddr<Quaternion>(nativeTf + off);
-        float norm = Quaternion::Norm(q);
-        if (!std::isfinite(norm) || fabsf(norm - 1.0f) > 1e-3f) continue;
-        found++;
-        foundOff = off;
-    }
-    return found == 1 ? foundOff : -1;
-}
-
-bool ReadKStr(uint64_t addr, char *out, int max) {
-    int i = 0;
-    while (i < max - 1) {
-        uint32_t chunk = ReadAddr<uint32_t>(addr + i);
-        for (int k = 0; k < 4 && i < max - 1; k++) {
-            char c = (char)((chunk >> (8 * k)) & 0xff);
-            if (c == 0) { out[i] = 0; return i > 0; }
-            if (c < 0x20 || c > 0x7e) { out[i] = 0; return i > 0; }
-            out[i++] = c;
-        }
-    }
-    out[i] = 0;
-    return i > 0;
-}
-
-bool ObjectClassName(uint64_t obj, char *out, int max) {
-    out[0] = 0;
-    if (!isValidPtr(obj)) return false;
-    uint64_t klass = ReadAddr<uint64_t>(obj);
-    if (!isValidPtr(klass)) return false;
-    uint64_t name = ReadAddr<uint64_t>(klass + 0x10);
-    if (!isValidPtr(name)) return false;
-    return ReadKStr(name, out, max);
-}
-
-// LevelIceWall.LOKPKPFEMJD (0x5DD802C) copies the wall's own fields onto the
-// transform on every run:
-//   0x5DD8280 ldr s2,[x19,#0x1EC] / s1,[0x1E8] / s0,[0x1E4] -> set_position
-//   0x5DD82A4 ldr s3,[x19,#0x1FC] / s2,[0x1F8] / s1,[0x1F4] / s0,[x19,#0x1F0]
-//   0x5DD82B8 bl  Transform.set_rotation
-// The rotation is re-applied every frame from that field, and writing the field
-// loses the race, so the load block itself is rewritten: the five instructions
-// below replace 0x5DD82A4..0x5DD82B4 and hand set_rotation (z, w, -x, -y),
-// i.e. the wall's own rotation turned 180 degrees about Y.
-extern "C" __attribute__((naked)) void CofiGlooFlipSeq(void) {
-    __asm__ volatile(
-        "ldr  q0, [x19, #0x1f0]\n\t"
-        "ext  v1.16b, v0.16b, v0.16b, #8\n\t"
-        "fneg v0.4s, v1.4s\n\t"
-        "mov  v0.d[0], v1.d[0]\n\t"
-        "mov  x1, #0\n\t"
-        "ret\n\t");
-}
-
-static void GlooRotationPatch(bool on) {
-    (void)on;
-}
-
-void FlipOneWall(uint64_t wall) {
-    (void)wall;
-}
-
-void ScanGlooWalls(void) {
-    static uint64_t lastLogMs = 0;
-    static int wallsFound = 0;
-    auto funnel = [&](const char *why, uint64_t a, uint64_t b, int32_t n) {
-        uint64_t now = SilentNowMs();
-        if (now - lastLogMs < 1000) return;
-        lastLogMs = now;
-        log_user("[GLOO] %s a=0x%llx b=0x%llx n=%d walls=%d\n", why,
-                 (unsigned long long)a, (unsigned long long)b, n, wallsFound);
-        wallsFound = 0;
-    };
-    if (!isValidPtr(ModuleBase)) return funnel("no-module", 0, 0, 0);
-    uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameFacadeTypeInfo);
-    if (!isValidPtr(typeInfo)) return funnel("no-typeinfo", ModuleBase, typeInfo, 0);
-    uint64_t statics = ReadAddr<uint64_t>(typeInfo + GameOffsets::Il2CppClassStaticFields);
-    if (!isValidPtr(statics)) return funnel("no-statics", typeInfo, statics, 0);
-    uint64_t game = ReadAddr<uint64_t>(statics + GameOffsets::GameFacadeCurrentGame);
-    if (!isValidPtr(game)) return funnel("no-game", statics, game, 0);
-
-    uint64_t dict = ReadAddr<uint64_t>(game + GameOffsets::MatchGameReplicationEntities);
-    if (!isValidPtr(dict)) return funnel("no-dict", game, dict, 0);
-    funnel("scan", game, dict, 0);
-
-    int entOk = 0, iceOk = 0;
-    uint64_t capTotal = 0;
-    char types[200];
-    int typesLen = 0;
-    types[0] = 0;
-
-    // m_ReplicationEntitis (+0xC0) holds what the server replicates;
-    // m_LReplicationEntitis (+0xC8) holds the local-only ones, which is where a
-    // training-mode wall lives. Both are scanned.
-    const uint64_t dictOffs[2] = {GameOffsets::MatchGameReplicationEntities,
-                                  GameOffsets::MatchGameLocalReplicationEntities};
-    for (int d = 0; d < 2; d++) {
-        uint64_t dp = ReadAddr<uint64_t>(game + dictOffs[d]);
-        if (!isValidPtr(dp)) continue;
-        uint64_t entries = ReadAddr<uint64_t>(dp + GameOffsets::DictionaryEntries);
-        int32_t count = ReadAddr<int32_t>(dp + GameOffsets::DictionaryCount);
-        if (!isValidPtr(entries) || count <= 0 || count > 4096) continue;
-        uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
-        if (capacity == 0 || capacity > 4096) continue;
-        capTotal += capacity;
-
-        for (uint64_t i = 0; i < capacity; i++) {
-            uint64_t entry = entries + GameOffsets::ArrayItems +
-                             GameOffsets::BytePlayerEntrySize * i;
-            int32_t hash = ReadAddr<int32_t>(entry);
-            if (hash < 0) continue;
-            uint64_t entity = ReadAddr<uint64_t>(entry + 0x10);
-            if (!isValidPtr(entity)) continue;
-            entOk++;
-
-            char cls[48];
-            bool named = ObjectClassName(entity, cls, sizeof(cls));
-            if (!named) cls[0] = 0;
-
-            if (typesLen < 8) {
-                typesLen++;
-                char one[36];
-                snprintf(one, sizeof(one), " %s", cls[0] ? cls : "?");
-                strncat(types, one, sizeof(types) - strlen(types) - 1);
-            }
-
-            // The local dict holds the view object directly: the class is
-            // LevelIceWall, not the IceWall entity that wraps it.
-            uint64_t wall = 0;
-            if (strcmp(cls, "IceWall") == 0) {
-                wall = ReadAddr<uint64_t>(entity + GameOffsets::IceWallLevelIceWall);
-            } else if (strcmp(cls, "LevelIceWall") == 0) {
-                wall = entity;
-            } else {
-                continue;
-            }
-            if (!isValidPtr(wall)) continue;
-            iceOk++;
-
-            wallsFound++;
-            FlipOneWall(wall);
-        }
-    }
-
-    if (entOk > 0) {
-        static uint64_t lastDumpMs = 0;
-        uint64_t now = SilentNowMs();
-        if (now - lastDumpMs >= 2000) {
-            lastDumpMs = now;
-            log_user("[GLOO] hops ent=%d ice=%d cap=%llu%s\n",
-                     entOk, iceOk, (unsigned long long)capTotal, types);
-        }
-    }
-}
-
-void TickGlooFlip(void) {
-    GlooRotationPatch(gPrefs.invertGloo);
-}
-
 } // namespace
 
 uint64_t FeatureShotCounter(void) {
@@ -1460,14 +973,10 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
-    gPrefs.invertGloo  = [d boolForKey:@"renew.invertGloo"];
     gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
-    gPrefs.attrWeaponSpeed= [d boolForKey:@"renew.attrWeaponSpeed"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
-    gPrefs.downPlayer    = [d boolForKey:@"renew.downPlayer"];
-    gPrefs.downSelf = [d boolForKey:@"renew.downSelf"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1617,277 +1126,6 @@ static void DisableIFixPatchesOnce(void) {
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// DownPlayer + DownLocalPlayer — 1:1 port of minhhai1356tq-sudo/builld-dll
-// `Cheat/DownPlayer.cpp` and `Cheat/DownLocalPlayer.cpp`.
-//
-// Same order of checks, same constants, same two threads. Only the two
-// platform-specific hops are substituted:
-//
-//   donor `entity + Root` is a Transform* on 32-bit Android. Our build keeps the
-//   same node behind an ITransformNode, and `Player.RootTF()` (0x5634C98) reads
-//   exactly `Player + 0x6C8`, so the port is
-//       node = Read(entity + 0x6C8)          // TransformNode
-//       bone = Read(node + 0x10)             // <transform>k__BackingField
-//
-//   donor 32-bit TransformAccess (+0x8 / +0x24 index / +0x20 hierarchy /
-//   hierarchy+0x18 list) is our arm64 layout (+0x10 m_CachedPtr / +0x38
-//   hierarchy / +0x40 index / hierarchy+0x18 list), slot = index*0x30 + list.
-//   That is the same slot `UMASkeleton.SetPosition` writes through
-//   Transform.set_localPosition.
-constexpr float kDownOffset = 0.45f;        // donor DownOffset
-constexpr float kDownLocalDistance = 1.0f;  // donor teleportDownDistance
-
-static std::atomic<uint64_t> gDownCandidate{0};
-static std::atomic<uint64_t> gDownLocalPawn{0};
-
-void FeatureSetDownCandidate(uint64_t pawn) {
-    gDownCandidate.store(pawn, std::memory_order_relaxed);
-}
-
-// donor ResolveTransformPositionAddress()
-static bool DownResolveSlot(uint64_t transform, uint64_t *positionAddress) {
-    *positionAddress = 0;
-    if (!isValidPtr(transform)) return false;
-    uint64_t transformValue = ReadAddr<uint64_t>(transform + GameOffsets::UnityObjectCachedPtr);
-    if (!isValidPtr(transformValue)) return false;
-    uint64_t matrixValue = ReadAddr<uint64_t>(transformValue + GameOffsets::TransformAccess);
-    int32_t indexValue = ReadAddr<int32_t>(transformValue + GameOffsets::TransformIndex);
-    if (!isValidPtr(matrixValue) || indexValue < 0) return false;
-    uint64_t matrixListValue = ReadAddr<uint64_t>(matrixValue + GameOffsets::TransformData);
-    if (!isValidPtr(matrixListValue)) return false;
-    *positionAddress = (uint64_t)indexValue * 0x30 + matrixListValue;
-    return isValidPtr(*positionAddress);
-}
-
-// donor `Read(entity + Root)` -> our ITransformNode hop
-static uint64_t DownRootBone(uint64_t entity) {
-    if (!isValidPtr(entity)) return 0;
-    uint64_t node = ReadAddr<uint64_t>(entity + GameOffsets::PlayerRootNode);
-    if (!isValidPtr(node)) return 0;
-    uint64_t transform = ReadAddr<uint64_t>(node + GameOffsets::TransformNodeTransform);
-    return isValidPtr(transform) ? transform : 0;
-}
-
-// donor IsLocalFiring(): the game's own firing bool on the local player.
-static bool DownIsLocalFiring(uint64_t localPlayer) {
-    if (!isValidPtr(localPlayer)) return false;
-    return ReadAddr<uint8_t>(localPlayer + GameOffsets::PlayerUGCStartFiring) != 0;
-}
-
-// donor DownPlayer.cpp
-namespace DownPlayer {
-static std::atomic<bool> downPlayerRunning{false};
-static std::thread downPlayerThread;
-static std::unordered_map<uint64_t, Vector3> originalPositions;
-static uint64_t currentTarget = 0;
-static uint64_t lastTarget = 0;
-static uint64_t sWrites = 0;
-
-static void ApplyDown(uint64_t entityAddr) {
-    uint64_t bone1 = DownRootBone(entityAddr);
-    if (!bone1) return;
-    uint64_t positionAddress = 0;
-    if (!DownResolveSlot(bone1, &positionAddress)) return;
-    Vector3 currentPos{};
-    if (!_read(positionAddress, &currentPos, (int)sizeof(Vector3))) return;
-    if (!std::isfinite(currentPos.x) || !std::isfinite(currentPos.y) ||
-        !std::isfinite(currentPos.z)) return;
-
-    if (originalPositions.find(entityAddr) == originalPositions.end()) {
-        originalPositions[entityAddr] = currentPos;
-    }
-
-    float targetY = originalPositions[entityAddr].y - kDownOffset;
-    if (currentPos.y != targetY) {
-        Vector3 newPos = currentPos;
-        newPos.y = targetY;
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-        if (WriteAddr<Vector3>(RemoteWriteDomain::Feature, positionAddress, newPos)) sWrites++;
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
-    }
-}
-
-static void RestoreAllPositions(void) {
-    for (auto it = originalPositions.begin(); it != originalPositions.end();) {
-        uint64_t entityAddr = it->first;
-        uint64_t bone1 = DownRootBone(entityAddr);
-        if (!bone1) { it = originalPositions.erase(it); continue; }
-        uint64_t positionAddress = 0;
-        if (!DownResolveSlot(bone1, &positionAddress)) { it = originalPositions.erase(it); continue; }
-        Vector3 currentPos{};
-        if (!_read(positionAddress, &currentPos, (int)sizeof(Vector3))) {
-            it = originalPositions.erase(it);
-            continue;
-        }
-        if (currentPos.y != it->second.y) {
-            Vector3 restoredPos = currentPos;
-            restoredPos.y = it->second.y;
-            SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-            WriteAddr<Vector3>(RemoteWriteDomain::Feature, positionAddress, restoredPos);
-            SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
-        }
-        ++it;
-    }
-    originalPositions.clear();
-}
-
-static void Loop(void) {
-    while (downPlayerRunning) {
-        if (!gPrefs.downPlayer) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        // donor keyPressed (GetAsyncKeyState(DownPlayerBind)): the menu toggle
-        // is the hold state.
-        bool keyPressed = gPrefs.downPlayer;
-        if (!keyPressed) {
-            RestoreAllPositions();
-            currentTarget = 0;
-            lastTarget = 0;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        uint64_t localPlayer = gDownLocalPawn.load(std::memory_order_relaxed);
-        if (!localPlayer) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        if (DownIsLocalFiring(localPlayer)) {
-            currentTarget = gDownCandidate.load(std::memory_order_relaxed);
-            if (currentTarget) {
-                if (currentTarget != lastTarget) lastTarget = currentTarget;
-                ApplyDown(currentTarget);
-            } else {
-                RestoreAllPositions();
-            }
-        } else {
-            RestoreAllPositions();
-            currentTarget = 0;
-            lastTarget = 0;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(6));
-    }
-    RestoreAllPositions();
-}
-
-static void Start(void) {
-    if (downPlayerRunning) return;
-    downPlayerRunning = true;
-    downPlayerThread = std::thread(Loop);
-    downPlayerThread.detach();
-}
-}  // namespace DownPlayer
-
-// donor DownLocalPlayer.cpp
-namespace DownLocalPlayer {
-static std::atomic<bool> shouldStop{false};
-static std::atomic<bool> isFrozen{false};
-static Vector3 frozenPos{};
-static bool positionCalculated = false;
-static std::thread tpThread;
-
-static void Loop(void) {
-    while (!shouldStop) {
-        if (!gPrefs.downSelf) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        uint64_t localPlayer = gDownLocalPawn.load(std::memory_order_relaxed);
-        if (!localPlayer) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        uint64_t rootBone = DownRootBone(localPlayer);
-        if (!rootBone) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        uint64_t positionAddress = 0;
-        if (!DownResolveSlot(rootBone, &positionAddress)) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        Vector3 currentPos{};
-        if (!_read(positionAddress, &currentPos, (int)sizeof(Vector3))) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        if (!std::isfinite(currentPos.x) || !std::isfinite(currentPos.y) ||
-            !std::isfinite(currentPos.z)) {
-            positionCalculated = false;
-            isFrozen = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            continue;
-        }
-        if (!positionCalculated) {
-            frozenPos = currentPos;
-            frozenPos.y -= kDownLocalDistance;
-            positionCalculated = true;
-            isFrozen = true;
-        }
-        if (isFrozen) {
-            float distance = sqrtf(powf(currentPos.x - frozenPos.x, 2) +
-                                   powf(currentPos.y - frozenPos.y, 2) +
-                                   powf(currentPos.z - frozenPos.z, 2));
-            if (distance > 2.0f) {
-                positionCalculated = false;
-                isFrozen = false;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                continue;
-            }
-        }
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-        WriteAddr<Vector3>(RemoteWriteDomain::Feature, positionAddress, frozenPos);
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    isFrozen = false;
-}
-
-static void Start(void) {
-    if (tpThread.joinable()) return;
-    shouldStop = false;
-    tpThread = std::thread(Loop);
-    tpThread.detach();
-}
-}  // namespace DownLocalPlayer
-
-// Called from FeatureTick (ESP frame): one menu toggle drives both donor
-// features, exactly like the donor starts both threads at init.
-void TickDownPlayer(uint64_t localPawn) {
-    static uint64_t sStatusMs = 0;
-    uint64_t now = SilentNowMs();
-    if (isValidPtr(localPawn)) gDownLocalPawn.store(localPawn, std::memory_order_relaxed);
-
-    bool on = gPrefs.downPlayer || gPrefs.downSelf;
-    gPrefs.downPlayer = on;
-    gPrefs.downSelf = on;
-
-    DownPlayer::Start();
-    DownLocalPlayer::Start();
-
-    if (now - sStatusMs >= 2000) {
-        sStatusMs = now;
-        uint64_t local = gDownLocalPawn.load(std::memory_order_relaxed);
-        log_user("[DOWN] on=%d fire=%d cand=0x%llx tracked=%zu writes=%llu local=0x%llx bone=0x%llx\n",
-                 gPrefs.downPlayer ? 1 : 0, DownIsLocalFiring(local) ? 1 : 0,
-                 (unsigned long long)gDownCandidate.load(std::memory_order_relaxed),
-                 DownPlayer::originalPositions.size(), (unsigned long long)DownPlayer::sWrites,
-                 (unsigned long long)local, (unsigned long long)DownRootBone(local));
-    }
-}
-
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     DisableIFixPatchesOnce();
     FeatureSyncPreferences();
@@ -1896,10 +1134,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
          gSilentHasData.load(std::memory_order_relaxed))) {
         SilentStop();
     }
-    if (!AnyWriteFeatureEnabled()) {
-        TickDownPlayer(localPawn);
-        return;
-    }
+    if (!AnyWriteFeatureEnabled()) return;
 
     TickSpeed(localPawn);
     TickSpeedTimer();
@@ -1909,9 +1144,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickNoRecoil(localPawn);
     TickAttributes(localPawn);
     TickFireSpeed(localPawn);
-    TickGlooFlip();
     TickSilentAim(localPawn, targetPawn);
-    TickDownPlayer(localPawn);
 }
 
 void FeatureReset(void) {
@@ -1922,13 +1155,9 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.noRecoil = false;
-    gPrefs.invertGloo = false;
     gPrefs.attrRadar = false;
-    gPrefs.downPlayer = false;
-    gPrefs.downSelf = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
-    gPrefs.attrWeaponSpeed = false;
     gPrefs.attrBigMag = false;
     gPrefs.silentAim = false;
     GunFeelRestoreAll();
@@ -1944,7 +1173,6 @@ void FeatureReset(void) {
     TickHighCamera(0);
     TickNoRecoil(0);
     TickAttributes(0);
-    TickDownPlayer(0);
     GunFeelRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }

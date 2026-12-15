@@ -333,12 +333,8 @@ static void esp_menu_build_rows(void) {
         { "renew.highCamera",            "toggle", 0,    0,     0 },
         { "renew.highCameraLevel",       "slider", 0,    1,     100 },
         { "renew.attrNoReload",          "toggle", 0,    0,     0 },
-        { "renew.attrWeaponSpeed",       "toggle", 0,    0,     0 },
         { "renew.attrBigMag",            "toggle", 0,    0,     0 },
         { "renew.attrRadar",             "toggle", 0,    0,     0 },
-        { "renew.downPlayer",            "toggle", 0,    0,     0 },
-        { "renew.downSelf",              "toggle", 0,    0,     0 },
-        { "renew.invertGloo",            "toggle", 0,    0,     0 },
         { "renew.fireSpeed",             "toggle", 0,    0,     0 },
     };
 

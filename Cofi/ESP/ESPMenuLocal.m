@@ -112,11 +112,8 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.highCamera",      @"High Camera",     @"toggle"],
         @[@"renew.highCameraLevel", @"Camera Height",   @"slider", @1,   @100],
         @[@"renew.attrNoReload",    @"No Reload",       @"toggle"],
-        @[@"renew.attrWeaponSpeed", @"Wpn Speed",       @"toggle"],
         @[@"renew.attrBigMag",      @"Big Mag",         @"toggle"],
         @[@"renew.attrRadar",       @"Radar",           @"toggle"],
-        @[@"renew.downPlayer",      @"Down Player",     @"toggle"],
-        @[@"renew.invertGloo",      @"Invert Gloo",     @"toggle"],
         @[@"renew.fireSpeed",       @"Fire Speed",      @"toggle"],
     ];
 

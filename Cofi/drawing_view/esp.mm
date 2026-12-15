@@ -286,47 +286,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     return best;
 }
 
-// DownPlayer target: the enemy whose head projects nearest the screen centre
-// (donor FindClosestTarget). The pick is made every ESP frame, never cached.
-static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix,
-                                 CameraMatrixLayout layout,
-                                 float screenWidth, float screenHeight) {
-    if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f) return 0;
-    const float cx = screenWidth * 0.5f;
-    const float cy = screenHeight * 0.5f;
-    // Donor clamps to RageFov. The clamp is taken from the larger side so a
-    // landscape screen does not shrink the pick radius to a sliver.
-    const float fovLimit = (screenWidth > screenHeight ? screenWidth : screenHeight) * 0.45f;
-    uint64_t best = 0;
-    float bestD2 = FLT_MAX;
-    int onScreen = 0;
-    for (ESPPlayerData *p in snapshot.players) {
-        if (!isValidPtr(p.pawn) || p.pawn == snapshot.localPlayer) continue;
-        if (p.currentHP <= 0 && !p.isKnocked) continue;
-        if (p.isKnocked) continue;
-        if (!(p.distance > 0.0f) || p.distance > 400.0f) continue;
-        Vector3 head = WorldToScreen(p.headWorld, matrix, layout, screenWidth, screenHeight);
-        if (!(head.z > 0.001f)) continue;
-        if (head.x < 1.0f || head.y < 1.0f ||
-            head.x > screenWidth || head.y > screenHeight) continue;
-        onScreen++;
-        float dx = head.x - cx;
-        float dy = head.y - cy;
-        float d2 = dx * dx + dy * dy;
-        if (d2 > fovLimit * fovLimit) continue;
-        if (d2 < bestD2) { bestD2 = d2; best = p.pawn; }
-    }
-    static uint64_t sPickLogMs = 0;
-    uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
-    if (nowMs - sPickLogMs > 2000) {
-        sPickLogMs = nowMs;
-        log_user("[DOWN] pick players=%lu onscreen=%d best=%.0f limit=%.0f\n",
-                 (unsigned long)snapshot.players.count, onScreen,
-                 best ? sqrtf(bestD2) : -1.0f, fovLimit);
-    }
-    return best;
-}
-
 - (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight {
@@ -358,16 +317,6 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
     // match; the lobby does not need ESP.
     gEspLastRosterEnemies = snapshot.enemyCount;
     gEspCurrentMatch = snapshot.match;
-    {
-        static uint64_t sRosterLogMs = 0;
-        uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
-        if (nowMs - sRosterLogMs > 2000) {
-            sRosterLogMs = nowMs;
-            log_user("[ESP] roster enemies=%d players=%lu status=%s\n",
-                     snapshot.enemyCount, (unsigned long)snapshot.players.count,
-                     snapshot.statusMessage ? snapshot.statusMessage.UTF8String : "-");
-        }
-    }
     if (snapshot.enemyCount == 0 || snapshot.players.count == 0) {
         // Keep the FOV circle visible while in match even with no tracked
         // enemies — the aim pass needs a projection, but the circle itself
@@ -376,7 +325,6 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
         packet->count = 0;
         uint64_t silentFallback = FeatureSilentAimEnabled()
             ? SelectSilentTargetRaw(snapshot) : 0;
-        FeatureSetDownCandidate(0);
         FeatureTick(snapshot.localPlayer, silentFallback);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
         packet->fovRadius = [_aimEngine fovRadius];
@@ -412,16 +360,6 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
                               &projection, &projFail)) {
-        {
-            static uint64_t sProjFailLogMs = 0;
-            if (projFail && nowProjMs - sProjFailLogMs >= 1000) {
-                sProjFailLogMs = nowProjMs;
-                log_user("[PROJ] fail=%s cam=0x%llx alt=0x%llx match=%llu\n",
-                         projFail, (unsigned long long)snapshot.camera,
-                         (unsigned long long)altCamera,
-                         (unsigned long long)snapshot.match);
-            }
-        }
         if (sLastProjectionMs != 0 && sLastProjectionMatch == snapshot.match &&
             nowProjMs - sLastProjectionMs < 3000) {
             projection = sLastProjection;
@@ -566,17 +504,7 @@ static uint64_t SelectDownTarget(ESPFrameSnapshot *snapshot, const float *matrix
             silentTarget = (sLockPawn != 0 && !sLockSpent) ? sLockPawn : 0;
         }
 
-        static uint64_t sLockLogMs = 0;
-        if (nowMs - sLockLogMs > 1000) {
-            sLockLogMs = nowMs;
-            log_user("[LOCK] burst=%d pawn=0x%llx spent=%d out=0x%llx shots=%llu\n",
-                     burstOpen ? 1 : 0, (unsigned long long)sLockPawn,
-                     sLockSpent ? 1 : 0, (unsigned long long)silentTarget,
-                     (unsigned long long)shots);
-        }
     }
-    FeatureSetDownCandidate(SelectDownTarget(snapshot, matrix, matrixLayout,
-                                             screenWidth, screenHeight));
     FeatureTick(snapshot.localPlayer, silentTarget);
     packet->showFov = aim.showFov ? 1 : 0;   // FOV follows Silent, not aimbot
     packet->fovRadius = aim.fovRadius;

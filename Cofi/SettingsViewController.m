@@ -45,14 +45,10 @@ NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
-NSString * const kSettingsInvertGloo        = @"renew.invertGloo";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
-NSString * const kSettingsAttrWeaponSpeed   = @"renew.attrWeaponSpeed";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
-NSString * const kSettingsDownPlayer        = @"renew.downPlayer";
-NSString * const kSettingsDownSelf          = @"renew.downSelf";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
@@ -394,10 +390,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 
     NSArray *attrSection = @[
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
-        ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Down Player", kSettingsDownPlayer),
-        ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];
 
