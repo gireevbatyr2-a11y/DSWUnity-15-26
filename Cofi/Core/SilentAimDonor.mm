@@ -216,11 +216,12 @@ static inline uint64_t AimInfoAny(uint64_t pawn) {
 
 // ── предикция + запись ────────────────────────────────────────────────────
 // Возвращает: 1 — записали, 0 — движок уже согласен, -1 — не смогли.
-static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
-    if (!validPtr(info)) return -1;
+static bool ComputeAimPoint(uint64_t info, const Snapshot &s,
+                            Vector3 &origin, Vector3 &aim) {
+    if (!validPtr(info)) return false;
 
     Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-    if (!validVec(start) || !worldPos(start)) return -1;
+    if (!validVec(start) || !worldPos(start)) return false;
 
     const Vector3 &target = s.bone;
     const Vector3 &tvel   = s.boneVel;
@@ -229,7 +230,8 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
 
     // Пара итераций на упреждение: время зависит от дистанции, дистанция —
     // от упреждения, поэтому считаем дважды.
-    Vector3 origin = start, aim = target;
+    origin = start;
+    aim = target;
     for (int i = 0; i < 3; i++) {
         Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
         float dist = Len3(d);
@@ -243,6 +245,12 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
         aim.y = target.y + tvel.y * t + kYBias;
         aim.z = target.z + tvel.z * t;
     }
+    return true;
+}
+
+static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
+    Vector3 origin{}, aim{};
+    if (!ComputeAimPoint(info, s, origin, aim)) return -1;
 
     Vector3 want = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
     if (!Normalize(want)) return -1;
@@ -277,6 +285,66 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
     seen = SigOf(want);
     g_writes.fetch_add(1, std::memory_order_relaxed);
     return 1;
+}
+
+// ── поворот прицела ───────────────────────────────────────────────────────
+// The shot ray is built from Player+0x614 (its getter reads s0..s3 there); the
+// hit-info object only records the result of that raycast. Polling writes into
+// the hit-info therefore lose the race with the packet builder and only land by
+// luck. Steering the rotation changes the INPUT of the raycast, so every bullet
+// fired while the target is inside the cone goes where we point.
+static constexpr float kRotConeCos = 0.9659f;   // 15°
+static constexpr uint64_t kRotIntervalMs = 5;
+static std::atomic<uint64_t> g_rotWrites{0};
+static std::atomic<uint64_t> g_rotRestores{0};
+static std::atomic<uint64_t> g_rotOutOfCone{0};
+static Vector4 g_origRot{};
+static uint64_t g_origRotPawn = 0;
+static bool g_haveOrigRot = false;
+
+static void SteerRotation(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
+                          uint64_t now) {
+    static uint64_t lastMs = 0;
+    if (now - lastMs < kRotIntervalMs) return;
+    lastMs = now;
+
+    Vector4 cur = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
+    float n = sqrtf(cur.x*cur.x + cur.y*cur.y + cur.z*cur.z + cur.w*cur.w);
+    if (!std::isfinite(n) || fabsf(n - 1.0f) > 0.15f) return;
+
+    Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
+    if (!Normalize(d)) return;
+
+    Vector3 f = { 2.f * (cur.x*cur.z + cur.w*cur.y),
+                  2.f * (cur.y*cur.z - cur.w*cur.x),
+                  1.f - 2.f * (cur.x*cur.x + cur.y*cur.y) };
+    float dot = f.x*d.x + f.y*d.y + f.z*d.z;
+    // Outside the cone the snap would be visible, so leave the player's aim alone.
+    if (dot < kRotConeCos) { g_rotOutOfCone.fetch_add(1, std::memory_order_relaxed); return; }
+
+    float yaw   = atan2f(d.x, d.z);
+    float pitch = -asinf(fmaxf(-1.f, fminf(1.f, d.y)));
+    float cy = cosf(yaw * 0.5f), sy = sinf(yaw * 0.5f);
+    float cx = cosf(pitch * 0.5f), sx = sinf(pitch * 0.5f);
+    Vector4 want = { cy*sx, sy*cx, -sy*sx, cy*cx };
+
+    if (!g_haveOrigRot || g_origRotPawn != pawn) {
+        g_origRot = cur;
+        g_origRotPawn = pawn;
+        g_haveOrigRot = true;
+    }
+    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
+                           pawn + GameOffsets::PlayerAimRotation, want))
+        g_rotWrites.fetch_add(1, std::memory_order_relaxed);
+}
+
+static void RestoreRotation() {
+    if (!g_haveOrigRot) return;
+    if (validPtr(g_origRotPawn) &&
+        WriteAddr<Vector4>(RemoteWriteDomain::Feature,
+                           g_origRotPawn + GameOffsets::PlayerAimRotation, g_origRot))
+        g_rotRestores.fetch_add(1, std::memory_order_relaxed);
+    g_haveOrigRot = false;
 }
 
 // ── детект выстрела ───────────────────────────────────────────────────────
@@ -342,6 +410,7 @@ static void Worker() {
         if (g_matchGen.load(std::memory_order_acquire) != localGen) {
             g_started.store(false, std::memory_order_release);
             g_firingUntilMs.store(0, std::memory_order_release);
+            RestoreRotation();
             return;
         }
         if (!g_hasData.load(std::memory_order_acquire)) {
@@ -349,6 +418,7 @@ static void Worker() {
             uint64_t last = g_lastActivityMs.load(std::memory_order_acquire);
             if (last != 0 && NowMs() - last > 1500) {
                 g_started.store(false, std::memory_order_release);
+                RestoreRotation();
                 return;
             }
             continue;
@@ -379,6 +449,9 @@ static void Worker() {
             continue;
         }
         g_aimPtr.store(info, std::memory_order_release);
+
+        { Vector3 eye{}, pt{};
+          if (ComputeAimPoint(info, s, eye, pt)) SteerRotation(s.localPawn, eye, pt, now); }
 
         if (info != seenInfo) { seenInfo = info; haveSeen = false; }
 
@@ -505,6 +578,7 @@ uint64_t SilentAimDonorAimInfo(void) {
 
 void SilentAimDonorReset(void) {
     using namespace sa2;
+    RestoreRotation();
     g_hasData.store(false, std::memory_order_release);
     g_firingUntilMs.store(0, std::memory_order_release);
     g_aimPtr.store(0, std::memory_order_release);
@@ -538,6 +612,23 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
                g_trigFlag.load(std::memory_order_relaxed),
                g_trigUgc.load(std::memory_order_relaxed),
                g_trigPrep.load(std::memory_order_relaxed)); }
+    { // Convention check: the forward our quaternion math derives must match the
+      // direction the engine actually shot with, and after a write it must track
+      // the target — otherwise the game owns this field and steering is useless.
+      uint64_t pawn = 0, info = g_aimPtr.load(std::memory_order_relaxed);
+      { std::lock_guard<std::mutex> lk(g_lock); pawn = g_snap.localPawn; }
+      Vector4 q = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
+      Vector3 f = { 2.f*(q.x*q.z + q.w*q.y), 2.f*(q.y*q.z - q.w*q.x),
+                    1.f - 2.f*(q.x*q.x + q.y*q.y) };
+      Vector3 d = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
+      float dn = Len3(d);
+      float dot = dn > 1e-4f ? (f.x*d.x + f.y*d.y + f.z*d.z) / dn : 0.f;
+      log_user("[SA2] rotf q=(%.3f,%.3f,%.3f,%.3f) fwd=(%.2f,%.2f,%.2f) dot(dir)=%.3f\n",
+               q.x, q.y, q.z, q.w, f.x, f.y, f.z, dot); }
+    log_user("[SA2] rot w=%llu r=%llu cone=%llu\n",
+             (unsigned long long)g_rotWrites.load(std::memory_order_relaxed),
+             (unsigned long long)g_rotRestores.load(std::memory_order_relaxed),
+             (unsigned long long)g_rotOutOfCone.load(std::memory_order_relaxed));
     log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
              (unsigned long long)localPawn, (unsigned long long)targetPawn,
              (unsigned long long)match, dead, fire, smart);

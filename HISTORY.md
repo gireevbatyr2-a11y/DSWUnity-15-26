@@ -1857,7 +1857,7 @@ per weapon.
 | 2026-12-16 fix174 | `releases/BlackSword-2026-12-16-fix174.ipa` | run 49652371643 | arm64 `1F0675D4-2C8E-3B1E-8A97-DB2C3AD31C78` / arm64e `0E1C5F3E-0364-3A5A-8DF9-BF49E596CA12` | silent engine replaced by the dump-verified V2 (normalized dir, one write per shot, no cone), overlay push cap reverted, corrected CGKJLKPMGDJ field map, bot-only roster hint |  27 tiles) are generated.
 | 2026-12-16 fix175 | `releases/BlackSword-2026-12-16-fix175.ipa` | run 49658399309 | arm64 `F11C556F-1666-340A-886A-E76C1C31D46E` / arm64e `68085FB1-37D2-3D1F-8AB4-14EC1A9A7F42` | V2 wrote through the Aim domain, which only Aimbot arms — switched to Feature so silent can write with Aimbot off |- `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
 | 2026-12-16 fix176 | `releases/BlackSword-2026-12-16-fix176.ipa` | run 49661392640 | arm64 `39E425A6-B82F-3888-95A7-7F6A7FF2606C` / arm64e `C3C4DA49-9B4F-32FC-9078-787FD233A46C` | write the hit POINT (0x28) with the direction, bounded 3-write burst per shot, trigger diag (t/flag/ugc/prep) |  the tile with `CGImageCreateWithImageInRect` before the weapon name.
-- A weapon whose mesh is not in the shipped assets shows no icon at all; the
+| 2026-12-16 fix177 | `releases/BlackSword-2026-12-16-fix177.ipa` | run PENDING | PENDING | steer Player+0x614 (AimRotation) toward the target: the raycast input, not its result |- A weapon whose mesh is not in the shipped assets shows no icon at all; the
   csgo silhouette table is no longer used for weapon icons.
 
 Coverage: 27 weapon families (AK, M4A1, AWM, Kar98k, M14, M24, SVD, SKS, M60,
@@ -3621,3 +3621,31 @@ per `FBOPIGOLLIF.BBCCPLBEBOJ`), not our direction.
 - `[SA2] trig t= flag= ugc= prep=` prints all three fire triggers — the diag
   shows `fire=1` permanently, so one of them (likely `IsPrepareAttack`) is
   latched and the write window never closes.
+
+## 2026-12-16 fix177 — steer the aim rotation, not the hit-info record
+
+fix176 proved the point write works only by luck (a couple of bullets per two
+magazines): the engine raycasts and builds the packet in the same tick, so a
+polling writer into `hitInfo` can never win that race reliably.
+
+Binary evidence (UnityFramework, RVA == file offset):
+
+- `IPBGFJNGLOH.LBIKIHBPLKC` @0x6397330: normalizes the direction
+  (`fsqrt`/`fcmp`/`fdiv s1,s13,s0`) and calls `Physics.Raycast` @0x8de4fdc with
+  origin/dir in `s0..s5` — the direction is a *parameter*, so `hitInfo+0x40` is
+  filled from the result, not read as input.
+- `Player.GetAimRotation` @0x5624594 reads the quaternion at **`Player+0x614`**
+  (`ldr s0..s3,[x19,#0x614]`), matching `dump.cs` (`Quaternion <AKKPEKIHGAH>` @0x614).
+- `Player+0xE84 LastPlayBulletTrackEffectTime`, `+0xDF0 LastSmartFireTime`,
+  `+0x259 UGCStartFiring` are the fire signals; on 16.6 `ugc` is latched at 1, so
+  the old "fire window" never closes.
+
+fix177 steers `Player+0x614` toward the lead-corrected target point:
+- quaternion built as `qYaw * qPitch` (Unity ZXY with roll 0),
+- only when the target is inside a 15° cone of the current aim (no visible snap
+  to targets behind the player),
+- one write per 5 ms, the original quaternion saved on first write and restored
+  when the lock, match or worker ends,
+- `[SA2] rotf` prints the quaternion-derived forward against the engine's own
+  shot direction: `dot(dir)≈1` confirms the convention, and a dot that follows
+  the target after a write proves the game is not overwriting the field.
