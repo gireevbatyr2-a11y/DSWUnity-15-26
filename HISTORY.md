@@ -1852,7 +1852,7 @@ per weapon.
 | 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run 49587453629 | arm64 `33EC25D8-EDB8-374B-A32B-E2E7D9E44EB3` / arm64e `BFE526F1-93F1-3398-9338-8388B99B1D8F` | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
 | 2026-12-15 fix170 | `releases/BlackSword-2026-12-15-fix170.ipa` | run 49597169310 | arm64 `875AA8D2-DF9C-33D6-8BB7-E18666995B5A` / arm64e `0EA8895F-064A-3FEB-9170-5B15EADCF721` | bypass scan off the ESP frame thread (own serial queue, 200 ms), silent-aim retarget on crosshair move (100 ms dwell), log file opt-in + Share from Log tab |  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
 | 2026-12-15 fix171 | `releases/BlackSword-2026-12-15-fix171.ipa` | run 49603929549 | arm64 `E2380772-7C91-3504-B9C1-2EEC4E39AE3F` / arm64e `82793271-B0AF-35D6-982D-465306C7BB32` | silent aim in ranked squad battle: unknown avatar chain no longer counts as hidden, match=0 no longer aborts the worker, `[SILENT] diag` names every gate + probes all 9 aim-info slots |  z-buffered orthographic side view (`tools/weaponicons/*.png`).
-| 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run PENDING | PENDING | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
+| 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run 49638791906 | arm64 `35A5C7B4-1AE2-3217-B18C-BBB553F19D57` / arm64e `BAA337B4-C078-3900-8B6F-4A712A7A96D3` | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
   `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
   27 tiles) are generated.
 - `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
@@ -3523,4 +3523,10 @@ skipped. Same mistake as the donor LOS gate fixed in fix171, one layer up.
   of the burst; with full-auto that is the entire magazine. It now re-locks when
   the crosshair is on a live enemy.
 - `[SILENT] roster=%d raw=%#llx locked=%#llx` joins the diag, so "selector found
-  nobody" and "lock rejected the target" are distinguishable from one line.
+  nobody" and "lock rejected the target" are distinguishable from one line,
+  and `[SILENT] sel=none players=… cand=… noDist=… far=… render=… legit=…`
+  names the filter that ate every candidate.
+- Build note: the first attempt failed at link (`esp_last_roster_enemy_count`
+  has C linkage in `esp.h`; the declaration in FeatureController needs
+  `extern "C"`), and two runs died in queue ("job was not acquired by Runner") —
+  infrastructure, not code.
