@@ -712,6 +712,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
 }
 
+bool SilentAimAvatarChainKnown(uint64_t pawn) {
+    return donor_silent::AvatarChainResolves(pawn);
+}
+
 // One line every two seconds that names every gate input. When silent aim dies
 // in a specific game mode this is the only way to tell "no target" from "match
 // pointer 0" from "avatar chain absent" from "aim-info slot moved".

@@ -133,6 +133,9 @@ static CGRect StabilizeProjectedBox(ProjectedBoxTrack *tracks,
 // most-forward when off screen. Applies the same ignore-bot / ignore-knocked /
 // visibility / distance filters as the aimbot, so silent aim never picks an
 // enemy the user excluded. Used only when the aim engine returned no target.
+bool SilentAimAvatarChainKnown(uint64_t pawn);   // SilentAimDonor.mm
+uint64_t gEspSilentRawTarget = 0;                // last raw selector result, for [SILENT] diag
+
 static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                                              const float *matrix,
                                              CameraMatrixLayout layout,
@@ -176,7 +179,10 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
         if (!(p.distance > 0.0f) || p.distance > maxDistance) continue;
         // Same polarity as the aim engine: "aim through walls" ON skips the
         // rendered-avatar gate; turning it off restricts to rendered avatars.
-        if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn))
+        // Modes that do not stream squad avatars return "not rendered" for a
+        // perfectly visible enemy — an absent chain is unknown, not hidden.
+        if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn) &&
+            SilentAimAvatarChainKnown(p.pawn))
             continue;
 
         Vector3 head = WorldToScreen(p.headWorld, matrix, layout,
@@ -427,6 +433,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     } else {
         silentTarget = aim.targetPawn;
     }
+    gEspSilentRawTarget = silentTarget;
     if (silentTarget != 0 && FeatureSilentAimEnabled()) {
         // Donor guard: never write a ray at a corpse, and drop a target that
         // has been unrendered for longer than the donor's 350 ms LOS grace —
@@ -521,6 +528,16 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                         sRetargetSinceMs = 0;
                     }
                 } else {
+                    sRetargetSinceMs = 0;
+                }
+
+                // A spent lock used to zero the target for the rest of the
+                // burst — with a full-auto weapon that is the whole magazine.
+                // If the crosshair is on a live enemy, take it.
+                if (sLockSpent && silentTarget != 0 && silentOnModel) {
+                    sLockPawn = silentTarget;
+                    sLockSpent = NO;
+                    sMissingSinceMs = 0;
                     sRetargetSinceMs = 0;
                 }
             }

@@ -33,6 +33,8 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
 void SilentAimDonorReset(void);
 uint64_t SilentAimDonorAimInfo(void);
 void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match);
+extern uint64_t gEspSilentRawTarget;
+extern int esp_last_roster_enemy_count(void);
 extern uint64_t gEspCurrentMatch;
 
 namespace {
@@ -795,6 +797,17 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     // guard. Fall back to the local pawn as the identity.
     uint64_t matchKey = gEspCurrentMatch ? gEspCurrentMatch : localPawn;
     SilentAimDonorDiag(localPawn, targetPawn, gEspCurrentMatch);
+    {
+        static uint64_t sRawMs = 0;
+        uint64_t t = SilentNowMs();
+        if (t - sRawMs >= 2000) {
+            sRawMs = t;
+            log_user("[SILENT] roster=%d raw=%#llx locked=%#llx\n",
+                     esp_last_roster_enemy_count(),
+                     (unsigned long long)gEspSilentRawTarget,
+                     (unsigned long long)targetPawn);
+        }
+    }
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       matchKey, gPrefs.headshotPercent,
                       gPrefs.boneRandom);

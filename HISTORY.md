@@ -1852,7 +1852,7 @@ per weapon.
 | 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run 49587453629 | arm64 `33EC25D8-EDB8-374B-A32B-E2E7D9E44EB3` / arm64e `BFE526F1-93F1-3398-9338-8388B99B1D8F` | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
 | 2026-12-15 fix170 | `releases/BlackSword-2026-12-15-fix170.ipa` | run 49597169310 | arm64 `875AA8D2-DF9C-33D6-8BB7-E18666995B5A` / arm64e `0EA8895F-064A-3FEB-9170-5B15EADCF721` | bypass scan off the ESP frame thread (own serial queue, 200 ms), silent-aim retarget on crosshair move (100 ms dwell), log file opt-in + Share from Log tab |  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
 | 2026-12-15 fix171 | `releases/BlackSword-2026-12-15-fix171.ipa` | run 49603929549 | arm64 `E2380772-7C91-3504-B9C1-2EEC4E39AE3F` / arm64e `82793271-B0AF-35D6-982D-465306C7BB32` | silent aim in ranked squad battle: unknown avatar chain no longer counts as hidden, match=0 no longer aborts the worker, `[SILENT] diag` names every gate + probes all 9 aim-info slots |  z-buffered orthographic side view (`tools/weaponicons/*.png`).
-- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
+| 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run PENDING | PENDING | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
   `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
   27 tiles) are generated.
 - `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
@@ -3496,3 +3496,31 @@ Three gates can do that silently, and all three are mode-sensitive:
 chain knock info` and then, for every aim-info slot that resolves, its pointer,
 `start` and `dir`. That answers "which hop is 0" and "did the slot move" from one
 ranked match without a dump.
+
+## 2026-12-15 fix172 — why silent died in ranked squad battle
+
+Device log `BlackSword-log-20261215-222528.txt`, fix171 build, that mode:
+
+```
+[ESP] tick=30 packet=OK count=4
+[SILENT] diag local=0x14d33e000 target=0 match=0x138760800 dead=0 fire=1 vis=0 rend=0 chain=0 knock=0 info=0x14d2b1c80
+[SILENT] slot[0] off=0xe50 ptr=0x14d2b1c80 start=(558.8,25.9,-541.9) dir=(-0.927,0.229,0.296)
+```
+
+The roster had four enemies, the pawn and match pointers were valid, the aim
+info resolved on slot 0 (`0xE50`) with a live moving ray — and the selector still
+returned **no target**. `chain=0` was the tell: this mode does not stream squad
+avatars, so `IsPlayerAvatarRendered` is false for everyone.
+
+`SelectSilentTargetDonorStyle` gates on `renew.aimCheckVisible` (through walls):
+with that setting off it skips every enemy whose avatar is not rendered — in
+training and classic the chain resolves, here it does not, so every candidate was
+skipped. Same mistake as the donor LOS gate fixed in fix171, one layer up.
+
+- Selector now skips an unrendered enemy only when its avatar chain actually
+  resolves (`SilentAimAvatarChainKnown`).
+- A spent burst lock (`sLockSpent`) used to force `silentTarget = 0` for the rest
+  of the burst; with full-auto that is the entire magazine. It now re-locks when
+  the crosshair is on a live enemy.
+- `[SILENT] roster=%d raw=%#llx locked=%#llx` joins the diag, so "selector found
+  nobody" and "lock rejected the target" are distinguishable from one line.
