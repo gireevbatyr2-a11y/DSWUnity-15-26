@@ -84,3 +84,16 @@ def main(argv):
 
 if __name__ == "__main__":
     main(sys.argv)
+
+
+def bl_callers(target):
+    """All BL sites whose decoded target equals `target` (vectorised)."""
+    load()
+    w = WORDS
+    is_bl = ((w & np.uint32(0xFC000000)) == np.uint32(0x94000000)) | \
+            ((w & np.uint32(0xFC000000)) == np.uint32(0x14000000))
+    idx = np.nonzero(is_bl)[0].astype(np.int64)
+    imm = (w[idx] & np.uint32(0x03FFFFFF)).astype(np.int64)
+    imm = np.where(imm >= 0x02000000, imm - 0x04000000, imm) * 4
+    tgt = idx * 4 + imm
+    return idx[tgt == target] * 4
