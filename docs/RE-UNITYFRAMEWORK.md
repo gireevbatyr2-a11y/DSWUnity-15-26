@@ -600,3 +600,87 @@ ADS), which matches `IILKFCMKIBG` reading separate hip/ADS curve pairs from
 `WeaponGunFeelProfileData`. A future feature that wants stronger magnetism
 should act on the weapon feel data, not on the component pointer: the pointer
 is replaced on every fire-mode change.
+
+## 26. Aim assist — full implementation map (NLIMDENAFNN)
+
+The interface (`internal interface NLIMDENAFNN`, COW.GamePlay, TypeDefIndex
+34242) has nine slots:
+
+| slot | signature | role |
+|---|---|---|
+| 0 | `bool JGEGPDDGMFC()` | has target |
+| 1 | `OGKFEMJNCGM CKCKEGFBHIG()` | get target |
+| 2 | `void OCCNLKGCLDI(Vector3, HBIBDMMOOOK)` | feed candidate |
+| 3 | `void KAAKGONEKKH(Vector3, HBIBDMMOOOK)` | feed candidate (alt) |
+| 4 | `Quaternion PMPNKCIAPBC(Quaternion cur, Quaternion wanted, HBIBDMMOOOK, out bool)` | the bend |
+| 5 | `void ANMICDPLJKI()` | reset |
+| 6 | `bool GIKMLNMHPKM()` | active |
+| 7 | `bool LLADMDAJAKB(Vector3)` | in-cone test |
+| 8 | `float MDFGEKCFFDM()` | strength |
+
+Implementation `IILKFCMKIBG` (Player+0x638 when hip/ADS mode is active):
+
+| RVA | method | notes |
+|---|---|---|
+| 0x63b3490 | `.ctor(Player)` | owner |
+| 0x63b3a40 | `OCCNLKGCLDI(Vector3, weapon)` | slot 2 |
+| 0x63b49e8 | `GJHMMKFHBEG(weapon, target, bool)` | score one candidate |
+| 0x63b5bf8 | `PPGGKLPKHOJ(HICCICBLAIN, Vector3, weapon)` | evaluate candidate |
+| 0x63b667c | `HAFPOMNLLMP(List<CGKJLKPMGDJ>)` | ingest raycast hits |
+| 0x63b67a0 | `KAAKGONEKKH(Vector3, weapon)` | slot 3 |
+| 0x63b6a18 | `PMPNKCIAPBC(cur, wanted, weapon, out bool)` | slot 4 — the bend |
+| 0x63b71c0 | `NADFAIJOJNL(weapon)` | per-weapon tuning |
+| 0x63b75f0 | `ANMICDPLJKI()` | slot 5 |
+| 0x63b7c10 | `LLADMDAJAKB(Vector3)` | slot 7 |
+
+Instance layout (readable with kernel r/w once the impl pointer is known):
+
+| offset | field |
+|---|---|
+| 0x10 | `HICCICBLAIN OKAPDOOHFNM` (current candidate) |
+| 0x18 | `HICCICBLAIN KMLGDDGCDDE` (best candidate) |
+| 0x20 | `List<HICCICBLAIN> EEDDLJAIMCK` (all candidates) |
+| 0x30 | `Player MHJCLOPOBAA` (owner) |
+| 0x38 | `RingBuffer<Vector3> OALEHDMFGCK` |
+| 0x40 / 0x48 / 0x50 | `List<CGKJLKPMGDJ>` (raycast hit lists) |
+| 0x58 | `Func<Collider,bool> IPHOHADKBFC` (filter) |
+| 0x70 | `Dictionary<BEADLMGGGGL, Player>` |
+
+`HICCICBLAIN` (candidate): `OGKFEMJNCGM ACDFJMNGHCM` +0x18, floats
++0x20/+0x24/+0x28/+0x2c/+0x30, bool +0x34, float +0x38.
+
+### The bend, instruction level
+
+`PMPNKCIAPBC` ends with:
+
+```
+0x63b6d04 bl HBIBDMMOOOK.PFIFNGPJCPM()      ; max assist range
+0x63b6d08 fsub s0, s13, s0                  ; maxRange - distance
+0x63b6d0c fdiv s0, s0, s12                  ; / maxRange
+0x63b6d10 fmov s1, #1.0
+0x63b6d14 fcmp s0, s1 / fcsel / fsub        ; clamp to [0,1]
+0x63b6d24 fcsel s13, s1, s2, mi             ; 0 when negative
+...
+0x63b70a0 bl Transform.get_position         ; target position
+0x63b70d8 fsub s0, s14, s15                 ; target - origin
+0x63b7148 bl MathUnity.LookRotation(forward, up)
+0x63b7174 bl Quaternion.Lerp(cur, wanted, t)
+```
+
+So the game's magnetism is exactly:
+
+```
+t        = clamp01((maxRange - distance) / maxRange) * curve(distance) * regionWeight
+wanted   = LookRotation(target - origin, up)
+result   = Lerp(currentAim, wanted, t)
+```
+
+Consequences:
+
+1. `t` is bounded by the weapon feel curves — raising them widens the assist
+   without ever producing a teleport, because `Lerp` is applied to the current
+   aim each tick.
+2. The assist is a *continuous* pull, so a strong curve looks like a smooth
+   drag, not a snap. That is the visual the game itself produces.
+3. `LLADMDAJAKB(Vector3)` is the cone test; a target outside the cone is never
+   considered regardless of the curves.
