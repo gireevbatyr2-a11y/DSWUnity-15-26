@@ -276,3 +276,48 @@ Raising those curves/cones widens an assist the server already expects.
 `PMPNKCIAPBC(Quaternion cur, Quaternion wanted, HBIBDMMOOOK, out bool) -> Quaternion`
 — the rotation the assist would apply. That is the function to understand if a
 "no camera movement, game-side bend" is ever wanted.
+
+## 12. Local aim pipeline — verified chain
+
+`Player.PAJGCLAPGNF` @0x5626d0c is the local aim driver (≈4 KB). Its only
+in-function callees that matter:
+
+```
+0x5626d0c PAJGCLAPGNF
+  ├─ 0x56a17e0 Player.IIPHPPIPEIL(float, float, bool)      x3  ← aim assist update
+  ├─ 0x5632ddc Player.GLCNOEKKFPL(Quaternion)              x4  ← writes Player+0x614
+  ├─ 0x56a08d0 Player.UpdateClimbCamera
+  ├─ 0x5632ddc called again after LevelCatapult / Cannon / vehicle branches
+  └─ 0x56347e8 get_MyFollowCamera
+```
+
+`GLCNOEKKFPL` @0x5632ddc writes the quaternion with four `str s,[x,#0x614..]`
+(0x5632e88) — it is the real setter behind `SetAimRotation` (which itself has
+no direct BL callers because it is dispatched through the vtable).
+
+`IIPHPPIPEIL` @0x56a17e0 calls through `m_AimAssist` (interface `NLIMDENAFNN`):
+`ldr x8,[x26]` → `ldr x9,[x8,#0x638]` → `blr x9` — the slot number 0x638 there is
+a **vtable slot**, not a Player field; do not confuse the two when scanning.
+
+All writers of `Player+0x614` (44 `str s` sites), grouped:
+
+| writer | role |
+|---|---|
+| `PAJGCLAPGNF` 0x5626d0c | local aim update (input + assist) |
+| `SetAimRotation` 0x5636f80 / `GLCNOEKKFPL` 0x5632ddc | public setters |
+| `PNODBGHFBOF` 0x5632dc8, `CGLJPGGHAJK` 0x56515cc, `KAGLGMFFJJC`, `PGIBCCIMHJH`, `CFDCFHNIEOE`, `JPHBBLPLDDM` | combat/camera overrides |
+| `UpdateClimbCamera`, `StopParachuting`, `OnGetOffVehicle`, `OnGetOffLevelSwing`, `ReviveInitMotionState`, `OnGetInCatapult`, `OnGetInCannon`, `OnStartSkyFalling`, `OnStartPlatformJumping`, `OnCatapultLaunch`, `FaceSafeZoneCenter` | state transitions that reset the aim |
+| `PlayerNetwork.InitProperties` 0x5a40bec, `BELNHGONJHD`, `CGOHJAHHLED`, `HFAEACKBEFJ`, `NPCEIONLDHA`, `JLDFEFKDHNC`, `SyncTeleportInfo` | network/remote aim |
+| `PlayerCollectionTrial*`, `PlayerForceTutorial*`, `PlayerRushingPets` | bots/pets |
+
+Consequence for silent aim: the local shot direction is `Player+0x614`, written
+by `GLCNOEKKFPL` from `PAJGCLAPGNF` every frame. Any external write is either
+overwritten by the next `PAJGCLAPGNF` tick (visible snap) or lands inside the
+same tick by luck.
+
+### Call-resolution caveat
+
+`tools/ufre/ufre.py bl` resolves targets by nearest method start. Targets in the
+il2cpp runtime / metadata region (≈0x6100000, 0xa100000, 0xb000000+) are **not**
+game methods — the resolved name is noise. Only trust a resolution when the
+target lies inside `[method.rva, next_method.rva)`.
