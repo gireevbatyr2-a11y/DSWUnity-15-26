@@ -723,3 +723,40 @@ Also note the loop scans a list of colliders (`0x7e1fa4c` = list indexer,
 `GetCurrentECameraControllerType` 0x58e2034 — all called from
 `PAJGCLAPGNF` before it writes the aim rotation, which is why 2D (UGC/emote)
 modes need their own handling.
+
+## 29. GGP verify-check path (anti-cheat surface that sees the aim)
+
+`Player.FlushGGPVerifyCheckBuf` @0x5632fe0 is the game's hook into GGP
+(Garena's protection SDK):
+
+```
+0x5633074 ldrb w8,[x19,#0x624]     ; GGP verify-check pending flag
+0x5633080 strb wzr,[x19,#0x624]    ; consume it
+0x563309c mov  w9,#0x458c          ; global toggle inside [x0+0xb8]
+0x56330a4 cmp  w8,#1               ; only when enabled
+0x5633110 ldrb w8,[x19,#0x420]     ; per-player gate
+0x5633148 ldr  s0,[x19,#0x614]     ; AIM QUATERNION x,y,z,w
+0x563314c ldr  s1,[x19,#0x618]
+0x5633150 ldr  s2,[x19,#0x61c]
+0x5633154 ldr  s3,[x19,#0x620]
+0x56331b0 b    0x7461ea0           ; native GGP call (quaternion, config ptr)
+```
+
+Related members on `Player`:
+
+| offset | meaning |
+|---|---|
+| 0x420 | per-player GGP gate bool |
+| 0x624 | "verify check pending" flag |
+| 0x628..0x634 | second quaternion (getter 0x56331b8, setter 0x56331cc) |
+| 0x648 | bool read by 0x56331e0 |
+
+Also `Player.MarkGGPVerifyCheckBufPending` @0x5632f7c sets the flag, and
+`UIModelLogin.ProcessffantihackGGP` @0x73659272 handles the server's
+`ffantihack` GGP messages; `MHJKABKLFEB.AGGPJNIANGC` @0x35573284 is the raw
+reporter with eight string arguments.
+
+Consequence for any aim feature: the local aim quaternion is reported to GGP
+whenever a verify check is pending. A rotation that jumps between frames is
+exactly what that channel is built to notice. This is the concrete reason the
+HID/smooth path is preferable to raw quaternion writes.
