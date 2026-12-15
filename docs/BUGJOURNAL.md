@@ -2556,7 +2556,11 @@ candidate when the other one has a real local position; the record stores the
 transform that was used, so the restore writes back to the same slot. Every
 failure hop is logged (`via=root|hips|transform|cachedptr|access|list|read`).
 
-**Status.** FIXED-UNVERIFIED (build pending).
+**Status.** FIXED-UNVERIFIED. fix162 (root by parent hash + hips fallback +
+zero guard removed) was superseded the same day by fix163, which drops the
+guesses entirely: the donor's `entity + Root` maps to `Player + 0x6C8`
+(`Player.RootTF()` reads exactly that field) and `TransformNode.transform`
+at `+0x10`, so the write target is the same node the game calls root.
 
 **Lesson.** A "sanity" guard that is not in the donor is a behavior change. The
 donor's contract is "whatever the matrix slot says is the truth"; (0,0,0) is a

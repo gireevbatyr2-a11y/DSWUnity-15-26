@@ -1838,7 +1838,8 @@ per weapon.
 
 | 2026-12-15 fix160 | `releases/BlackSword-2026-12-15-fix160.ipa` | run 49480170670 | arm64 `783C39F7-FF33-3724-8F29-9A2792CD599F` / arm64e `B800850D-62B8-302C-B501-45A574626EBE` | donor-1 only: fixed 0.45/1.0 m, sliders gone, root-bone write (capsule untouched) |the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
 
-| 2026-12-15 fix161 | `releases/BlackSword-2026-12-15-fix161.ipa` | run 49483042143 | arm64 `965AF418-D2C5-3462-952F-8E016B10345D` / arm64e `9DED3AE0-1E0C-35B7-8011-A4E58C9B2E8D` | diagnostic build: names the failing hop (bone/slot/read/write), hips fallback |produce the right picture per weapon.
+| 2026-12-15 fix161 | `releases/BlackSword-2026-12-15-fix161.ipa` | run 49483042143 | arm64 `965AF418-D2C5-3462-952F-8E016B10345D` / arm64e `9DED3AE0-1E0C-35B7-8011-A4E58C9B2E8D` | diagnostic build: names the failing hop (bone/slot/read/write), hips fallback |
+| 2026-12-15 fix163 | `releases/BlackSword-2026-12-15-fix163.ipa` | run 49489141122 | arm64 `96CA9CA4-B9F5-3AF9-9872-7D35A456841E` / arm64e `E1BFF898-472D-3EDD-81C0-D9BEA4B123A3` | DownPlayer/DownLocalPlayer donor port: Root = Player+0x6C8 -> TransformNode+0x10 |produce the right picture per weapon.
 
 What changed:
 
