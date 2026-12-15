@@ -582,7 +582,11 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         return;
     }
     bool targetOk = true;
-    if (IsPlayerKnockedDown(target)) targetOk = false;
+    // The selector honours renew.aimIgnoreKnock; the donor used to reject a
+    // knocked enemy unconditionally, so "Ignore Knocked" off still ignored them.
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"renew.aimIgnoreKnock"] &&
+        IsPlayerKnockedDown(target))
+        targetOk = false;
     // A dead local player is spectating: every write in that state is a
     // correction the server never asked for.
     if (validPtr(localPawn) &&

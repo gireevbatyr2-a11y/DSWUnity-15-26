@@ -173,10 +173,19 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     float bestScore = FLT_MAX;
     float bestOnModelDepth = FLT_MAX;
     int cand = 0, skipNoDist = 0, skipFar = 0, skipRender = 0, skipLegit = 0;
+    int skipSelf = 0, skipBot = 0, skipKnock = 0, seen = 0;
+    uint64_t samplePawn = 0;
+    float sampleDist = 0.0f;
+    int sampleBot = 0, sampleKnock = 0;
     for (ESPPlayerData *p in snapshot.players) {
-        if (p.pawn == 0 || p.pawn == snapshot.localPlayer) continue;
-        if (ignoreBot && p.isBot) continue;
-        if (ignoreKnock && p.isKnocked) continue;
+        if (seen < 1) {
+            samplePawn = p.pawn; sampleDist = p.distance;
+            sampleBot = p.isBot ? 1 : 0; sampleKnock = p.isKnocked ? 1 : 0;
+        }
+        seen++;
+        if (p.pawn == 0 || p.pawn == snapshot.localPlayer) { skipSelf++; continue; }
+        if (ignoreBot && p.isBot) { skipBot++; continue; }
+        if (ignoreKnock && p.isKnocked) { skipKnock++; continue; }
         if (!(p.distance > 0.0f)) { skipNoDist++; continue; }
         if (p.distance > maxDistance) { skipFar++; continue; }
         cand++;
@@ -252,10 +261,14 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
     uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
     if (result == 0 && nowMs - sSelLogMs >= 2000) {
         sSelLogMs = nowMs;
-        log_user("[SILENT] sel=none players=%lu cand=%d noDist=%d far=%d render=%d "
-                 "legit=%d checkVis=%d\n",
-                 (unsigned long)snapshot.players.count, cand, skipNoDist, skipFar,
-                 skipRender, skipLegit, checkVisible ? 1 : 0);
+        log_user("[SILENT] sel=none players=%lu local=%#llx cand=%d self=%d bot=%d "
+                 "knock=%d noDist=%d far=%d render=%d legit=%d checkVis=%d "
+                 "ignoreBot=%d ignoreKnock=%d p0=(%#llx d=%.1f bot=%d knock=%d)\n",
+                 (unsigned long)snapshot.players.count,
+                 (unsigned long long)snapshot.localPlayer, cand, skipSelf, skipBot,
+                 skipKnock, skipNoDist, skipFar, skipRender, skipLegit,
+                 checkVisible ? 1 : 0, ignoreBot ? 1 : 0, ignoreKnock ? 1 : 0,
+                 (unsigned long long)samplePawn, sampleDist, sampleBot, sampleKnock);
     }
     if (outOnModel) *outOnModel = (bestOnModelPawn != 0);
     return result;

@@ -8,6 +8,7 @@
 //
 
 #import "ESPInstallerViewController.h"
+#include <string.h>
 #import "SettingsViewController.h"
 #import "LogTextView.h"
 #import "drawing_view/esp.h"
@@ -653,8 +654,25 @@ static void DSAttachPulse(UIView *view) {
         } else {
             _consecutiveEmptyRosters = 0;
         }
-        esp_draw_overlay_update_packet(&packet);
-        hud_shared_publish(&packet);
+        // Every push into the SpringBoard-hosted overlay is an EXC_GUARD
+        // hijack cycle; an idle scene used to keep hammering it and SpringBoard
+        // eventually resprings. Cap the rate and drop frames that carry nothing
+        // new (the sequence number is excluded from the comparison).
+        static ESPDrawPacket sLastPushed;
+        static BOOL sHasLastPushed = NO;
+        static CFAbsoluteTime sLastPushAt = 0;
+        ESPDrawPacket cmpPacket = packet;
+        cmpPacket.sequence = 0;
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        BOOL unchanged = sHasLastPushed &&
+            memcmp(&sLastPushed, &cmpPacket, sizeof(cmpPacket)) == 0;
+        if (!unchanged && now - sLastPushAt >= 0.25) {
+            esp_draw_overlay_update_packet(&packet);
+            hud_shared_publish(&packet);
+            sLastPushed = cmpPacket;
+            sHasLastPushed = YES;
+            sLastPushAt = now;
+        }
     } else {
         _consecutivePacketFailures++;
         // Keep the last good snapshot through transient read failures. Clear only

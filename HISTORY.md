@@ -1853,7 +1853,7 @@ per weapon.
 | 2026-12-15 fix170 | `releases/BlackSword-2026-12-15-fix170.ipa` | run 49597169310 | arm64 `875AA8D2-DF9C-33D6-8BB7-E18666995B5A` / arm64e `0EA8895F-064A-3FEB-9170-5B15EADCF721` | bypass scan off the ESP frame thread (own serial queue, 200 ms), silent-aim retarget on crosshair move (100 ms dwell), log file opt-in + Share from Log tab |  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
 | 2026-12-15 fix171 | `releases/BlackSword-2026-12-15-fix171.ipa` | run 49603929549 | arm64 `E2380772-7C91-3504-B9C1-2EEC4E39AE3F` / arm64e `82793271-B0AF-35D6-982D-465306C7BB32` | silent aim in ranked squad battle: unknown avatar chain no longer counts as hidden, match=0 no longer aborts the worker, `[SILENT] diag` names every gate + probes all 9 aim-info slots |  z-buffered orthographic side view (`tools/weaponicons/*.png`).
 | 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run 49638791906 | arm64 `35A5C7B4-1AE2-3217-B18C-BBB553F19D57` / arm64e `BAA337B4-C078-3900-8B6F-4A712A7A96D3` | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
-  `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
+| 2026-12-15 fix173 | `releases/BlackSword-2026-12-15-fix173.ipa` | run PENDING | PENDING | selector filter counters + first-candidate sample, donor honours Ignore Knocked, SB overlay push capped at 4 Hz and deduplicated |  `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
   27 tiles) are generated.
 - `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
   the tile with `CGImageCreateWithImageInRect` before the weapon name.
@@ -3530,3 +3530,30 @@ skipped. Same mistake as the donor LOS gate fixed in fix171, one layer up.
   has C linkage in `esp.h`; the declaration in FeatureController needs
   `extern "C"`), and two runs died in queue ("job was not acquired by Runner") —
   infrastructure, not code.
+
+## 2026-12-15 fix173 — ranked squad battle, knock toggle, respring rate
+
+Logs `BlackSword-log-20261215-232919.txt` / `-233046.txt` (fix172):
+
+```
+[SILENT] roster=3 raw=0 locked=0
+[SILENT] sel=none players=3 cand=0 noDist=0 far=0 render=0 legit=0 checkVis=1
+```
+
+`cand=0` with `noDist=0` and `far=0` means the loop never reached the distance
+check: all three roster entries died on one of the first three filters
+(`pawn == 0 || pawn == localPlayer`, `ignoreBot && isBot`,
+`ignoreKnock && isKnocked`). fix172's render/LOS work was never even reached —
+which is also why "aim through walls off" changed nothing.
+
+- `sel=none` now carries `self/bot/knock` counters, `local=`, the two ignore
+  flags, and the first candidate's `pawn/distance/bot/knock`, so the next log
+  names the exact filter and the actual flag values instead of a guess.
+- The donor rejected `IsPlayerKnockedDown(target)` unconditionally, so
+  "Ignore Knocked" off still ignored knocked enemies. The gate now reads
+  `renew.aimIgnoreKnock`.
+- Respring came sooner after fix170 because the frame loop no longer stalls on
+  the bypass scan: every ESP tick pushed a fresh packet into the SpringBoard
+  overlay, i.e. an EXC_GUARD hijack cycle. Pushes are now capped at 4 Hz and
+  identical frames (sequence excluded) are dropped, so a static scene stops
+  talking to SpringBoard entirely.
