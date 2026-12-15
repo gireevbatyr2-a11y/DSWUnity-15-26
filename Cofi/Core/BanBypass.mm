@@ -23,6 +23,7 @@ void kutils_set_proc_name(uint64_t proc, const char *name);
 #include <ctime>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -875,22 +876,47 @@ void BanBypassSyncPreferences(void) {
     // Arming it here too would let two callers toggle the same flag.
 }
 
+// The scan is a page-by-page kernel read: a few MB per tick. Running it on the
+// caller's thread put it inside the ESP frame builder (buildDrawPacket ->
+// FeatureTick -> BanBypassTick), which is exactly where the "ESP stutters"
+// reports come from — and a crash there also took the overlay down with it.
+// FeatureTick now only schedules: prefs sync inline, the rest on its own serial
+// queue, at most once every 200 ms, never two runs at once.
+static std::atomic<bool> sBypassBusy{false};
+static uint64_t sBypassLastMs = 0;
+static dispatch_queue_t sBypassQueue = nullptr;
+
 void BanBypassTick(void) {
     BanBypassSyncPreferences();
 
-    if (gPrefs.devSpoof) {
-        MaybeLoadKnownUUID();
-        if (!sFoundAddrs.empty()) RefreshFound();
-        // The scan is a page-by-page kernel read; under the cpu_resource
-        // watchdog budget it would be the app that gets killed, not the game.
-        if (!FeatureCpuThrottled()) ScanTick(gPrefs.scanBudget);
-    }
+    if (!gPrefs.devSpoof && !gPrefs.procMask) return;
 
     uint64_t now = NowMs();
-    if (now - sLastProgressMs >= 5000) {
-        sLastProgressMs = now;
-        if (gPrefs.devSpoof || gPrefs.procMask) LogStatus();
+    if (now - sBypassLastMs < 200) return;
+    sBypassLastMs = now;
+
+    if (sBypassBusy.exchange(true)) return;
+    if (!sBypassQueue) {
+        sBypassQueue = dispatch_queue_create("com.blacksword.bypass",
+                                             DISPATCH_QUEUE_SERIAL);
     }
+    dispatch_async(sBypassQueue, ^{
+        @autoreleasepool {
+            if (gPrefs.devSpoof) {
+                MaybeLoadKnownUUID();
+                if (!sFoundAddrs.empty()) RefreshFound();
+                // Under the cpu_resource watchdog the app would be the one
+                // killed, not the game, so honour the throttle.
+                if (!FeatureCpuThrottled()) ScanTick(gPrefs.scanBudget);
+            }
+            uint64_t t = NowMs();
+            if (t - sLastProgressMs >= 5000) {
+                sLastProgressMs = t;
+                if (gPrefs.devSpoof || gPrefs.procMask) LogStatus();
+            }
+            sBypassBusy.store(false);
+        }
+    });
 }
 
 void BanBypassLogStatus(void) {

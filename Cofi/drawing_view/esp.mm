@@ -138,7 +138,9 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
                                              CameraMatrixLayout layout,
                                              float screenWidth,
                                              float screenHeight,
-                                             float aimFov) {
+                                             float aimFov,
+                                             BOOL *outOnModel = nullptr) {
+    if (outOnModel) *outOnModel = NO;
     if (!snapshot || !matrix || screenWidth < 2.0f || screenHeight < 2.0f)
         return 0;
     (void)aimFov;
@@ -232,6 +234,7 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
             bestPawn = p.pawn;
         }
     }
+    if (outOnModel) *outOnModel = (bestOnModelPawn != 0);
     return bestOnModelPawn ? bestOnModelPawn : bestPawn;
 }
 
@@ -416,10 +419,11 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     // Silent aim always targets the enemy nearest to the crosshair (screen
     // center), independent of the aimbot's scored/locked selection.
     uint64_t silentTarget = 0;
+    BOOL silentOnModel = NO;
     if (FeatureSilentAimEnabled()) {
         silentTarget = SelectSilentTargetDonorStyle(snapshot, matrix, matrixLayout,
                                                     screenWidth, screenHeight,
-                                                    aim.fovRadius);
+                                                    aim.fovRadius, &silentOnModel);
     } else {
         silentTarget = aim.targetPawn;
     }
@@ -466,6 +470,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         static uint64_t sMissingSinceMs = 0;
         static uint64_t sLastShotCount = 0;
         static uint64_t sLastShotAtMs = 0;
+        static uint64_t sRetargetSinceMs = 0;
 
         uint64_t nowMs = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
         uint64_t shots = FeatureShotCounter();
@@ -480,6 +485,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             sLockPawn = 0;
             sLockSpent = NO;
             sMissingSinceMs = 0;
+            sRetargetSinceMs = 0;
         } else if (FeatureSilentAimEnabled()) {
             if (sLockPawn == 0) {
                 if (silentTarget != 0) sLockPawn = silentTarget;
@@ -499,6 +505,23 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                     else if (nowMs - sMissingSinceMs > kMissingGapMs) sLockSpent = YES;
                 } else {
                     sMissingSinceMs = 0;
+                }
+
+                // The crosshair is what the player is aiming with. When it
+                // moves onto a different enemy's body mid-burst, that enemy is
+                // the shot's target — keeping the old lock meant the ray stayed
+                // on a pawn the player had already left. 100 ms of dwell keeps
+                // two overlapping bodies from flapping.
+                if (silentTarget != 0 && silentTarget != sLockPawn && silentOnModel) {
+                    if (sRetargetSinceMs == 0) sRetargetSinceMs = nowMs;
+                    else if (nowMs - sRetargetSinceMs >= 100) {
+                        sLockPawn = silentTarget;
+                        sLockSpent = NO;
+                        sMissingSinceMs = 0;
+                        sRetargetSinceMs = 0;
+                    }
+                } else {
+                    sRetargetSinceMs = 0;
                 }
             }
             silentTarget = (sLockPawn != 0 && !sLockSpent) ? sLockPawn : 0;

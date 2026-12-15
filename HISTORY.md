@@ -1850,7 +1850,7 @@ per weapon.
 | 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
 | 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run 49580012036 | arm64 `964F0326-D4D4-3170-81D8-8975FF7D903A` / arm64e `72B3A3C4-3F6C-3494-89A8-04E0D54AA91C` | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
 | 2026-12-15 fix169 | `releases/BlackSword-2026-12-15-fix169.ipa` | run 49587453629 | arm64 `33EC25D8-EDB8-374B-A32B-E2E7D9E44EB3` / arm64e `BFE526F1-93F1-3398-9338-8388B99B1D8F` | provider liveness gate (proc/task/pid, 1 Hz) + BanBypass 2 s pid check; walk cap 16384; truncated flags the step cap |  in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
-  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
+| 2026-12-15 fix170 | `releases/BlackSword-2026-12-15-fix170.ipa` | run PENDING | PENDING | bypass scan off the ESP frame thread (own serial queue, 200 ms), silent-aim retarget on crosshair move (100 ms dwell), log file opt-in + Share from Log tab |  The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
   z-buffered orthographic side view (`tools/weaponicons/*.png`).
 - `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
   `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
@@ -3448,3 +3448,21 @@ primitive failed on the unmapped address.
   change drops the list and forces a re-walk.
 - Walk cap 4096 → 16384 entries (4096 truncated at 1161 MB); `truncated=1` now
   also fires when the step cap is reached.
+
+## 2026-12-15 fix170 — ESP stutter, silent retarget, logs
+
+- `BanBypassTick` was called from `FeatureTick`, i.e. from `buildDrawPacket` on
+  the ESP worker: every frame ran a prefs sync and a multi-MB kernel scan. It now
+  only schedules — prefs inline, scan/refresh/status on a serial queue
+  `com.blacksword.bypass`, at most every 200 ms, one run at a time. That is the
+  "ESP freezes" regression.
+- Silent aim: the burst lock pinned the first pawn for the whole burst, so moving
+  the crosshair onto another enemy kept the ray on the old one. The donor-style
+  selector already reports whether the crosshair is on a body; when it is on a
+  *different* body for 100 ms the lock retargets (`sLockPawn = silentTarget`).
+  Dwell prevents two overlapping bodies from flapping.
+- Logs: `log_session_begin` writes `<Documents>/chain-*.log` only when
+  `renew.logToFile` is on (default off). The Log tab keeps the session in memory
+  and the Share button exports it as a temp `.txt` via the share sheet.
+- Tester build from the pre-bypass tree: branch `stable/fix165-tester` at
+  `779ad5c` (last commit before fix166).

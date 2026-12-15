@@ -63,6 +63,7 @@ NSString * const kSettingsDevLogOnly        = @"renew.devLogOnly";
 NSString * const kSettingsDevScanLoop       = @"renew.devScanLoop";
 NSString * const kSettingsDevScanBudget     = @"renew.devScanBudget";
 NSString * const kSettingsDevSeed           = @"renew.devSeed";
+NSString * const kSettingsLogToFile         = @"renew.logToFile";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -109,6 +110,7 @@ void settings_register_defaults(void) {
         kSettingsDevLogOnly:        @YES,
         kSettingsDevScanLoop:       @YES,
         kSettingsDevScanBudget:     @128.0,
+        kSettingsLogToFile:         @NO,
     }];
 }
 
@@ -415,6 +417,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Rotate Device ID", kSettingsDevSpoof),
         ToggleRow(@"Device ID - log only", kSettingsDevLogOnly),
         ToggleRow(@"Rescan continuously", kSettingsDevScanLoop),
+        ToggleRow(@"Save log to file (Documents)", kSettingsLogToFile),
         SliderRow(@"Scan Budget", @"4 KB pages per tick", kSettingsDevScanBudget, 32.0f, 4096.0f, @"pg"),
         SettingsRow(@"doc.text.magnifyingglass", UIColor.systemTealColor,
                     @"Log Bypass Status", @"Dump what the game currently sees: comm, p_flag, every device_id copy found.",
