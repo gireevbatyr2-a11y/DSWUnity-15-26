@@ -420,3 +420,33 @@ can be resolved by hash without a fixed chain.
 `OneShotLimitInOneFrame` 0x113c, `BulletDropSoundDelay` 0x8f8.
 Static fields live in the il2cpp class object (resolved at runtime through the
 metadata), so patching them needs the class pointer, not a fixed address.
+
+## 19. Update loop + camera + visibility (continued sweep)
+
+`Player.PAJGCLAPGNF` (aim) is called from
+`Player.UpdateKinematics_UsingPhysicalCCT(float, float)` @0x56268d8, which has no
+direct BL callers — it is dispatched from the engine update tick. So the local
+aim recompute happens once per physics/kinematics update, not per render frame.
+
+`FollowCamera` (Player+0x690) is mostly offsets (`RightOffset` 0x78,
+`UpOffset` 0x7c, `BackOffset` 0x80, `FOVOffset` 0x84, plus static
+`C_OFFSET_*`). Camera rotation itself is not stored here; the aim rotation is
+the authority (`Player+0x614`) and the camera follows it.
+
+Visibility surface (ESP-relevant):
+
+| RVA | method |
+|---|---|
+| 0x563b10c | `Player.IsVisible()` |
+| 0x563b170 | `Player.IsVisibleByFlag(uint)` |
+| 0x563b1dc | `Player.IsFPPVisible()` |
+| 0x563b3dc | `Player.IsOnlyFlagHidePlayer(uint)` |
+| 0x563c3b0 | `Player.IsStreamerVisible()` |
+| 0x563c4c8 | `Player.IsPartialVisible(uint)` |
+| 0x564a6c4 | `Player.SetVisible(uint, bool)` |
+| 0x58871c4 | `AvatarManager.SetVisible(bool, bool)` |
+| 0x67a2438 | `UGCAimAssistEntity.IsVisible()` |
+
+New generated dossiers: `docs/ATLAS-WEAPONFEEL.md` (WeaponGunFeelProfileData —
+every soft-assist/spread/recoil curve), `docs/ATLAS-ATTRS.md`
+(PlayerAttributes — every buff/flag field).
