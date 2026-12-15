@@ -3298,3 +3298,33 @@ The root pass also falls back to the hips transform, and the list cap moved to
 512 so a long skeleton is not rejected outright.
 
 Build run 49483042143.
+
+## 2026-12-15 fix163 — DownPlayer / DownLocalPlayer, the donor port without inventions
+
+fix162 guessed at the write target (root by parent hash, hips fallback, zero
+guards). He asked for the donor verbatim instead, so the block is now
+`Cheat/DownPlayer.cpp` and `Cheat/DownLocalPlayer.cpp` from
+`minhhai1356tq-sudo/builld-dll`, same order of checks, same constants, same two
+threads (6 ms and 10 ms). Exactly two platform hops are substituted:
+
+1. **`entity + Root`.** On 32-bit Android that field is a `Transform*`. Our build
+   keeps the same node behind an `ITransformNode`, and `Player.RootTF()`
+   (`0x5634C98`, Ghidra run 49381872442) reads exactly `Player + 0x6C8` before
+   calling `get_transform()` on it. `TransformNode` (dump, TypeDefIndex 36238)
+   stores `<transform>k__BackingField` at `+0x10`, so the port is
+   `node = Read(entity + 0x6C8)` then `bone = Read(node + 0x10)`. The ESP already
+   reads every body part this way (`TransformNodeTransform = 0x10`), and the
+   block order agrees: index 5 of the 0x6A0 block is 0x6C8, the root.
+2. **TransformAccess.** Donor 32-bit `+0x8 cachedptr / +0x20 hierarchy /
+   +0x24 index / hierarchy+0x18 list` becomes arm64 `+0x10 / +0x38 / +0x40 /
+   hierarchy+0x18`, slot `= index*0x30 + list`. That is the slot
+   `UMASkeleton.SetPosition` (`0x1ACBAFC`) writes through
+   `Transform.set_localPosition`, i.e. the channel the game itself uses.
+
+Everything else is the donor: `DownOffset = 0.45f`, `teleportDownDistance =
+1.0f`, the 2.0 m recapture, `IsLocalFiring` gating on the local player's own
+firing bool, `RestoreAllPositions` on every non-firing tick, erase-on-failure.
+
+Menu: one toggle. The donor has a checkbox for the self drop and a keybind for
+the enemy drop; a phone has no held key, so `renew.downPlayer` arms both donor
+classes and `renew.downSelf` is honoured as a legacy alias.

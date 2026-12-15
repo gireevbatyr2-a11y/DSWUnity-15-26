@@ -397,7 +397,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Weapon Move Speed", kSettingsAttrWeaponSpeed),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
         ToggleRow(@"Down Player", kSettingsDownPlayer),
-        ToggleRow(@"Down Self", kSettingsDownSelf),
         ToggleRow(@"Invert Gloo Wall (180°)", kSettingsInvertGloo),
         ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
     ];

@@ -92,6 +92,7 @@ inline constexpr uint64_t PlayerPhysXData = 0x1D48ULL;
 inline constexpr uint64_t PhysXStateClassRef = 0x20ULL;
 inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 
+inline constexpr uint64_t PlayerRootNode = 0x6C8ULL;         // ITransformNode read by Player.RootTF() (0x5634C98)
 inline constexpr uint64_t PlayerHeadNode = 0x6A0ULL;
 inline constexpr uint64_t PlayerNeckNode = 0x6A8ULL;
 inline constexpr uint64_t PlayerChestNode = 0x6B0ULL;
