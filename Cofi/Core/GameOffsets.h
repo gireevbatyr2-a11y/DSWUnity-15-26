@@ -37,7 +37,13 @@ inline constexpr uint64_t EntityPRIReceivedFirstTime = 0x68ULL;
 inline constexpr uint64_t PlayerPRIDataPool = 0x70ULL;
 inline constexpr uint64_t PlayerIsDead = 0x7CULL;
 inline constexpr uint64_t PlayerUGCStartFiring = 0x259ULL;
-inline constexpr uint64_t PlayerIsPrepareAttack = 0x7D8ULL; // donor Good: fire-window precursor
+// Player.get_IsPrepareAttack (0x563711c) is `ldrb w0,[x0,#0x848]`. 0x7D8 was a
+// wrong donor value (that offset is the pet-hidden flag). 0x848 is the real
+// prepare-attack state that opens the fire window.
+inline constexpr uint64_t PlayerIsPrepareAttack = 0x848ULL;
+// Player.get_IsReallyDead (0x563850c) reads 0xA6C; IsCameraTrackableEntityAlive
+// uses the same byte, so it is the stronger liveness signal than 0x7C.
+inline constexpr uint64_t PlayerIsReallyDead = 0xA6CULL;
 inline constexpr uint64_t PlayerIsInZeppelin = 0x2ECULL;
 inline constexpr uint64_t PlayerLastStartFireTime = 0x37CULL;
 inline constexpr uint64_t PlayerMainCameraTransform = 0x3E8ULL;
