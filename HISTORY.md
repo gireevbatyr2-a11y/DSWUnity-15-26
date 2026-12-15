@@ -1845,6 +1845,7 @@ per weapon.
 
 | 2026-12-15 fix165 | `releases/BlackSword-2026-12-15-fix165.ipa` | run 49532312557 | arm64 `8A5E11D5-FB4E-3FC9-9A09-C9D132FE58D9` / arm64e `DF8C5907-8B1B-3561-98D3-C5A2FFBDBE4E` | DownPlayer / Invert Gloo / Weapon Move Speed removed, hot-path logging stripped |What changed:
 
+| 2026-12-15 fix166 | `releases/BlackSword-2026-12-15-fix166.ipa` | run 49548890825 | arm64 `C6EEC6FA-24F3-313D-9E02-EDBFDCB038D3` / arm64e `F1E9AEDF-DFFB-39ED-BE35-E9DFB89D0609` | anti-ban / blacklist module (BanBypass) integrated; handoff in `docs/HANDOFF-ANTIBAN.md` |
 - `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
   game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
   in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
@@ -3350,3 +3351,30 @@ every 100 ms), the per-shot `[SHOT]`/`LogQuat` dumps, the 1 s `[FIRE]`,
 counter keeps running - only its prints are gone. Preference-change lines
 (`[SILENT] preference`, `[NORECOIL] preference`, `[SLIDER]`) stay: they fire on
 a menu action, not on a timer.
+
+## 2026-12-15 fix166 — anti-ban module integrated
+
+The donor package (`ff_ios_banbypass.zip`) went in as `Cofi/Core/BanBypass.{h,mm}`
+with its three layers intact: process mask (`p_comm` + `P_PLATFORM_BINARY`/
+`P_TRACED` on our own proc), device_id rotation (every `"{uuid}|Apple"` copy in
+the game, UTF-16LE + ANSI, re-applied each tick), and the sysctl sentinel that
+reads back what the game can actually see.
+
+Two build-level lessons, both already in the tree now:
+
+1. `kutils.h` cannot be imported inside `extern "C"` from a `.mm` that also sees
+   `TaskRop/RemoteCall.h` — that header owns `disable_excguard_kill` with C++
+   linkage and the second declaration is a hard error. BanBypass declares only
+   the two kutils symbols it uses.
+2. A public C API in a `.h` consumed by both `.m` and `.mm` needs the
+   `extern "C"` guard in the header itself, not at the include site. Without it
+   the arm64e slice failed to link with `_BanBypassLogStatus` undefined while
+   arm64 linked fine.
+
+Two deliberate deviations from the donor: scan budget defaults to 128 pages per
+tick instead of 1024 (512 KB per frame, not 4 MB) and the scan is skipped while
+`FeatureCpuThrottled()` is set, because the cpu_resource watchdog kills at 80%
+of one core.
+
+`docs/HANDOFF-ANTIBAN.md` is the handoff: log grammar, A/B/C protocol, known
+limits, and where the rest of the state lives.

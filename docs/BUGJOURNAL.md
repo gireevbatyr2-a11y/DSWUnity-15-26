@@ -2565,3 +2565,30 @@ at `+0x10`, so the write target is the same node the game calls root.
 **Lesson.** A "sanity" guard that is not in the donor is a behavior change. The
 donor's contract is "whatever the matrix slot says is the truth"; (0,0,0) is a
 legal local position, not a failed read.
+
+## BUG-166a — BanBypass link failure (both slices)
+
+**Manifest:** `xcodebuild` exit 65, `Ld ... arm64e` failed.
+**Evidence:** `ld: Undefined symbols for architecture arm64e: "_BanBypassLogStatus", referenced from -[SettingsViewController tableView:didSelectRowAtIndexPath:]`.
+**Root cause:** `BanBypass.h` had no `extern "C"` guard. Included from the
+Objective-C++ TU it gave the definitions C++ linkage (`__Z18BanBypassLogStatusv`),
+while the Objective-C TU asked for `_BanBypassLogStatus`.
+**Fix:** `extern "C"` block in the header (fix166b).
+**Status:** FIXED (build 49548890825, both slices).
+**Lesson:** a C API consumed from both `.m` and `.mm` owns the linkage guard in
+its own header. Never rely on the include site.
+
+## BUG-166b — kutils.h inside extern "C" from a .mm
+
+**Manifest:** compile error, not a link error:
+`kutils.h:29:5: error: declaration of 'disable_excguard_kill' has a different language linkage`.
+**Evidence:** same message twice (arm64 + arm64e compile passes).
+**Root cause:** `TaskRop/RemoteCall.h` (pulled in through
+`MemoryUtils.h → PhantomMemory.h → DarkSwordMemoryProvider.h`) already declares
+`disable_excguard_kill` with C++ linkage in that TU.
+**Fix:** BanBypass does not import `kutils.h`; it declares `proc_self` and
+`kutils_set_proc_name` itself inside `extern "C"` (fix166a).
+**Status:** FIXED.
+**Lesson:** before wrapping a project header in `extern "C"`, check what the
+other headers in the same TU already declare. `.m` files can include it freely;
+`.mm` files inherit whatever linkage arrived first.
