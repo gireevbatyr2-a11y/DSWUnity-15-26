@@ -501,3 +501,27 @@ called from the aim update (0x5927f58).
 * `PlayerAttributes` (Player+0x768) carries `BuffEcaHpLossScale` @0x148,
   `DamageAdditionScale` 0x15c and the rest of the buff block; the full list is
   in `docs/ATLAS-ATTRS.md`.
+
+## 22. CORRECTION — vtable slots masquerade as field reads
+
+A scan for `ldr x2,[x8,#0xe50]` inside the weapon range returned 6 hits and the
+first draft read them as "weapon update consumes Player+0xE50". Disassembly at
+0x5c41398 shows:
+
+```
+ldr x8, [x19]        ; x8 = object vtable
+ldr x9, [x8, #0xe48] ; vtable slot
+ldr x2, [x8, #0xe50] ; vtable slot
+blr  x9              ; virtual call
+```
+
+So `[x8,#0xe50]` is a **vtable slot**, not a Player field. Conclusion: an
+offset-only scan of loads cannot prove field access. Only `str`-family writes
+inside a method whose `x0` is the `this` pointer (or a parameter known to be a
+Player) are reliable evidence. Treat every "reads field X" claim as unproven
+until the base register is traced.
+
+That also means: nothing found so far proves the weapon update consumes
+`Player+0xE50`. The only proven consumers of `+0xE50` remain
+`UpdateAiming` (writer) and `JGIEOGCGFEP` (null-argument fallback reader,
+0x56a8030).
