@@ -3649,3 +3649,21 @@ fix177 steers `Player+0x614` toward the lead-corrected target point:
 - `[SA2] rotf` prints the quaternion-derived forward against the engine's own
   shot direction: `dot(dir)≈1` confirms the convention, and a dot that follows
   the target after a write proves the game is not overwriting the field.
+
+## fix178 — fire-window flag was reading the pet-hide byte (2026-12-13)
+
+Found during the UnityFramework RE pass (`docs/RE-UNITYFRAMEWORK.md` §26–§29,
+`docs/NODE-AUDIT.md`). `PlayerIsPrepareAttack` was `0x7D8` ("donor Good"), but
+`Player.get_IsPrepareAttack` @0x563711c is `ldrb w0,[x0,#0x848]` and `0x7D8` is
+`Player.EMBJECLNOND`, the backing field of `IsPetHiddenByLocalPlayer`
+(getter/setter both use 0x7D8). Silent aim's fire window (`SilentAimDonor.mm`
+`prep`) was therefore reading a pet-visibility flag, which has nothing to do
+with the fire tick.
+
+Fix: `PlayerIsPrepareAttack = 0x848`. Added `PlayerIsReallyDead = 0xA6C`
+(`get_IsReallyDead` @0x563850c; the same byte is read by
+`IsCameraTrackableEntityAlive`), a stronger liveness signal than the replicated
+`0x7C` flag, which stays correct for `AttackableEntity.get_IsDead`.
+
+Device status: FIXED-UNVERIFIED — needs one run to confirm the fire window now
+opens on the prepare-attack edge (`[SILENT]` window logs).

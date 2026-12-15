@@ -2662,3 +2662,33 @@ change. Walk cap raised to 16384 entries (4096 still truncated at 1161 MB) and
 **Lesson:** every cached kernel pointer chain must carry a liveness check tied to the
 process it came from. A dead target is not a read failure — it is a garbage-pointer
 generator, and the exploit's own failure path turns that into a device panic.
+
+## BUG-094 — silent-aim fire window read the pet-hide flag
+
+**Manifest:** silent aim writes inside a "fire window" derived from
+`PlayerIsPrepareAttack`; on device the window rarely matched real firing.
+
+**Evidence:** `GameOffsets.h` had `PlayerIsPrepareAttack = 0x7D8` with the note
+"donor Good: fire-window precursor". Disassembly of the shipping build
+(1.132.1, dump TypeDefIndex 31032):
+
+```
+0x563711c get_IsPrepareAttack:  ldrb w0,[x0,#0x848]
+0x5637124 set_IsPrepareAttack:  strb w1,[x0,#0x848]
+```
+
+and `0x7D8` is `Player.EMBJECLNOND`, the backing field of
+`get_/set_IsPetHiddenByLocalPlayer` (both 0x7D8).
+
+**Root cause:** a donor offset was carried over without a getter check. The
+pet-hide byte is normally false, so the window opened on the wrong edge (or not
+at all).
+
+**Fix:** `PlayerIsPrepareAttack = 0x848` (fix178); `PlayerIsReallyDead = 0xA6C`
+added for liveness.
+
+**Status:** FIXED-UNVERIFIED (needs one device run).
+
+**Lesson:** every "state" offset must be confirmed by disassembling the named
+getter in the *shipping* build; donor tables drift. `tools/ufre/thisread.py`
+does this in one command.
