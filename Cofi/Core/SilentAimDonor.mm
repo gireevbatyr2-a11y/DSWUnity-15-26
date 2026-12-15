@@ -256,7 +256,10 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
         }
     }
 
-    if (!WriteAddr<Vector3>(RemoteWriteDomain::Aim,
+    // The Aim domain is armed only by the Aimbot toggle (AimAssistEngine sync);
+    // silent aim runs with Aimbot off, so every write here failed closed and the
+    // engine reported fail=N, wr=0. Feature is armed by any active write feature.
+    if (!WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                             info + GameOffsets::HitInfoRayDirection, want)) {
         g_fails.fetch_add(1, std::memory_order_relaxed);
         return -1;

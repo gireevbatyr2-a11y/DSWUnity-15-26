@@ -1855,7 +1855,7 @@ per weapon.
 | 2026-12-15 fix172 | `releases/BlackSword-2026-12-15-fix172.ipa` | run 49638791906 | arm64 `35A5C7B4-1AE2-3217-B18C-BBB553F19D57` / arm64e `BAA337B4-C078-3900-8B6F-4A712A7A96D3` | silent target selection in modes without avatar streaming (selector treated missing chain as hidden), spent burst lock relocks, `[SILENT] roster/raw/locked` diag |- `tools/weapondata/models.tsv` maps a hud icon to the mesh that produced it;
 | 2026-12-15 fix173 | `releases/BlackSword-2026-12-15-fix173.ipa` | run 49647052928 | arm64 `F55D5A62-FD3E-3309-AD7C-CD1A1851A16F` / arm64e `A2611174-A015-3D55-BD89-D243F42E11E6` | selector filter counters + first-candidate sample, donor honours Ignore Knocked, SB overlay push capped at 4 Hz and deduplicated |  `WeaponIconIndex.h` (351 weapon ids) and `WeaponIconAtlas.h` (960x400 PNG,
 | 2026-12-16 fix174 | `releases/BlackSword-2026-12-16-fix174.ipa` | run 49652371643 | arm64 `1F0675D4-2C8E-3B1E-8A97-DB2C3AD31C78` / arm64e `0E1C5F3E-0364-3A5A-8DF9-BF49E596CA12` | silent engine replaced by the dump-verified V2 (normalized dir, one write per shot, no cone), overlay push cap reverted, corrected CGKJLKPMGDJ field map, bot-only roster hint |  27 tiles) are generated.
-- `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
+| 2026-12-16 fix175 | `releases/BlackSword-2026-12-16-fix175.ipa` | run PENDING | PENDING | V2 wrote through the Aim domain, which only Aimbot arms — switched to Feature so silent can write with Aimbot off |- `ESPDrawPacket` gained `weaponIcon` (magic ESP6) and `ESPDrawOverlay` draws
   the tile with `CGImageCreateWithImageInRect` before the weapon name.
 - A weapon whose mesh is not in the shipped assets shows no icon at all; the
   csgo silhouette table is no longer used for weapon icons.
@@ -3584,3 +3584,22 @@ name so the target list is untouched.
 Overlay: the 4 Hz push cap added in fix173 made the ESP lag while the camera
 turns — reverted to a push every tick. The respring comes from the SpringBoard
 remote-call path, not from the push rate.
+
+## 2026-12-16 fix175 — V2 writes were failing closed
+
+Log `BlackSword-log-20261216-005736.txt` (fix174) shows the engine finding the
+target and counting fire events but never writing:
+
+```
+[SILENT] roster=1 raw=0x14ad04000 locked=0x14ad04000
+[SA2] tgt=14ad04000 mode=0 fire=1 dir=(0.063,0.409,0.910) |dir|=1.000 ev=56 wr=0 same=0 fail=456
+```
+
+`wr=0` with `fail` climbing on every shot. `WriteAddr` was called with
+`RemoteWriteDomain::Aim`, and that domain is armed **only** by the Aimbot toggle
+(`AimAssistEngine` sync). Silent aim runs with Aimbot off, so the guard failed
+closed and the game state was never touched. V2 now writes through the Feature
+domain, which `FeatureController` arms whenever any write feature (silent
+included) is on. This also closes the "Ignore Knocked off still ignores knocked"
+report: V2 has no knock gate of its own, so the selector's
+`renew.aimIgnoreKnock` is the only switch left.
