@@ -113,3 +113,36 @@ collect: the `[BYPASS]` block from a run with `log only` ON.
 - `HISTORY.md` — every fix with root cause; release table with IPA LC_UUIDs.
 - `docs/BUGJOURNAL.md` — every failure, manifest → evidence → root cause → fix.
 - `docs/RESOURCES.md` — donor registry.
+
+## First device run — 2026-12-15 (iPhone13,2 / 16.6, fix166)
+
+Two chain logs, both `logOnly=1` + mask ON, Free Fire pid 817, BlackSword 959:
+`chain-20261215-164621.log`, `chain-20261215-165158.log`. No crash, clean
+shutdown in both (`[BYPASS] proc mask restored` → provider shutdown).
+
+What the logs prove:
+
+```
+[BYPASS] proc flags 0x4004004 -> 0x4004 (platform_binary=0 traced=0)
+[BYPASS] game sees pid=959 comm=BlackSword flag=0x4004
+```
+
+- **p_flag masking works.** `0x4004004 -> 0x4004`; the sysctl read-back agrees.
+- **The rename does not.** `comm=BlackSword` — `kutils_set_proc_name()` writes
+  `off_proc_p_name` (0x579 on 16.x, and the helper's own log line calls it
+  "p_comm" which is wrong). `sysctl(KERN_PROC_ALL)` reports `kp_proc.p_comm`,
+  a different field. So layer 1 currently changes a name nothing checks.
+  To make it real: resolve `proc.p_comm` for the 15.x/16.x/17+/18.x bands,
+  write it (17 bytes) and re-run the sentinel. Do not assume p_name-0x11.
+- **The scan does not reach the string.** `found=0`, `rew=0` after 89,088 pages
+  in ~35 s (~250 pages/s averaged; the CPU guard trips at 108% of one core and
+  then skips ticks). The scan space is `0x100000000..0x1600000000` =
+  22,020,096 pages, so one pass is ~11 hours. A linear whole-user-space scan is
+  not viable on this hardware; scope it to the game's own writable regions
+  (walk `proc->task->vm_map` and read only `VM_PROT_WRITE` entries, skipping
+  guard/shared-cache), or chase `PlayerPrefs`/`Keychain` readers instead.
+- `scan=0%` is only the integer percentage of a 90 GB pass — not a stall.
+
+Next run to collect, once p_comm is real: same two logs, `logOnly=1`, plus one
+match entered, so the `game sees ...` line can be compared with the p_comm
+value while the game is actually running.
