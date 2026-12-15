@@ -321,3 +321,59 @@ same tick by luck.
 il2cpp runtime / metadata region (≈0x6100000, 0xa100000, 0xb000000+) are **not**
 game methods — the resolved name is noise. Only trust a resolution when the
 target lies inside `[method.rva, next_method.rva)`.
+
+## 13. Fire / hit flow
+
+Weapon update is the virtual `HBIBDMMOOOK.MAMFDNEJAPF(float, float)`, overridden
+by ~20 weapon subclasses (`EDKELKADDMB`, `GEJIJAMODGH`, `OKADKJALMHO`,
+`HAMENLEEAAM`, `HNOJMILOFEA`, ...). `EDKELKADDMB` is the one whose hit handler
+writes `Player+0xDF0 LastSmartFireTime`:
+
+```
+EDKELKADDMB.MAMFDNEJAPF 0x5b633a8
+  └─ 0x5b63510 → EDKELKADDMB.BJBHFGKPJOD(CGKJLKPMGDJ) 0x5b63674
+        └─ writes Player+0xDF0 (0x5b64348)
+```
+
+Hit-message construction goes through the weapon manager `GMOCOOEIFMK`:
+`GMOCOOEIFMK.AKMEHOPFCJC(...)` @0x5af24b8 instantiates `FBOPIGOLLIF`
+(ctor 0x5b61070 called at 0x5af305c), whose `BBCCPLBEBOJ` @0x5b60e00 serialises
+the hit point (`[hitInfo+0x28]`).
+
+On the receiving side `Player.JGIEOGCGFEP(CGKJLKPMGDJ)` @0x56a7f5c is called
+from **`Player.UpdateAiming`** (0x56a7114, 0x56a77bc, 0x56a7e04) — the crosshair
+raycast result is consumed in the same function that produces it.
+
+So a shot's path is:
+
+```
+PAJGCLAPGNF (aim) → Player+0x614 → UpdateAiming raycast → CGKJLKPMGDJ
+   → JGIEOGCGFEP (local resolution)  and  → MAMFDNEJAPF → BJBHFGKPJOD
+   → GMOCOOEIFMK.AKMEHOPFCJC → FBOPIGOLLIF packet (+0x28 point)
+```
+
+## 14. Entity / bones (ESP)
+
+| object | where | notes |
+|---|---|---|
+| `Player+0xC08` | `Avatar` | per-player avatar root |
+| `Player+0x770` | `AvatarManager` | skin/model, `SetVisible` @0x58871c4 |
+| `UMASkeleton` | avatar child | `boneHashDataLookup` dict at +0x28 |
+| `UMASkeleton.GetBoneTransform(int)` | 0x1acb998 | hash → `UMATransform` |
+| `UMASkeleton.GetBoneGameObject(int)` | 0x1acba44 | hash → GameObject |
+| `UMASkeleton.SetPosition(int, Vector3)` | 0x1acbafc | write-back |
+
+Bone hashes are the usual Unity humanoid hashes; `AddBonesRecursive`
+(0x1acb3c4) shows the tree is walked from the avatar root, so head/neck/spine
+can be resolved by hash without a fixed chain.
+
+## 15. Anti-cheat surface (dump-side)
+
+* `EAntiHackType` = { ReportConfirmed = 0, Compensation = 1 }.
+* `AntiHackCenterDesc` (proto): `id`, `region`, `link` — lobby-side reporting.
+* `AssistAntiHackInfo`: `FeedbackType`, `CreditReportInfo`,
+  `CreditCompensationInfo` — player-facing "we caught a cheater" items.
+* `AntiHackerMemCheckDesc` — memory-check descriptor.
+* `TssSdt*` wrappers (`TssSdtInt`, `TssSdtFloat`, `TssSdtSmallFloat`,
+  `TssSdtIntSlot`, `TssSdtFloatSlot`, `TssSdtLongSlot`) guard the integrity
+  slots listed in `OB55-GOLDEN-FUNCTIONS.md` §8 — never write those.
