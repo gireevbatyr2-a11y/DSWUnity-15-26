@@ -301,9 +301,13 @@ static std::atomic<uint64_t> g_rotOutOfCone{0};
 static Vector4 g_origRot{};
 static uint64_t g_origRotPawn = 0;
 static bool g_haveOrigRot = false;
+// Rotation steering moves the crosshair by design, so it stays OFF unless a
+// caller asks for it. Silent aim must never drag the player's view.
+static std::atomic<bool> g_rotSteerEnabled{false};
 
 static void SteerRotation(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
                           uint64_t now) {
+    if (!g_rotSteerEnabled.load(std::memory_order_relaxed)) return;
     static uint64_t lastMs = 0;
     if (now - lastMs < kRotIntervalMs) return;
     lastMs = now;
@@ -574,6 +578,11 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
 
 uint64_t SilentAimDonorAimInfo(void) {
     return sa2::g_aimPtr.load(std::memory_order_acquire);
+}
+
+void SilentAimDonorSetRotationSteer(bool on) {
+    g_rotSteerEnabled.store(on, std::memory_order_relaxed);
+    if (!on) RestoreRotation();
 }
 
 void SilentAimDonorReset(void) {

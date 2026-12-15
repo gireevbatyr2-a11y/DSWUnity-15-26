@@ -31,6 +31,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
+void SilentAimDonorSetRotationSteer(bool on);
 uint64_t SilentAimDonorAimInfo(void);
 void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match);
 extern uint64_t gEspSilentRawTarget;
