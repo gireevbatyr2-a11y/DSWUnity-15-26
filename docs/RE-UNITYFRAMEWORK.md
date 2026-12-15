@@ -684,3 +684,28 @@ Consequences:
    drag, not a snap. That is the visual the game itself produces.
 3. `LLADMDAJAKB(Vector3)` is the cone test; a target outside the cone is never
    considered regardless of the curves.
+
+## 27. Cone test, decoded
+
+`IILKFCMKIBG.LLADMDAJAKB(Vector3)` @0x63b7c10 is the assist's in-cone test.
+Decoded from the disassembly:
+
+* it rejects when the player is not in the right state (`Player` state call
+  0x5659078 must return 8) or when `GameFacade`-side flags
+  (`[x0,#0x728]`, `[x0,#0x729]`) are not 1;
+* it computes a 2D direction in screen/aim space (`fadd s11,s0,-0.5` on the
+  projected point — the same 0.5 centering used by `HBIBDMMOOOK+0x4e4` and
+  `+0x4e8` region weights), normalizes it and the aim direction, then takes the
+  dot product and clamps it to `[-1, 1]`;
+* `acos(dot)` is converted to degrees with the constant **0x42652ee1 =
+  57.29578f** and compared against **0x42200000 = 40.0f**;
+* the first candidate whose angle is below 40 degrees wins.
+
+So the cone is 40 degrees half-angle in this path, expressed in degrees after
+`acos`. The `*OuterAngle` / `*BestAngle` / `*InnerAngle` fields from
+`WeaponGunFeelProfileData` shape the strength *inside* that cone, not the cone
+itself.
+
+Also note the loop scans a list of colliders (`0x7e1fa4c` = list indexer,
+`Collider.bounds` at 0x63b7ee0) and skips entries closer than a small epsilon
+(3.35e-21 squared distance — effectively a zero check).
