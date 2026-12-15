@@ -1848,7 +1848,7 @@ per weapon.
 | 2026-12-15 fix166 | `releases/BlackSword-2026-12-15-fix166.ipa` | run 49548890825 | arm64 `C6EEC6FA-24F3-313D-9E02-EDBFDCB038D3` / arm64e `F1E9AEDF-DFFB-39ED-BE35-E9DFB89D0609` | anti-ban / blacklist module (BanBypass) integrated; handoff in `docs/HANDOFF-ANTIBAN.md` |
 
 | 2026-12-15 fix167 | `releases/BlackSword-2026-12-15-fix167.ipa` | run 49572604189 | arm64 `5216E927-CE76-3853-A352-44FA312893D3` / arm64e `418A7E01-8485-3666-BD72-FDE75371A37C` | p_comm resolved on the live kernel (sentinel + sysctl), device scan scoped to the game vm_map, every walk read gated by is_kaddr_valid |- `tools/weapondata/gen_icon_atlas.py` renders one icon per weapon from the
-| 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run PENDING | PENDING | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
+| 2026-12-15 fix168 | `releases/BlackSword-2026-12-15-fix168.ipa` | run 49580012036 | arm64 `964F0326-D4D4-3170-81D8-8975FF7D903A` / arm64e `72B3A3C4-3F6C-3494-89A8-04E0D54AA91C` | region cap 1024→8192 + uncapped entry count, prefs needle via container metadata, bare-UUID matching, hit metadata for exact-length refresh |  game's first-person meshes (`1P_PW_AK47`, `1P_PW_AWM`, …) found unencrypted
   in `Documents/contentcache/Optional/ios/gameassetbundles/optionalab_weapon_*`.
   The OBJ comes straight from UnityPy (`Mesh.export()`), the rasteriser is a
   z-buffered orthographic side view (`tools/weaponicons/*.png`).
