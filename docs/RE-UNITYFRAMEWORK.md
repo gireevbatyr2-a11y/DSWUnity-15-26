@@ -829,3 +829,35 @@ signal prefer the named flags: `Player+0x848` (`get_IsPrepareAttack`) and
 `Player.IsVisible` @0x563b10c is `BitArrayBoolean.op_Implicit(Player+0xAD0)` —
 i.e. visibility is bit 0 of the `BitArrayBoolean` at 0xAD0, which is what
 `GameOffsets::PlayerModelVisibilityState` already reads.
+
+## 32. `FlushGGPVerifyCheckBuf` — exactly what the verify check ships
+
+`Player.FlushGGPVerifyCheckBuf` @0x5632fe0, native path:
+
+```
+ldrb w8,[x19,#0x624]        ; pending flag
+cmp  w8,#1 ; b.ne -> return
+strb wzr,[x19,#0x624]       ; consume
+ldr  x0,[GameFacade TypeInfo] ; [x0+0xb8] = static fields
+ldrb w8,[x8,#0x458c]        ; global enable toggle
+cmp  w8,#1 ; b.ne -> return ; nothing sent when the toggle is off
+ldrb w8,[x19,#0x420]        ; bit0 -> use the IFix getter path
+... else:
+ldr s0..s3,[x19,#0x614]     ; Player+0x614 aim quaternion
+bl   0x7461ea0 (w0=1, x1=static obj, s0..s3)
+```
+
+`0x7461ea0` forwards to `0x74620d4` with `w0=0xF1` — an opcode-tagged dispatch of
+the quaternion (the verify-check payload).
+
+Consequences for any aim design:
+
+* The payload is the **aim quaternion**, sampled at flush time.
+* It is sent only when `Player+0x624` is 1, and only when the global toggle at
+  `GameFacade` static `+0x458C` is 1.
+* A written quaternion that does not correspond to a plausible input rotation
+  is the only thing this check can see. Rate-limited steering and HID input both
+  produce plausible streams; a hard snap does not.
+
+`MarkGGPVerifyCheckBufPending` sets `Player+0x624`. The same byte is cleared by
+`ClearData`, so the flag is per-life.
