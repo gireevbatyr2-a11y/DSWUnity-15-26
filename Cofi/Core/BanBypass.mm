@@ -3,10 +3,14 @@
 #import "CpuGuard.h"
 #import "../LogTextView.h"
 
+// krw.h pulls in offsets.h (off_proc_*). kutils.h cannot go inside extern "C"
+// here: TaskRop/RemoteCall.h already declares disable_excguard_kill with C++
+// linkage in this TU, and re-declaring it as C is a hard error. Only the three
+// kutils symbols this file uses are declared instead.
 extern "C" {
 #import "../kexploit/krw.h"
-#import "../kexploit/kutils.h"
-#import "../kexploit/offsets.h"
+uint64_t proc_self(void);
+void kutils_set_proc_name(uint64_t proc, const char *name);
 }
 
 #include <sys/sysctl.h>
