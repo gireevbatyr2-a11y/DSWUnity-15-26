@@ -450,3 +450,36 @@ Visibility surface (ESP-relevant):
 New generated dossiers: `docs/ATLAS-WEAPONFEEL.md` (WeaponGunFeelProfileData —
 every soft-assist/spread/recoil curve), `docs/ATLAS-ATTRS.md`
 (PlayerAttributes — every buff/flag field).
+
+## 20. Hit resolution, network prefetch, IFix internals, GameFacade
+
+`Player.JGIEOGCGFEP(CGKJLKPMGDJ)` @0x56a7f5c is **target resolution**, not
+damage: when the argument is null it falls back to `Player+0xE50`
+(`0x56a8030: ldr x19,[x20,#0xe50]`), then reads `hitInfo+0x18` (the hit
+GameObject) and resolves it to a Player (`0x744749c`, `GetComponent`-style).
+So `UpdateAiming` raycasts, then resolves the crosshair target — the hit-info
+object at `+0xE50` is a first-class input of that resolution.
+
+`PlayerNetwork.UpdateBehavior` @0x5a551f8 acquires a hit-info at 0x5a55b24 and
+then computes a position from the player transform (`[x19,#0x4d8]`, half-height
+`[x9,#0x820]`, `*0.5`, add) — a network-side prefetch/verification point, not a
+shot.
+
+IFix internals (namespace `IFix`):
+
+| class | role |
+|---|---|
+| `IFix.WrappersManagerImpl` | `IsPatched(int)` 0x7104a58, `GetPatch(int)` 0x7104b40, `CreateWrapper(int)` |
+| `IFix.ILFixDynamicMethodWrapper` | per-method replacement holder |
+| `IFix.Core.PatchManager` | `OptimizeLoad`, `readMethod`, `getMapId` — loads the hotfix IL |
+| `IFix.Core.VirtualMachine`, `Code`, `Instruction`, `Value` | full IL interpreter |
+| `IFix.IDMAP0..4` | method-id maps used by the wrappers |
+
+Patches are IL bytecode interpreted at runtime, keyed by method id; that is why
+`DisableIFixPatchesOnce()` makes the static bodies authoritative.
+
+`GameFacade` static surface (class statics, resolved through metadata):
+`CurrentGame` 0x0, `CurrentMatchGame` 0x8, `LocalPlayerUserID` 0x58,
+`RegionID` 0x60, `m_GameServerAddr` 0x88, `m_GameServerPort` 0x90,
+`GameServerMatchID` 0xa8. `GameFacade.CurrentCameraControllerManager()` is
+called from the aim update (0x5927f58).
