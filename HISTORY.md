@@ -1837,7 +1837,8 @@ per weapon.
 | 2026-12-15 fix159 | `releases/BlackSword-2026-12-15-fix159.ipa` | run 49419470458 | arm64 `4EE3F579-22EA-31BB-A9DF-EA79DD61BA13` / arm64e `9C63CEAC-832C-3D2A-BE0C-D2927EE9CFEF` | donor write path verbatim (local slot, no parent compose), pick log, Down Self |does not exist in Free Fire. The icon sheet (`docs/weapon_icons_all.png`) is
 
 | 2026-12-15 fix160 | `releases/BlackSword-2026-12-15-fix160.ipa` | run 49480170670 | arm64 `783C39F7-FF33-3724-8F29-9A2792CD599F` / arm64e `B800850D-62B8-302C-B501-45A574626EBE` | donor-1 only: fixed 0.45/1.0 m, sliders gone, root-bone write (capsule untouched) |the **csgo_icons** font — CS:GO silhouettes — so no amount of class mapping can
-produce the right picture per weapon.
+
+| 2026-12-15 fix161 | `releases/BlackSword-2026-12-15-fix161.ipa` | run 49483042143 | arm64 `965AF418-D2C5-3462-952F-8E016B10345D` / arm64e `9DED3AE0-1E0C-35B7-8011-A4E58C9B2E8D` | diagnostic build: names the failing hop (bone/slot/read/write), hips fallback |produce the right picture per weapon.
 
 What changed:
 
@@ -3277,3 +3278,23 @@ The pick radius is now taken from the larger screen side (0.45 × max(w, h)), so
 landscape keeps a usable radius.
 
 Build run 49480170670.
+
+## 2026-12-15 fix161 — the down path resolves nothing, so measure it
+
+fix160 on device: `mode=1`, `self=1`, candidate live (`cand=0x131cef000`,
+`best=48`, `limit=380`), and still `tracked=0`. `sDownOriginals` only gets an
+entry after `DownApply` reads the matrix slot, so the failure is upstream of
+any write: either `DownRootBone` returns 0 or the slot read fails.
+
+Rather than guess again, this build names the hop:
+
+- `[DOWN] bone avm=… data=… skel=… list=… n=… root=… hips=…` — the whole UMA
+  chain plus what the root pass and the hips hash resolved;
+- `[DOWN] apply enemy=… bone=… slot=… ok=… y=…` — transform, matrix slot and
+  the Y that was read;
+- `[DOWN] self pawn=… bone=… slot=… cur=… frozen=… wrote=…` — the local pawn.
+
+The root pass also falls back to the hips transform, and the list cap moved to
+512 so a long skeleton is not rejected outright.
+
+Build run 49483042143.
