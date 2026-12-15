@@ -1,0 +1,187 @@
+# UnityFramework / il2cpp — reverse-engineering reference
+
+Living document. Everything here was read out of the shipped binary
+(`dump/ob55-20261207:dump/ob55/UnityFramework.bin`, 208 MB) and the matching
+`dump.cs` (82 MB), not guessed. Append corrections; never rewrite a claim that
+later turns out wrong — add a dated note.
+
+## 1. Tooling in this repo
+
+| tool | what it does |
+|---|---|
+| `tools/il2cppdb/build.py` | parses `dump.cs` into SQLite: 35 936 classes, 249 725 fields, 324 481 methods (all with RVAs) |
+| `tools/il2cppdb/q.py` | queries it: `class Player`, `fields Player`, `field 0x614`, `rva 0x5636F80`, `find AimAssist` |
+| `tools/ufre/ufre.py` | disassembles `/tmp/UF.bin`: `dis <addr> <n> [before]`, `bl <addr>` (callers), `scan <lo> <hi> <text>` |
+
+Extracting the image (heavy, keep out of the sandbox if the disk is tight):
+
+```
+git show origin/dump/ob55-20261207:dump/ob55/UnityFramework.bin.gz > UF.bin.gz
+gunzip -c UF.bin.gz > /tmp/UF.bin
+```
+
+`RVA == file offset` for this image: `__TEXT` has `vmaddr 0x0, fileoff 0x0`,
+size `0xb1c8000`; `__DATA` follows at `0xb1c8000`; `__LINKEDIT` at `0xbf44000`.
+
+## 2. IFix — every game method is wrapped
+
+Most `Assembly-CSharp` methods start with the same prologue:
+
+```
+0x5c1dc94: mov  w0, #0x2a34          ; method id
+0x5c1dc9c: movk w0, #2, lsl #16
+0x5c1dca4: bl   #0x7104a58           ; IFix.WrappersManagerImpl.IsPatched(id)
+0x5c1dca8: cbz  w0, <unpatched body>
+0x5c1dcb8: bl   #0x7104b40           ; GetPatch(id)
+0x5c1dcc8: b    <patched method>     ; tail call
+```
+
+Consequences:
+
+* The static body is the **unpatched fallback**. When a patch exists, the real
+  logic runs elsewhere (the hotfix assembly, loaded at runtime).
+* `FeatureController.mm` already calls `DisableIFixPatchesOnce()` before it
+  starts poking memory, so at runtime the static bodies are what executes. Any
+  RE conclusion must be read with that in mind: the shipped app may behave
+  differently from the dump unless the patches are disabled.
+* Strings are registered lazily through `il2cpp_codegen_string_new`
+  (`bl 0xa11121c`) at the top of many methods — those `adrp/add` pairs are
+  string literals, not data.
+
+## 3. Player class map (COW.GamePlay.Player)
+
+`Player` inherits `AttackableEntity, NMICHHPBJKH, FOFLCPGGGPJ, IFFHGDAPPEB,
+IReusableObjectOwner, JHJKNDNMGKL, MIJFNIMBAAD`. 2000+ fields; the ones that
+matter for aim/fire:
+
+| offset | type | name |
+|---|---|---|
+| 0x0600 | HBIBDMMOOOK | ActiveUISightingWeapon |
+| 0x0610 | bool | NextFireActionFromAuxButton |
+| **0x0614** | Quaternion | `<AKKPEKIHGAH>` — `GetAimRotation()` reads `s0..s3` here |
+| 0x0628 | Quaternion | `<GKOPDDOCJMC>` — aux aim rotation (`GetAuxAimRotation`) |
+| 0x0638 | NLIMDENAFNN | m_AimAssist (interface) |
+| 0x0640 | PLOAJDMCLGB | m_AimAssistForIceWall |
+| 0x0660 | EAimAssist | ADMMKBGOLJL (mode: AllOn=0, OffOnSighting=1, AllOff=2) |
+| 0x0690 | FollowCamera | AHNCPOJPPCL |
+| 0x0810 | uint | CallSetAimRotationCount |
+| 0x0970 | Vector3 | FMLJAIMHDOE |
+| 0x0b10 | CGKJLKPMGDJ | AEJHONDBJAD — hit-info slot 3 |
+| 0x0b20 | CGKJLKPMGDJ | IACGJCEFEBD — hit-info slot 4 |
+| 0x0df0 | float | LastSmartFireTime |
+| 0x0df4 | bool | IsLastSmartFire |
+| 0x0e34 | float | m_ControlDirectionResetTime |
+| 0x0e38 | float | m_AuxAimResetTime |
+| 0x0e3c / 0x0e40 | float | m_MinAngleX / m_MaxAngleX (aim-assist cone) |
+| **0x0e50** | CGKJLKPMGDJ | FDMIEDDNCEC — hit-info slot 1 (`get_LastAimingInfoFromWeapon`) |
+| 0x0e58 | CGKJLKPMGDJ | PKIOAMDCOPB — hit-info slot 2 (`get_LastAuxAimingInfoFromWeapon`) |
+| 0x0e60 | bool | LastAimingInfoFromWeaponAdjusted |
+| 0x0e84 | float | LastPlayBulletTrackEffectTime |
+| 0x0f14 | bool | Is3PStopFire_WaitingChangeClipAnim |
+| 0x183c | float | LastFireBtnDownTime |
+
+Four hit-info slots exist, not two. `silent` currently touches only 0xE50/0xE58.
+
+Key methods:
+
+| RVA | method |
+|---|---|
+| 0x562453c | get_LastAimingInfoFromWeapon |
+| 0x5624594 | GetAimRotation — `ldr s0..s3,[x19,#0x614]`, virtual fallback at 0x6d4bf14 |
+| 0x562caac | get_LastStartFireTime |
+| 0x5633bc0 | get_IsBanAimAssistState |
+| 0x5633e84 | get_EAimAssit |
+| 0x5633fe4 | SetEAimAssitMode |
+| 0x563411c | GetAimAssistOnSighting |
+| 0x5636f80 | SetAimRotation(Quaternion, bool) — no direct BL callers (virtual dispatch) |
+| 0x56a55e8 | GetAuxAimRotation |
+| 0x56a5f94 | get_AimStartPostion |
+| **0x56a64c4** | UpdateAiming(float, float, bool) — per-frame aim raycast |
+| 0x56cb8c4 | GetAimAssistDampCoefficient |
+| 0x56e4b48 | GetCameraTrackableEntityAimRotation |
+| 0x57022d0 | IsNeedAimAssists |
+| 0x5771118 | get_AimingInfoForVEM |
+
+## 4. Hit-info object (COW.GamePlay.CGKJLKPMGDJ)
+
+`ObjectPoolCallbackBase` subclass, pooled via `ObjectPool<CGKJLKPMGDJ>`.
+
+| offset | type | meaning |
+|---|---|---|
+| 0x18 | GameObject | collider owner |
+| 0x20 | Collider | hit collider |
+| 0x28 | Vector3 | **hit point** |
+| 0x34 | Vector3 | hit normal |
+| 0x40 | Vector3 | ray direction (written from the raycast input) |
+| 0x4c | Vector3 | ray origin (shot start) |
+| 0x58 | int | layer mask |
+| 0x5c | float | distance |
+| 0x64 | LKOOALMKJND | hit body part |
+| 0x70/0x71 | bool | flags |
+| 0x74 | Vector3 | secondary vector |
+
+| RVA | method |
+|---|---|
+| 0x6394090 | JFAMDJDLFHJ — acquire from pool (76 callers) |
+| 0x639413c | KNHLJENANKE — release |
+| 0x6394408 | IAHAOJLMANO — copy |
+
+Acquire callers include `Player.UpdateAiming` (0x56a64c4 → call at 0x56a7660,
+object stored into `Player+0xE50` at 0x56a70a8), `HBIBDMMOOOK.MKNOPMMPDPO`
+(0x5c1664c) and `HBIBDMMOOOK.JBHNJLDLJBH` (0x5c1dc00) — the weapon-side
+raycasts — plus camera, projectile and vehicle helpers.
+
+## 5. Packet path
+
+`FBOPIGOLLIF.BBCCPLBEBOJ(hitInfo, out msg)` @ 0x5b60e00 starts with
+`ldr s8, [x22, #0x28]!` — the packet carries the **hit point** from the passed
+hit-info, not `Player+0xE50`. A second implementation exists at
+`DEHPDPPLOML.BBCCPLBEBOJ` @ 0x5bb4044 (other weapon/message family).
+
+This is why writing `+0x28` into the object at `Player+0xE50` only lands by
+luck: the fire path passes its **own** freshly acquired hit-info, so the object
+we mutate is usually not the one serialised.
+
+## 6. Raycast wrappers
+
+`IPBGFJNGLOH.LBIKIHBPLKC`:
+
+| RVA | signature |
+|---|---|
+| 0x6397330 | (Vector3 origin, Vector3 dir, float maxDist, ref hitInfo, int layer, GameObject, Func<Collider,bool>) — the body: normalise (`fdiv s1,s13,s0`), `Physics.Raycast` @0x8de4fdc with origin/dir in `s0..s5`, then fill the hit-info |
+| 0x639755c | overload with `uint` mask (3 callers: 0x5d17df4, 0x5ff6bc4, 0x5ff7b20) |
+| 0x6397e58 | second overload (2 callers: 0x5ff5474, 0x5ff7120) |
+
+The callers live in `CatapultLaunchLineWithHitDetection` and `GrenadeLine` — the
+trajectory previews, not the bullet fire path. Bullets use the weapon-side
+raycasts listed in §4.
+
+## 7. Silent aim — what the evidence says
+
+Device logs (fix175/176/177):
+
+* fix175: `wr=402 fail=0` — writes land, nothing redirects.
+* fix176: point write lands only occasionally (`1–2 bullets per two magazines`).
+* fix177: rotation steering works mechanically — `[SA2] rotf ... dot(dir)=1.000`
+  proves the quaternion convention and that the engine shoots along our
+  rotation — but the crosshair visibly moves, which is exactly what silent aim
+  must not do. Gated off (`SilentAimDonorSetRotationSteer`, default false).
+
+Conclusions:
+
+1. `hitInfo+0x40` is an **output** of the engine's raycast; writing it cannot
+   change a shot.
+2. `hitInfo+0x28` is what the packet carries, but the fire path uses its own
+   pooled hit-info, so pre-writing `Player+0xE50` is a race we lose.
+3. The aim rotation (`Player+0x614`) **is** the shot input, so steering it
+   redirects every bullet — at the cost of moving the view.
+
+## 8. Open questions
+
+* Which hit-info does the fire path hand to `FBOPIGOLLIF.BBCCPLBEBOJ`? Trace the
+  caller of 0x5b60e00 (no BL xref — virtual dispatch) through the weapon class.
+* `Player+0xB10` / `+0xB20` — two more hit-info slots; who owns them?
+* `Player.m_AimAssist` (0x638) and `m_MinAngleX/m_MaxAngleX` (0xE3C/0xE40): can
+  the game's own aim assist be widened so the shot bends natively, with no
+  camera movement? That is the clean silent path if it exists.
+* `Player+0x970 FMLJAIMHDOE` (Vector3) — possible cached aim direction.
