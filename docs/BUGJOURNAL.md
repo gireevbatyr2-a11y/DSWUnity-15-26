@@ -3259,8 +3259,10 @@ log:
   `Player+0x678` (`ActiveUISightingWeapon`, the second live `LLKBKJNHFAO`)
   and logs which one it used.
 
-**Status.** FIXED-UNVERIFIED — needs one device run; the `[RECOIL] camspring`
-line is the tell: `live=1` with a non-zero `off`/`tgt` while firing means the
+**Status.** FIXED-UNVERIFIED — run 49920387014, IPA
+`releases/BlackSword-2026-12-16-fix198.ipa` (arm64 `9920F35B-C0A9-3A36-9F19-227FEDA0447E`,
+arm64e `29D6BEB8-98E5-3860-8B7F-1DE757E26795`). Needs one device run; the
+`[RECOIL] camspring` line is the tell: `live=1` with a non-zero `off`/`tgt` while firing means the
 kick is real and now being zeroed.
 
 **Lesson.** A null profile pointer makes every profile write silently

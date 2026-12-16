@@ -3675,3 +3675,39 @@ restored on disable) and the donor's ray writer now also zeroes
 `HitInfo+0x5C` on both aim slots with the silent-aim write cadence.
 
 | 2026-12-16 fix197 | `releases/BlackSword-2026-12-16-fix197.ipa` (run 49912948824) | arm64 `39E0B4A2-566E-3A3F-A25E-769955306F54` | arm64e `125D017A-9C01-30D8-BA3D-B837140A4C7C` | [RECOIL] scatter rep= |
+
+## fix198 (2026-12-16) — the spread cone gate and the real camera spring
+
+The 2026-12-17 01:02 log settled the question the last two fixes argued about.
+`[RECOIL] src=1 weapon=0x14c28f000 wd=0x135a95640 id=7 feel=0x0 profile=0x0
+pA=0x0 pB=0x0` — on the inventory weapon the fire code uses, the gun-feel
+calculator (`LLKBKJNHFAO+0x320`) and the profile (`+0x328`) are **null**. Every
+fix196/fix197 profile write was writing into nothing, and `ApplyWeaponScatter`
+never logged because `UGCWeaponRepItem` (`weapon+0x608`) only exists on UGC
+weapons. The same log shows `[RECOILP] fwd == ray` in every sample: the
+no-recoil ray writer reproduces the value the game already had, so it cannot
+change a shot.
+
+Two things the dump makes explicit:
+
+- `WeaponGunFeelProfileData` keeps its CSV names. `enableSpread` sits at
+  **0x21A**, next to `enableRecoil` 0x214, `enableVisualRecoil` 0x215,
+  `enableLegacyCameraShake` 0x217 and `enableGunFeel` 0x218. Spread is its own
+  gate, and fix196 never cleared it.
+- The shot direction is the **camera rotation**: `OJEPLDGCFEF.HEFLKBBPKOD` →
+  `CameraControllerBase.get_TargetCamera` → `Transform.get_forward`, handed to
+  `NCDPPPKFHHO.MOPLNHJHDOH`. `Player+0x68C` is the input aim; `Player+0x5C8` is
+  a per-frame copy of the camera rotation written by `Player.UpdateAiming`.
+- `CameraControllerBase+0x48` is `NNBIBGIFEJP`. Its live state is Vector2 kick
+  @0x34 and Vector2 target @0x3C, with accumulators at 0x58/0x60/0x68 and flags
+  at 0x54/0x55. fix196 read 0x38/0x48 — the Y of the first vector and a float
+  timer — so the kick never read back as a pair.
+
+fix198 clears `enableSpread` with the other gates (and restores it), writes the
+whole spread table to zero instead of scaling it by `recoilControl/100` (at the
+default 100 that kept the cone vanilla-width), zeroes the real spring block,
+and falls back to `Player+0x678` (the sighting weapon, the second live
+`LLKBKJNHFAO`) when the held weapon has no calculator. New log line:
+`[RECOIL] camspring=0x… off=(x,y) tgt=(x,y) live=N`.
+
+| 2026-12-16 fix198 | `releases/BlackSword-2026-12-16-fix198.ipa` (run 49920387014) | arm64 `9920F35B-C0A9-3A36-9F19-227FEDA0447E` | arm64e `29D6BEB8-98E5-3860-8B7F-1DE757E26795` | [RECOIL] camspring= |
