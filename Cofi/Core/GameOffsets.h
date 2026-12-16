@@ -239,6 +239,17 @@ inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;  // Quaternion
 // first-person recoil knobs the mode ships with; they exist in every mode,
 // unlike the gun-feel profile which is only built when EnableGunFeelSystem is
 // on. Zeroing the factors removes the kick at the source.
+// CameraControllerBase (FollowCamera is one) keeps its gun-feel spring recoil
+// state in a sub-object at +0x48. StartGunFeelSpringRecoil accumulates the kick
+// into spring+0x38 (2 floats) and clamps it against spring+0x50; the reset path
+// zeroes spring+0x58/+0x60 and clears spring+0x55. This is the camera kick.
+inline constexpr uint64_t CameraControllerSpring = 0x48ULL;
+inline constexpr uint64_t CameraSpringOffset = 0x38ULL;   // 2 floats, applied kick
+inline constexpr uint64_t CameraSpringTarget = 0x48ULL;   // 2 floats
+inline constexpr uint64_t CameraSpringActive = 0x55ULL;   // bool
+inline constexpr uint64_t CameraSpringVel = 0x58ULL;      // 2 floats
+inline constexpr uint64_t CameraSpringVel2 = 0x60ULL;     // 2 floats
+
 inline constexpr uint64_t MatchGameModeSetting = 0x98ULL;
 inline constexpr uint64_t ModeSettingFPPRecoil = 0xA40ULL;        // bool
 inline constexpr uint64_t ModeSettingFPPRecoilYCycle = 0xA50ULL;  // float

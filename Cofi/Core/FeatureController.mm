@@ -650,6 +650,39 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
+// Camera kick: CameraControllerBase.StartGunFeelSpringRecoil accumulates the
+// shot kick into spring+0x38 (the value the camera applies), and
+// ResetGunFeelSpringRecoil zeroes +0x58/+0x60 and clears +0x55. Doing that
+// reset every tick while No Recoil is on removes the visible kick without
+// touching aim or the shot ray. FollowCamera (Player+0x710) derives from
+// CameraControllerBase, so the same offsets apply.
+static void ApplyCameraSpringRecoil(uint64_t pawn) {
+    if (!isValidPtr(pawn)) return;
+    uint64_t cam = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerFollowCamera);
+    if (!isValidPtr(cam)) return;
+    uint64_t spring = ReadAddr<uint64_t>(cam + GameOffsets::CameraControllerSpring);
+    if (!isValidPtr(spring)) return;
+
+    float offX = ReadAddr<float>(spring + GameOffsets::CameraSpringOffset);
+    float offY = ReadAddr<float>(spring + GameOffsets::CameraSpringOffset + 4);
+    static uint64_t sLogMs = 0;
+    uint64_t now = SilentNowMs();
+    bool live = std::isfinite(offX) && std::isfinite(offY) &&
+                (fabsf(offX) > 0.0005f || fabsf(offY) > 0.0005f);
+    if (live && now - sLogMs >= 2000) {
+        sLogMs = now;
+        log_user("[RECOIL] cam spring off=(%.3f,%.3f)\n", (double)offX, (double)offY);
+    }
+    if (live) {
+        FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringOffset, 0);
+        FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringTarget, 0);
+        FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringVel, 0);
+        FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringVel2, 0);
+        if (ReadAddr<uint8_t>(spring + GameOffsets::CameraSpringActive) != 0)
+            FeatureWrite<uint8_t>(spring + GameOffsets::CameraSpringActive, 0);
+    }
+}
+
 // Anti-recoil at the source: GameModeSetting carries the mode's own recoil
 // knobs (FPPRecoil*), and unlike the gun-feel profile that object exists in
 // every mode. MatchGame+0x98 points at it, and MatchGame comes from
@@ -898,6 +931,7 @@ void TickNoRecoil(uint64_t localPawn) {
             shotThisTick = true;
         }
     }
+    ApplyCameraSpringRecoil(localPawn);
     ApplyModeRecoil();
     if (shotThisTick) LogRecoilProbe(localPawn);
 }
