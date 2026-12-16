@@ -971,6 +971,14 @@ void TickFireSpeed(uint64_t localPawn) {
         attrs = sLastAttrs;
     }
     if (!gPrefs.fireSpeed && !sA_FireScale.active && !sA_FireScaleTwo.active) return;
+    if (!GameOffsets::FireIntervalScaleVerified) {
+        static bool sLoggedFire = false;
+        if (!sLoggedFire && gPrefs.fireSpeed) {
+            sLoggedFire = true;
+            printf("[FIRE] OB56 fire-interval scale not remapped yet - fire speed disabled\n");
+        }
+        return;
+    }
     if (!isValidPtr(attrs)) return;
 
     AttrPatchFloat(attrs, GameOffsets::PlayerAttributesFireIntervalScale,

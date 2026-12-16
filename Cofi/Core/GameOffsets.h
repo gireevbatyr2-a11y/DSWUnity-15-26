@@ -225,7 +225,7 @@ inline constexpr uint64_t PlayerAttributesFootstepLimit   = 0x1CCULL;  // int
 // KNODCJBPNAB : BitArrayBoolean holding the immortality-skill flags.
 // PlayerAttributes.IsInvincible() reads bit 1 (mask 2) of [obj+0x10] when
 // [obj+0x18] == 1, and Player.TakeDamage() returns 0 while it is set.
-inline constexpr uint64_t PlayerAttributesInvincibleBits  = 0x2B0ULL;  // BitArrayBoolean*
+inline constexpr uint64_t PlayerAttributesInvincibleBits  = 0x2B8ULL;  // BitArrayBoolean*
 inline constexpr uint64_t PlayerAttributesInfiniteHealer  = 0x2B4ULL;  // bool Eighth_GP_InfiniteHealer
 inline constexpr uint64_t PlayerAttributesSuperArmor      = 0x2C0ULL;  // bool IsSuperArmorEnable
 // Player.HPLOIMEIFNF - current HP. The neighbours at +0x5F0/+0x5F4 are the
@@ -253,8 +253,13 @@ inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
 // ─── Fire speed (1.132.x, cross-checked against tttanh48-alt/luvdev-50m
 // GameOffsets.mm: ARM64 ldr s0,[x19,#0x258] / [#0x270] in the fire-interval
 // path; 0x268 is FireIntervalScaleBuffECA_AccumulateWithBounds) ───
+// OB56: 0x258 is GrenadeThrowSpeedScale and 0x270 is the
+// FireIntervalScaleBuffECA object - the old float scales are gone. Writing a
+// float at 0x270 would overwrite an object reference, so the writer is gated
+// until the new fire-interval path is re-derived.
 inline constexpr uint64_t PlayerAttributesFireIntervalScale    = 0x258ULL;
 inline constexpr uint64_t PlayerAttributesFireIntervalScaleTwo = 0x270ULL;
+inline constexpr bool FireIntervalScaleVerified = false;
 
 // ─── Gloo wall placement (OB55 dump) ───
 // MatchGame.m_ReplicationEntitis (Dictionary<uint,ReplicationEntity>) holds
