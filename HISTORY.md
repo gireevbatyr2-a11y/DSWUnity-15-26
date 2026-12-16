@@ -3615,3 +3615,17 @@ tick (skipped while silent aim owns it) so the bullet direction is kick-free
 regardless of where the camera kick lives.
 
 | 2026-12-16 fix192 | `releases/BlackSword-2026-12-16-fix192.ipa` (run 49872808095) | arm64 `34DDAC3C-A248-310F-8FA6-C4B464C16930` | arm64e `0FC513C8-2367-3491-BE3B-6F383CE3E766` | [RECOILP] |
+
+## fix193 (2026-12-16) — the kick accumulator is Player+0x5DC
+
+The 22:08 probe log, taken while standing still and firing, shows `fwd` and
+`cur` frozen across five shots while `ang` decays `2087 -> 1894 -> 1347 ->
+641 -> 450`: the kick is not in `0x68C` or `0x5C8`, it is the float
+accumulator `Player+0x5DC` that `Player.UpdateAiming` integrates and reads.
+fix193 zeroes it every tick while No Recoil is on.
+
+OB55's no-recoil was the gun-feel profile write; on 1.135.1 BR that profile
+object is never built (`EnableGunFeelSystem = 0`, `feel=0x0 prof=0x0`), so the
+OB55 code cannot be ported as-is for this mode.
+
+| 2026-12-16 fix193 | `releases/BlackSword-2026-12-16-fix193.ipa` (run 49881110506) | arm64 `ABDB519A-3FDB-3C75-9497-C8F431A42DEA` | arm64e `938D515E-4C5F-3C6F-87A3-E411BB97F020` | [RECOIL] zeroed kick |

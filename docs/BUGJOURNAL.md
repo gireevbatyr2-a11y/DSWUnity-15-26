@@ -3068,3 +3068,33 @@ arm64e `0FC513C8-2367-3491-BE3B-6F383CE3E766`). Needs a device log with
 **Lesson.** When a sampled field never moves, the sample interval and the
 field are both suspect; print the alternatives in one pass instead of one per
 build.
+
+## BUG-195 — the kick lives in Player+0x5DC, not in either quaternion
+
+**Manifest.** `BlackSword-log-20261216-220814.txt` (fix192). Standing still and
+firing, `[RECOILP]` printed the same `fwd=(0.10,-0.34,0.93)` and
+`cur=(-0.17,-0.05,0.01,-0.98)` for five consecutive shots, while `ang` decayed
+`2087 -> 1894 -> 1347 -> 641 -> 450`. `cur == mc` in every line (0x5C8 and
+0x1C94 hold the same values), and `camq` read as all zeros.
+
+**Root cause.** Neither `0x68C` (input aim) nor `0x5C8` (runtime aim) changes
+on a shot, so the kick is not in a quaternion at all. `Player+0x5DC` is the
+per-shot accumulator: it integrates on fire and decays, and
+`Player.UpdateAiming` is its only reader.
+
+**Fix (fix193).** `ApplyLegacyRecoil` zeroes `Player+0x5DC` every tick while
+No Recoil is on. The fix191 rollback is removed.
+
+Note for OB55 porting: the OB55 no-recoil was the gun-feel profile write
+(`weapon+0x320` enableRecoil/enableVisualRecoil). On 1.135.1 BR that object is
+never created (`GameModeSetting.EnableGunFeelSystem = 0`, `feel=0x0
+prof=0x0` in every log), so porting the OB55 code as-is cannot work; the
+player-side accumulator is the only path that exists in this mode.
+
+**Status.** OPEN — run 49881110506, IPA
+`releases/BlackSword-2026-12-16-fix193.ipa` (arm64 `ABDB519A-3FDB-3C75-9497-C8F431A42DEA`,
+arm64e `938D515E-4C5F-3C6F-87A3-E411BB97F020`). Device log must show
+`[RECOIL] zeroed kick angle=…` while firing.
+
+**Lesson.** Test the candidate fields while standing still; a moving camera
+hides a kick inside a 70-degree orientation change.
