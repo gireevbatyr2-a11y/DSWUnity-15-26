@@ -103,12 +103,14 @@ inline constexpr uint64_t WeaponRecoilFloat1 = 0x4B4ULL;
 inline constexpr uint64_t WeaponRecoilFloat2 = 0x4B8ULL;
 inline constexpr uint64_t WeaponRecoilFloat3 = 0x4BCULL;
 inline constexpr uint64_t PlayerAimRotationAux = 0x6A8ULL;
-inline constexpr uint64_t PlayerModelVisibilityState = 0xAD0ULL;
+inline constexpr uint64_t PlayerModelVisibilityState = 0xB78ULL;  // Player.IsVisible -> BitArrayBoolean
 inline constexpr uint64_t PlayerIsKnockedDownBleed = 0x13C8ULL;
 inline constexpr uint64_t PlayerIsKnockDownBleedingFromGS = 0x13C9ULL;
 inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;
-inline constexpr uint64_t PlayerBeingRescuredState = 0x1CA2ULL;
-inline constexpr uint64_t PlayerPhysXData = 0x1D48ULL;
+// OB56 has no direct field: get_BeingRescuredState reads PRI varID 11 from
+// Player+0x70. 0 makes the direct-read clause in IsPlayerKnockedDown inert.
+inline constexpr uint64_t PlayerBeingRescuredState = 0x0ULL;
+inline constexpr uint64_t PlayerPhysXData = 0x2178ULL;  // GetPhysXPose -> ldr x0,[x19,#0x2178]
 inline constexpr uint64_t PhysXStateClassRef = 0x20ULL;
 inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 

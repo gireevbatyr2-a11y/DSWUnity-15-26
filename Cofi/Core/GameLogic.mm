@@ -174,7 +174,8 @@ bool IsPlayerKnockedDown(uint64_t player,
     // A player being rescued is necessarily still knocked. This also covers
     // the short transition where the bleed flags are updated out of order.
     uint8_t rescueState = 0;
-    if (_read(static_cast<long>(
+    if (GameOffsets::PlayerBeingRescuredState != 0 &&
+        _read(static_cast<long>(
                   player + GameOffsets::PlayerBeingRescuredState),
               &rescueState, sizeof(rescueState)) && rescueState >= 2) {
         return true;
