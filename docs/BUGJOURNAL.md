@@ -2692,3 +2692,40 @@ added for liveness.
 **Lesson:** every "state" offset must be confirmed by disassembling the named
 getter in the *shipping* build; donor tables drift. `tools/ufre/thisread.py`
 does this in one command.
+
+## BUG-170 — OB56 dump fails in every dumper until the v31 method-def layout is corrected
+
+**Manifest.** `Il2CppDumper 6.7.46` on the OB56 `UnityFramework` + `global-metadata.dat`
+(metadata v31) prints `Dumping...` then one `ERROR: Some errors in dumping` per image
+(50 of them) and writes a 44 KB `dump.cs` that contains only the image table and a few
+mscorlib enums. `tien0246`'s "Il2CppDumper for Free Fire" (uploaded as `dumper.zip`,
+release `fix2`) refuses outright: `NotSupportedException: Metadata file supplied is not
+a supported version[31]` — it is an older base without v31.
+
+**Evidence.** Instrumented `Il2Cpp.GetMethodPointer`: every failure is
+`rid >= ptrs.Length` with `nameIdx = 0xFFFFFFFF` — the *method definition array* is
+misaligned, not the token space. The code registration itself is correct:
+`codeGenModulesCount = 0x32` and all 50 module names/counts match
+(Assembly-CSharp 308 431 methods). `methodsSize = 13 711 520` divides exactly by 40
+(342 788 entries, equal to the sum of the module method counts) and not by 36; token-like
+words sit at entry+0x1C in 100 % of the first 4 000 entries.
+
+**Root cause.** The OB56 metadata is v31 with a **40-byte `Il2CppMethodDefinition`**:
+an extra 4-byte field between `genericContainerIndex` and `token`. Upstream 6.7.46
+models v31 as 36 bytes (only `returnParameterToken`), so every entry after the first is
+shifted by 4 and the whole dump collapses.
+
+**Fix.** `tools/il2cppdb/v31-methoddef-40b.patch` (applies to Perfare/Il2CppDumper
+v6.7.46): add `[Version(Min = 31)] public int unknown24;` after `genericContainerIndex`.
+Rebuilt with the .NET 8 SDK; output on OB56: `dump.cs` 82.6 MB, 43 954 classes,
+261 502 fields, 335 137 methods (`il2cppdb/build.py`). The same build also carries an
+`[OOR]` diagnostic in `GetMethodPointer` that logs rid/length mismatches instead of
+throwing — keep it, it is what identified the misalignment.
+
+**Status.** FIXED (dump verified: `get_LastAimingInfoFromWeapon` = `ldr x0,[x19,#0xf18]`,
+`UpdateAiming` reads `0x68c..0x698`).
+
+**Lesson.** A dump that "works" but is 20× smaller than the previous version is a layout
+mismatch, not an obfuscation. Check `methodsSize % candidate_stride == 0` and compare the
+entry count against the sum of `codeGenModules[].methodPointerCount` before blaming the
+app.

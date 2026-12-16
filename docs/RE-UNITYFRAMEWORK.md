@@ -861,3 +861,47 @@ Consequences for any aim design:
 
 `MarkGGPVerifyCheckBufPending` sets `Player+0x624`. The same byte is cleared by
 `ClearData`, so the flag is per-life.
+
+## OB56 (2026-12-16) — second dump, and the layout moved
+
+Source: release `fix2` assets `default.zip` (`UnityFramework` 207 300 128 B, thin arm64,
+`__TEXT` 0xb08c000 at fileoff 0 → RVA == file offset; `global-metadata.dat` 58 856 920 B,
+metadata v31, 40-byte `Il2CppMethodDefinition`, see BUG-170).
+
+Dump: `dump.cs` 82.6 MB, **43 954 classes / 261 502 fields / 335 137 methods**
+(OB55: 35 936 / 249 725 / 324 481). Index: `/workspace/dumps/ob56/dump56.sqlite`
+(`IL2CPPDB=... tools/il2cppdb/q.py ...`). New helper: `tools/il2cppdb/getoff.py`
+follows the IFix `cbz w0, <body>` prologue and prints the displacement the real body
+touches, so obfuscated fields still yield an offset.
+
+`COW.GamePlay.Player` fields that matter, OB55 → OB56 (each one verified from the
+getter/setter, never from the version number):
+
+| field | OB55 | OB56 | evidence |
+|---|---|---|---|
+| aim quaternion (written by UpdateAiming) | 0x614 | **0x68C** | `UpdateAiming` @0x5b8fb34 loads `s9..s12` from 0x68c/0x690/0x694/0x698 |
+| LastAimingInfoFromWeapon (record ptr) | 0xE50 | **0xF18** | `get_LastAimingInfoFromWeapon` @0x5b099c4 → `ldr x0,[x19,#0xf18]` |
+| LastAuxAimingInfoFromWeapon | 0xE58 | 0xF20 | adjacent field of the same type |
+| LastAimingInfoFromWeaponAdjusted | — | 0xF28 | bool right after the pair |
+| IsPrepareAttack | 0x848 | **0x8C8** | `get_IsPrepareAttack` @0x5b1c57c → `ldrb w0,[x0,#0x8c8]` |
+| IsReallyDead | 0xA6C | **0xB04** | `get_IsReallyDead` @0x5b1dd60 body |
+| LastSmartFireTime | 0xDF0 | **0xEB0** | field name is un-obfuscated |
+| LastBulletTrackEffectTime | 0xE84 | 0xF4C | `LastPlayBulletTrackEffectTime` |
+| LastFireBtnDownTime | 0x183C | **0x19EC** | field name |
+| UGCStartFiring | 0x259 | 0x2D1 | field name |
+| IsClientBot | 0x4A0 | 0x518 | field name |
+| MainCameraTransform | 0x3E8 | 0x460 | field name |
+| OriginalNickName | 0x498 | 0x510 | field name |
+| RootNode (RootTF) | 0x6C8 | **0x748** | `RootTF` @0x5b1a104 body |
+| IsDead | 0x7C | 0x7C | `AttackableEntity::get_IsDead` @0x5de7440 → `ldrb w0,[x19,#0x7c]` |
+| PRIDataPool | 0x70 | 0x70 | `get_PRIDataPool` @0x5cfa234 body |
+
+**The shift is not a constant.** +0x78 in the 0x2xx–0x7xx region, +0x80 at 0x848,
++0x98 at 0xA6C, +0xC0 at 0xDF0, +0xC8 at 0xE50, +0x1B0 at 0x183C. Fields below ~0x250 and
+the inherited `AttackableEntity` block (IsDead 0x7C) are untouched. Never derive one
+offset from another — re-derive each from its own accessor.
+
+The hit record type is now `COW.GamePlay.JNHPMNJDKEN` (OB55 `FDMIEDDNCEC`), layout
+identical: 0x18 GameObject, 0x20 Collider, 0x28/0x34/0x40/0x4C Vector3, 0x58 int,
+0x5C float, 0x60 int, **0x64 enum `EPKKBKAKNIP` (Default 0 / Head 1 / Body 2)**,
+0x68 PhysicMaterial, 0x70/0x71 bools, 0x74 Vector3, 0x80 short.
