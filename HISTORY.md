@@ -1863,6 +1863,7 @@ per weapon.
 | 2026-12-17 fix179f | `releases/BlackSword-2026-12-17-fix179f.ipa` | run 49736339190 | arm64 `0D4B33A8-8C06-3E74-974F-398F686C2AAB` / arm64e `A1C76930-45E2-3318-9E7A-3B237AF6BFED` | pin refreshes the hit record (0x40 dir, 0x28 point, 0x64 hit type head/body) every 1.5 ms in the window; proxymenu donor cross-check documented |
 | 2026-12-16 fix181 | `releases/BlackSword-2026-12-16-fix181.ipa` | run 49758563334 | arm64 `31083C26-750D-3EB4-B6D7-FD87ABC59300` / arm64e `DD8E5A3D-10B7-335B-A335-E9AFB01C20B6` | OB56 (1.133.x) full remap: aim 0x614→0x68C, aim record 0xE50→0xF18, nodes +0x80, type-info slots re-derived, recoil + fire-interval writers gated |
 | 2026-12-16 fix182 | `releases/BlackSword-2026-12-16-fix182.ipa` | run 49779721466 | arm64 `599B7FB2-5578-32F2-9175-041B64036F57` / arm64e `5F94311A-EF54-3EFD-8AD5-E21A73AFDD7E` | PVS no longer gates roster admission (20G75 reads 0xFFFFFFFB for all), UMA bone hash via UMATransform+0x40, parked trojan thread answered before port teardown (0x401), overlay detached from its scene on lock/background, gun-feel spread flag off |
+| 2026-12-16 fix183 | `releases/BlackSword-2026-12-16-fix183.ipa` | run 49786555254 | arm64 `8C841B8F-708D-39FD-BAD9-B9407C2EB583` / arm64e `373C0373-80F5-3240-828D-90BECCEC5E5A` | game 1.135.1: bundle-version gate disarms every pointer-chain writer, silent restored from 7706ac4 with aim-slot witnesses, geometric score outranks anchor drift |
 
 Coverage: 27 weapon families (AK, M4A1, AWM, Kar98k, M14, M24, SVD, SKS, M60,
 M249, P90, MP40, MP5, Mac10, Thompson, VSS, AN94, AR15, AUG, G36, BM94,
@@ -3797,3 +3798,39 @@ No PAC/PPL bypass was added anywhere: (3) is a teardown-order bug, not a signing
 
 **Status.** FIXED-UNVERIFIED (needs a device run: roster>0, bones drawn, no 0x401, no
 FrontBoard kill).
+
+## fix183 (2026-12-16) — game updated to 1.135.1: build gate, proven silent restored
+
+The device moved to FreeFire **1.135.1** (2019121487). The 1.133.x table
+(OB56) still resolved the roster and the match, but `weapon+0x328` (gun-feel
+profile) and `weapon+0x608` (UGCWeaponRepItem) came back null, the aim-info
+probe accepted a foreign object, and FreeFire died twice with a signed-null
+dereference in the Unity display-link callback (BUG-177).
+
+What changed:
+
+- **Build gate.** `GameLogic.GameBuildOffsetsMatch()` reads the installed
+  bundle version from
+  `/private/var/containers/Bundle/Application/*/FreeFire.app/Info.plist`
+  (newest container; `libproc.h` is not in the CI iOS SDK and `p_comm` is
+  renamed by fix24) and compares it with `GameOffsets::kOffsetsGameVersion`
+  (`"1.133.0"`). Every pointer-chain writer — speed, speed timer, tela parada,
+  backjump, high camera, no recoil, attributes, fire speed — returns before the
+  first write on a mismatch and logs `[BUILD] game=… offset table …` once.
+- **Silent** restored from `7706ac4` (4-iteration lead, PhysX+bone velocity
+  fuse, aim-info slot chosen by most recent start change) instead of the
+  pin/V2 rewrite, keeping the fix25 CPU budget (fire window only, 6 rounds,
+  8 ms yield) and the `[SILENT] donor … why(start= gate= write=)` line.
+  Aim-info slots now carry a witness: the record's StartPosition must sit
+  within 6 m of the local pawn at probe time *and* at every write
+  (`IsPlausibleAimInfo`), so a stale slot on an unknown build is never written.
+- **Projection.** `scoreProven` (geometric score on live head/toe samples) is
+  checked before the anchor-drift grace, so a moving camera no longer blanks
+  the ESP for the whole drift window (BUG-178).
+
+Release: `releases/BlackSword-2026-12-16-fix183.ipa`, CI run 49786555254,
+arm64 `8C841B8F-708D-39FD-BAD9-B9407C2EB583` /
+arm64e `373C0373-80F5-3240-828D-90BECCEC5E5A`.
+
+Next step: re-derive the offset table from a 1.135.1 `UnityFramework` dump and
+bump `kOffsetsGameVersion`; the writers re-arm automatically once it matches.

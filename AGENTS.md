@@ -757,3 +757,31 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   thread above. Suspend detaches `windowScene`, resume re-attaches the foreground-active
   scene, `drawRect` refuses to paint while suspended, and pre-17 drops packets whenever
   `UIApplicationState != Active`.
+
+## 2026-12-16 fix183 — the game build gate (read before adding any writer)
+
+FreeFire moved to **1.135.1** in place; the 1.133.x (OB56) table still resolved
+the roster but `weapon+0x328` / `weapon+0x608` came back null, the aim-info probe
+accepted a foreign object, and the game died on a signed-null dereference in the
+Unity display-link callback (BUG-177).
+
+Rules established:
+
+- **Every pointer-chain writer gates on `GameBuildOffsetsMatch()`**
+  (`GameLogic.mm`, compares the installed
+  `/private/var/containers/Bundle/Application/*/FreeFire.app/Info.plist` version
+  with `GameOffsets::kOffsetsGameVersion`). When a game update lands, bump
+  `kOffsetsGameVersion` together with the re-derived table — never leave a
+  writer armed against a build the table was not derived from.
+- **A readable pointer is not proof of the right object.** The silent writer
+  validates each aim-info slot against the local pawn position (<= 6 m) at
+  probe time and again at every write (`IsPlausibleAimInfo`). Any new writer
+  needs an equivalent semantic witness.
+- **`libproc.h` is not in the CI iOS SDK** and `p_comm` is renamed by fix24, so
+  target discovery uses the bundle path / filesystem, not `proc_name`.
+- **Silent is the `7706ac4` engine** (4-iteration lead, PhysX+bone velocity
+  fuse, primary aim-info slot, fire-window-only burst with the fix25 budget).
+  Do not reintroduce the pin/rotation-steer V2 as the default path.
+- **Projection:** geometric score on live samples outranks the anchor-drift
+  baseline; drift only suppresses unproven frames (BUG-178 — the ESP blinking
+  out while the camera moved).

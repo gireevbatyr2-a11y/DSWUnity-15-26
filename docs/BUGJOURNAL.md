@@ -2899,3 +2899,65 @@ suspended; on pre-17 `esp_draw_overlay_update_packet` drops packets whenever
 
 **Lesson.** "Stop drawing" on iOS means "detach from the scene", not "hide". FrontBoard
 kills on the composited frame, not on our intent.
+
+## BUG-177 — FreeFire 1.135.1 update: every offset table entry went stale, and the writers kept writing
+
+**Manifest.** After an in-place App Store update the game is 1.135.1 (was
+1.133.x / "OB56"). On the next session FreeFire died twice with bug_type 309:
+`EXC_BAD_ACCESS KERN_INVALID_ADDRESS at 0x0100000000000000 -> 0x0 (possible
+pointer authentication failure)`, faulting thread = Unity main thread inside
+`CA::Display::DisplayLink::dispatch_items` (14:07:45 and 14:10:18).
+
+**Evidence (BlackSword-log-20261216-141023.txt).**
+- `[RECOIL] weapon=0x1511e8000 profile=0 state=0` — `weapon+0x328` (gun-feel
+  profile) is null on this build.
+- No `[FIRE] repItem=` line at all — `weapon+0x608` (UGCWeaponRepItem) does not
+  resolve, so fire speed silently did nothing.
+- `[SA2] slot[7] 0x136782b40 dir=(-81.6,-2.2,37.5) |dir|=89.8` — the aim-info
+  probe accepted an object whose "direction" is not a direction.
+- `[BACKJUMP] GameVarDef klass unreadable at 0x11ffc95b8` on the first attempts.
+- Roster reads kept working (`roster=7..9`, `count=2..5`), so only part of the
+  Player layout survived the update.
+
+**Root cause.** IL2CPP field offsets are regenerated for every build. Our table
+is derived from 1.133.x, and nothing in the app compared the table against the
+running install, so writers followed chains that now point at null or at a
+different object. `0x0100000000000000 -> 0x0` is a signed null that the game
+dereferenced: a field it expected to hold an object held nothing.
+
+**Fix (fix183).**
+1. `GameLogic.GameBuildOffsetsMatch()` reads the installed build
+   (`/private/var/containers/Bundle/Application/*/FreeFire.app/Info.plist`,
+   newest container) and compares it with `GameOffsets::kOffsetsGameVersion`.
+   `TickSpeed`, `TickSpeedTimer`, `TickTelaParada`, `TickBackJump`,
+   `TickHighCamera`, `TickNoRecoil`, `TickAttributes`, `TickFireSpeed` return
+   immediately on a mismatch and log `[BUILD] game=… offset table …` once.
+2. Silent-aim aim-info slots are validated against the local pawn position
+   (<= 6 m) at probe time *and* before every write (`IsPlausibleAimInfo`), so a
+   stale slot can never be written into a foreign object.
+3. Silent restored from `7706ac4` (the proven engine) instead of the pin/V2
+   rewrite, with the fix25 CPU budget.
+
+**Status.** FIXED-UNVERIFIED (needs a 1.135.1 run).
+
+**Lesson.** An app that ships offsets must know which build it is talking to.
+Compare the bundle version before the first write; never infer the layout from a
+successful pointer read alone.
+
+## BUG-178 — ESP blinks out while the camera moves (anchor-drift-grace)
+
+**Manifest.** The overlay "appears, then disappears" during normal play.
+
+**Evidence.** `[ESP] projection fail: anchor-drift-grace camera=0x1566ea820 alt=0
+local=(75.63 12.78 11.84) samples=5` interleaved with `packet=OK count=4`.
+
+**Root cause.** In the locked-matrix path the anchor-drift test ran *before* the
+geometric score. Any camera motion (or a local-position field that shifted with
+a build) moved the residual past `kAnchorDriftLimit`, and the frame was
+suppressed for the whole grace, then the lock dropped and had to recalibrate.
+
+**Fix.** `scoreProven` (score >= `kLockedScoreThreshold` on live head/toe
+samples) is evaluated first: a proven frame publishes and re-bases the anchor.
+Drift only suppresses frames that are not geometrically proven.
+
+**Status.** FIXED-UNVERIFIED.
