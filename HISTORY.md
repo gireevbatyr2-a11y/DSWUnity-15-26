@@ -1322,6 +1322,7 @@ arm64e slice (UUID 310D1E48) put 12/14 samples in
    side cleanup is possible on SIGKILL — prevention is not getting killed.
 
 | fix25 — `releases/BlackSword-2026-12-08-fix25.ipa` (CI run 48107805406) | arm64 `76A4D724-9CD1-3FEA-8157-7B45F40FDF83` / arm64e `B60599E1-A092-3945-ABDD-91232D13EA4C` — **current**: silent-writer sleep budget (worker 6×8 ms, tick-bursts 3, zero idle writes), QoS USER_INITIATED, CpuGuard throttle (BUG-060) |
+| fix184 — `releases/BlackSword-2026-12-16-fix184.ipa` (CI run 49790341820) | arm64 `9C36D83B-6639-3957-BE30-A450E4E4B5A7` / arm64e `E4428274-0D5C-3F67-9D1A-D31024DEED53` | current: rollback to 7706ac4 + 1.135.1 (OB56) table — aim info 0xF18 primary-first, weapon chain 0x678 / 0x7C0->0xA0, rep item 0x608, gun-feel profile flags 0x214/0x215/0x217 (fix184) |
 
 ## 31. 2026-12-08 — fix26: silent modes, CPU accounting, frame-token rendering
 
