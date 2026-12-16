@@ -287,7 +287,6 @@ inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // MHCJPPCFDGM 
 inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
 inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
 inline constexpr uint64_t GunFeelEnableLegacyCameraShake = 0x217ULL; // bool
-inline constexpr uint64_t GunFeelEnableGunFeel = 0x218ULL;    // bool
 inline constexpr uint64_t GunFeelEnableSpread = 0x21AULL;     // bool (the cone gate)
 inline constexpr uint64_t GunFeelEnableAdsSettle = 0x21CULL;  // bool
 // recoil scales / maxima (pitch and yaw, hip and ADS)
