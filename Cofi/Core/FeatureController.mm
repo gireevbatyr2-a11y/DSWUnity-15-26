@@ -667,7 +667,6 @@ struct ModeRecoilBackup {
 static ModeRecoilBackup gModeRecoil = {0};
 
 static uint64_t ResolveModeSetting(void) {
-    extern uint64_t ModuleBase;
     if (!isValidPtr(ModuleBase)) return 0;
     uint64_t matchGame = getMatchGame(ModuleBase);
     if (!isValidPtr(matchGame)) return 0;
