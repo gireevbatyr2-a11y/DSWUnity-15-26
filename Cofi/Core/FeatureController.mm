@@ -768,7 +768,6 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
 // own +0x328). The OB55 weapon-level bool at 0x548 does not exist here -
 // 0x548 is the weapon Animator pointer, so writing a bool there corrupts it.
 void TickNoRecoil(uint64_t localPawn) {
-    static uint64_t sShotPollMs = 0;
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
     uint64_t now = SilentNowMs();
@@ -815,9 +814,10 @@ void TickNoRecoil(uint64_t localPawn) {
         }
     }
 
+    // Polled on every tick, not on a timer: the rollback is only useful when
+    // it lands in the same frame as the kick.
     bool shotThisTick = false;
-    if (now - sShotPollMs >= 50) {
-        sShotPollMs = now;
+    {
         float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
         float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
         bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
