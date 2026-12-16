@@ -3719,3 +3719,23 @@ What changed:
 
 Device status: FIXED-UNVERIFIED. Expected log: `pin w` climbs during a burst,
 `dot` approaches 1, `rotf dot(dir)≈1`, and the crosshair does not move.
+
+## fix181 (2026-12-16) — OB56 full remap
+
+OB56 (game 1.133.x) shipped and the whole `COW.GamePlay.Player` layout moved. Dump:
+43 954 classes / 261 502 fields / 335 137 methods (BUG-170: metadata v31 uses a 40-byte
+`Il2CppMethodDefinition`; patch in `tools/il2cppdb/v31-methoddef-40b.patch`).
+Every used offset was re-derived from its own accessor with the new
+`tools/il2cppdb/getoff.py` (follows the IFix `cbz w0,<body>` prologue), not by adding a
+delta. Full table in `docs/RE-UNITYFRAMEWORK.md` §"OB56 (2026-12-16)".
+
+Silent-aim critical: aim quaternion 0x614 → **0x68C**, aim record 0xE50 → **0xF18**
+(alt 0xF20), IsPrepareAttack 0x848 → **0x8C8**, LastSmartFireTime 0xDF0 → **0xEB0**,
+nodes +0x80 (head 0x720, hip 0x728, chest 0x730, root 0x748), attributes 0x768 → 0x7E8,
+avatar manager 0x770 → 0x7F0, inventory manager 0x740 → 0x7C0, gun-feel profile
+0x4A0 → 0x328 (profile class itself unchanged, so no-recoil via profile flags still
+valid). Aim-record resolver probes the nine `JNHPMNJDKEN` slots.
+
+The weapon recoil/spread writer chain (weapon-level flag + fire-component tangent) has no
+verified OB56 equivalent, so `WeaponRecoilChainVerified=false` disables it with one log
+line instead of writing into a stale field (BUG-171).

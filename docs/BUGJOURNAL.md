@@ -2729,3 +2729,37 @@ throwing — keep it, it is what identified the misalignment.
 mismatch, not an obfuscation. Check `methodsSize % candidate_stride == 0` and compare the
 entry count against the sum of `codeGenModules[].methodPointerCount` before blaming the
 app.
+
+## BUG-171 — a game update silently invalidates every hardcoded struct offset
+
+**Manifest.** After OB56 (game 1.133.x) the app still runs and attaches, but silent
+aim stops redirecting, ESP names/HP/visibility are wrong, and any feature that writes a
+Player field would write into a different field. No crash on the read paths, because
+every read is behind `isValidPtr` — the failure is *silent*, which is worse.
+
+**Evidence.** OB56 dump vs OB55 constants: `Player+0x614` (aim quaternion) is now a
+`PropAnimComponent` slot; the quaternion moved to **0x68C** (`UpdateAiming` loads
+`s9..s12` from 0x68c/0x690/0x694/0x698). `Player+0xE50` (aim record) is now a
+`GameObject`; the record pointer moved to **0xF18**
+(`get_LastAimingInfoFromWeapon` = `ldr x0,[x19,#0xf18]`). `Player+0x848`
+(IsPrepareAttack) is now a different byte; the real one is **0x8C8**.
+
+**Root cause.** Field offsets are not ABI. The game recompiles with new fields inserted
+mid-struct: the delta is +0x78 in 0x2xx-0x7xx, +0x80 at 0x848, +0x98 at 0xA6C, +0xC8 at
+0xE50, +0x1B0 at 0x183C. A constant delta applied to an old table would be wrong
+everywhere except by accident.
+
+**Fix.** fix181: full OB56 remap of the used constants (Player, nodes, aim slots,
+attributes, match/camera/entity/gamefacade, gun-feel profile pointer, ice wall), each
+value taken from its own accessor (`tools/il2cppdb/getoff.py`). The aim-record resolver
+now probes the nine `JNHPMNJDKEN` slots (0xBB8, 0xBC8, 0xF18, 0xF20, 0x1848, 0x19F0,
+0x1E90, 0x2788, 0x2848) and validates each candidate, so a future shift costs one
+constant, not a broken chain. The weapon recoil/spread writers are gated off
+(`WeaponRecoilChainVerified=false`) because their layout moved and is not re-derived
+yet — a stale *writer* is the only thing here that can corrupt memory.
+
+**Status.** FIXED-UNVERIFIED (build pending, device run pending).
+
+**Lesson.** After every game update: dump first, re-derive each offset from its accessor,
+never from a delta; keep the aim-record slot list probed rather than pinned; and gate any
+writer whose target offset is unverified instead of leaving it pointing at a stale field.

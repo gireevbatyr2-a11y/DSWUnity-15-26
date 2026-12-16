@@ -695,6 +695,14 @@ void TickNoRecoil(uint64_t localPawn) {
         RestoreRecoilProfiles();
         return;
     }
+    if (!GameOffsets::WeaponRecoilChainVerified) {
+        static bool sLoggedOb56 = false;
+        if (!sLoggedOb56) {
+            sLoggedOb56 = true;
+            printf("[RECOIL] OB56 weapon layout not remapped yet - no-recoil/spread disabled\n");
+        }
+        return;
+    }
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);
