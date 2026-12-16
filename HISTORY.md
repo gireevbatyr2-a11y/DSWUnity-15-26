@@ -3642,3 +3642,14 @@ distance in two boxes split by a vertical rule with the distance as bare
 `%dM`.
 
 | 2026-12-16 fix194 | `releases/BlackSword-2026-12-16-fix194.ipa` (run 49886704172) | arm64 `F2B96EA4-77C2-33C4-9291-76ACF9D1722E` | arm64e `2ABC8769-93A5-3CF3-83A4-F2791F6EE226` | [RECOIL] mode gms= |
+
+## fix195 (2026-12-16) — no recoil rides the silent-aim writer
+
+The mode's `FPPRecoil*` knobs read `fpp=0` with factors already ~0 on the
+device, so they are the first-person branch and cannot affect this TPP mode.
+The remaining problem was a write race: the feature tick's ray write is
+overwritten before the shot. fix195 feeds the silent-aim worker a local pawn
+with no enemy and, in the fire window, writes the ray from `Player+0x68C`
+four times per pass — the same cadence that makes silent aim work.
+
+| 2026-12-16 fix195 | `releases/BlackSword-2026-12-16-fix195.ipa` (run 49891869824) | arm64 `F4EAC98F-52B0-330B-9C2E-048AE614D1DE` | arm64e `FE015A59-00DB-3557-9155-7E49DA4D0C44` | worker path |

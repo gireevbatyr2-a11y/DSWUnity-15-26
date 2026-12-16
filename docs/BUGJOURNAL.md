@@ -3133,3 +3133,29 @@ arm64e `2ABC8769-93A5-3CF3-83A4-F2791F6EE226`). Log must show
 
 **Lesson.** A kick that alternates sign is not a magnitude; check the sign
 before writing zeroes into anything.
+
+## BUG-197 — the mode's FPP recoil knobs are off in TPP
+
+**Manifest.** `BlackSword-log-20261216-225314.txt` (fix194).
+`[RECOIL] mode gms=0x13f54d000 fpp=0 yC=1.000 zC=1.000 yF=0.002 zF=0.002
+bX=0.020 bZ=0.000 bS=5.000` — the hop resolves (gms is valid) but `FPPRecoil`
+is already 0 and the factors are already near zero, so writing them changes
+nothing: those knobs belong to the first-person branch, which this TPP mode
+does not use. `fwd`/`cur` still did not move on a shot.
+
+**Root cause of the remaining failure.** The per-tick ray write in the
+feature tick is overwritten by the game before the shot; silent aim works
+only because its worker writes inside the fire window at a few hundred Hz.
+
+**Fix (fix195).** `SilentAimDonorNoRecoilRun` feeds the silent-aim worker a
+local pawn with no enemy; in the fire window the worker calls
+`WriteNoRecoilRay`, which rebuilds the shot direction from `Player+0x68C` and
+writes `JNHPMNJDKEN+0x40` four times per pass. Silent aim keeps ownership of
+the ray when it is on.
+
+**Status.** OPEN — run 49891869824, IPA
+`releases/BlackSword-2026-12-16-fix195.ipa` (arm64 `F4EAC98F-52B0-330B-9C2E-048AE614D1DE`,
+arm64e `FE015A59-00DB-3557-9155-7E49DA4D0C44`).
+
+**Lesson.** A config knob that is already zero cannot be the cause; check the
+value before writing it and look for the writer that loses the race instead.
