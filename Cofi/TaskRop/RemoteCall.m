@@ -1345,6 +1345,29 @@ bool restore_trojan_thread(arm_thread_state64_internal *state)
     return true;
 }
 
+// A parked trojan thread is a thread we replied to with a fake LR marker and
+// that is now sitting in exception delivery, waiting for our reply. Destroying
+// the exception port while that message is in flight hands the fault to the
+// task's default handler — on 16.x that is SpringBoard dying with a PC
+// alignment SIGBUS at the 0x401 marker. Every teardown must answer a pending
+// exception first, so the thread is either restored to its original state or
+// never parked at all.
+static bool restore_parked_thread_quick(int timeoutMS)
+{
+    if (!g_RC_trojanThreadAddr || !g_RC_firstExceptionPort) return false;
+    if (g_RC_vphoneBridge || !g_RC_originalState.__pc) return false;
+
+    ExceptionMessage exc;
+    if (!wait_exception(g_RC_firstExceptionPort, &exc, timeoutMS, false)) return false;
+
+    arm_thread_state64_internal state = g_RC_originalState;
+    state.__flags = exc.threadState.__flags;
+    sign_state(g_RC_trojanThreadAddr, &state, state.__pc, state.__lr);
+    reply_with_state(&exc, &state);
+    printf("[%s:%d] Answered parked trojan thread before teardown\n", __FUNCTION__, __LINE__);
+    return true;
+}
+
 void abandon_remote_call(void) {
     pthread_once(&g_universal_ipc_mutex_once, init_universal_mutex);
     pthread_mutex_lock(&g_universal_ipc_mutex);
@@ -1364,6 +1387,9 @@ void abandon_remote_call_internal(void) {
     // Skip every SB-side IPC. Caller has decided that the remote task is dead
     // (typically SpringBoard finished a respawn). Touching the dead trojan
     // would hang for the call timeout. Local resources still need releasing.
+    // Before dropping the ports, answer a still-pending exception so a parked
+    // thread can never fall through to the task's default handler (0x401).
+    (void)restore_parked_thread_quick(250);
     if (gBlackSwordIOSBelow17) rc16_restore_exception_actions();
     destroy_exception_port(g_RC_firstExceptionPort);
     destroy_exception_port(g_RC_secondExceptionPort);

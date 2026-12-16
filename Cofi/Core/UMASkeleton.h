@@ -23,6 +23,22 @@ static inline bool ValidPtr(uint64_t value) {
     return value >= 0x100000000ULL && value < 0x1600000000ULL;
 }
 
+// BoneData.umaTransform is a UMATransform reference on OB56, so the bone name
+// hash and parent index live one hop down (UMATransform.hash 0x40 / parent
+// 0x44). Older layouts keep them flat inside BoneData; the flat offset stays
+// as the fallback when the reference does not read back as a valid object.
+static inline int32_t ReadBoneHash(uint64_t bone) {
+    uint64_t uma = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneUmaTransformOffset);
+    if (ValidPtr(uma)) return ReadAddr<int32_t>(uma + GameOffsets::UmaTransformHashOffset);
+    return ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
+}
+
+static inline int32_t ReadBoneParentHash(uint64_t bone) {
+    uint64_t uma = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneUmaTransformOffset);
+    if (ValidPtr(uma)) return ReadAddr<int32_t>(uma + GameOffsets::UmaTransformParentOffset);
+    return ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+}
+
 static inline uint64_t ReadUmaData(uint64_t player) {
     if (!ValidPtr(player)) return 0;
     uint64_t avatarManager = ReadAddr<uint64_t>(
@@ -97,8 +113,7 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
             (uint64_t)i * sizeof(uint64_t));
         if (!ValidPtr(bone)) continue;
 
-        int32_t hash = ReadAddr<int32_t>(
-            bone + GameOffsets::UmaBoneNameHashOffset);
+        int32_t hash = ReadBoneHash(bone);
         for (size_t j = 0; j < hashes.size(); j++) {
             if (hash != hashes[j]) continue;
             uint64_t transform = ReadAddr<uint64_t>(
@@ -234,8 +249,8 @@ static inline bool ResolveFullGraph(uint64_t player, FullBoneGraph *out) {
             items + GameOffsets::UmaArrayItemsOffset +
             (uint64_t)i * sizeof(uint64_t));
         if (!ValidPtr(bone)) continue;
-        int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
-        int32_t phash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+        int32_t hash = ReadBoneHash(bone);
+        int32_t phash = ReadBoneParentHash(bone);
         uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
         if (!ValidPtr(tr)) continue;
         g.hashes[n] = hash;

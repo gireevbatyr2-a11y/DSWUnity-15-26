@@ -19,7 +19,10 @@ inline constexpr char ExpectedGameVersion[] = "1.133.x (OB56)";
 //   PlayerModelVisibilityState, PlayerBeingRescuredState, PlayerPhysXData,
 //   PlayerCurrentHp/MaxHpA/MaxHpB, PlayerCurrentWeapon, WeaponRepItem chain,
 //   WeaponNoRecoilFlag, WeaponTangentTheta.
-inline constexpr bool WeaponRecoilChainVerified = false;
+// No recoil is live again on the dump-verified gun-feel profile path only
+// (weapon+0x328 and weapon+0x320 -> +0x18/+0x20); the OB55 weapon flag and
+// tangent offsets are not written any more.
+inline constexpr bool WeaponRecoilChainVerified = true;
 
 inline constexpr uint64_t GameFacadeTypeInfo = 0xBA0F5A8ULL;  // slot used by GameFacade::get_GameServerAddr
 inline constexpr uint64_t GameVarDefTypeInfo = 0xBA155B8ULL;  // slot used by GameVarDef::GetCatapultSpeed
@@ -81,8 +84,15 @@ inline constexpr uint64_t ShakeActive = 0x29ULL;
 // HBIBDMMOOOK.NBLAHOMKIBK — weapon-level recoil enable flag. The OB55 donor
 // (kgzgxkhdk-commits/silenttipa) clears it to false to kill recoil outright,
 // without needing the gun-feel profile (which this mode never creates).
+// OB56: LLKBKJNHFAO+0x548 is an Animator pointer, so this flag no longer
+// exists here — writing a bool would corrupt the reference. Keep it gated by
+// WeaponRecoilChainVerified and never touch it until a dump names the new field.
+inline constexpr bool WeaponNoRecoilFlagValid = false;
 inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;
 // HBIBDMMOOOK fire component @0x80; donor tangent theta @0x18.
+// OB56: weapon+0x80 is a back-reference holder with no float at +0x18, so the
+// tangent-theta path is dead as well.
+inline constexpr bool WeaponTangentThetaValid = false;
 inline constexpr uint64_t WeaponFireComponent = 0x80ULL;
 inline constexpr uint64_t WeaponTangentTheta = 0x18ULL;
 // HBIBDMMOOOK: WeaponSkinData @0x518; skin hit-shake block @0x28 (NBMIIFKHHLM).
@@ -152,21 +162,29 @@ inline constexpr uint64_t PlayerMaxAngleX = 0xF08ULL;         // float — pitch
 // 3-hop bool instead of the BitArray aggregate the ESP collector reads.
 inline constexpr uint64_t PlayerAvatarManager = 0x7F0ULL;      // Player.m_AvatarManager
 inline constexpr uint64_t AvatarManagerUmaAvatar = 0x138ULL;   // AvatarManager.m_Avatar
-inline constexpr uint64_t UmaAvatarIsVisible = 0x101ULL;       // IUmaAvatar.IsVisible (bool)
+// OB56 dump: UmaAvatarSimple.IsVisible is 0x109. 0x101 is CountAbRefs, so the
+// old value reported "not rendered" for every actor and the visible-target
+// gate dropped the whole roster.
+inline constexpr uint64_t UmaAvatarIsVisible = 0x109ULL;       // UmaAvatarSimple.IsVisible (bool)
 
-// UMA skeleton chain (donor OB55): Player.AvatarManager -> IUmaAvatar ->
-// UMAData -> UMASkeleton -> bone list -> BoneData. Bone names are matched by
-// their Unity hash so the layout is independent of the avatar asset order.
-inline constexpr uint64_t UmaDataOffsetAvatarBase = 0x28ULL;   // IUmaAvatar: UMAData
-inline constexpr uint64_t UmaSkeletonOffset = 0x138ULL;        // UMAData: UMASkeleton
+// UMA skeleton chain: Player.AvatarManager -> IUmaAvatar (UMAAvatarBase) ->
+// UMAData -> UMASkeleton -> boneHashDataBackup -> BoneData. Bone names are
+// matched by their Unity hash so the layout is independent of asset order.
+// OB56 BoneData is { boneTransform 0x10, umaTransform 0x18, accessedFrame 0x20 }
+// and UMATransform.hash is 0x40, so the hash lives at BoneData+0x58.
+inline constexpr uint64_t UmaDataOffsetAvatarBase = 0x28ULL;   // UMAAvatarBase: umaData
+inline constexpr uint64_t UmaSkeletonOffset = 0x138ULL;        // UMAData: skeleton
 inline constexpr uint64_t UmaRootBoneHashOffset = 0x18ULL;     // UMASkeleton: rootBoneHash
 inline constexpr uint64_t UmaBoneListOffset = 0x20ULL;         // UMASkeleton: boneHashDataBackup
 inline constexpr uint64_t UmaListItemsOffset = 0x10ULL;        // Unity List<T>: _items
 inline constexpr uint64_t UmaListSizeOffset = 0x18ULL;         // Unity List<T>: _size
 inline constexpr uint64_t UmaArrayItemsOffset = 0x20ULL;       // Il2CppArray: first element
-inline constexpr uint64_t UmaBoneNameHashOffset = 0x10ULL;     // BoneData: boneNameHash
-inline constexpr uint64_t UmaBoneParentHashOffset = 0x14ULL;   // BoneData: parentBoneNameHash
-inline constexpr uint64_t UmaBoneTransformOffset = 0x18ULL;    // BoneData: boneTransform
+inline constexpr uint64_t UmaBoneUmaTransformOffset = 0x18ULL;   // BoneData: UMATransform (class ref)
+inline constexpr uint64_t UmaTransformHashOffset = 0x40ULL;      // UMATransform.hash
+inline constexpr uint64_t UmaTransformParentOffset = 0x44ULL;    // UMATransform.parent
+inline constexpr uint64_t UmaBoneNameHashOffset = 0x58ULL;     // flat fallback: BoneData.umaTransform(0x18) + UMATransform.hash(0x40)
+inline constexpr uint64_t UmaBoneParentHashOffset = 0x5CULL;   // flat fallback: BoneData.umaTransform(0x18) + UMATransform.parent(0x44)
+inline constexpr uint64_t UmaBoneTransformOffset = 0x10ULL;    // BoneData: boneTransform
 
 inline constexpr int32_t UmaBoneHeadHash = -2111735698;
 inline constexpr int32_t UmaBoneNeckHash = 96688289;
@@ -332,16 +350,19 @@ inline constexpr uint64_t HitInfoHitNormal = 0x34ULL;
 // Weapon data chain: Player.InventoryManager(0x740) -> itemOnHand(0xA0) ->
 // weapon object -> UGCWeaponRepItem(0x768). All floats/bools live on the
 // rep item and are dump-verified.
-inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // HBIBDMMOOOK — the one the donor patches
-inline constexpr uint64_t PlayerCurrentWeapon = 0x17E8ULL;    // HBIBDMMOOOK — live gun entity
+inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // Player.ActiveUISightingWeapon (LLKBKJNHFAO)
+// OB56: Player+0x17E8 is a Quaternion, not a weapon. The fallback read a
+// rotation as a pointer; ResolveWeapon now skips straight to the inventory.
+inline constexpr uint64_t PlayerCurrentWeapon = 0ULL;
 inline constexpr uint64_t PlayerInventoryManager = 0x7C0ULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
-inline constexpr uint64_t WeaponRepItem = 0x768ULL;
-inline constexpr uint64_t WeaponItemID = 0x21CULL;             // int32 — UGCWeaponRepItem weapon id
-inline constexpr uint64_t WeaponRange = 0x1F4ULL;              // float — effective range (m)
-inline constexpr uint64_t WeaponFireInterval = 0x1F8ULL;       // float — seconds between shots
-inline constexpr uint64_t WeaponFullDamageDistance = 0x208ULL; // float — range where damage falls off
-inline constexpr uint64_t WeaponIsSingleShot = 0x27CULL;       // bool  — AWM/M590 style weapons
+inline constexpr uint64_t WeaponRepItem = 0x608ULL;            // LLKBKJNHFAO: UGCWeaponRepItem
+inline constexpr uint64_t WeaponItemID = 0x22CULL;             // int32 — UGCWeaponRepItem weapon id
+inline constexpr uint64_t WeaponRange = 0x204ULL;              // float — effective range (m)
+inline constexpr uint64_t WeaponFireInterval = 0x208ULL;       // float — seconds between shots
+inline constexpr uint64_t WeaponRepeatFireInterval = 0x230ULL; // float — repeat-fire interval
+inline constexpr uint64_t WeaponFullDamageDistance = 0x218ULL; // float — range where damage falls off
+inline constexpr uint64_t WeaponIsSingleShot = 0x28CULL;       // bool  — AWM/M590 style weapons
 inline constexpr uint64_t WeaponConfig = 0x98ULL;              // IOKEALMHBKN weapon config
 inline constexpr uint64_t WeaponConfigId = 0x68ULL;            // int32 — config GetId (0 = AK47)
 inline constexpr uint64_t WeaponConfigCategory = 0xC8ULL;      // int32 — ELNCBDCJNLC 0..36
@@ -358,23 +379,22 @@ inline constexpr uint64_t TssSdtArray = 0x10ULL;               // long[]
 inline constexpr uint64_t TssSdtXorKey = 0x18ULL;              // int64
 inline constexpr uint64_t TssSdtIndex = 0x20ULL;               // int32
 
-// Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 11548).
-// Chain: weapon (HBIBDMMOOOK) + 0x4A0 -> profile object. The engine reads the
-// recoil/spread numbers from here on every shot, so scaling them is the
-// no-recoil path that never touches the TssSdt-protected weapon stats at
-// 0x4A8/0x628.
+// Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 12031).
+// Chain: weapon (Player.ActiveUISightingWeapon, LLKBKJNHFAO) + 0x328 -> the
+// profile the engine reads on every shot, so scaling it is the no-recoil path
+// that never touches the TssSdt-protected weapon stats at 0x4A8/0x628.
 inline constexpr uint64_t WeaponGunFeelProfile = 0x328ULL;
-// HBIBDMMOOOK.FLLGFKCHPAJ — the gun-feel recoil calculator (ABMDCDGBDGO). It
-// keeps its own profile refs at +0x18/+0x20, which is the reliable way in: the
-// weapon's own 0x4A0 is only set on some builds. ABMDCDGBDGO.MAMFDNEJAPF is the
-// per-shot recoil entry and ABMDCDGBDGO 0x5C724D4 bails out unless the profile's
-// enableRecoil byte is exactly 1.
-inline constexpr uint64_t WeaponGunFeelRecoilState = 0x498ULL;   // ABMDCDGBDGO*
-inline constexpr uint64_t GunFeelProfilePrimary = 0x18ULL;       // ABMDCDGBDGO -> profile
-inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // ABMDCDGBDGO -> profile
+// LLKBKJNHFAO+0x320 — the gun-feel runtime state (MHCJPPCFDGM). It keeps its
+// own profile refs at +0x18/+0x20, which is the second reliable way in.
+// OB56: 0x498 is a plain float here (the OB55 calculator offset), so the old
+// value pointed at the wrong field.
+inline constexpr uint64_t WeaponGunFeelRecoilState = 0x320ULL;   // MHCJPPCFDGM*
+inline constexpr uint64_t GunFeelProfilePrimary = 0x18ULL;       // MHCJPPCFDGM -> profile
+inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // MHCJPPCFDGM -> profile
 inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
 inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
 inline constexpr uint64_t GunFeelEnableLegacyCameraShake = 0x217ULL; // bool
+inline constexpr uint64_t GunFeelEnableSpread = 0x21AULL;      // bool
 // recoil scales / maxima (pitch and yaw, hip and ADS)
 inline constexpr uint64_t GunFeelHipRecoilPitchScale = 0x1E8ULL;
 inline constexpr uint64_t GunFeelHipRecoilYawScale = 0x0E4ULL;

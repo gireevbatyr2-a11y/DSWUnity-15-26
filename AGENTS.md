@@ -733,3 +733,27 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
 - **A stale reader is harmless; a stale writer is not.** Any write path whose target
   offset is not re-derived must be gated by a `constexpr bool ...Verified = false` and
   log once (OB56: `WeaponRecoilChainVerified`), never left pointing at the old field.
+
+## 2026-12-16 fix182 — four durable rules from the empty-roster/0x401 session
+
+- **PVS is a hint, never an admission gate.** `PlayerModelVisibilityState` (0xB78,
+  BitArrayBoolean AND_TRUE) reads `0xFFFFFFFB` for *every* actor on 20G75, so gating
+  roster admission on it drops the whole match (BUG-173). Admission = lifecycle bytes
+  (recycle/dead), knock, transform validity, distance. Same for the obfuscated
+  `PlayerAvatarInitialized` (0x538): advisory unless `Player.AvatarManager` (0x7F0) is
+  also missing.
+- **Class-typed fields store a pointer — re-derive dereference depth with the offset.**
+  `UMASkeleton.BoneData.umaTransform` (0x18) is a `UMATransform` reference; the bone name
+  hash/parent are at `+0x40/+0x44` *inside* it (flat 0x58/0x5C is only the fallback).
+  Bone ESP/aim silently resolved nothing until this hop was followed (BUG-174).
+- **Every teardown of the exception-port channel must answer the pending exception
+  first.** The parked trojan thread sits on a `ret` gadget with LR = `FAKE_LR_TROJAN`
+  (0x401); if the port is destroyed while that fault is in flight, SpringBoard dies with
+  `SIGBUS UNKNOWN_0x101 at 0x401` (BUG-175). `restore_parked_thread_quick()` runs before
+  the ports are dropped. This is teardown order — never a reason to add a PAC bypass.
+- **"Stop drawing" on iOS = detach the window from its scene.** Hiding is not enough: a
+  backgrounded app with a non-occluded scene still composites, and under lock FrontBoard
+  SIGKILLs it for insecure drawing (BUG-176), which is also what orphans the parked
+  thread above. Suspend detaches `windowScene`, resume re-attaches the foreground-active
+  scene, `drawRect` refuses to paint while suspended, and pre-17 drops packets whenever
+  `UIApplicationState != Active`.

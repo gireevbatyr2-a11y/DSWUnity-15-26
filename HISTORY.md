@@ -3749,3 +3749,50 @@ the game's own accessor). GameVarDef static offsets by name: sensitivity block 0
 0x1268, shoot-range upper 0x3080 → 0x3318, squat 0x3094 → 0x332C, lie 0x309C → 0x3334,
 falling-accel 0x2CDF → 0x2F47, low-falling-swap 0x3055 → 0x32ED. AvatarManager
 `IUmaAvatar` 0x138 unchanged; UserControlHandler axis data 0x70, dash area 0x98/0x9C/0xA4.
+
+## fix182 (2026-12-16) — empty roster, bone hashes, the 0x401 park, secure-mode detach
+
+Four independent device failures decoded from the 12-16 crash set (iPhone13,2 / 20G75).
+
+**1. Roster always 0 (`[ESP] tick packet=OK count=0`).** The collector admitted an actor
+only after `PlayerModelVisibilityState` (0xB78 BitArrayBoolean, AND_TRUE) reported
+`0xFFFFFFFF`. On 20G75 the field reads `0xFFFFFFFB` for every actor (bit 2 cleared), so
+`modelVisible=false` → `stableFrames==0` → `continue` → nobody was ever tracked, and the
+unreadable-PVS branch had the same hard drop. PVS is now bookkeeping only: the actor is
+admitted, the visible/hidden counters still update, and lifecycle/position/distance gates
+remain the only rejections. The obfuscated `PlayerAvatarInitialized` (0x538) gate was
+softened the same way — it only drops when the avatar manager pointer is also missing.
+
+**2. UMA bone hash moved one hop.** `UMASkeleton.BoneData` on OB56 is
+`{boneTransform 0x10, umaTransform 0x18, accessedFrame 0x20}` and the name hash/parent
+live on the referenced `UMATransform` class at **0x40/0x44** (dump-verified:
+`UMATransform {position 0x10, rotation 0x1C, scale 0x2C, name 0x38, hash 0x40,
+parent 0x44}`). The flat 0x58/0x5C read therefore never matched a bone hash, so bone ESP
+and bone-based aim resolved nothing. `ReadBoneHash`/`ReadBoneParentHash` now follow the
+reference and keep the flat offset as fallback. Visibility chain re-verified:
+`Player.AvatarManager 0x7F0 → IUmaAvatar 0x138 (UmaAvatarSimple : UMAAvatarBase) →
+IsVisible 0x109` (0x101 is `CountAbRefs`).
+
+**3. SpringBoard SIGBUS at 0x401 (bug_type 309, `UNKNOWN_0x101 at 0x401`, faulting thread
+`thread_start` only).** The crash thread's PC/FAR are literally 0x401 with ESR "PC
+alignment": that is `FAKE_LR_TROJAN`. The remote-call channel keeps the hijacked thread
+parked on a `ret` gadget whose LR is the 0x401 marker; the fault it raises is only
+survivable while our exception port answers it. `abandon_remote_call_internal()` destroyed
+the ports without answering a pending exception, so the next fault fell through to
+SpringBoard's default handler. Fix: `restore_parked_thread_quick()` answers the pending
+exception with `g_RC_originalState` before the ports are destroyed.
+
+**4. FrontBoard SIGKILL "insecure drawing while in secure mode | isUILocked:1".** The
+overlay was suspended on lock but the window stayed attached to the app's
+`com.blacksword.esp-default` scene; a backgrounded app with a non-occluded scene still
+gets composited, and the lock then makes that an insecure draw. The guard now detaches
+`windowScene` on suspend, re-attaches the foreground-active scene on resume, observes
+`UIApplicationDidEnterBackground/WillEnterForeground`, refuses to paint in `drawRect`
+while suspended, and on pre-17 drops packets entirely while the app is not
+`UIApplicationStateActive`. That kill is also what orphaned the parked thread in (3), so
+the two fixes are one chain.
+
+No PAC/PPL bypass was added anywhere: (3) is a teardown-order bug, not a signing bug.
+
+**Status.** FIXED-UNVERIFIED (needs a device run: roster>0, bones drawn, no 0x401, no
+FrontBoard kill).

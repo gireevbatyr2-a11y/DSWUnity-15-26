@@ -595,11 +595,10 @@ static bool AimWriteSteering(uint64_t myPawn,
         float dSq = dx * dx + dy * dy;
         if (dSq > selectRadiusSq) continue;
 
-        // Reference gate polarity: with "Aim Through Walls" ON (default) the
-        // visible-only filter is skipped entirely; turning it OFF restricts
-        // aim to avatars the game is actually rendering. The check uses the
-        // proven AvatarManager -> IUmaAvatar -> IsVisible chain.
-        if (!gAimCheckVisible && !IsPlayerAvatarRendered(p.pawn)) continue;
+        // "Check Visible" ON restricts aim to avatars the game is actually
+        // rendering; OFF is aim-through-walls and skips the filter entirely.
+        // The check uses the proven AvatarManager -> IUmaAvatar -> IsVisible chain.
+        if (gAimCheckVisible && !IsPlayerAvatarRendered(p.pawn)) continue;
 
         // Reference scoring: screen distance dominates, locked target and
         // close-range enemies get multiplicative priority.

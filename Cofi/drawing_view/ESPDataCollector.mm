@@ -22,12 +22,12 @@ static const NSUInteger kEntityTrackCapacity = kMaxTrackedPlayers * 2;
 static const uint64_t kMetaRefreshFrames = 8;      // HP: ~7.5 Hz @60fps
 static const uint64_t kIdentityRefreshFrames = 60; // nicknames: 1 Hz
 static const uint64_t kBoneRefreshFrames = 30;     // 2x per second
-// Cross-process transform/PVS reads are not atomic with the game's animation
+// Cross-process transform reads are not atomic with the game's animation
 // update. A confirmed actor therefore gets a very short grace window for soft
 // read misses. Hard lifecycle gates (dead/knocked/recycled/missing pawn) still
 // invalidate immediately, so this removes blink without leaving ghost ESP.
-static const int kVisibilityHiddenGraceFrames = 2;
-static const int kVisibilityUnreadableGraceFrames = 3;
+// PVS visibility is bookkeeping only (see the admission note in the actor
+// loop) and has no grace window because it can never drop an actor.
 static const int kGeometryGraceFrames = 2;
 static const int kAvatarGraceFrames = 2;
 static const float kDistanceEnterHysteresisMeters = 3.0f;
@@ -430,13 +430,21 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         uint8_t vehicleState = playerStateChunk[GameOffsets::PlayerIsInVehicle - GameOffsets::PlayerIsClientBot];
 
         if (avatarInit == 0) {
-            dAvatar++;
-            track->avatarMissFrames = IncrementSaturated(
-                track->avatarMissFrames);
-            if (track->stableFrames == 0 ||
-                track->avatarMissFrames > kAvatarGraceFrames) {
-                InvalidateTrackSpatialState(track);
-                continue;
+            // 0x538 is obfuscated on OB56 and unverified; only treat it as
+            // "not spawned yet" when the avatar object is also missing, so a
+            // wrong byte cannot keep the whole roster out of the tracks.
+            uint64_t avatarMgr = 0;
+            BOOL hasAvatarObject = TryReadAddr(pawn + GameOffsets::PlayerAvatarManager,
+                                               &avatarMgr) && isValidPtr(avatarMgr);
+            if (!hasAvatarObject) {
+                dAvatar++;
+                track->avatarMissFrames = IncrementSaturated(
+                    track->avatarMissFrames);
+                if (track->stableFrames == 0 ||
+                    track->avatarMissFrames > kAvatarGraceFrames) {
+                    InvalidateTrackSpatialState(track);
+                    continue;
+                }
             }
         } else {
             track->avatarMissFrames = 0;
@@ -462,10 +470,12 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             track->hasVehicleState = true;
         }
 
-        // Model/PVS is the authoritative "game can currently render this
-        // actor" signal. Airborne enemies receive an extended grace window
-        // because parachute animations and transitional bitmasks can briefly
-        // toggle visibility flags.
+        // Model/PVS is a rendering hint, not an admission gate. 20G75 clears a
+        // bit for every actor (value 0xFFFFFFFB), so treating "hidden" as a
+        // drop emptied the whole roster and the ESP/aim had nothing to work
+        // with. The actor is still admitted here; only lifecycle, position and
+        // distance gates below can reject it. PVS still drives the visible
+        // bookkeeping so render-side consumers keep their signal.
         bool modelVisible = true;
         uint32_t visibilityValue = 0;
         uint8_t visibilityInitial = 0;
@@ -486,14 +496,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                 }
                 track->visibleFrames = 0;
                 track->hiddenFrames = IncrementSaturated(track->hiddenFrames);
-                int hiddenGraceLimit = isAirborne ? 8 : kVisibilityHiddenGraceFrames;
-                if (track->stableFrames == 0 ||
-                    track->hiddenFrames > hiddenGraceLimit) {
-                    InvalidateTrackSpatialState(track);
-                    continue;
-                }
             } else {
-                if (!modelVisible) modelVisible = true;
                 track->visibleFrames = IncrementSaturated(track->visibleFrames);
                 track->hiddenFrames = 0;
                 int requiredVisibleFrames = isAirborne ? 1 : 2;
@@ -507,13 +510,6 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             visibilityUnknownCount++;
             track->visibilityUnreadableFrames = IncrementSaturated(
                 track->visibilityUnreadableFrames);
-            int unreadableGraceLimit = isAirborne ? 6 : kVisibilityUnreadableGraceFrames;
-            if (!_ignoreVisibility &&
-                (track->stableFrames == 0 ||
-                 track->visibilityUnreadableFrames > unreadableGraceLimit)) {
-                InvalidateTrackSpatialState(track);
-                continue;
-            }
         }
 
         // Health is needed by target filtering even when its visual rail is

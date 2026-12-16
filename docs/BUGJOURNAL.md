@@ -2790,3 +2790,112 @@ too (sensitivity 0x1140 → **0x1268**, shoot-range upper 0x3080 → **0x3318**,
 **Lesson.** After each game update, re-derive type-info slots by disassembling one
 accessor per class; never assume the old data address still points at the same class.
 A wrong slot fails silently in exactly the way a wrong field offset does.
+
+## BUG-173 — ESP roster is always empty: PVS was used as an admission gate
+
+**Manifest.** Device log `[ESP] tick=1 packet=OK count=0 failures=0` on 20G75, with
+`[SILENT] roster=0 raw=0 locked=0`. The pointer chain is valid (`packet=OK`), the ESP just
+never tracks a single actor, so no box, no bone, no silent-aim target.
+
+**Evidence.** `SpringBoard-…`/`BlackSword-log-20261216-*` and the collector's own status
+string. `TryGetPlayerModelVisibility` on `Player+0xB78` returns mode 0 (AND_TRUE) with
+value `0xFFFFFFFB` for every actor on this build (the older comment in
+`ESPDataCollector.mm` already recorded that value for 20G75). AND_TRUE requires
+`value == 0xFFFFFFFF`, so `modelVisible` is false for everyone; the collector then did
+`InvalidateTrackSpatialState + continue` whenever `stableFrames == 0`, which is every new
+actor. The `visibilityReadable == false` branch had the same hard drop.
+
+**Root cause.** A *rendering hint* was treated as an *admission gate*. On this build one
+bit of the aggregate is permanently clear, so the gate rejects 100% of the roster.
+
+**Fix.** fix182: PVS no longer rejects an actor. Hidden/unreadable now only update
+`visibleFrames`/`hiddenFrames`/`visibilityUnreadableFrames` (render-side bookkeeping).
+Admission is decided by lifecycle (recycle/dead), knock, geometry validity and distance.
+The obfuscated `PlayerAvatarInitialized` (0x538) gate was softened the same way: it drops
+only when `Player.AvatarManager` (0x7F0) is also missing.
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** Never let a single bitmask decide whether an actor exists. Anything that can
+be wrong for *all* actors on one build must be advisory, with the hard gates on data the
+dump proves (lifecycle bytes, transform validity).
+
+## BUG-174 — bone ESP/aim resolved nothing: BoneData hash is one hop down
+
+**Manifest.** `IsPlayerAvatarRendered` true, roster fine, but `umaBoneData.length == 0`
+and no bones drawn; bone-based aim falls back to the head node.
+
+**Evidence.** OB56 dump: `UMASkeleton.BoneData` = `{boneTransform 0x10, umaTransform 0x18,
+accessedFrame 0x20}` and `UMATransform` = `{position 0x10, rotation 0x1C, scale 0x2C,
+name 0x38, hash 0x40, parent 0x44}`. `umaTransform` is a *class* reference, so the hash
+lives at `*(BoneData+0x18) + 0x40`, not at `BoneData+0x58` as the flat OB55 layout had it.
+
+**Root cause.** Layout change from "hash inline in BoneData" to "hash on the referenced
+UMATransform". The flat read returned a transform pointer's low dword, which never equals
+a bone-name hash.
+
+**Fix.** fix182: `ReadBoneHash`/`ReadBoneParentHash` in `UMASkeleton.h` follow the
+reference when it reads back as a valid object and fall back to the flat offsets
+otherwise (both layouts are then supported).
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** When a field's type is a class, its offset stores a pointer. Re-derive the
+*dereference depth* together with the offset, and keep the old flat read as a fallback
+instead of deleting it.
+
+## BUG-175 — SpringBoard SIGBUS at 0x401 after the app is killed
+
+**Manifest.** `SpringBoard-2026-12-16-131732.ips`: `EXC_BAD_ACCESS/SIGBUS`,
+`UNKNOWN_0x101 at 0x401`, `pc = far = 0x401`, ESR `(PC alignment)`, faulting thread has
+only `thread_start` + the marker frame. Recurs on every session where BlackSword is killed
+by FrontBoard (see BUG-176): the SpringBoard crash follows ~4 s later.
+
+**Evidence.** 0x401 is `FAKE_LR_TROJAN` in `TaskRop/RemoteCall.m`. The channel parks the
+hijacked thread on a `ret` gadget with LR = 0x401; the resulting fault is caught by our
+exception port and answered forever (that is the call channel). `pc`/`far` being the
+marker with a PC-alignment ESR proves the thread executed the `ret` and the fault reached
+the *task's* handler, not ours.
+
+**Root cause.** `abandon_remote_call_internal()` destroyed `g_RC_firstExceptionPort` /
+`g_RC_secondExceptionPort` without answering a pending exception, and `do_remote_call_*`
+timeouts leave the thread parked. Once no port answers, the fault is delivered to
+SpringBoard's default handler and kills it. Killing our app (BUG-176) produces the same
+orphan.
+
+**Fix.** fix182: `restore_parked_thread_quick(250)` runs at the top of
+`abandon_remote_call_internal()` — it waits briefly for the pending exception and replies
+with `g_RC_originalState`, so the thread returns to normal execution before the ports go
+away. `destroy_remote_call_internal()` already restored the thread; both paths now agree.
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** An exception-port-based call channel owns the thread state. Every teardown
+path must answer the outstanding exception *before* destroying the port; "the target is
+probably dead" is not a safe assumption for SpringBoard on 16.x. This is a teardown-order
+bug — no PAC/PPL bypass is involved or allowed.
+
+## BUG-176 — FrontBoard SIGKILL "insecure drawing while in secure mode"
+
+**Manifest.** `BlackSword-2026-12-16-131728.ips`: `FRONTBOARD`, code `0x2BAD45EC`,
+"Process detected doing insecure drawing while in secure mode | isUILocked:1",
+`Scene sceneID:com.blacksword.esp-default isOccluded:0 isUnderlock:1`,
+`ProcessVisibility: Background`. Followed by BUG-175 on SpringBoard.
+
+**Evidence.** The lock observers only set `gOverlayWindow.hidden = YES`. The window stayed
+attached to the app's own scene, which was not occluded while the app was backgrounded, so
+the render server still committed a frame under lock — an insecure draw.
+
+**Root cause.** Hiding a window is not the same as removing it from the scene; and a
+backgrounded app on pre-17 keeps its local overlay in its own scene (fix23c).
+
+**Fix.** fix182: on suspend the guard detaches `gOverlayWindow.windowScene` (and re-attaches
+the foreground-active scene on resume); observers for
+`UIApplicationDidEnterBackground/WillEnterForeground`; `drawRect` returns immediately while
+suspended; on pre-17 `esp_draw_overlay_update_packet` drops packets whenever
+`UIApplicationState != Active`.
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** "Stop drawing" on iOS means "detach from the scene", not "hide". FrontBoard
+kills on the composited frame, not on our intent.

@@ -189,11 +189,11 @@ static uint64_t SelectSilentTargetDonorStyle(ESPFrameSnapshot *snapshot,
         if (!(p.distance > 0.0f)) { skipNoDist++; continue; }
         if (p.distance > maxDistance) { skipFar++; continue; }
         cand++;
-        // Same polarity as the aim engine: "aim through walls" ON skips the
-        // rendered-avatar gate; turning it off restricts to rendered avatars.
-        // Modes that do not stream squad avatars return "not rendered" for a
-        // perfectly visible enemy — an absent chain is unknown, not hidden.
-        if (!checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn) &&
+        // "Check Visible" ON restricts the aim to rendered avatars; OFF means
+        // aim through walls, i.e. no render gate at all. Modes that do not
+        // stream squad avatars return "not rendered" for a perfectly visible
+        // enemy, so an absent chain is unknown, not hidden.
+        if (checkVisible && !p.isKnocked && !IsPlayerAvatarRendered(p.pawn) &&
             SilentAimAvatarChainKnown(p.pawn)) {
             skipRender++;
             continue;
@@ -405,6 +405,21 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                               samples, (size_t)playerCount,
                               screenWidth, screenHeight,
                               &projection, &projFail)) {
+        // Name the failing input once a second: a silent FAIL tick looks the
+        // same whether the camera pointer, the local position or the overlay
+        // size is the broken hop.
+        static uint64_t sProjLogMs = 0;
+        if (nowProjMs - sProjLogMs >= 1000) {
+            sProjLogMs = nowProjMs;
+            log_user("[ESP] projection fail: %s camera=%#llx alt=%#llx local=(%.2f %.2f %.2f) "
+                     "screen=%.0fx%.0f samples=%zu\n",
+                     projFail ? projFail : "?",
+                     (unsigned long long)snapshot.camera,
+                     (unsigned long long)altCamera,
+                     snapshot.localPosition.x, snapshot.localPosition.y,
+                     snapshot.localPosition.z, screenWidth, screenHeight,
+                     (size_t)playerCount);
+        }
         if (sLastProjectionMs != 0 && sLastProjectionMatch == snapshot.match &&
             nowProjMs - sLastProjectionMs < 3000) {
             projection = sLastProjection;

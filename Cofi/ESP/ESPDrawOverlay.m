@@ -11,7 +11,10 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #import <os/lock.h>
+#import <notify.h>
 #include <pthread.h>
+
+extern bool gBlackSwordIOSBelow17;
 
 static UIFont *weapon_icon_font(void) {
     static UIFont *f = nil;
@@ -60,6 +63,10 @@ static UIBezierPath *esp_corner_box_path(CGRect box);
 static CGRect esp_info_rect(UnityScreenRect rect);
 
 #pragma mark - Lightweight drawRect ESP view (donor: ffesp.mm / Overlay.m)
+
+// Defined with the overlay lifecycle state further down; declared here so the
+// draw view can refuse to paint while the secure-mode guard is suspended.
+static BOOL esp_draw_overlay_is_suspended(void);
 
 // One UIView, one CoreGraphics pass — replaces the per-player CAShapeLayer x4 +
 // UILabel x2 (hundreds of layers) that caused the render lag. Everything (box,
@@ -124,6 +131,7 @@ static CGRect esp_info_rect(UnityScreenRect rect);
 }
 
 - (void)drawRect:(CGRect)rect {
+    if (esp_draw_overlay_is_suspended()) return;
     if (!_hasPacket || _packet.magic != ESP_DRAW_MAGIC) return;
     const ESPDrawPacket *p = &_packet;
     CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
@@ -703,6 +711,110 @@ void esp_draw_overlay_get_screen_size(float *widthOut, float *heightOut) {
 
 #pragma mark - Overlay Lifecycle
 
+// Secure-mode guard. FrontBoard kills a process that draws into a non-secure
+// context while the device is locked ("insecure drawing while in secure mode",
+// SIGKILL with no callback). That kill is expensive: an armed PAC gadget
+// thread left in SpringBoard faults at its fake return address with nobody
+// listening (SpringBoard SIGBUS), and the corrupted socket filter is freed
+// without parking (kernel panic). So the overlay hides the moment the device
+// locks or the screen blanks, and comes back on unlock.
+static BOOL gOverlaySuspended = NO;
+static BOOL gOverlayLockObserversInstalled = NO;
+
+static BOOL esp_draw_overlay_is_suspended(void) {
+    return gOverlaySuspended;
+}
+
+static void esp_draw_overlay_apply_suspended(BOOL suspended) {
+    if (gOverlaySuspended == suspended) return;
+    gOverlaySuspended = suspended;
+    if (!gOverlayWindow) return;
+    if (suspended) {
+        gOverlayWindow.hidden = YES;
+        // Hiding alone is not enough: a window that is still attached to a
+        // connected scene can be composited for one more frame, and FrontBoard
+        // SIGKILLs the process for "insecure drawing while in secure mode"
+        // (isUILocked:1, ProcessVisibility: Background). Detach it from the
+        // scene so the render server has nothing to commit.
+        gOverlayWindow.windowScene = nil;
+    } else {
+        if (!gOverlayWindow.windowScene) {
+            for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
+                if ([sc isKindOfClass:[UIWindowScene class]] &&
+                    sc.activationState == UISceneActivationStateForegroundActive) {
+                    gOverlayWindow.windowScene = (UIWindowScene *)sc;
+                    break;
+                }
+            }
+        }
+        gOverlayWindow.hidden = NO;
+        [gOverlayWindow makeKeyAndVisible];
+    }
+    log_user("[ESPOverlay] %s (secure-mode guard)\n", suspended ? "suspended" : "resumed");
+}
+
+static void esp_draw_overlay_install_lock_observers(void) {
+    if (gOverlayLockObserversInstalled) return;
+    gOverlayLockObserversInstalled = YES;
+
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    [nc addObserverForName:UIApplicationProtectedDataWillBecomeUnavailableNotification
+                    object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+        (void)note;
+        esp_draw_overlay_apply_suspended(YES);
+    }];
+    [nc addObserverForName:UIApplicationProtectedDataDidBecomeAvailableNotification
+                    object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+        (void)note;
+        if ([UIApplication sharedApplication].applicationState == UIApplicationStateActive) {
+            esp_draw_overlay_apply_suspended(NO);
+        }
+    }];
+    // Backgrounding is the other half of the FrontBoard kill: the app can keep
+    // a non-occluded scene while suspended, and the next lock then renders it
+    // under secure mode. Detach on background, reattach on foreground.
+    [nc addObserverForName:UIApplicationDidEnterBackgroundNotification
+                    object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+        (void)note;
+        esp_draw_overlay_apply_suspended(YES);
+    }];
+    [nc addObserverForName:UIApplicationWillEnterForegroundNotification
+                    object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+        (void)note;
+        if ([UIApplication sharedApplication].protectedDataAvailable) {
+            esp_draw_overlay_apply_suspended(NO);
+        }
+    }];
+
+    static int lockToken = 0, blankToken = 0, unlockToken = 0;
+    notify_register_dispatch("com.apple.springboard.lockcomplete", &lockToken,
+                             dispatch_get_main_queue(), ^(int token) {
+        (void)token;
+        esp_draw_overlay_apply_suspended(YES);
+    });
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &blankToken,
+                             dispatch_get_main_queue(), ^(int token) {
+        uint64_t blanked = 0;
+        notify_get_state(token, &blanked);
+        esp_draw_overlay_apply_suspended(blanked != 0);
+    });
+    notify_register_dispatch("com.apple.springboard.lockstate", &unlockToken,
+                             dispatch_get_main_queue(), ^(int token) {
+        uint64_t locked = 1;
+        notify_get_state(token, &locked);
+        if (locked == 0) esp_draw_overlay_apply_suspended(NO);
+    });
+
+    if (![UIApplication sharedApplication].protectedDataAvailable) {
+        gOverlaySuspended = YES;
+        if (gOverlayWindow) gOverlayWindow.hidden = YES;
+    }
+}
+
 int esp_draw_overlay_initialize_in_session(void) {
     if (gDrawState == ESPDrawOverlayStateRunning && gOverlayWindow)
         return 0;
@@ -718,6 +830,7 @@ int esp_draw_overlay_initialize_in_session(void) {
     }
 
     gDrawState = ESPDrawOverlayStateInitializing;
+    esp_draw_overlay_install_lock_observers();
 
     CGRect screenBounds = [UIScreen mainScreen].bounds;
     double portraitW = fmin(screenBounds.size.width, screenBounds.size.height);
@@ -862,11 +975,15 @@ int esp_draw_overlay_initialize_in_session(void) {
                 if (gDrawRoot) gDrawRoot.frame = overlayView.bounds;
                 gOverlayWindow.transform = CGAffineTransformMakeRotation(-M_PI_2);
             }
-            gOverlayWindow.hidden = NO;
-            // Donor HUDMainWindow recipe: the window must be made key+visible
-            // (not just hidden=NO) before SBSAccessibilityWindowHostingController
-            // will composite it over other apps.
-            [gOverlayWindow makeKeyAndVisible];
+            if (gOverlaySuspended) {
+                gOverlayWindow.hidden = YES;
+            } else {
+                gOverlayWindow.hidden = NO;
+                // Donor HUDMainWindow recipe: the window must be made key+visible
+                // (not just hidden=NO) before SBSAccessibilityWindowHostingController
+                // will composite it over other apps.
+                [gOverlayWindow makeKeyAndVisible];
+            }
 
             log_user("[ESPOverlay] setup interface=%ld device=%ld angle=%.3f screen=(%.0fx%.0f) window=(%.0fx%.0f) canvas=(%.0fx%.0f) uiview=1\n",
                      (long)interfaceOrient, (long)deviceOrient, initialAngle,
@@ -1445,6 +1562,15 @@ static void esp_draw_overlay_enqueue_packet(const ESPDrawPacket *packet) {
 
 void esp_draw_overlay_update_packet(const ESPDrawPacket *packet) {
     if (!packet) return;
+    // Secure mode: no draw at all while the device is locked or the screen is
+    // blanked, otherwise FrontBoard SIGKILLs the app mid-session. On pre-17 the
+    // overlay lives in the app's own scene, so a backgrounded app must not
+    // paint either (17+ draws through the SpringBoard-hosted context instead).
+    if (gOverlaySuspended) return;
+    if (gBlackSwordIOSBelow17 &&
+        [UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
+        return;
+    }
 
     // Invalid headers are still forwarded to clear stale slots, but malformed
     // counts are rejected before they can reach the renderer's loop.

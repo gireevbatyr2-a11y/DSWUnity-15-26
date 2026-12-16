@@ -500,9 +500,22 @@ void TickBackJump(void) {
     if (!isValidPtr(ModuleBase)) return;
 
     uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
-    if (!isValidPtr(typeInfo)) return;
+    if (!isValidPtr(typeInfo)) {
+        log_user("[BACKJUMP] GameVarDef klass unreadable at %#llx\n",
+                 (unsigned long long)(ModuleBase + GameOffsets::GameVarDefTypeInfo));
+        return;
+    }
     uint64_t statics = ReadAddr<uint64_t>(typeInfo + GameOffsets::Il2CppClassStaticFields);
-    if (!isValidPtr(statics)) return;
+    if (!isValidPtr(statics)) {
+        log_user("[BACKJUMP] GameVarDef statics null (klass=%#llx)\n",
+                 (unsigned long long)typeInfo);
+        return;
+    }
+
+    bool accel = ReadAddr<uint8_t>(statics + GameOffsets::GameVarDefEnableAccelerationOnFalling) != 0;
+    bool swap = ReadAddr<uint8_t>(statics + GameOffsets::GameVarDefEnableLowFallingSwapWeapon) != 0;
+    log_user("[BACKJUMP] statics=%#llx accel=%d swap=%d -> accel=%d\n",
+             (unsigned long long)statics, accel, swap, gPrefs.backJump ? 0 : 1);
 
     FeatureWrite<bool>(statics + GameOffsets::GameVarDefEnableAccelerationOnFalling,
                        gPrefs.backJump ? false : true);
@@ -574,13 +587,7 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// No recoil: FF keeps two rotations on the player — the input/aim quaternion
-// (PlayerAimRotation 0x614, written by the touch layer and by aim assist) and
-// the runtime m_CurrentAimRotation (0x1A8C) the camera follows. Recoil is an
-// offset the game adds to the runtime copy, so when the two differ by a small
-// angle (a kick, not a turn) the runtime copy is snapped back to the input
-// one. Freezing the input quaternion instead (fix91) locked the camera, so the
-// input copy is never touched here.
+// Quaternion helpers kept for the aim/rotation readers below.
 static float QuatAngleDeg(const Quaternion &a, const Quaternion &b) {
     float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     dot = fabsf(dot);
@@ -598,6 +605,7 @@ struct RecoilProfileBackup {
     uint8_t recoil;
     uint8_t visual;
     uint8_t shake;
+    uint8_t spread;
 };
 constexpr int kRecoilProfileBackups = 6;
 RecoilProfileBackup gRecoilBackups[kRecoilProfileBackups];
@@ -612,6 +620,8 @@ void RestoreRecoilProfiles(void) {
                               backup.visual);
         FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableLegacyCameraShake,
                               backup.shake);
+        FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableSpread,
+                              backup.spread);
     }
     gRecoilBackupCount = 0;
 }
@@ -635,53 +645,36 @@ static bool DisableRecoilProfile(uint64_t profile) {
         backup.recoil = enable;
         backup.visual = visual;
         backup.shake = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableLegacyCameraShake);
+        backup.spread = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableSpread);
     }
 
     FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
     FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
     FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableLegacyCameraShake, 0);
+    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableSpread, 0);
     return true;
 }
 
 static uint64_t ResolveWeapon(uint64_t localPawn) {
-    // The donor (silenttipa WeaponOnHand) patches Player.ActiveUISightingWeapon
-    // at 0x600, not the 0x17E8 entity: 0x17E8's fire component carries a zero
-    // tangent on this build, so writing it was a no-op.
     uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveSightingWeapon);
     if (isValidPtr(weapon)) return weapon;
-    weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
-    if (isValidPtr(weapon)) return weapon;
+    if (GameOffsets::PlayerCurrentWeapon) {
+        weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
+        if (isValidPtr(weapon)) return weapon;
+    }
     uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
     if (!isValidPtr(inventory)) return 0;
     uint64_t item = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
     return isValidPtr(item) ? item : 0;
 }
 
-// No recoil, ported from the OB55 donor kgzgxkhdk-commits/silenttipa.
+// No recoil.
 //
-// The gun-feel stack (weapon+0x498 calculator, weapon+0x4A0 profile) is never
-// built in this mode because GameModeSetting.EnableGunFeelSystem is 0, so the
-// profile flags cannot carry the fix. The donor clears the weapon-level bool
-// HBIBDMMOOOK.NBLAHOMKIBK (0x548) instead, and scales the per-shot tangent
-// theta on the fire component (weapon+0x80 -> +0x18) for the slider.
-static uint64_t sFlagWeapon = 0;
-static bool sFlagOriginal = false;
-static uint64_t sTangentComp = 0;
-static float sTangentOriginal = 0.0f;
-static bool sTangentValid = false;
-
+// OB56 killed the OB55 surfaces: weapon+0x548 is an Animator and the fire
+// component has no tangent float at +0x18. The gun-feel profile is the only
+// verified recoil surface left (weapon+0x328, plus the runtime state at
+// weapon+0x320 -> +0x18/+0x20), so that is the whole path now.
 static void RestoreNoRecoilFlag(void) {
-    if (isValidPtr(sFlagWeapon)) {
-        FeatureWrite<bool>(sFlagWeapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
-    }
-    sFlagWeapon = 0;
-    sFlagOriginal = false;
-    if (isValidPtr(sTangentComp) && sTangentValid) {
-        FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta, sTangentOriginal);
-    }
-    sTangentComp = 0;
-    sTangentValid = false;
-    sTangentOriginal = 0.0f;
 }
 
 void TickNoRecoil(uint64_t localPawn) {
@@ -706,64 +699,29 @@ void TickNoRecoil(uint64_t localPawn) {
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);
-    uint64_t feel = 0, profileA = 0, profileB = 0;
+    if (!isValidPtr(weapon)) return;
 
-    if (isValidPtr(weapon)) {
-        // Weapon-level switch first: it is the one the donor proved works
-        // without a gun-feel profile. 0x548 only changes on weapon swap.
-        if (sFlagWeapon != weapon) {
-            RestoreNoRecoilFlag();
-            sFlagWeapon = weapon;
-            sFlagOriginal = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
-        }
-        // The flag is a hard switch: HBIBDMMOOOK.IDPCEMAPGJB tail-calls the
-        // owner's recoil apply when it is 1 (disasm 0x5C15EA4), so it can only
-        // express on/off. At 100% control it is the clean full kill; below that
-        // the recoil has to stay enabled or there is nothing left to scale.
-        bool killAll = gPrefs.recoilControl >= 99.5f;
-        bool flagNow = ReadAddr<bool>(weapon + GameOffsets::WeaponNoRecoilFlag);
-        if (killAll) {
-            if (flagNow) FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, false);
-        } else if (flagNow != sFlagOriginal) {
-            FeatureWrite<bool>(weapon + GameOffsets::WeaponNoRecoilFlag, sFlagOriginal);
-        }
-        // Slider: donor formula 0.0174825 * (1 - control/100), so control=100
-        // is full no-recoil and control=0 is stock. Guard is the donor's own
-        // (finite, |v| <= 1) so a subclass whose 0x18 is a bool or a pointer is
-        // left alone instead of being overwritten.
-        uint64_t comp = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
-        if (isValidPtr(comp)) {
-            if (sTangentComp != comp) {
-                if (isValidPtr(sTangentComp) && sTangentValid) {
-                    FeatureWrite<float>(sTangentComp + GameOffsets::WeaponTangentTheta,
-                                        sTangentOriginal);
-                }
-                sTangentComp = comp;
-                float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
-                sTangentValid = std::isfinite(cur) && fabsf(cur) <= 1.0f;
-                sTangentOriginal = sTangentValid ? cur : 0.0f;
-            }
-            if (sTangentValid) {
-                float target = 0.0174825f * (1.0f - gPrefs.recoilControl / 100.0f);
-                float cur = ReadAddr<float>(comp + GameOffsets::WeaponTangentTheta);
-                if (std::isfinite(cur) && fabsf(cur - target) > 1e-5f) {
-                    FeatureWrite<float>(comp + GameOffsets::WeaponTangentTheta, target);
-                }
-            }
-        }
+    uint64_t feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
+    uint64_t profile = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
+    uint64_t profileA = isValidPtr(feel)
+        ? ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary) : 0;
+    uint64_t profileB = isValidPtr(feel)
+        ? ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary) : 0;
+
+    // One line per weapon: tells the next log whether this build even builds
+    // the gun-feel stack, instead of guessing from a silent no-op.
+    static uint64_t sLoggedWeapon = 0;
+    if (sLoggedWeapon != weapon) {
+        sLoggedWeapon = weapon;
+        log_user("[RECOIL] weapon=%#llx profile=%#llx state=%#llx a=%#llx b=%#llx\n",
+                 (unsigned long long)weapon, (unsigned long long)profile,
+                 (unsigned long long)feel, (unsigned long long)profileA,
+                 (unsigned long long)profileB);
     }
 
-    if (isValidPtr(weapon)) {
-        feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
-        if (isValidPtr(feel)) {
-            profileA = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary);
-            profileB = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary);
-            DisableRecoilProfile(profileA);
-            DisableRecoilProfile(profileB);
-        }
-        DisableRecoilProfile(
-            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile));
-    }
+    DisableRecoilProfile(profile);
+    DisableRecoilProfile(profileA);
+    DisableRecoilProfile(profileB);
 
     if (now - sShotPollMs >= 50) {
         sShotPollMs = now;
@@ -837,8 +795,9 @@ struct AttrPatch {
     bool active = false;
 };
 
-static void AttrPatchFloat(uint64_t attrs, uint64_t offset, float value,
-                           AttrPatch *state, bool on) {
+static void __attribute__((unused))
+AttrPatchFloat(uint64_t attrs, uint64_t offset, float value,
+               AttrPatch *state, bool on) {
     if (state->attrs != attrs) {
         state->attrs = attrs;
         state->active = false;
@@ -951,40 +910,67 @@ void TickAttributes(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
-// Fire speed — PlayerAttributes fire-interval scales
+// Fire speed — UGCWeaponRepItem fire interval
 //
-// The weapon fire path multiplies the base interval by the scales at
-// PlayerAttributes+0x258 and +0x270 (ARM64 ldr s0,[x19,#0x258] in the interval
-// math, cross-checked against tttanh48-alt/luvdev-50m). Lower scale = faster.
+// OB56 moved the interval out of PlayerAttributes: 0x258 is now the grenade
+// throw scale and 0x270 is a FireIntervalScaleBuffECA object, so the old float
+// writes would have corrupted an object pointer. The live numbers are the two
+// plain floats on the weapon's rep item (FireInterval 0x208, RepeatFireInterval
+// 0x230), captured on first use and restored when the toggle goes off.
 // ---------------------------------------------------------------------------
-AttrPatch sA_FireScale, sA_FireScaleTwo;
+static uint64_t sFireRepItem = 0;
+static float sFireIntervalOriginal = 0.0f;
+static float sRepeatIntervalOriginal = 0.0f;
+static bool sFireIntervalValid = false;
 constexpr float kFireSpeedScale = 0.35f;
 
-void TickFireSpeed(uint64_t localPawn) {
-    uint64_t attrs = isValidPtr(localPawn)
-        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
-        : 0;
-    if (isValidPtr(attrs)) {
-        sLastAttrs = attrs;
-        sLastAttrsMs = SilentNowMs();
-    } else if (sLastAttrs && SilentNowMs() - sLastAttrsMs < 2000) {
-        attrs = sLastAttrs;
+static void RestoreFireIntervals(void) {
+    if (isValidPtr(sFireRepItem) && sFireIntervalValid) {
+        FeatureWrite<float>(sFireRepItem + GameOffsets::WeaponFireInterval,
+                            sFireIntervalOriginal);
+        FeatureWrite<float>(sFireRepItem + GameOffsets::WeaponRepeatFireInterval,
+                            sRepeatIntervalOriginal);
     }
-    if (!gPrefs.fireSpeed && !sA_FireScale.active && !sA_FireScaleTwo.active) return;
-    if (!GameOffsets::FireIntervalScaleVerified) {
-        static bool sLoggedFire = false;
-        if (!sLoggedFire && gPrefs.fireSpeed) {
-            sLoggedFire = true;
-            printf("[FIRE] OB56 fire-interval scale not remapped yet - fire speed disabled\n");
-        }
+    sFireRepItem = 0;
+    sFireIntervalValid = false;
+}
+
+void TickFireSpeed(uint64_t localPawn) {
+    if (!gPrefs.fireSpeed) {
+        if (sFireIntervalValid) RestoreFireIntervals();
         return;
     }
-    if (!isValidPtr(attrs)) return;
+    if (!isValidPtr(localPawn)) return;
 
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesFireIntervalScale,
-                   kFireSpeedScale, &sA_FireScale, gPrefs.fireSpeed);
-    AttrPatchFloat(attrs, GameOffsets::PlayerAttributesFireIntervalScaleTwo,
-                   kFireSpeedScale, &sA_FireScaleTwo, gPrefs.fireSpeed);
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (!isValidPtr(weapon)) return;
+    uint64_t repItem = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+    if (!isValidPtr(repItem)) return;
+
+    if (sFireRepItem != repItem) {
+        RestoreFireIntervals();
+        sFireRepItem = repItem;
+        float interval = ReadAddr<float>(repItem + GameOffsets::WeaponFireInterval);
+        float repeat = ReadAddr<float>(repItem + GameOffsets::WeaponRepeatFireInterval);
+        sFireIntervalValid = std::isfinite(interval) && interval >= 0.01f && interval <= 5.0f;
+        sFireIntervalOriginal = interval;
+        sRepeatIntervalOriginal = (std::isfinite(repeat) && repeat > 0.0f && repeat <= 5.0f)
+            ? repeat : interval;
+        if (sFireIntervalValid) {
+            log_user("[FIRE] repItem=%#llx interval=%.4f repeat=%.4f\n",
+                     (unsigned long long)repItem, interval, sRepeatIntervalOriginal);
+        }
+    }
+    if (!sFireIntervalValid) return;
+
+    float target = sFireIntervalOriginal * kFireSpeedScale;
+    float repeatTarget = sRepeatIntervalOriginal * kFireSpeedScale;
+    if (fabsf(ReadAddr<float>(repItem + GameOffsets::WeaponFireInterval) - target) > 1e-5f) {
+        FeatureWrite<float>(repItem + GameOffsets::WeaponFireInterval, target);
+    }
+    if (fabsf(ReadAddr<float>(repItem + GameOffsets::WeaponRepeatFireInterval) - repeatTarget) > 1e-5f) {
+        FeatureWrite<float>(repItem + GameOffsets::WeaponRepeatFireInterval, repeatTarget);
+    }
 }
 
 } // namespace
@@ -1140,10 +1126,12 @@ static void DisableIFixPatchesOnce(void) {
 //     +0x018  _size                      (int32)       UmaListSizeOffset
 //   Il2CppArray<BoneData*>
 //     +0x020  first element              UmaArrayItemsOffset
-//   UMA.BoneData
-//     +0x010  boneNameHash               (int32)       UmaBoneNameHashOffset
-//     +0x014  parentBoneNameHash         (int32)       UmaBoneParentHashOffset
-//     +0x018  boneTransform              (Transform*)  UmaBoneTransformOffset
+//   UMA.UMASkeleton.BoneData
+//     +0x010  boneTransform              (Transform*)  UmaBoneTransformOffset
+//     +0x018  umaTransform               (UMATransform*) UmaBoneUmaTransformOffset
+//   UMA.UMATransform
+//     +0x040  hash                       (int32)       UmaTransformHashOffset
+//     +0x044  parent                     (int32)       UmaTransformParentOffset
 //   UnityEngine.Transform (managed wrapper)
 //     +0x010  m_CachedPtr -> native Transform           UnityObjectCachedPtr
 //   UnityEngine.Transform (native)

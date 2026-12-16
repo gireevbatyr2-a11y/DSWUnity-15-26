@@ -267,10 +267,9 @@ bool IsPlayerModelVisible(uint64_t player) {
     return visible;
 }
 
-// Reference Vip getIsVisible: Player.AvatarManager(0x770) ->
-// IUmaAvatar(0x138) -> private bool IsVisible(0x101). Simple and proven;
-// used by the aim engine so a stale/unsupported BitArray aggregate can never
-// silently filter out every target.
+// Player.AvatarManager(0x7F0) -> IUmaAvatar(0x138, UmaAvatarSimple) ->
+// private bool IsVisible(0x109). Simple and proven; used by the aim engine so a
+// stale/unsupported BitArray aggregate can never silently filter out targets.
 bool IsPlayerAvatarRendered(uint64_t player) {
     if (!isValidPtr(player)) return false;
 
