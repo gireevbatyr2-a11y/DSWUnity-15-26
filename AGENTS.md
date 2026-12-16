@@ -718,3 +718,18 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   `script.json` from the dump branch by itself and runs on any push to
   `tools/ghidra/**`. Full auto-analysis of the 208 MB binary exceeds a normal
   runner's budget — the post-scripts still run when the analysis timeout hits.
+
+## 2026-12-16 fix181 — OB56 (1.133.x) remap and the per-build rule
+
+- **Field offsets and type-info slots both change every game build.** Field offsets are
+  re-derived from the class's own accessor (`tools/il2cppdb/getoff.py`); type-info slots
+  (`GameFacadeTypeInfo`, `GameVarDefTypeInfo`, `IFixWrappersManager`) are data addresses
+  re-derived by disassembling one method that touches the static field and reading its
+  `adrp/add` pair. Never add a delta to the old value: OB56 moved by +0x78 in
+  0x2xx-0x7xx, +0x80 at 0x848, +0xC8 at 0xE50 and +0x1B0 at 0x183C.
+- Silent-aim anchors on OB56: aim quaternion `Player+0x68C` (UpdateAiming loads
+  s9..s12 from 0x68c..0x698), aim record `Player+0xF18` (alt 0xF20), IsPrepareAttack
+  `0x8C8`, LastSmartFireTime `0xEB0`. The nine `JNHPMNJDKEN` slots are probed.
+- **A stale reader is harmless; a stale writer is not.** Any write path whose target
+  offset is not re-derived must be gated by a `constexpr bool ...Verified = false` and
+  log once (OB56: `WeaponRecoilChainVerified`), never left pointing at the old field.
