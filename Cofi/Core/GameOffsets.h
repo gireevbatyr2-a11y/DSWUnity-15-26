@@ -181,6 +181,12 @@ inline constexpr uint64_t HitInfoScatter = 0x5CULL;
 // itemOnHand(0xA0) -> LLKBKJNHFAO weapon -> UGCWeaponRepItem(0x608).
 inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // LLKBKJNHFAO — the one the donor patches
 inline constexpr uint64_t PlayerInventoryManager = 0x7C0ULL;
+// AACOHFNEAJJ (the inventory/equipment manager at Player+0x7C0) keeps its item
+// entity array at +0x88 (Il2Cpp array: length +0x18, data +0x20). Each item
+// (LGDPEFPFOBK) carries two trailing uint words at +0x58/+0x5C.
+inline constexpr uint64_t InventoryItemArray = 0x88ULL;
+inline constexpr uint64_t ItemQuantity = 0x58ULL;
+inline constexpr uint64_t ItemQuantityAlt = 0x5CULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x608ULL;
 // Player.GetActiveWeapon() -> ldr x0,[x19,#0x680]; NMOIKEFPIIJ : LLKBKJNHFAO.

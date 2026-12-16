@@ -717,6 +717,49 @@ static void RestoreWeaponScatter(void) {
 // reset every tick while No Recoil is on removes the visible kick without
 // touching aim or the shot ray. FollowCamera (Player+0x710) derives from
 // CameraControllerBase, so the same offsets apply.
+// Aim lock. The shot is cast along TargetCamera.transform.forward, and the
+// camera follows Player+0x68C (device log: fwd == cur == ray every sample), so
+// recoil is added to 0x68C on the shot frame. Capturing the quaternion when the
+// burst opens and rewriting it for the burst keeps the camera on the pre-fire
+// aim, which is the only write the per-shot recompute cannot undo.
+static void TickAimLock(uint64_t pawn, bool firing) {
+    static bool sLocked = false;
+    static float sQuat[4] = {0, 0, 0, 0};
+    static uint64_t sLastFireMs = 0;
+    static uint64_t sLogMs = 0;
+    uint64_t now = SilentNowMs();
+
+    if (!gPrefs.noRecoil || !isValidPtr(pawn)) {
+        sLocked = false;
+        return;
+    }
+    if (firing) {
+        sLastFireMs = now;
+        if (!sLocked) {
+            float q[4];
+            for (int i = 0; i < 4; i++)
+                q[i] = ReadAddr<float>(pawn + GameOffsets::PlayerAimRotation + 4 * i);
+            float mag = fabsf(q[0]) + fabsf(q[1]) + fabsf(q[2]) + fabsf(q[3]);
+            if (std::isfinite(mag) && mag > 0.5f && mag < 4.0f) {
+                for (int i = 0; i < 4; i++) sQuat[i] = q[i];
+                sLocked = true;
+                log_user("[RECOIL] aimlock q=(%.3f,%.3f,%.3f,%.3f)\n",
+                         (double)q[0], (double)q[1], (double)q[2], (double)q[3]);
+            }
+        }
+    }
+    if (sLocked && now - sLastFireMs <= 350) {
+        for (int i = 0; i < 4; i++)
+            FeatureWrite<float>(pawn + GameOffsets::PlayerAimRotation + 4 * i, sQuat[i]);
+    } else if (sLocked) {
+        sLocked = false;
+        if (now - sLogMs >= 1000) {
+            sLogMs = now;
+            log_user("[RECOIL] aimlock released\n");
+        }
+    }
+}
+
 // NNBIBGIFEJP (camera+0x48) is the spring the gun-feel kick is accumulated in:
 // the live offset is the Vector2 at +0x34, the target at +0x3C, the velocity
 // accumulators at +0x58/+0x60/+0x68 and the timers at +0x44..+0x50. Zeroing the
@@ -946,6 +989,7 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
 void TickNoRecoil(uint64_t localPawn) {
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
+    static uint64_t sShotDeadlineMs = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -1023,10 +1067,12 @@ void TickNoRecoil(uint64_t localPawn) {
         if (shot) {
             gShotCounter.fetch_add(1, std::memory_order_relaxed);
             shotThisTick = true;
+            sShotDeadlineMs = now + 350;
         }
     }
     ApplyCameraSpringRecoil(localPawn);
     ApplyModeRecoil();
+    TickAimLock(localPawn, shotThisTick || (sShotDeadlineMs && now < sShotDeadlineMs));
     if (shotThisTick) LogRecoilProbe(localPawn);
 }
 

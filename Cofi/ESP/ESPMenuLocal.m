@@ -99,6 +99,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.aimCheckVisible", @"Check Visible",   @"toggle"],
         @[@"renew.espRateTick",     @"ESP Rate",        @"slider", @1,   @60],
         @[@"renew.noRecoil",        @"No Recoil",       @"toggle"],
+        @[@"renew.wipeInv",         @"Wipe Inventories", @"toggle"],
         @[@"renew.recoilControl",   @"Recoil",          @"slider", @0,   @100],
         @[@"renew.silentAim",       @"Silent Aim",      @"toggle"],
         @[@"renew.silentLegit",     @"Silent Legit",    @"toggle"],
