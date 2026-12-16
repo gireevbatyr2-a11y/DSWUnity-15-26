@@ -758,13 +758,13 @@ static void esp_draw_overlay_install_lock_observers(void) {
     gOverlayLockObserversInstalled = YES;
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-    [nc addObserverForName:UIApplicationProtectedDataWillBecomeUnavailableNotification
+    [nc addObserverForName:UIApplicationProtectedDataWillBecomeUnavailable
                     object:nil queue:[NSOperationQueue mainQueue]
                 usingBlock:^(NSNotification *note) {
         (void)note;
         esp_draw_overlay_apply_suspended(YES);
     }];
-    [nc addObserverForName:UIApplicationProtectedDataDidBecomeAvailableNotification
+    [nc addObserverForName:UIApplicationProtectedDataDidBecomeAvailable
                     object:nil queue:[NSOperationQueue mainQueue]
                 usingBlock:^(NSNotification *note) {
         (void)note;
