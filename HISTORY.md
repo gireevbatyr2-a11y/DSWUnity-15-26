@@ -3587,3 +3587,19 @@ normal turns are far larger and stay untouched. `0x5DC` (running total) is
 never written. ESP now skips corpses (`currentHP <= 0 && !isKnocked`).
 
 | 2026-12-16 fix190 | `releases/BlackSword-2026-12-16-fix190.ipa` (run 49856176336) | arm64 `81724C20-381C-30F2-B0CE-51063B8FCA20` | arm64e `576489AB-4CB3-36F9-B7D2-2C136FA432B3` | [RECOIL] legacy kick= |
+
+## fix191 (2026-12-16) — anti-recoil by aim rollback, table names first
+
+fix190 snapped `Player+0x5C8` onto `Player+0x68C`; the 20:53 log killed that
+model twice over: the two fields are ~74 degrees apart (different
+orientations), and `QuatAngleDeg` was declared `bool`, so every angle printed
+as `1.00` and the gate never filtered anything.
+
+fix191 rolls the *input* aim quaternion back instead: the previous tick's
+`Player+0x68C` is restored on the shot the fire-time poll detected (10 degree
+guard), and the poll now runs every tick so the write lands in the kick's
+frame. `0x5C8` is untouched. Names: skinned weapons expose localization keys
+(`T_32_U_GOLD_MP5_III`), so `esp_weapon_name(id)` takes priority over the
+game string.
+
+| 2026-12-16 fix191 | `releases/BlackSword-2026-12-16-fix191.ipa` (run 49865959751) | arm64 `D78F4823-14D6-35EE-A5F7-1910562A7CAA` | arm64e `D598D835-634A-3506-AE3B-107CC43D96A2` | [RECOIL] rollback |

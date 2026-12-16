@@ -3006,3 +3006,36 @@ arm64e `576489AB-4CB3-36F9-B7D2-2C136FA432B3`). Device log must show
 
 **Lesson.** Verify an offset's *meaning* by the values it holds, not by a
 coincidental index match in another class's disassembly.
+
+## BUG-193 — the fix190 recoil snap was a no-op (bool helper + wrong field)
+
+**Manifest.** `BlackSword-log-20261216-205356.txt` (fix190). Every line read
+`kick=1.00deg`, and `cur`/`aim` differed by ~74 degrees, e.g.
+`cur=(-0.103,0.108,0.011,0.989)` vs `aim=(-0.653,0.190,0.174,0.712)`.
+
+**Root cause.** Two independent bugs:
+1. `QuatAngleDeg` was declared `bool` while returning degrees, so every angle
+   collapsed to 1.00 and the 0.02..8 degree gate always passed.
+2. Even with a correct angle, the model was wrong: `Player+0x5C8` and
+   `Player+0x68C` are different orientations (~74 degrees apart), not
+   "runtime + kick" vs "input". Snapping one onto the other cannot remove a
+   kick that is applied elsewhere.
+
+**Fix (fix191).** Anti-recoil by rollback on the input aim quaternion:
+`ApplyLegacyRecoil` keeps the previous tick's `Player+0x68C` and writes it back
+on the shot the fire-time poll detected (10 degree guard so a real turn is
+never undone). The fire time is now polled every tick, not every 50 ms, so the
+rollback lands in the same frame as the kick. `0x5C8` is left alone.
+
+Also fix191: skinned weapons carry localization keys as their name
+(`T_32_U_GOLD_MP5_III`), so `esp_weapon_name(id)` wins when the id is in the
+WeaponTable and the game string is only the fallback.
+
+**Status.** FIXED-UNVERIFIED — run 49865959751, IPA
+`releases/BlackSword-2026-12-16-fix191.ipa` (arm64 `D78F4823-14D6-35EE-A5F7-1910562A7CAA`,
+arm64e `D598D835-634A-3506-AE3B-107CC43D96A2`). Device log must show
+`[RECOIL] rollback kick=…deg` with a small angle while firing.
+
+**Lesson.** A helper's return type is part of its contract: a `bool` that
+returns degrees compiles fine and silently destroys every comparison built on
+it.
