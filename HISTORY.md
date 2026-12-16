@@ -3711,3 +3711,22 @@ and falls back to `Player+0x678` (the sighting weapon, the second live
 `[RECOIL] camspring=0x… off=(x,y) tgt=(x,y) live=N`.
 
 | 2026-12-16 fix198 | `releases/BlackSword-2026-12-16-fix198.ipa` (run 49920387014) | arm64 `9920F35B-C0A9-3A36-9F19-227FEDA0447E` | arm64e `29D6BEB8-98E5-3860-8B7F-1DE757E26795` | [RECOIL] camspring= |
+
+## fix199 (2026-12-16) — aim-lock clamp + Wipe Inventories
+
+The 01:35 log closed the recoil question: `camspring` stayed `(0,0)` and
+`feel`/`profile` stayed `0`, while `fwd` (aim quaternion `Player+0x68C`),
+`cur` (camera rotation copy `Player+0x5C8`) and `ray` were identical in every
+sample. The shot is cast along `TargetCamera.transform.forward`, the camera
+follows `0x68C`, so the kick is written into `0x68C` on the shot frame — a
+value the ray writer reproduces rather than changes.
+
+`TickAimLock` captures the `0x68C` quaternion when a burst opens and rewrites
+it for 350 ms after the last shot, holding the camera on the pre-fire line.
+
+New action: **Wipe Inventories** (`renew.wipeInv`). Walks each remote player's
+`Player+0x7C0` manager, its `+0x88` item array, and zeroes the two trailing
+uint words (`+0x58`/`+0x5C`) of every item — pointers untouched, every hop
+guarded, 64-entry cap, `[WIPE] players=N items=M` every 5 s.
+
+| 2026-12-16 fix199 | `releases/BlackSword-2026-12-16-fix199.ipa` (run 49923822813) | arm64 `197C25E2-A04D-354D-AB5A-87BC18AF49F4` | arm64e `EE7116C5-1AA3-3049-9D23-572112CCF3BF` | [RECOIL] aimlock q= |

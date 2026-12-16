@@ -3270,3 +3270,48 @@ harmless; log the pointer, not just the write count. And a `Vector2` field is
 8 bytes — reading "two floats" at +0x38 of a pair that starts at +0x34 gives
 the Y of one vector and the X of the next, which looks like a plausible
 `(0, 0)` forever.
+
+## BUG-201 — the kick is in Player+0x68C, not in the spring or the profile
+
+**Manifest.** `BlackSword-log-20261217-013521.txt` (fix198).
+`[RECOIL] camspring=0x126f6c900 off=(0.000,0.000) tgt=(0.000,0.000) live=0`
+on every sample, `feel=0x0 profile=0x0` for both weapons (id=1 and id=7),
+`[NORECOIL] ray writes=64918 fails=0`, and `[RECOILP] fwd=(0.64,0.18,0.74)
+ray=(0.64,0.18,0.74) cur=(-0.08,0.35,0.03,0.93) mc=(-0.08,0.35,0.03,0.93)`.
+
+**Root cause.** All four sources read the same value: the aim quaternion
+(`Player+0x68C`), the camera rotation copy (`Player+0x5C8`), and the ray we
+write are identical in every sample, and the spring never moves. The shot is
+cast along `TargetCamera.transform.forward` (`OJEPLDGCFEF.HEFLKBBPKOD` →
+`CameraControllerBase.get_TargetCamera` → `Transform.get_forward` →
+`NCDPPPKFHHO.MOPLNHJHDOH`), and the camera follows `0x68C`. So the recoil is
+added to `0x68C` on the shot frame and decays between samples — invisible to a
+1 Hz probe, and impossible to remove by writing the ray (which is derived from
+it).
+
+**Fix (fix199).** `TickAimLock` captures the `Player+0x68C` quaternion when a
+burst opens (shot detected on `PlayerLastSmartFireTime` /
+`PlayerLastFireBtnDownTime` change) and rewrites it every tick for 350 ms after
+the last shot. The camera follows the pinned aim, so the shot stays on the
+pre-fire line. Logs `[RECOIL] aimlock q=(…)` on capture and
+`[RECOIL] aimlock released`.
+
+**Status.** FIXED-UNVERIFIED — run 49923822813, IPA
+`releases/BlackSword-2026-12-16-fix199.ipa` (arm64 `197C25E2-A04D-354D-AB5A-87BC18AF49F4`,
+arm64e `EE7116C5-1AA3-3049-9D23-572112CCF3BF`).
+
+**Lesson.** When every candidate source reads identical to the value you write,
+the value you write is downstream of the thing you want to change. Follow the
+consumer: the shot reads the camera, the camera reads the aim, the recoil is
+added to the aim.
+
+## FEATURE-01 — Wipe Inventories
+
+`Player+0x7C0` is `AACOHFNEAJJ`, the per-player inventory/equipment manager; its
+item entity array is at `+0x88` (Il2Cpp array: length `+0x18`, data `+0x20`),
+each item `LGDPEFPFOBK` carries two trailing uint words at `+0x58`/`+0x5C`.
+`WipeEnemyInventories` (esp.mm) zeroes those two words for every item of every
+remote player once a second while `renew.wipeInv` is on, with `isValidPtr`
+guards on every hop and a 64-entry cap. It never writes a pointer, so a
+mis-identified slot degrades to a stale count instead of a null deref. Logs
+`[WIPE] players=N items=M`.
