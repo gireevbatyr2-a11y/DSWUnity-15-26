@@ -54,7 +54,7 @@ static constexpr float kDirLenEps     = 0.0015f;
 // Тайминги опроса. В окне стрельбы опрашиваем часто (но только читаем),
 // вне окна — редко.
 static constexpr int kPollFireUs      = 400;
-static constexpr int kPollIdleUs      = 12000;
+static constexpr int kPollIdleUs      = 3000;
 static constexpr uint64_t kFireWindowMs    = 220;
 static constexpr uint64_t kPreFireBoostMs  = 80;
 static constexpr uint64_t kHeartbeatMs     = 250;
@@ -287,68 +287,88 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
     return 1;
 }
 
-// ── поворот прицела ───────────────────────────────────────────────────────
-// The shot ray is built from Player+0x614 (its getter reads s0..s3 there); the
-// hit-info object only records the result of that raycast. Polling writes into
-// the hit-info therefore lose the race with the packet builder and only land by
-// luck. Steering the rotation changes the INPUT of the raycast, so every bullet
-// fired while the target is inside the cone goes where we point.
-static constexpr float kRotConeCos = 0.9659f;   // 15°
-static constexpr uint64_t kRotIntervalMs = 5;
-static std::atomic<uint64_t> g_rotWrites{0};
-static std::atomic<uint64_t> g_rotRestores{0};
-static std::atomic<uint64_t> g_rotOutOfCone{0};
-static Vector4 g_origRot{};
-static uint64_t g_origRotPawn = 0;
-static bool g_haveOrigRot = false;
-// Rotation steering moves the crosshair by design, so it stays OFF unless a
-// caller asks for it. Silent aim must never drag the player's view.
-static std::atomic<bool> g_rotSteerEnabled{false};
+// ── закрепление прицела (единственный вход цепочки выстрела) ──────────────
+// Ground truth (UnityFramework 1.132.1, RVA == file offset):
+//   • Player.UpdateAiming @0x56a6978 читает Player+0x614 (кватернион прицела),
+//     поворачивает им Vector3.forward (@0x8d4dd48) и этим направлением делает
+//     рейкаст в hit-info (0x56a7104). То есть 0x614 — вход трассы пули.
+//   • FBOPIGOLLIF.BBCCPLBEBOJ @0x5b60fb4 берёт Player.GetAimRotation()
+//     (0x5624594 -> ldr s0..s3,[x19,#0x614]) и кладёт yaw в пакет выстрела.
+//   • Камера — ИСТОЧНИК прицела: UpdateAiming получает её из
+//     GameFacade.CurrentCameraControllerManager (0x5927f58). Обратной связи
+//     камера→0x614 нет: в бинаре 0x614 не читает ни один камерный класс.
+// Значит запись 0x614 перенаправляет пулю и hit-info, не трогая камеру.
+// Движок пересчитывает 0x614 каждый физический тик, поэтому пишем только в
+// окне стрельбы и повторяем часто — иначе значение живёт один тик.
+static constexpr uint64_t kPinIntervalUs = 600;
+static std::atomic<bool>     g_pinEnabled{true};
+static std::atomic<uint64_t> g_pinWrites{0};
+static std::atomic<uint64_t> g_pinRestores{0};
+static std::atomic<uint32_t> g_pinLastDot{0};   // float bits: dot(fwd, want)
+static Vector4 g_pinOrig{};
+static uint64_t g_pinPawn = 0;
+static bool g_pinHaveOrig = false;
+static bool g_pinActive = false;
 
-static void SteerRotation(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
-                          uint64_t now) {
-    if (!g_rotSteerEnabled.load(std::memory_order_relaxed)) return;
-    static uint64_t lastMs = 0;
-    if (now - lastMs < kRotIntervalMs) return;
-    lastMs = now;
+static inline Vector3 QuatForward(const Vector4 &q) {
+    return { 2.f * (q.x*q.z + q.w*q.y),
+             2.f * (q.y*q.z - q.w*q.x),
+             1.f - 2.f * (q.x*q.x + q.y*q.y) };
+}
 
-    Vector4 cur = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
-    float n = sqrtf(cur.x*cur.x + cur.y*cur.y + cur.z*cur.z + cur.w*cur.w);
-    if (!std::isfinite(n) || fabsf(n - 1.0f) > 0.15f) return;
-
-    Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
-    if (!Normalize(d)) return;
-
-    Vector3 f = { 2.f * (cur.x*cur.z + cur.w*cur.y),
-                  2.f * (cur.y*cur.z - cur.w*cur.x),
-                  1.f - 2.f * (cur.x*cur.x + cur.y*cur.y) };
-    float dot = f.x*d.x + f.y*d.y + f.z*d.z;
-    // Outside the cone the snap would be visible, so leave the player's aim alone.
-    if (dot < kRotConeCos) { g_rotOutOfCone.fetch_add(1, std::memory_order_relaxed); return; }
-
+// Кватернион ZXY (yaw вокруг Y, pitch вокруг X, roll 0) — та же конвенция,
+// что у Unity: forward(q) воспроизводит переданный вектор.
+static inline Vector4 QuatFromDir(const Vector3 &d) {
     float yaw   = atan2f(d.x, d.z);
     float pitch = -asinf(fmaxf(-1.f, fminf(1.f, d.y)));
     float cy = cosf(yaw * 0.5f), sy = sinf(yaw * 0.5f);
     float cx = cosf(pitch * 0.5f), sx = sinf(pitch * 0.5f);
-    Vector4 want = { cy*sx, sy*cx, -sy*sx, cy*cx };
-
-    if (!g_haveOrigRot || g_origRotPawn != pawn) {
-        g_origRot = cur;
-        g_origRotPawn = pawn;
-        g_haveOrigRot = true;
-    }
-    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
-                           pawn + GameOffsets::PlayerAimRotation, want))
-        g_rotWrites.fetch_add(1, std::memory_order_relaxed);
+    return { cy*sx, sy*cx, -sy*sx, cy*cx };
 }
 
+static void PinAim(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
+                   uint64_t nowUs) {
+    if (!g_pinEnabled.load(std::memory_order_relaxed)) return;
+    if (!validPtr(pawn)) return;
+    static uint64_t lastUs = 0;
+    if (nowUs - lastUs < kPinIntervalUs) return;
+    lastUs = nowUs;
+
+    Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
+    if (!Normalize(d)) return;
+
+    Vector4 cur = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
+    float n = sqrtf(cur.x*cur.x + cur.y*cur.y + cur.z*cur.z + cur.w*cur.w);
+    if (!std::isfinite(n) || fabsf(n - 1.0f) > 0.2f) return;
+
+    Vector3 f = QuatForward(cur);
+    float dot = f.x*d.x + f.y*d.y + f.z*d.z;
+    { float fd = dot; uint32_t bits; memcpy(&bits, &fd, 4);
+      g_pinLastDot.store(bits, std::memory_order_relaxed); }
+    if (dot > 0.9999995f) return;          // уже смотрим в цель — не пишем
+
+    Vector4 want = QuatFromDir(d);
+    if (!g_pinHaveOrig || g_pinPawn != pawn) {
+        g_pinOrig = cur;
+        g_pinPawn = pawn;
+        g_pinHaveOrig = true;
+    }
+    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
+                           pawn + GameOffsets::PlayerAimRotation, want)) {
+        g_pinWrites.fetch_add(1, std::memory_order_relaxed);
+        g_pinActive = true;
+    }
+}
+
+// Возврат прицела к тому, что было до окна. Движок сам перезапишет 0x614 на
+// ближайшем тике, это страховка на случай lockUpdateRotation.
 static void RestoreRotation() {
-    if (!g_haveOrigRot) return;
-    if (validPtr(g_origRotPawn) &&
-        WriteAddr<Vector4>(RemoteWriteDomain::Feature,
-                           g_origRotPawn + GameOffsets::PlayerAimRotation, g_origRot))
-        g_rotRestores.fetch_add(1, std::memory_order_relaxed);
-    g_haveOrigRot = false;
+    if (!g_pinHaveOrig || !validPtr(g_pinPawn)) { g_pinActive = false; return; }
+    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
+                           g_pinPawn + GameOffsets::PlayerAimRotation, g_pinOrig))
+        g_pinRestores.fetch_add(1, std::memory_order_relaxed);
+    g_pinHaveOrig = false;
+    g_pinActive = false;
 }
 
 // ── детект выстрела ───────────────────────────────────────────────────────
@@ -395,7 +415,13 @@ static inline bool PollFire(uint64_t pawn, FireState &st, bool externalFiring, u
     st.lastUgcFiring = ugc;
     st.lastPrepare = prep;
     if (edge) st.lastEdgeMs = now;
-    return edge || ugc || prep;
+    // Только фронт. Постоянно высокий ugc/prep (на 16.6 ugc залипает в 1)
+    // держал окно открытым вечно — пин писал в прицел вне стрельбы.
+    // Удержание огня продлевает окно, но только если выстрел был недавно:
+    // так залипший на 16.6 ugc не может открыть окно сам по себе.
+    if (edge) return true;
+    if (prep && now - st.lastEdgeMs < 500) return true;
+    return false;
 }
 
 // ── воркер ────────────────────────────────────────────────────────────────
@@ -442,6 +468,7 @@ static void Worker() {
         // Вне окна стрельбы не пишем вообще: объект из пула переиспользуется и
         // «холостая» запись бьёт по чужим выстрелам.
         if (!inWindow) {
+            if (g_pinActive) RestoreRotation();
             std::this_thread::sleep_for(std::chrono::microseconds(kPollIdleUs));
             continue;
         }
@@ -455,7 +482,7 @@ static void Worker() {
         g_aimPtr.store(info, std::memory_order_release);
 
         { Vector3 eye{}, pt{};
-          if (ComputeAimPoint(info, s, eye, pt)) SteerRotation(s.localPawn, eye, pt, now); }
+          if (ComputeAimPoint(info, s, eye, pt)) PinAim(s.localPawn, eye, pt, NowUs()); }
 
         if (info != seenInfo) { seenInfo = info; haveSeen = false; }
 
@@ -564,12 +591,14 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     // к моменту рейкаста поле уже наше.
     if (firingNow) {
         uint64_t info = AimInfoAny(localPawn);
+        Snapshot s;
+        { std::lock_guard<std::mutex> lk(g_lock); s = g_snap; }
         if (validPtr(info)) {
             DirSig sig{};
-            Snapshot s;
-            { std::lock_guard<std::mutex> lk(g_lock); s = g_snap; }
             WriteOnce(info, s, sig);
             g_aimPtr.store(info, std::memory_order_release);
+            Vector3 eye{}, pt{};
+            if (ComputeAimPoint(info, s, eye, pt)) PinAim(localPawn, eye, pt, NowUs());
         }
     }
 
@@ -580,10 +609,13 @@ uint64_t SilentAimDonorAimInfo(void) {
     return sa2::g_aimPtr.load(std::memory_order_acquire);
 }
 
-void SilentAimDonorSetRotationSteer(bool on) {
-    g_rotSteerEnabled.store(on, std::memory_order_relaxed);
+void SilentAimDonorSetAimPin(bool on) {
+    g_pinEnabled.store(on, std::memory_order_relaxed);
     if (!on) RestoreRotation();
 }
+
+// Backwards-compatible alias: "rotation steer" is now the aim pin.
+void SilentAimDonorSetRotationSteer(bool on) { SilentAimDonorSetAimPin(on); }
 
 void SilentAimDonorReset(void) {
     using namespace sa2;
@@ -634,10 +666,12 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
       float dot = dn > 1e-4f ? (f.x*d.x + f.y*d.y + f.z*d.z) / dn : 0.f;
       log_user("[SA2] rotf q=(%.3f,%.3f,%.3f,%.3f) fwd=(%.2f,%.2f,%.2f) dot(dir)=%.3f\n",
                q.x, q.y, q.z, q.w, f.x, f.y, f.z, dot); }
-    log_user("[SA2] rot w=%llu r=%llu cone=%llu\n",
-             (unsigned long long)g_rotWrites.load(std::memory_order_relaxed),
-             (unsigned long long)g_rotRestores.load(std::memory_order_relaxed),
-             (unsigned long long)g_rotOutOfCone.load(std::memory_order_relaxed));
+    { float fd; uint32_t bits = g_pinLastDot.load(std::memory_order_relaxed);
+      memcpy(&fd, &bits, 4);
+      log_user("[SA2] pin w=%llu r=%llu dot=%.4f en=%d\n",
+               (unsigned long long)g_pinWrites.load(std::memory_order_relaxed),
+               (unsigned long long)g_pinRestores.load(std::memory_order_relaxed),
+               fd, g_pinEnabled.load(std::memory_order_relaxed) ? 1 : 0); }
     log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
              (unsigned long long)localPawn, (unsigned long long)targetPawn,
              (unsigned long long)match, dead, fire, smart);

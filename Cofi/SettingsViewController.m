@@ -53,6 +53,7 @@ NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
+NSString * const kSettingsSilentPin         = @"renew.silentPin";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
 
@@ -78,6 +79,7 @@ void settings_register_defaults(void) {
         @"renew.weaponDisplay":     @1,
         @"renew.headshotPercent":   @100,
         @"renew.silentLegit":       @NO,
+        @"renew.silentPin":         @YES,
         @"renew.boneRandom":        @NO,
         kSettingsDrawDistance:      @YES,
         kSettingsDrawPlayerCount:   @YES,

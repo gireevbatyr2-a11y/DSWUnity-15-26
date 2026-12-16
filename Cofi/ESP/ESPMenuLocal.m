@@ -102,6 +102,7 @@ static void esp_menu_local_build_rows(void) {
         @[@"renew.recoilControl",   @"Recoil",          @"slider", @0,   @100],
         @[@"renew.silentAim",       @"Silent Aim",      @"toggle"],
         @[@"renew.silentLegit",     @"Silent Legit",    @"toggle"],
+        @[@"renew.silentPin",       @"Aim Pin (silent)",@"toggle"],
         @[@"renew.headshotPercent", @"Headshot %",      @"slider", @0,   @100],
         @[@"renew.backJump",        @"Back Jump",       @"toggle"],
         @[@"renew.telaParada",      @"Tela Parada",     @"toggle"],

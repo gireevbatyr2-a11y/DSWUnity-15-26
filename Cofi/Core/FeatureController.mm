@@ -32,6 +32,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool boneRandom);
 void SilentAimDonorReset(void);
 void SilentAimDonorSetRotationSteer(bool on);
+void SilentAimDonorSetAimPin(bool on);
 uint64_t SilentAimDonorAimInfo(void);
 void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match);
 extern uint64_t gEspSilentRawTarget;
@@ -58,6 +59,7 @@ struct FeatureState {
     float highCameraLevel = 1.0f;
     float recoilControl = 100.0f;
     bool  silentLegit = false;
+    bool  silentPin = true;
     bool  boneRandom = false;
     int   headshotPercent = 100;
 };
@@ -1017,6 +1019,14 @@ void FeatureSyncPreferences(void) {
         log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
     }
     gPrefs.silentLegit = [d boolForKey:@"renew.silentLegit"];
+    {
+        bool pin = [d objectForKey:@"renew.silentPin"] ? [d boolForKey:@"renew.silentPin"] : YES;
+        if (pin != gPrefs.silentPin) {
+            gPrefs.silentPin = pin;
+            SilentAimDonorSetAimPin(pin);
+            log_user("[SILENT] aim pin %s\n", pin ? "ON" : "OFF");
+        }
+    }
     gPrefs.boneRandom = [d boolForKey:@"renew.boneRandom"];
     int headPct = 100;
     if ([d objectForKey:@"renew.headshotPercent"] != nil) {

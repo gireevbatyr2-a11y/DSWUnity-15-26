@@ -3667,3 +3667,53 @@ Fix: `PlayerIsPrepareAttack = 0x848`. Added `PlayerIsReallyDead = 0xA6C`
 
 Device status: FIXED-UNVERIFIED — needs one run to confirm the fire window now
 opens on the prepare-attack edge (`[SILENT]` window logs).
+
+## 2026-12-17 fix179 — silent redirect = pin Player+0x614 (camera untouched)
+
+fix177 steered `Player+0x614` every 5 ms whenever the target was inside a 15°
+cone — continuous, so the character (and by report the view) followed the
+target. fix178 fixed the fire-window flag. This pass re-derived the whole shot
+chain from the binary and rebuilt silent aim around the one verified lever.
+
+Ground truth (`docs/SILENT-REDIRECT.md`, RVA == file offset):
+
+- `Player.UpdateAiming` @0x56a6978 loads `Player+0x614..0x620`, rotates
+  `Vector3.forward` by it (@0x8d4dd48) and uses that direction for the hit-info
+  raycast (@0x56a7104 → `IPBGFJNGLOH.FFLLOGJDGOJ` @0x6398768). The direction it
+  writes back to `hitInfo+0x40` (@0x56a713c) is an **output** of that raycast.
+- `FBOPIGOLLIF.BBCCPLBEBOJ` @0x5b60e00 builds the shot packet from
+  `Player.GetAimRotation()` (@0x5b60fb4 → 0x5624594 = `ldr s0..s3,[x19,#0x614]`)
+  and the hit point `hitInfo+0x28` (@0x5b60f0c), with the game's own 5 m
+  correction to the action target.
+- `PlayerNetwork.StartFiring` @0x5a5b868 reads `Player+0x614` against
+  `Match+0x4b0` and ships an aim angular-speed metric (@0x5a5ba58).
+- The camera is upstream: `UpdateAiming` takes its target from
+  `GameFacade.CurrentCameraControllerManager` (0x5927f58) + `LookRotation`.
+  No camera class reads `Player+0x614`.
+
+So `0x614` is the only input; writing it redirects the bullet **and** the
+packet direction consistently, and does not move the camera.
+
+What changed:
+
+- `SilentAimDonor.mm`: `PinAim()` replaces `SteerRotation()`. It writes the ZXY
+  quaternion of the lead-corrected direction into `Player+0x614` at ≤600 µs
+  cadence **only while the fire window is open**, skips the write when
+  `dot(forward, want) > 0.9999995`, and restores the captured quaternion when
+  the window closes. The 15° cone gate is gone — with the camera untouched there
+  is nothing to hide from the shooter's view.
+- The fire window now opens on **shot edges only** (`LastSmartFireTime` change,
+  `IsLastSmartFire`/`UGCStartFiring`/`IsPrepareAttack` rising edges); a held
+  trigger extends it only within 500 ms of the last shot. The 16.6
+  `UGCStartFiring` latch (fix176 log: `fire=1` permanently) can no longer keep
+  the pin writing outside a burst.
+- Idle poll 12 ms → 3 ms so the worker starts pinning within a few ms of the
+  trigger; the run-time pre-warm also calls `PinAim` once.
+- `renew.silentPin` (default ON) with a menu toggle in both menus;
+  `SilentAimDonorSetAimPin()` is the API, `SilentAimDonorSetRotationSteer()`
+  stays as an alias.
+- Diagnostics: `[SA2] pin w= r= dot= en=` plus the existing `[SA2] rotf
+  dot(dir)=` line.
+
+Device status: FIXED-UNVERIFIED. Expected log: `pin w` climbs during a burst,
+`dot` approaches 1, `rotf dot(dir)≈1`, and the crosshair does not move.
