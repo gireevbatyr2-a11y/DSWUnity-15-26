@@ -41,11 +41,13 @@ All RVAs are from `UnityFramework` of the shipping build, RVA == file offset
 * `SilentAimDonor.mm` — `PinAim()` writes the ZXY quaternion of the
   lead-corrected target direction into `Player+0x614` at ≤600 µs cadence while
   the fire window is open, and restores the captured quaternion when it closes.
-* While the pin is on, the old hit-info writes are **skipped**: `+0x40` and
-  `+0x28` are raycast outputs (`UpdateAiming` writes both, 0x56a713c/0x56a7734)
-  and `+0x28` doubles as the next ray's origin — writing the target point there
-  puts a foreign shot origin into the packet. The legacy branch stays for
-  `renew.silentPin = OFF`.
+* The pin also refreshes the hit record itself (`+0x40` direction, `+0x28`
+  point, `+0x64` hit type) every 1.5 ms while the window is open. The engine's
+  raycast runs immediately after its own `0x614` write inside `UpdateAiming`,
+  so the pin never reaches the raycast; without these writes the packet would
+  carry our direction but the crosshair's hit point. `+0x4C` (origin) is left
+  alone — `UpdateAiming` owns it and we would only write back the same value.
+  The legacy branch (change-triggered burst) stays for `renew.silentPin = OFF`.
 * The window opens only on **shot edges** (`LastSmartFireTime` change,
   `IsLastSmartFire`/`UGCStartFiring`/`IsPrepareAttack` rising edges). A held
   trigger extends it only if a shot happened in the last 500 ms, so the 16.6

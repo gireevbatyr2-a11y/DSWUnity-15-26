@@ -301,15 +301,21 @@ static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
 // Движок пересчитывает 0x614 каждый физический тик, поэтому пишем только в
 // окне стрельбы и повторяем часто — иначе значение живёт один тик.
 static constexpr uint64_t kPinIntervalUs = 600;
+static constexpr uint64_t kRecordIntervalUs = 1500;
 static std::atomic<bool>     g_pinEnabled{true};
 static std::atomic<uint64_t> g_pinWrites{0};
 static std::atomic<uint64_t> g_pinRestores{0};
 static std::atomic<uint32_t> g_pinLastDot{0};   // float bits: dot(fwd, want)
 static std::atomic<uint64_t> g_hitTypeWrites{0};
+static std::atomic<uint64_t> g_recordWrites{0};
 static Vector4 g_pinOrig{};
 static uint64_t g_pinPawn = 0;
 static bool g_pinHaveOrig = false;
 static bool g_pinActive = false;
+
+static inline bool VecNear(const Vector3 &a, const Vector3 &b, float eps) {
+    return fabsf(a.x-b.x) <= eps && fabsf(a.y-b.y) <= eps && fabsf(a.z-b.z) <= eps;
+}
 
 static inline Vector3 QuatForward(const Vector4 &q) {
     return { 2.f * (q.x*q.z + q.w*q.y),
@@ -346,16 +352,32 @@ static void PinAim(uint64_t pawn, uint64_t info, const Vector3 &origin,
     float dot = f.x*d.x + f.y*d.y + f.z*d.z;
     { float fd = dot; uint32_t bits; memcpy(&bits, &fd, 4);
       g_pinLastDot.store(bits, std::memory_order_relaxed); }
-    // Hit type (enum 0=Default 1=Head 2=Body). The engine fills the rest of the
-    // record from its own raycast, which now runs along our pinned aim, but it
-    // never sets this one — the donor (proxymenu ESPLogic.SilentAim) writes 1
-    // for head damage. Match our own aim point instead of always-Head.
-    if (validPtr(info) && (hitType == 1 || hitType == 2)) {
-        int curType = ReadAddr<int>(info + GameOffsets::HitInfoHitType);
-        if (curType != hitType &&
-            WriteAddr<int>(RemoteWriteDomain::Feature,
-                           info + GameOffsets::HitInfoHitType, hitType))
-            g_hitTypeWrites.fetch_add(1, std::memory_order_relaxed);
+    // Запись самого hit-info. Рейкаст движка идёт сразу после его собственной
+    // записи 0x614 внутри UpdateAiming, поэтому наш пин в рейкаст не попадает:
+    // позицию и направление в записи обновляем сами (донор proxymenu делает то
+    // же самое, но в геттере, где гонки нет вообще).
+    static uint64_t lastRecUs = 0;
+    if (validPtr(info) && nowUs - lastRecUs >= kRecordIntervalUs) {
+        lastRecUs = nowUs;
+        Vector3 curDir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
+        if (!VecNear(curDir, d, 0.02f)) {
+            if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                   info + GameOffsets::HitInfoRayDirection, d))
+                g_recordWrites.fetch_add(1, std::memory_order_relaxed);
+        }
+        Vector3 curPt = ReadAddr<Vector3>(info + GameOffsets::HitInfoHitPoint);
+        if (!VecNear(curPt, aim, 0.05f)) {
+            if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                   info + GameOffsets::HitInfoHitPoint, aim))
+                g_recordWrites.fetch_add(1, std::memory_order_relaxed);
+        }
+        if (hitType == 1 || hitType == 2) {
+            int curType = ReadAddr<int>(info + GameOffsets::HitInfoHitType);
+            if (curType != hitType &&
+                WriteAddr<int>(RemoteWriteDomain::Feature,
+                               info + GameOffsets::HitInfoHitType, hitType))
+                g_hitTypeWrites.fetch_add(1, std::memory_order_relaxed);
+        }
     }
 
     if (dot > 0.9999995f) return;          // уже смотрим в цель — не пишем
@@ -697,9 +719,10 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
                q.x, q.y, q.z, q.w, f.x, f.y, f.z, dot); }
     { float fd; uint32_t bits = g_pinLastDot.load(std::memory_order_relaxed);
       memcpy(&fd, &bits, 4);
-      log_user("[SA2] pin w=%llu r=%llu ht=%llu dot=%.4f en=%d\n",
+      log_user("[SA2] pin w=%llu r=%llu rec=%llu ht=%llu dot=%.4f en=%d\n",
                (unsigned long long)g_pinWrites.load(std::memory_order_relaxed),
                (unsigned long long)g_pinRestores.load(std::memory_order_relaxed),
+               (unsigned long long)g_recordWrites.load(std::memory_order_relaxed),
                (unsigned long long)g_hitTypeWrites.load(std::memory_order_relaxed),
                fd, g_pinEnabled.load(std::memory_order_relaxed) ? 1 : 0); }
     log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
