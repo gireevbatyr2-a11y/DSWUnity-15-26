@@ -19,6 +19,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
+void SilentAimDonorNoRecoilRun(uint64_t localPawn, bool firing);
 
 namespace donor_silent {
 
@@ -86,6 +87,7 @@ struct Snapshot {
     uint64_t enemy = 0;
     int posMode = 0;
     int headPct = 100;
+    bool noRecoilOnly = false;
 };
 static Snapshot g_snap;
 static uint64_t g_lastMatch = 0;
@@ -454,6 +456,36 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
+// No-recoil ray: rebuild the shot direction from the aim quaternion, which
+// the 22:08/22:53 logs show does not move on a shot, and write it inside the
+// same fire window the silent-aim writer uses. That writer is the only path
+// proven to beat the game's per-shot overwrite.
+static inline bool WriteNoRecoilRay(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t info = ResolveAimInfo(pawn);
+    if (!validPtr(info)) return false;
+    const uint64_t qoff = pawn + GameOffsets::PlayerAimRotation;
+    float q[4] = {
+        ReadAddr<float>(qoff),
+        ReadAddr<float>(qoff + 4),
+        ReadAddr<float>(qoff + 8),
+        ReadAddr<float>(qoff + 12),
+    };
+    float n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+    if (!std::isfinite(n) || n < 0.25f || n > 4.0f) return false;
+    Vector3 f;
+    f.x = 2.0f * (q[0] * q[2] + q[3] * q[1]);
+    f.y = 2.0f * (q[1] * q[2] - q[3] * q[0]);
+    f.z = 1.0f - 2.0f * (q[0] * q[0] + q[1] * q[1]);
+    float l = sqrtf(f.x * f.x + f.y * f.y + f.z * f.z);
+    if (l <= 1e-5f) return false;
+    f.x /= l;
+    f.y /= l;
+    f.z /= l;
+    return WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                              info + GameOffsets::HitInfoRayDirection, f);
+}
+
 static void Worker() {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     const uint64_t localGen = g_matchGen.load(std::memory_order_acquire);
@@ -494,6 +526,13 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (fireWindow && snap.noRecoilOnly) {
+            for (int i = 0; i < 4; i++) {
+                WriteNoRecoilRay(snap.localPawn);
+                std::this_thread::sleep_for(std::chrono::microseconds(600));
+            }
+            continue;
+        }
         if (fireWindow) {
             for (int i = 0; i < 64; i++) {
                 if ((i & 7) == 0) {
@@ -524,6 +563,34 @@ static void Worker() {
 }
 
 } // namespace donor_silent
+
+// No-recoil only: feed the worker a local pawn with no enemy so it keeps the
+// shot ray pointed at the aim quaternion while the player is firing.
+void SilentAimDonorNoRecoilRun(uint64_t localPawn, bool firing) {
+    using namespace donor_silent;
+    if (!validPtr(localPawn)) return;
+    uint64_t now = NowMs();
+    {
+        std::lock_guard<std::mutex> lk(g_lock);
+        g_snap.localPawn = localPawn;
+        g_snap.enemy = 0;
+        g_snap.noRecoilOnly = true;
+        g_snap.timeMs = now;
+        g_snap.rawPos = Vector3{};
+        g_snap.vel = Vector3{};
+        g_snap.localVel = Vector3{};
+    }
+    g_silentFiring.store(firing, std::memory_order_relaxed);
+    if (firing) {
+        uint64_t until = now + FireWindowEstimate(true);
+        uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
+        if (until > cur) g_firingUntilMs.store(until, std::memory_order_release);
+    }
+    g_lastActivityMs.store(now, std::memory_order_release);
+    g_hasData.store(true, std::memory_order_release);
+    if (!g_started.exchange(true, std::memory_order_acq_rel))
+        std::thread(Worker).detach();
+}
 
 uint64_t SilentAimDonorAimInfo(void) {
     return donor_silent::g_aimPtr.load(std::memory_order_acquire);
@@ -620,6 +687,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         g_snap.enemy = target;
         g_snap.posMode = posMode;
         g_snap.headPct = headshotPercent;
+        g_snap.noRecoilOnly = false;
     }
     {
         uint64_t info = ResolveAimInfo(localPawn);

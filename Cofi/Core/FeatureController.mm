@@ -649,11 +649,6 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
-static bool QuatFinite(const float *q) {
-    float len2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-    return std::isfinite(len2) && len2 > 0.25f && len2 < 2.25f;
-}
-
 // Anti-recoil at the source: GameModeSetting carries the mode's own recoil
 // knobs (FPPRecoil*), and unlike the gun-feel profile that object exists in
 // every mode. MatchGame+0x98 points at it, and MatchGame comes from
@@ -772,23 +767,6 @@ static void LogRecoilProbe(uint64_t pawn) {
              (double)ReadAddr<float>(pawn + GameOffsets::PlayerAimCount));
 }
 
-// No recoil on the shot ray: the bullet direction is rebuilt from the aim
-// quaternion instead of the camera's kicked forward. Silent aim owns the ray
-// when it is on, so this path stays out of its way.
-static void ApplyNoRecoilRay(uint64_t pawn) {
-    if (!isValidPtr(pawn)) return;
-    if (gPrefs.silentAim || gPrefs.silentLegit) return;
-    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
-    if (!isValidPtr(ai)) return;
-    float aq[4];
-    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
-    if (!QuatFinite(aq)) return;
-    float fwd[3];
-    QuatForward(aq, fwd);
-    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection, fwd[0]);
-    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection + 4, fwd[1]);
-    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection + 8, fwd[2]);
-}
 
 // Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
 // offsets are dump- and binary-verified, so print every raw hop. Rate-limited
@@ -921,11 +899,11 @@ void TickNoRecoil(uint64_t localPawn) {
     }
     ApplyModeRecoil();
     if (shotThisTick) LogRecoilProbe(localPawn);
-    ApplyNoRecoilRay(localPawn);
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
-    if (!gPrefs.silentAim && !gPrefs.silentLegit) {
+    const bool silentOwnsRay = gPrefs.silentAim || gPrefs.silentLegit;
+    if (!silentOwnsRay && !gPrefs.noRecoil) {
         SilentAimDonorReset();
         return;
     }
@@ -993,6 +971,10 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
                      gPrefs.aimTrigger, firing ? 1 : 0, scoping ? 1 : 0,
                      triggerOk ? 1 : 0);
         }
+    }
+    if (!silentOwnsRay) {
+        SilentAimDonorNoRecoilRun(localPawn, firing);
+        return;
     }
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
