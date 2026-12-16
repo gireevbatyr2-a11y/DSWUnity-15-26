@@ -3603,3 +3603,15 @@ frame. `0x5C8` is untouched. Names: skinned weapons expose localization keys
 game string.
 
 | 2026-12-16 fix191 | `releases/BlackSword-2026-12-16-fix191.ipa` (run 49865959751) | arm64 `D78F4823-14D6-35EE-A5F7-1910562A7CAA` | arm64e `D598D835-634A-3506-AE3B-107CC43D96A2` | [RECOIL] rollback |
+
+## fix192 (2026-12-16) — recoil probe + kick-free shot ray
+
+fix191's rollback logged `kick=0.00deg` on every shot: `Player+0x68C` does not
+move between ticks, so the kick is not applied there. fix192 prints the four
+remaining candidates once per 200 ms while firing (`[RECOILP]`: forward from
+0x68C, aim-info ray, 0x5C8, 0x1C94, camera quaternion at FollowCamera+0x150)
+and, in the same build, rebuilds the shot ray from the aim quaternion every
+tick (skipped while silent aim owns it) so the bullet direction is kick-free
+regardless of where the camera kick lives.
+
+| 2026-12-16 fix192 | `releases/BlackSword-2026-12-16-fix192.ipa` (run 49872808095) | arm64 `34DDAC3C-A248-310F-8FA6-C4B464C16930` | arm64e `0FC513C8-2367-3491-BE3B-6F383CE3E766` | [RECOILP] |

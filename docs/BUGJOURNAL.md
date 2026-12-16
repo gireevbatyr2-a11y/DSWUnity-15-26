@@ -3039,3 +3039,32 @@ arm64e `D598D835-634A-3506-AE3B-107CC43D96A2`). Device log must show
 **Lesson.** A helper's return type is part of its contract: a `bool` that
 returns degrees compiles fine and silently destroys every comparison built on
 it.
+
+## BUG-194 — the kick is not applied to the input aim quaternion
+
+**Manifest.** `BlackSword-log-20261216-212928.txt` (fix191). Every rollback
+line read `kick=0.00deg` on a real shot, e.g.
+`aim=(0.085,0.223,-0.020,0.971)` twice in a row.
+
+**Root cause.** `Player+0x68C` does not change between ticks around a shot, so
+the kick is not written there and the fix191 rollback had nothing to undo.
+The remaining candidates are the runtime aim `0x5C8`, the camera quaternion
+(`FollowCamera+0x150`) and the shot ray (`JNHPMNJDKEN+0x40`, the field silent
+aim already writes successfully).
+
+**Fix (fix192).** Two parts:
+- `LogRecoilProbe` prints once per 200 ms while firing: forward from `0x68C`,
+  the aim-info ray, `0x5C8`, `0x1C94` and the camera quaternion — the next log
+  names the field the kick moves.
+- `ApplyNoRecoilRay` rebuilds the shot ray from the aim quaternion every tick
+  (skipped while silent aim owns it), so the bullet direction is kick-free
+  whatever the camera does.
+
+**Status.** OPEN — run 49872808095, IPA
+`releases/BlackSword-2026-12-16-fix192.ipa` (arm64 `34DDAC3C-A248-310F-8FA6-C4B464C16930`,
+arm64e `0FC513C8-2367-3491-BE3B-6F383CE3E766`). Needs a device log with
+`[RECOILP]` lines while firing.
+
+**Lesson.** When a sampled field never moves, the sample interval and the
+field are both suspect; print the alternatives in one pass instead of one per
+build.
