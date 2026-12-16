@@ -584,10 +584,11 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
 }
 
 bool SilentAimAvatarChainKnown(uint64_t pawn) {
-    if (!validPtr(pawn)) return false;
+    if (!donor_silent::validPtr(pawn)) return false;
     uint64_t am = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
-    if (!validPtr(am)) return false;
-    return validPtr(ReadAddr<uint64_t>(am + GameOffsets::AvatarManagerUmaAvatar));
+    if (!donor_silent::validPtr(am)) return false;
+    return donor_silent::validPtr(
+        ReadAddr<uint64_t>(am + GameOffsets::AvatarManagerUmaAvatar));
 }
 
 void SilentAimDonorReset(void) {
