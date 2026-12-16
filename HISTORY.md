@@ -3500,3 +3500,28 @@ feel=0x… profile=0x…` (non-zero), `[SILENT] trigger=<mode>` with the mode th
 menu holds, and a weapon name/icon on the ESP.
 
 | 2026-12-16 fix186 | `releases/BlackSword-2026-12-16-fix186.ipa` (run 49822564835) | arm64 `FD85696C-43D8-31B2-9579-156237DCFD32` | arm64e `9D5E7489-D2FF-3012-88B4-A8F0F7ADA914` | [RECOIL] src= feel=0x profile=0x |
+
+## fix187 (2026-12-16) — weapon chain still empty: diagnostic dump
+
+fix186 was device-tested (`BlackSword-log-20261216-180336.txt`): aim trigger
+modes and bone selection now work, but No Recoil / Fire Speed / ESP weapon
+name+icon are unchanged and the log shows `[FIRESPEED] no rep item (src=0
+weapon=0x0)` with no `[RECOIL]` line at all — `GameResolveWeapon` rejected
+every candidate, so none of the three pointers carried a readable
+`UGCWeaponRepItem` (score < 2).
+
+Offsets were re-verified in `dump56.sqlite` and the binary before shipping:
+`Player+0x7C0` (`AACOHFNEAJJ`), `+0x680` (`NMOIKEFPIIJ`), `+0x678`, and the
+newly found `+0x1970` (`LLKBKJNHFAO CEMHJOIHAHH`) are all real, and the pawn
+is a `Player` (`HGLGCGPLLHH+0xD8`).
+
+This build adds one diagnostic line per 5 s:
+
+```
+[WEAPONDBG] p=0x… inv=0x… hold=0 inv=0x…(rep=0x…,id=…,iv=…,feel=0x…,prof=0x…)
+            act=… sig=… exe=…
+```
+
+Nothing else changed. Next device log pins the empty hop.
+
+| 2026-12-16 fix187 | `releases/BlackSword-2026-12-16-fix187.ipa` (run 49828443616) | arm64 `FF05A29A-B4B4-313C-8462-A4DC2D88D1AA` | arm64e `71E835BA-3581-3F2F-8090-24BCEDE0B143` | [WEAPONDBG] |

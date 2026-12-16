@@ -2854,3 +2854,34 @@ show whether the latched byte or the shot clock drives mode 1).
 **Lesson.** A menu value with no live consumer is indistinguishable from a
 broken feature. Every condition must be enforced where the effect happens and
 must print its resolved inputs.
+
+## BUG-189 — fix186 resolver returns 0: no candidate passes on 1.135.1
+
+**Manifest.** Log `BlackSword-log-20261216-180336.txt` (fix186 build). Aim
+trigger modes now work (device-confirmed: `trigger=2 … ok=0`, then
+`trigger=3/0 … ok=1`), bone selection works, but No Recoil, Fire Speed and the
+ESP weapon name/icon are unchanged. No `[RECOIL]` line at all and every
+Fire Speed tick prints `[FIRESPEED] no rep item (src=0 weapon=0x0)`.
+
+**Evidence.**
+- `src=0 weapon=0x0` means `GameResolveWeapon` rejected every candidate, i.e.
+  none of them reached score 2 (rep item readable, or feel+profile present).
+- The fix185 log read `weapon=0x14cbc4000` from `Player+0x678` with
+  `feel=0x0 profile=0x0`, so the sighting weapon exists but carries no
+  gun-feel state and (per this build) no readable rep item.
+- The pawn is a real `Player`: `HGLGCGPLLHH+0xD8` is `Player LNFBEPBFNDM`
+  (verified in `dump56.sqlite`), and silent aim resolves the aim info from
+  the same object.
+- Offsets re-verified in the dump: `Player+0x7C0 AACOHFNEAJJ OBLDMCJDNGE`,
+  `Player+0x680 NMOIKEFPIIJ PKCDNEFNKDF`, `Player+0x678 LLKBKJNHFAO
+  ActiveUISightingWeapon`, `Player+0x1970 LLKBKJNHFAO CEMHJOIHAHH`,
+  `LLKBKJNHFAO+0x608 UGCWeaponRepItem`, `+0x320 MHCJPPCFDGM`,
+  `+0x328 WeaponGunFeelProfileData`.
+
+**Status.** OPEN — a diagnostic build (fix187) prints
+`[WEAPONDBG] p=… inv=… hold=… on=…(rep,id,iv,feel,prof) act=… sig=… exe=…`
+once per 5 s so the next log names the empty hop instead of guessing.
+
+**Lesson.** A resolver that silently returns 0 hides *which* hop failed.
+Rank-and-reject needs a companion dump of the raw chain, shipped in the same
+build as the ranking.
