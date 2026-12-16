@@ -626,49 +626,31 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         if (name.length == 0) {
             name = [NSString stringWithFormat:@"Enemy_%ld", (long)(i + 1)];
         }
-        int32_t weaponId = -1;
-        int32_t weaponCat = -1;
-        if (p.pawn) {
-            uint64_t inv = ReadAddr<uint64_t>(p.pawn + 0x740);
-            if (inv) {
-                uint64_t cand[65];
-                int nc = 0;
-                uint64_t onhand = ReadAddr<uint64_t>(inv + 0xA0);
-                uint64_t w118 = ReadAddr<uint64_t>(inv + 0x118);
-                if (onhand) cand[nc++] = onhand;
-                if (w118) cand[nc++] = w118;
-                uint64_t arr = ReadAddr<uint64_t>(inv + 0x88); // CDMMCIIFHGM[] item array
-                if (arr) {
-                    int32_t len = ReadAddr<int32_t>(arr + 0x18);
-                    if (len > 0 && len < 64) {
-                        for (int k = 0; k < len && nc < 65; k++) {
-                            uint64_t it = ReadAddr<uint64_t>(arr + 0x20 + k * 8);
-                            if (it) cand[nc++] = it;
-                        }
-                    }
-                }
-                for (int c = 0; c < nc; c++) {
-                    uint64_t cfg = ReadAddr<uint64_t>(cand[c] + 0x98); // weapon config IOKEALMHBKN
-                    if (!cfg) continue;
-                    int32_t cat = ReadAddr<int32_t>(cfg + 0xC8);       // category ELNCBDCJNLC (0..36)
-                    if (cat < 0 || cat > 36) continue;
-                    weaponId = ReadAddr<int32_t>(cfg + 0x68);          // weapon id = config GetId (id 0 = AK47)
-                    weaponCat = cat;
-                    break;
-                }
-            }
-        }
         int wmode = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"renew.weaponDisplay"];
         entry->weaponGlyph = 0;
         entry->weaponName[0] = '\0';
-        if (wmode != 0 && weaponCat >= 0) {
+        int32_t weaponId = -1;
+        uint64_t weapon = 0;
+        if (wmode != 0 && p.pawn) {
+            // 1.135.1: the in-hand weapon is the inventory on-hand item the
+            // game's own Player.GetWeaponOnHand reads (0x7C0 -> 0xA0/0xA8),
+            // not Player+0x740 (an ITransformNode on OB56). The rep item
+            // (weapon+0x608) carries both the localized name and the
+            // WeaponTable id the glyph table is keyed by.
+            weapon = GameResolveWeapon(p.pawn, nullptr);
+            if (weapon) weaponId = GameWeaponItemId(weapon);
+        }
+        if (wmode != 0 && weaponId >= 0) {
             if (wmode == 2 || wmode == 3) {
                 // Only weapons that exist in the icon table get a picture; a
                 // weapon without one shows its name alone (no class stand-in).
                 entry->weaponGlyph = esp_weapon_glyph(weaponId);
             }
             if (wmode == 1 || wmode == 3) {
-                const char *nm = esp_weapon_name(weaponId);
+                char dn[32] = {0};
+                const char *nm = nullptr;
+                if (GameWeaponDisplayName(weapon, dn, sizeof(dn))) nm = dn;
+                else nm = esp_weapon_name(weaponId);
                 if (nm) {
                     NSString *wn = [NSString stringWithUTF8String:nm];
                     const char *u = wn.UTF8String;

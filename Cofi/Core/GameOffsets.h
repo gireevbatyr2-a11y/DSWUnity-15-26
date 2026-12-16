@@ -183,6 +183,20 @@ inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // LLKBKJNHFAO 
 inline constexpr uint64_t PlayerInventoryManager = 0x7C0ULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x608ULL;
+// Player.GetActiveWeapon() -> ldr x0,[x19,#0x680]; NMOIKEFPIIJ : LLKBKJNHFAO.
+// This is the instance the firing code drives — 0x678 is the UI-sighting copy
+// and carries no gun-feel state on 1.135.1.
+inline constexpr uint64_t PlayerActiveWeapon = 0x680ULL;
+// AACOHFNEAJJ.GetItemOnHand: [inv+0x160] bool ? [inv+0xA8] : [inv+0xA0].
+// 0xA8 is GBFFIIGJEEJ (: LLKBKJNHFAO), the multi-weapon holder.
+inline constexpr uint64_t InventoryHolderFlag = 0x160ULL;
+inline constexpr uint64_t InventoryItemOnHandHolder = 0xA8ULL;
+// UGCWeaponRepItem accessors (get_WeaponItemID / get_DisplayName /
+// get_SlotIcon / enableGunFeel gate that creates MHCJPPCFDGM).
+inline constexpr uint64_t WeaponItemId = 0x22CULL;       // int  — WeaponTable id
+inline constexpr uint64_t WeaponDisplayName = 0x2A8ULL;  // string — localized name
+inline constexpr uint64_t WeaponSlotIcon = 0x2D8ULL;     // string — hud icon key
+inline constexpr uint64_t GunFeelEnableGunFeel = 0x218ULL; // bool — no 0x320 when 0
 inline constexpr uint64_t WeaponRange = 0x204ULL;              // float — effective range (m)
 inline constexpr uint64_t WeaponFireInterval = 0x208ULL;       // float — seconds between shots
 inline constexpr uint64_t WeaponRepeatFireInterval = 0x230ULL; // float — repeat-fire interval

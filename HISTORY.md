@@ -3451,3 +3451,50 @@ declaration is either used or a version marker (`ExpectedGameVersion`).
 
 **Status.** FIXED-UNVERIFIED — build + device run (silent aim must log
 `pos=<nonzero>` and `why(start=… write=1)`).
+
+## fix186 (2026-12-16) — the three weapon pointers: name/icon, No Recoil, Fire Speed, aim trigger
+
+Device logs 20261216-170758 / 172103 (iPhone13,2 · 16.6 · 20G75 · FF 1.135.1)
+showed the exploit, provider, overlay and silent aim all healthy while four
+features were dead: ESP weapon name+icon, No Recoil, Fire Speed, and all four
+`renew.aimTrigger` conditions.
+
+**The bug.** Three `LLKBKJNHFAO` weapon pointers hang off `Player`, and every
+broken feature read the wrong one:
+
+| pointer | what the game does with it |
+|---|---|
+| `inventory(0x7C0)` → `[0x160] ? 0xA8 : 0xA0` | `Player.GetWeaponOnHand()` — the in-hand item |
+| `Player+0x680` | `Player.GetActiveWeapon()` (`NMOIKEFPIIJ : LLKBKJNHFAO`) |
+| `Player+0x678` | `ActiveUISightingWeapon` — UI copy, no gun-feel, no rep item |
+
+`ResolveWeapon` read `+0x678` first, so `[RECOIL] weapon=0x14cbc4000 feel=0x0
+profile=0x0` — nothing to disable, and the rep item for Fire Speed was 0. The
+ESP block read `Player+0x740` as an inventory (OB55 layout; on OB56 that slot
+is an `ITransformNode`), so it never reached a weapon at all.
+
+**Why `+0x320` is the proof.** `LLKBKJNHFAO.CCEILBDBKKA` builds the gun-feel
+calculator `MHCJPPCFDGM` at `weapon+0x320` through `KGDIKFAMGJD(weapon,
+profile)`, which returns null unless `profile.enableGunFeel == 1`; and the
+recoil flags `+0x214/+0x215/+0x217` are read *only* inside `MHCJPPCFDGM`
+methods. The game therefore cannot apply recoil to a weapon with
+`+0x320 == 0`: that instance is not the one being fired.
+
+**The fix.**
+- `GameResolveWeapon(player, &src)` in `GameLogic.mm` ranks the three
+  candidates (`4×rep-valid + 1×feel + 1×profile`, reject `< 2`) and is now the
+  single weapon resolver for `FeatureController` (recoil, fire speed) and
+  `esp.mm` (name, icon). `[RECOIL]` prints `src/rep/id`.
+- ESP name = `UGCWeaponRepItem(0x608).DisplayName(0x2A8)` read as an Il2Cpp
+  string (ASCII only) with `esp_weapon_name(WeaponItemID)` as fallback; the
+  icon stays keyed by `WeaponItemID (0x22C)`. The deleted fix185
+  `WeaponItemID` constant is restored at the rep-item offset, with dump
+  evidence this time.
+- `renew.aimTrigger` is enforced in `TickSilentAim` (the only live writer):
+  firing = shot clock (350 ms) OR `UGCStartFiring` level, scoping =
+  `PriVarScope` replication. Unmet condition → no fire window, zero bursts.
+  `[SILENT] trigger=… fire=… scope=… ok=…` prints on change and every 5 s.
+
+**Status.** FIXED-UNVERIFIED — next device log should show `[RECOIL] src=1
+feel=0x… profile=0x…` (non-zero), `[SILENT] trigger=<mode>` with the mode the
+menu holds, and a weapon name/icon on the ESP.

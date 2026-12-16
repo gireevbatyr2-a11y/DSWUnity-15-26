@@ -28,7 +28,7 @@ extern uint64_t ModuleBase;
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
-                       bool boneRandom);
+                       bool boneRandom, bool triggerOk);
 void SilentAimDonorReset(void);
 uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
@@ -50,6 +50,7 @@ struct FeatureState {
     bool attrRadar = false;
     int  speedLiteLevel = 3;
     int  aimPos = 0;
+    int  aimTrigger = 0;
     float highCameraLevel = 1.0f;
     float recoilControl = 100.0f;
     bool  silentLegit = false;
@@ -638,15 +639,11 @@ static bool DisableRecoilProfile(uint64_t profile) {
 }
 
 static uint64_t ResolveWeapon(uint64_t localPawn) {
-    // 1.135.1: Player+0x678 is ActiveUISightingWeapon (LLKBKJNHFAO) - the same
-    // class the gun-feel profile and the rep item live on. Fall back to the
-    // inventory chain when the sighting slot is empty (weapon swap frame).
-    uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveSightingWeapon);
-    if (isValidPtr(weapon)) return weapon;
-    uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
-    if (!isValidPtr(inventory)) return 0;
-    uint64_t item = ReadAddr<uint64_t>(inventory + GameOffsets::InventoryItemOnHand);
-    return isValidPtr(item) ? item : 0;
+    // 1.135.1: three weapon pointers exist and only one is driven by the
+    // firing code. GameResolveWeapon ranks them by live rep item + gun-feel
+    // state; the old fixed order read Player+0x678 (the UI sighting copy),
+    // whose gun-feel profile is null, so No Recoil and Fire Speed were dead.
+    return GameResolveWeapon(localPawn, nullptr);
 }
 
 // No recoil: on OB56 the recoil comes only from the gun-feel profile stack
@@ -682,8 +679,14 @@ void TickNoRecoil(uint64_t localPawn) {
         static uint64_t sRecoilLogMs = 0;
         if (now - sRecoilLogMs >= 5000) {
             sRecoilLogMs = now;
-            log_user("[RECOIL] weapon=0x%llx feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
-                     (unsigned long long)weapon, (unsigned long long)feel,
+            int src = 0;
+            (void)GameResolveWeapon(localPawn, &src);
+            uint64_t rep = GameWeaponRepItem(weapon);
+            log_user("[RECOIL] src=%d weapon=0x%llx rep=0x%llx id=%d feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
+                     src,
+                     (unsigned long long)weapon, (unsigned long long)rep,
+                     GameWeaponItemId(weapon),
+                     (unsigned long long)feel,
                      (unsigned long long)ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile),
                      (unsigned long long)profileA, (unsigned long long)profileB,
                      (double)gPrefs.recoilControl);
@@ -725,11 +728,56 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
             sLastBtn = bt;
         }
     }
-    bool firing = ReadAddr<uint8_t>(
+    // Firing verdict: the UGCStartFiring level (it can latch at 1 for a whole
+    // weapon session on 1.135.1) OR a shot inside the last 350 ms, which the
+    // shot clock above detects from LastSmartFireTime / LastFireBtnDownTime.
+    bool fireLevel = ReadAddr<uint8_t>(
         localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+    static uint64_t sShotSeen = 0;
+    static uint64_t sShotSeenMs = 0;
+    uint64_t trigNowMs = SilentNowMs();
+    uint64_t shotNow = gShotCounter.load(std::memory_order_relaxed);
+    if (shotNow != sShotSeen) {
+        sShotSeen = shotNow;
+        sShotSeenMs = trigNowMs;
+    }
+    bool shotRecent = sShotSeenMs != 0 && (trigNowMs - sShotSeenMs) < 350;
+    bool firing = fireLevel || shotRecent;
+    // renew.aimTrigger: 0 always · 1 firing · 2 scoping · 3 fire|scope.
+    // The setting used to live only in AimAssistEngine, whose steering was
+    // removed — so selecting a condition changed nothing. Silent aim owns the
+    // shot ray now, and this is where the condition has to be enforced.
+    bool scoping = false;
+    {
+        uint16_t scopeVal = 0;
+        if (TryGetDataUInt16(localPawn, GameOffsets::PriVarScope, &scopeVal))
+            scoping = scopeVal != 0;
+    }
+    bool triggerOk = true;
+    switch (gPrefs.aimTrigger) {
+        case 1: triggerOk = firing; break;
+        case 2: triggerOk = scoping; break;
+        case 3: triggerOk = firing || scoping; break;
+        default: triggerOk = true; break;
+    }
+    // The condition has to be visible in the log: the previous run carried no
+    // [AIM] trigger line at all, so a pref that never landed looked exactly
+    // like a condition that did not work.
+    {
+        static uint64_t sTrigLogMs = 0;
+        static int sTrigLast = -1;
+        uint64_t nowMs = SilentNowMs();
+        if (gPrefs.aimTrigger != sTrigLast || nowMs - sTrigLogMs >= 5000) {
+            sTrigLogMs = nowMs;
+            sTrigLast = gPrefs.aimTrigger;
+            log_user("[SILENT] trigger=%d fire=%d scope=%d ok=%d\n",
+                     gPrefs.aimTrigger, firing ? 1 : 0, scoping ? 1 : 0,
+                     triggerOk ? 1 : 0);
+        }
+    }
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
-                      gPrefs.boneRandom);
+                      gPrefs.boneRandom, triggerOk);
 }
 
 // ---------------------------------------------------------------------------
@@ -898,6 +946,15 @@ void TickFireSpeed(uint64_t localPawn) {
     uint64_t rep = isValidPtr(weapon)
         ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem) : 0;
     if (!isValidPtr(rep)) {
+        static uint64_t sNoRepLogMs = 0;
+        uint64_t now = SilentNowMs();
+        if (now - sNoRepLogMs >= 5000) {
+            sNoRepLogMs = now;
+            int src = 0;
+            (void)GameResolveWeapon(localPawn, &src);
+            log_user("[FIRESPEED] no rep item (src=%d weapon=0x%llx)\n",
+                     src, (unsigned long long)weapon);
+        }
         RestoreFireSpeed();
         return;
     }
@@ -962,6 +1019,9 @@ void FeatureSyncPreferences(void) {
 
     float aimPos = [d floatForKey:@"renew.aimPos"];
     gPrefs.aimPos = (aimPos >= 0.0f && aimPos <= 3.0f) ? (int)aimPos : 0;
+
+    float aimTrigger = [d floatForKey:@"renew.aimTrigger"];
+    gPrefs.aimTrigger = (aimTrigger >= 0.0f && aimTrigger <= 3.0f) ? (int)aimTrigger : 0;
 
     float cam = [d floatForKey:@"renew.highCameraLevel"];
     if (!(cam >= 1.0f)) cam = 1.0f;

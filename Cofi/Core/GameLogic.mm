@@ -1,5 +1,6 @@
 #import "GameLogic.h"
 
+#include <cmath>
 #include <cstring>
 
 #pragma mark - Function Game
@@ -442,4 +443,123 @@ bool TrySetDataUInt16(uint64_t player, int varID, uint16_t value) {
         return true;
     }
     return false;
+}
+
+#pragma mark - Weapon resolution
+
+// A candidate is only useful when the game itself could read it: the rep item
+// (weapon+0x608, UGCWeaponRepItem) is created with the weapon and carries the
+// WeaponTable id. Gun-feel state (0x320 calculator / 0x328 profile) only
+// exists for guns whose profile has enableGunFeel set, so it ranks but never
+// disqualifies (melee and the fist have neither).
+static bool WeaponRepLooksValid(uint64_t rep, int32_t *outId) {
+    if (!isValidPtr(rep)) return false;
+    int32_t id = ReadAddr<int32_t>(rep + GameOffsets::WeaponItemId);
+    if (id <= -20000 || id >= 1100000) return false;
+    // A random heap pointer that happens to land on a sane id is still
+    // unlikely to carry a finite FireInterval at the rep item's own offset.
+    float interval = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
+    if (!std::isfinite(interval) || interval < 0.0f || interval > 5.0f) return false;
+    if (outId) *outId = id;
+    return true;
+}
+
+static int WeaponCandidateScore(uint64_t weapon) {
+    if (!isValidPtr(weapon)) return 0;
+    // A readable rep item dominates: it is the only field that proves the
+    // object is a weapon and not an unrelated inventory item.
+    int score = 0;
+    if (WeaponRepLooksValid(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem),
+                            nullptr))
+        score += 4;
+    if (isValidPtr(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState)))
+        score += 1;
+    if (isValidPtr(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile)))
+        score += 1;
+    return score;
+}
+
+uint64_t GameWeaponRepItem(uint64_t weapon) {
+    if (!isValidPtr(weapon)) return 0;
+    uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+    return isValidPtr(rep) ? rep : 0;
+}
+
+int32_t GameWeaponItemId(uint64_t weapon) {
+    int32_t id = -1;
+    if (!WeaponRepLooksValid(GameWeaponRepItem(weapon), &id)) return -1;
+    return id;
+}
+
+uint64_t GameResolveWeapon(uint64_t player, int *outSrc) {
+    if (outSrc) *outSrc = 0;
+    if (!isValidPtr(player)) return 0;
+
+    uint64_t candidates[4] = {};
+    int sources[4] = {1, 2, 3, 0};
+    int count = 0;
+
+    uint64_t inventory = ReadAddr<uint64_t>(
+        player + GameOffsets::PlayerInventoryManager);
+    if (isValidPtr(inventory)) {
+        bool holder = ReadAddr<uint8_t>(
+            inventory + GameOffsets::InventoryHolderFlag) != 0;
+        uint64_t onHand = ReadAddr<uint64_t>(
+            inventory + (holder ? GameOffsets::InventoryItemOnHandHolder
+                                : GameOffsets::InventoryItemOnHand));
+        if (isValidPtr(onHand)) {
+            candidates[count] = onHand;
+            sources[count] = 1;
+            count++;
+        }
+    }
+    uint64_t active = ReadAddr<uint64_t>(player + GameOffsets::PlayerActiveWeapon);
+    if (isValidPtr(active)) {
+        candidates[count] = active;
+        sources[count] = 2;
+        count++;
+    }
+    uint64_t sighting = ReadAddr<uint64_t>(
+        player + GameOffsets::PlayerActiveSightingWeapon);
+    if (isValidPtr(sighting)) {
+        candidates[count] = sighting;
+        sources[count] = 3;
+        count++;
+    }
+
+    int bestScore = 0, bestIndex = -1;
+    for (int i = 0; i < count; i++) {
+        int score = WeaponCandidateScore(candidates[i]);
+        if (score > bestScore) {
+            bestScore = score;
+            bestIndex = i;
+        }
+    }
+    // Below 2 the candidate carries neither a readable rep item nor gun-feel
+    // state: it is not a weapon.
+    if (bestIndex < 0 || bestScore < 2) return 0;
+    if (outSrc) *outSrc = sources[bestIndex];
+    return candidates[bestIndex];
+}
+
+bool GameWeaponDisplayName(uint64_t weapon, char *out, size_t cap) {
+    if (out == nullptr || cap == 0) return false;
+    out[0] = '\0';
+    uint64_t rep = GameWeaponRepItem(weapon);
+    if (!rep) return false;
+
+    uint64_t str = ReadAddr<uint64_t>(rep + GameOffsets::WeaponDisplayName);
+    if (!isValidPtr(str)) return false;
+    // Il2Cpp string: klass(0x0) monitor(0x8) length(0x10, int32) chars(0x14).
+    int32_t len = ReadAddr<int32_t>(str + 0x10);
+    if (len <= 0 || len >= (int32_t)cap) return false;
+
+    size_t n = 0;
+    for (int32_t i = 0; i < len; i++) {
+        uint16_t ch = ReadAddr<uint16_t>(str + 0x14 + i * 2);
+        if (ch < 0x20 || ch > 0x7E) return false; // non-ASCII: use the table
+        out[n++] = (char)ch;
+    }
+    out[n] = '\0';
+    return n > 0;
 }

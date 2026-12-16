@@ -2766,3 +2766,91 @@ dumps this build cleanly, and it is md5-reproducible.
 `dump.cs` ↔ index (must be 0 diffs) and metadata ↔ `dump.cs` (must be 1:1 on
 typedefs); and never trust a dumper's stride without measuring it on the real
 table.
+
+## BUG-187 — weapon name/icon, No Recoil and Fire Speed dead (all read the wrong weapon pointer)
+
+**Manifest.** Device logs 20261216-170758 / 172103 (iPhone13,2 · 16.6 · 20G75 ·
+FF 1.135.1). Kernel r/w, provider and overlay all healthy. Broken: ESP weapon
+name + icon (`renew.weaponDisplay`), No Recoil, Fire Speed. Everything else
+works.
+
+**Evidence (device log).**
+- `[RECOIL] weapon=0x14cbc4000 feel=0x0 profile=0x0 pA=0x0 pB=0x0 control=100`
+  — the resolved weapon has **no gun-feel calculator and no profile**, so
+  every `DisableRecoilProfile` call was a no-op.
+- No `[FIRESPEED]` output at all: the rep item read returned 0 and the tick
+  returned silently.
+- Weapon display produced neither a name nor a glyph.
+
+**Evidence (binary/dump, UnityFramework OB56 1.135.1).**
+- `Player.GetWeaponOnHand` = `InventoryManager(0x7C0).GetItemOnHand()` cast to
+  `LLKBKJNHFAO`; `AACOHFNEAJJ.GetItemOnHand` is
+  `ldrb w8,[x19,#0x160]; tbz → ldr x0,[x19,#0xA0]; else ldr x0,[x19,#0xA8]`.
+- `Player.GetActiveWeapon` = `ldr x0,[x19,#0x680]`, type `NMOIKEFPIIJ :
+  LLKBKJNHFAO`.
+- `Player+0x678 ActiveUISightingWeapon` is a separate `LLKBKJNHFAO`
+  instance (the UI copy).
+- `LLKBKJNHFAO.CCEILBDBKKA` creates the gun-feel calculator via
+  `MHCJPPCFDGM.KGDIKFAMGJD(weapon, profile)`; that helper returns **null when
+  `profile.enableGunFeel != 1`**, and the result is stored at `weapon+0x320`.
+- The recoil flags `+0x214/+0x215/+0x217` are read **only** by `MHCJPPCFDGM`
+  methods (`DGAFPOLLIDH`, `EMGNIJFHHLH`, `FICGCPMAAEH`, …). So the game can
+  only apply recoil through the calculator, i.e. the live weapon always has
+  `+0x320` — a weapon with `+0x320 == 0` is not the instance being fired.
+- `UGCWeaponRepItem` (`weapon+0x608`): `get_WeaponItemID` reads `+0x22C`,
+  `get_DisplayName` reads `+0x2A8`, `get_SlotIcon` reads `+0x2D8`.
+
+**Root cause.** `ResolveWeapon` read `Player+0x678` first — the UI-sighting
+copy, which on OB56 carries no gun-feel state and, in the device log, no rep
+item either. No Recoil, Fire Speed and the ESP weapon block all inherited the
+wrong object. The ESP block additionally read `Player+0x740` as an inventory
+(the OB55 offset; on OB56 that slot is an `ITransformNode`), so it never found
+a weapon at all.
+
+**Fix.** `GameResolveWeapon` (GameLogic.mm, shared by FeatureController and
+esp.mm) ranks the three candidates — inventory on-hand (`0x7C0` →
+`[0x160] ? 0xA8 : 0xA0`), `Player+0x680`, `Player+0x678` — by
+`4 × rep-item-valid + 1 × feel + 1 × profile`, rejects scores below 2, and
+logs the winner (`src=1/2/3`) plus `rep`/`id`. ESP names come from
+`UGCWeaponRepItem.DisplayName` (Il2Cpp string, ASCII-only) with
+`esp_weapon_name(id)` as fallback; icons stay keyed by `WeaponItemID`.
+
+**Status.** FIXED-UNVERIFIED (awaiting device run).
+
+**Lesson.** Three same-class weapon pointers exist; "same type as the donor
+used" is not evidence that it is the instance the firing code drives. Verify
+against the *consumer*: recoil flags are only read by `MHCJPPCFDGM`, so the
+weapon that matters is the one whose `+0x320` is non-null.
+
+## BUG-188 — silent-aim trigger conditions (always/fire/scope/f+s) change nothing
+
+**Manifest.** Same logs. All four `renew.aimTrigger` modes behave identically.
+
+**Evidence.**
+- `[SILENT] donor … fire=1` on every sample for the whole session: the
+  `Player+0x2D1 UGCStartFiring` level latches at 1, so a level test cannot
+  distinguish shooting from standing still.
+- No `[AIM] trigger=` line anywhere in the log, although `AimAssistEngine`
+  prints it whenever `gTriggerMode != 0`.
+- The only consumer of `renew.aimTrigger` is `AimAssistEngine::shouldAim`,
+  which gates `AimHidSteer` — and the steering itself was removed from the
+  aimbot path (aimbot removal). The pref had no live effect at all.
+
+**Root cause.** The condition was wired to a code path that no longer steers,
+and the one path that does write (silent aim) ignored the pref.
+
+**Fix.** `TickSilentAim` now computes `triggerOk` from `renew.aimTrigger`
+(0 always · 1 firing · 2 scoping · 3 fire|scope) using the shot clock
+(`LastSmartFireTime`/`LastFireBtnDownTime`, 350 ms hold) OR the UGCStartFiring
+level for "firing", and `PriVarScope` replication for "scoping", and passes it
+into `SilentAimDonorRun`. The donor arms no fire window and runs zero bursts
+when the condition is unmet, so no ray is written at rest. A
+`[SILENT] trigger=<mode> fire=<0/1> scope=<0/1> ok=<0/1>` line (on change and
+every 5 s) makes the pref and both signals visible in the next log.
+
+**Status.** FIXED-UNVERIFIED (awaiting device run; the `fire=` field will
+show whether the latched byte or the shot clock drives mode 1).
+
+**Lesson.** A menu value with no live consumer is indistinguishable from a
+broken feature. Every condition must be enforced where the effect happens and
+must print its resolved inputs.

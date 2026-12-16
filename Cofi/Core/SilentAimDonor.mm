@@ -545,7 +545,7 @@ void SilentAimDonorReset(void) {
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
-                       bool boneRandom) {
+                       bool boneRandom, bool triggerOk) {
     using namespace donor_silent;
     (void)boneRandom;
     g_silentFiring.store(firing, std::memory_order_relaxed);
@@ -629,9 +629,16 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     g_hasData.store(true, std::memory_order_release);
     bool rawFiring = IsLocalFiring(localPawn);
     bool preFiring = IsPreparingAttack(localPawn);
-    bool firingNow = firing || rawFiring || preFiring;
-    uint64_t windowMs = FireWindowEstimate(rawFiring);
-    if (preFiring) windowMs += kPreFireBoostMs;
+    // PlayerUGCStartFiring latches at 1 for a whole weapon session on 1.135.1
+    // (device log: fire=1 on every sample for 60 s), so its LEVEL cannot gate
+    // the writer. The caller's shot clock plus a rising edge are the firing
+    // verdict; the level only feeds the cadence estimator.
+    static bool sRawFirePrev = false;
+    bool fireEdge = rawFiring && !sRawFirePrev;
+    sRawFirePrev = rawFiring;
+    bool firingNow = triggerOk && (firing || fireEdge || preFiring);
+    uint64_t windowMs = FireWindowEstimate(firing || rawFiring);
+    if (preFiring && triggerOk) windowMs += kPreFireBoostMs;
     if (firingNow) {
         uint64_t until = nowMs + windowMs;
         uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
@@ -639,7 +646,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 32 : 4;
+    const int bursts = firingNow ? 32 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             boneMode = PickAimMode(posMode, headshotPercent);
@@ -673,7 +680,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
-                 "why(start=%d gate=%d write=%d)\n",
+                 "trig=%d why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -682,6 +689,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  (unsigned long long)g_writes.load(std::memory_order_relaxed),
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
                  firingNow ? 1 : 0,
+                 triggerOk ? 1 : 0,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed));
