@@ -1860,6 +1860,7 @@ per weapon.
 | 2026-12-16 fix177 | `releases/BlackSword-2026-12-16-fix177.ipa` | run 49666009411 | arm64 `C56375C5-A072-3D6C-932D-3410B47ED8F5` / arm64e `9A50D628-A880-3EB7-A4B3-BFBBF1965920` | steer Player+0x614 (AimRotation) toward the target: the raycast input, not its result |- A weapon whose mesh is not in the shipped assets shows no icon at all; the
   csgo silhouette table is no longer used for weapon icons.
 | 2026-12-17 fix179 | `releases/BlackSword-2026-12-17-fix179.ipa` | run 49733923266 | arm64 `5E07C791-8CE6-3382-80AB-E5707E00D4F5` / arm64e `4D511B1E-511D-3943-B9EA-7B3B2AB90062` | silent redirect = pin Player+0x614 in the shot window (camera untouched), hit-info writes off while pin on, shot-edge fire window, `renew.silentPin` |
+| 2026-12-17 fix179f | `releases/BlackSword-2026-12-17-fix179f.ipa` | run 49736339190 | arm64 `0D4B33A8-8C06-3E74-974F-398F686C2AAB` / arm64e `A1C76930-45E2-3318-9E7A-3B237AF6BFED` | pin refreshes the hit record (0x40 dir, 0x28 point, 0x64 hit type head/body) every 1.5 ms in the window; proxymenu donor cross-check documented |
 
 Coverage: 27 weapon families (AK, M4A1, AWM, Kar98k, M14, M24, SVD, SKS, M60,
 M249, P90, MP40, MP5, Mac10, Thompson, VSS, AN94, AR15, AUG, G36, BM94,
