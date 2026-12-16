@@ -460,30 +460,49 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
 // the 22:08/22:53 logs show does not move on a shot, and write it inside the
 // same fire window the silent-aim writer uses. That writer is the only path
 // proven to beat the game's per-shot overwrite.
+static std::atomic<uint64_t> g_nrWrites{0};
+static std::atomic<uint64_t> g_nrFails{0};
+
+// Spread lives on the same aim info the silent writer owns: the game applies
+// its cone when it consumes RayDirection, so the last writer inside the fire
+// window wins. Rewriting the ray from Player+0x68C and zeroing +0x5C on both
+// aim-info slots is exactly what silent aim does - only the direction source
+// differs.
 static inline bool WriteNoRecoilRay(uint64_t pawn) {
     if (!validPtr(pawn)) return false;
-    uint64_t info = ResolveAimInfo(pawn);
-    if (!validPtr(info)) return false;
-    const uint64_t qoff = pawn + GameOffsets::PlayerAimRotation;
-    float q[4] = {
-        ReadAddr<float>(qoff),
-        ReadAddr<float>(qoff + 4),
-        ReadAddr<float>(qoff + 8),
-        ReadAddr<float>(qoff + 12),
-    };
-    float n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-    if (!std::isfinite(n) || n < 0.25f || n > 4.0f) return false;
-    Vector3 f;
-    f.x = 2.0f * (q[0] * q[2] + q[3] * q[1]);
-    f.y = 2.0f * (q[1] * q[2] - q[3] * q[0]);
-    f.z = 1.0f - 2.0f * (q[0] * q[0] + q[1] * q[1]);
-    float l = sqrtf(f.x * f.x + f.y * f.y + f.z * f.z);
-    if (l <= 1e-5f) return false;
-    f.x /= l;
-    f.y /= l;
-    f.z /= l;
-    return WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                              info + GameOffsets::HitInfoRayDirection, f);
+    bool any = false;
+    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+        uint64_t info = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(info)) continue;
+        Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        WriteAddr<float>(RemoteWriteDomain::Feature,
+                         info + GameOffsets::HitInfoScatter, 0.0f);
+        const uint64_t qoff = pawn + GameOffsets::PlayerAimRotation;
+        float q[4] = {
+            ReadAddr<float>(qoff), ReadAddr<float>(qoff + 4),
+            ReadAddr<float>(qoff + 8), ReadAddr<float>(qoff + 12),
+        };
+        float n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+        if (!std::isfinite(n) || n < 0.25f || n > 4.0f) continue;
+        Vector3 f;
+        f.x = 2.0f * (q[0] * q[2] + q[3] * q[1]);
+        f.y = 2.0f * (q[1] * q[2] - q[3] * q[0]);
+        f.z = 1.0f - 2.0f * (q[0] * q[0] + q[1] * q[1]);
+        float l = sqrtf(f.x * f.x + f.y * f.y + f.z * f.z);
+        if (l <= 1e-5f) continue;
+        f.x /= l;
+        f.y /= l;
+        f.z /= l;
+        if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                               info + GameOffsets::HitInfoRayDirection, f)) {
+            any = true;
+            g_nrWrites.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            g_nrFails.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    return any;
 }
 
 static void Worker() {
@@ -527,10 +546,7 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow && snap.noRecoilOnly) {
-            for (int i = 0; i < 4; i++) {
-                WriteNoRecoilRay(snap.localPawn);
-                std::this_thread::sleep_for(std::chrono::microseconds(600));
-            }
+            for (int i = 0; i < 32; i++) WriteNoRecoilRay(snap.localPawn);
             continue;
         }
         if (fireWindow) {
@@ -590,6 +606,19 @@ void SilentAimDonorNoRecoilRun(uint64_t localPawn, bool firing) {
     g_hasData.store(true, std::memory_order_release);
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
+    // Same cadence as the silent writer: 32 immediate writes per tick, which
+    // is what makes the write land inside the shot instead of before it.
+    if (firing) {
+        for (int i = 0; i < 32; i++) WriteNoRecoilRay(localPawn);
+    }
+    static uint64_t sLogMs = 0;
+    if (now - sLogMs >= 2000) {
+        sLogMs = now;
+        log_user("[NORECOIL] ray writes=%llu fails=%llu fire=%d\n",
+                 (unsigned long long)g_nrWrites.load(std::memory_order_relaxed),
+                 (unsigned long long)g_nrFails.load(std::memory_order_relaxed),
+                 firing ? 1 : 0);
+    }
 }
 
 uint64_t SilentAimDonorAimInfo(void) {

@@ -650,6 +650,58 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
+// Spread is the weapon's own scatter config, not a per-shot value: the dump
+// puts <ScatterNum> @0x224, <ScatterMax> @0x228, <ScatterSpeed> @0x270,
+// <ScatterRecoverSpeed> @0x274 and <ScatterMove> @0x27c on UGCWeaponRepItem.
+// Zeroing them at the source survives the game's per-shot recompute, which is
+// what the HitInfo ray write alone cannot do.
+struct ScatterBackup {
+    uint64_t rep = 0;
+    float num = 0, maxv = 0, speed = 0, rec = 0, move = 0;
+    bool valid = false;
+};
+static ScatterBackup gScatter;
+
+static void ApplyWeaponScatter(uint64_t weapon) {
+    uint64_t rep = GameWeaponRepItem(weapon);
+    if (!isValidPtr(rep)) return;
+    float num = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterNum);
+    float maxv = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
+    float speed = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterSpeed);
+    float rec = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterRecoverSpeed);
+    float move = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMove);
+    if (!std::isfinite(num) || !std::isfinite(maxv)) return;
+
+    if (!gScatter.valid || gScatter.rep != rep) {
+        gScatter = ScatterBackup{rep, num, maxv, speed, rec, move, true};
+    }
+    static uint64_t sLogMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sLogMs >= 5000) {
+        sLogMs = now;
+        log_user("[RECOIL] scatter rep=0x%llx num=%.3f max=%.3f speed=%.3f rec=%.3f move=%.3f\n",
+                 (unsigned long long)rep, (double)num, (double)maxv,
+                 (double)speed, (double)rec, (double)move);
+    }
+    if (num != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterNum, 0.0f);
+    if (maxv != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMax, 0.0f);
+    if (speed != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterSpeed, 0.0f);
+    if (rec != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterRecoverSpeed, 0.0f);
+    if (move != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMove, 0.0f);
+}
+
+static void RestoreWeaponScatter(void) {
+    if (!gScatter.valid) return;
+    if (isValidPtr(gScatter.rep)) {
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterNum, gScatter.num);
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMax, gScatter.max);
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterSpeed, gScatter.speed);
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterRecoverSpeed, gScatter.rec);
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMove, gScatter.move);
+    }
+    gScatter = ScatterBackup{};
+}
+
 // Camera kick: CameraControllerBase.StartGunFeelSpringRecoil accumulates the
 // shot kick into spring+0x38 (the value the camera applies), and
 // ResetGunFeelSpringRecoil zeroes +0x58/+0x60 and clears +0x55. Doing that
@@ -876,6 +928,7 @@ void TickNoRecoil(uint64_t localPawn) {
 
     if (!gPrefs.noRecoil) {
         RestoreRecoilProfiles();
+        RestoreWeaponScatter();
         return;
     }
     if (!isValidPtr(localPawn)) return;
@@ -898,6 +951,7 @@ void TickNoRecoil(uint64_t localPawn) {
         ApplyGunFeelTuning(profileA);
         ApplyGunFeelTuning(profileB);
         ApplyGunFeelTuning(weaponProfile);
+        ApplyWeaponScatter(weapon);
 
         static uint64_t sRecoilLogMs = 0;
         if (now - sRecoilLogMs >= 5000) {

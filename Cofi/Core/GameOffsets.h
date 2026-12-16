@@ -250,6 +250,15 @@ inline constexpr uint64_t CameraSpringActive = 0x55ULL;   // bool
 inline constexpr uint64_t CameraSpringVel = 0x58ULL;      // 2 floats
 inline constexpr uint64_t CameraSpringVel2 = 0x60ULL;     // 2 floats
 
+// UGCWeaponRepItem scatter config (dump: <ScatterNum>k__BackingField 0x224,
+// <ScatterMax> 0x228, <ScatterSpeed> 0x270, <ScatterRecoverSpeed> 0x274,
+// <ScatterMove> 0x27c). These are the values the shot cone is built from.
+inline constexpr uint64_t WeaponRepScatterNum = 0x224ULL;
+inline constexpr uint64_t WeaponRepScatterMax = 0x228ULL;
+inline constexpr uint64_t WeaponRepScatterSpeed = 0x270ULL;
+inline constexpr uint64_t WeaponRepScatterRecoverSpeed = 0x274ULL;
+inline constexpr uint64_t WeaponRepScatterMove = 0x27CULL;
+
 inline constexpr uint64_t MatchGameModeSetting = 0x98ULL;
 inline constexpr uint64_t ModeSettingFPPRecoil = 0xA40ULL;        // bool
 inline constexpr uint64_t ModeSettingFPPRecoilYCycle = 0xA50ULL;  // float
