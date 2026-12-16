@@ -623,6 +623,7 @@ uint64_t SilentAimDonorAimInfo(void) {
 }
 
 void SilentAimDonorSetAimPin(bool on) {
+    using namespace sa2;
     g_pinEnabled.store(on, std::memory_order_relaxed);
     if (!on) RestoreRotation();
 }
