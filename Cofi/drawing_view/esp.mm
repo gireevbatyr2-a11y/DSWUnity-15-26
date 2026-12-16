@@ -286,21 +286,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     return best;
 }
 
-- (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
-             screenWidth:(float)screenWidth
-            screenHeight:(float)screenHeight {
-    if (!packet) return NO;
-    memset(packet, 0, sizeof(*packet));
-    packet->magic = ESP_DRAW_MAGIC;
-    packet->sequence = ++_sequence;
-    NSUserDefaults *espDefaults = [NSUserDefaults standardUserDefaults];
-    packet->showBoxes = [espDefaults boolForKey:@"renew.drawBox"];
-    packet->showLines = [espDefaults boolForKey:@"renew.drawLine"];
-    packet->showHealth = [espDefaults boolForKey:@"renew.drawHealth"];
-    packet->showNames = [espDefaults boolForKey:@"renew.drawName"];
-    packet->showDistance = [espDefaults boolForKey:@"renew.drawDistance"];
-    packet->showPlayerCount = [espDefaults boolForKey:@"renew.drawPlayerCount"];
-
 // "Wipe inventories" — zero the quantity words of every item entity owned by a
 // remote player (Player+0x7C0 -> AACOHFNEAJJ, item array at +0x88). Only the
 // two trailing uint words of each item are touched, never a pointer, so a
@@ -343,6 +328,22 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
                  (unsigned long)playersHit, (unsigned long)itemsHit);
     }
 }
+
+
+- (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
+             screenWidth:(float)screenWidth
+            screenHeight:(float)screenHeight {
+    if (!packet) return NO;
+    memset(packet, 0, sizeof(*packet));
+    packet->magic = ESP_DRAW_MAGIC;
+    packet->sequence = ++_sequence;
+    NSUserDefaults *espDefaults = [NSUserDefaults standardUserDefaults];
+    packet->showBoxes = [espDefaults boolForKey:@"renew.drawBox"];
+    packet->showLines = [espDefaults boolForKey:@"renew.drawLine"];
+    packet->showHealth = [espDefaults boolForKey:@"renew.drawHealth"];
+    packet->showNames = [espDefaults boolForKey:@"renew.drawName"];
+    packet->showDistance = [espDefaults boolForKey:@"renew.drawDistance"];
+    packet->showPlayerCount = [espDefaults boolForKey:@"renew.drawPlayerCount"];
 
     if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
 
