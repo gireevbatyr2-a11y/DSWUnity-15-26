@@ -3399,3 +3399,54 @@ symbol the rolled-back code references still exists.
 
 **Status.** FIXED-UNVERIFIED — needs the device run (silent mid-match, no
 recoil, overlay staying over Free Fire).
+
+## fix185 — full OB56 audit of `GameOffsets.h` (every constant vs the dump)
+
+fix184 moved the table to 1.135.1 but only the symbols it touched were checked.
+This pass verified **every** remaining constant against `dump56.sqlite` /
+`dump.cs` (field name + owner class + offset), deleted what the dump does not
+have, and fixed the four places where a wrong offset produced a silent runtime
+failure. All four are recorded as BUG-182..185.
+
+**Verified correct (unchanged):** `PlayerInventoryManager` 0x7C0,
+`InventoryItemOnHand` 0xA0, `WeaponRepItem` 0x608, `WeaponFireInterval` 0x208,
+`WeaponRepeatFireInterval` 0x230 (added as a constant — `TickFireSpeed` already
+referenced it), `WeaponGunFeelProfile` 0x328, `WeaponGunFeelRecoilState` 0x320,
+`GunFeelProfilePrimary/Secondary` 0x18/0x20, all 18 `GunFeel*` spread/recoil
+offsets, `PlayerAimRotation` 0x68C (`get_AimRotation` reads `[x19,#0x68c]`),
+`PlayerMainCameraTransform` 0x460 (`Player.MainCameraTransform`),
+`PlayerLastAimInfo/Alt` 0xF18/0xF20, `PlayerActiveSightingWeapon` 0x678,
+`PlayerUGCStartFiring` 0x2D1, `PlayerUserControl` 0x548,
+`MatchLocalPlayer` 0xD8, `MatchShortIdToPlayers` 0x148,
+`PlayerAvatarManager` 0x7F0, `AvatarManagerUmaAvatar` 0x138
+(`AvatarManager.HCKAJAKHCNJ`, `IUmaAvatar`), `UmaDataOffsetAvatarBase` 0x28
+(`UMAAvatarBase.umaData`), `UmaSkeletonOffset` 0x138, `UmaBoneListOffset` 0x20,
+`UmaAvatarIsVisible` 0x109, `ReplicationDataPoolData` 0x10
+(`ReplicationDataPool.m_Datas`), `ReplicationDataValue` 0x18,
+`PlayerPRIDataPool` 0x70 (`ReplicationEntity.m_PRIDataPool`, inherited into
+Player via `AttackableEntity → COWReplicationEntity`).
+
+**Fixed:**
+
+| constant | was | now | why |
+|---|---|---|---|
+| `GameVarDefTypeInfo` | 0xBA155B8 | **0xBA0F658** | old value is `UnityEngine.Object_TypeInfo`; `TickBackJump` cast a GameVarDef to Object |
+| UMA bone hash | `BoneData+0x58/0x5C` | `BoneData+0x18 → UMATransform+0x40/0x44` | hash lives on UMATransform; 0x58 read the next heap object → `pos=0` |
+| `PlayerIsDead` | 0x7C | deleted | 0x7C is padding; 0x88 is `Material[]` |
+| `PlayerBeingRescuredState` | 0x0 | deleted | read the klass pointer; `>= 2` made `IsPlayerKnockedDown()` always true |
+
+**Deleted (dump has no such field, or OB55-only feature):** 75 unused
+constants, including the whole ice-wall / LevelObjectManager block, the
+`WeaponNoRecoilFlag`/`WeaponFireComponent`/`WeaponTangentTheta` trio and its
+`RestoreNoRecoilFlag()` call, `FollowCameraShakeState`/`Shake*`,
+`TssSdt*`, `ReplicationDataGroup`, `BytePlayerEntryValue` stays (static_assert
+uses it), `BaseGame*` flags, `PlayerHitObjectInfo(Alt)`, `WeaponItemID`,
+`WeaponConfig*`, `GameVarDefShootRangeUpper*`, `PlayerMaxHpA/B`,
+`PlayerCurrentHp`, `PlayerAimInfoSlots` keeps `{0xF18, 0xF20}` only.
+
+**Guard added.** `tools/`-free, but the audit is reproducible: every
+`GameOffsets::X` reference in `Cofi/` resolves to a declaration, and every
+declaration is either used or a version marker (`ExpectedGameVersion`).
+
+**Status.** FIXED-UNVERIFIED — build + device run (silent aim must log
+`pos=<nonzero>` and `why(start=… write=1)`).

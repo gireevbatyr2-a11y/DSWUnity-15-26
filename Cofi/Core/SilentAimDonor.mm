@@ -561,11 +561,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     bool targetOk = true;
     if (IsPlayerKnockedDown(target)) targetOk = false;
-    // A dead local player is spectating: every write in that state is a
-    // correction the server never asked for.
-    if (validPtr(localPawn) &&
-        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0)
-        targetOk = false;
+    // OB56 has no Player death byte at 0x7C (0x88 is Material[], 0x90 a
+    // bool), and get_IsReallyDead reads an obfuscated bool at 0xB04 that is
+    // also 0 in states that are not death. Recycle + knockdown cover the
+    // spectating case without a false positive.
     Vector3 rawBone{};
     int boneMode = posMode;
     if (targetOk) {

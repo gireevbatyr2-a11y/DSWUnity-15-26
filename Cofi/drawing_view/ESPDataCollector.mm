@@ -385,8 +385,10 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         }
         track->playerId = stablePlayerId;
 
-        // Lifecycle gates: batch read EntityIsRecycle (0x28), EntityCachedTransform (0x58),
-        // and PlayerIsDead (0x7C) in a single Mach syscall (0x60 bytes) instead of multiple traps.
+        // Lifecycle gates: batch read EntityIsRecycle (0x28) and
+        // EntityCachedTransform (0x58) in a single Mach syscall (0x60 bytes)
+        // instead of multiple traps. OB56 has no Player death byte at 0x7C
+        // (0x88 is Material[], 0x90 a bool); recycle is the lifecycle signal.
         uint8_t entityChunk[0x60] = {0};
         if (!_read(pawn + GameOffsets::EntityIsRecycle, entityChunk, sizeof(entityChunk))) {
             *track = ESPEntityTrack();
@@ -394,8 +396,7 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
             continue;
         }
         uint8_t recycleState = entityChunk[0];
-        uint8_t deadState = entityChunk[GameOffsets::PlayerIsDead - GameOffsets::EntityIsRecycle];
-        if (recycleState != 0 || deadState != 0) {
+        if (recycleState != 0) {
             *track = ESPEntityTrack();
             dLifecycle++;
             continue;

@@ -2642,3 +2642,86 @@ overlay there is the donor `HUDMainWindow` + `SBSAccessibilityWindowHostingContr
 registration at level 10000010, which is the device-proven path.
 
 **Status.** FIXED-UNVERIFIED (needs the device run of the fix184 IPA).
+
+## BUG-182 — silent aim never resolves a target (`pos=0`) on 1.135.1
+
+**Manifest.** fix184 device log, every frame:
+`[SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89)
+aim=(21.52,6.08,96.98) … writes=11790 fails=1866 fire=1
+why(start=0 gate=29351956 write=0)`. ESP draws, aim never gets a bone.
+
+**Evidence.** `UMASkeleton.GetBoneTransform` disassembly (0x1acd9bc):
+`ldr x0,[x8,#0x10]` returns the Transform and `str w9,[x8,#0x20]` writes the
+frame into the *same* object, i.e. `UMASkeleton.BoneData` is
+`{0x10 Transform boneTransform, 0x18 UMATransform umaTransform, 0x20 int
+accessedFrame}`. The name hash is **not** on BoneData: `UMATransform` is
+`{0x10 pos, 0x1C rot, 0x2C scale, 0x38 name, 0x40 hash, 0x44 parent}`.
+The header still carried the OB55 pair `0x58/0x5C`, which read 0x30 bytes past
+the end of a 0x28-byte BoneData — i.e. the neighbouring heap object — so no
+bone hash ever matched and the set resolved empty.
+
+**Root cause.** OB55 `UMATransform` had a different string layout; the hash
+pair moved to the UMATransform object, not to the BoneData.
+
+**Fix (fix185).** `UmaBoneUmaTransformOffset 0x18`, `UmaTransformHashOffset
+0x40`, `UmaTransformParentOffset 0x44`; `ResolveBoneSet` and
+`ResolveFullGraph` read BoneData+0x18 first and take hash/parent from it.
+`UmaBoneNameHashOffset`/`UmaBoneParentHashOffset` are deleted.
+
+**Lesson.** A hash read at the end of a class is a silent failure: it returns a
+plausible int and the caller just never matches. Always confirm the *owning
+object* of a field with the getter's disassembly, not only the field offset.
+
+## BUG-183 — `IsPlayerKnockedDown()` always true (klass pointer read as a byte)
+
+**Manifest.** Latent; would drop every target from aim/ESP the moment the
+knockdown path was consulted.
+
+**Evidence.** `PlayerBeingRescuredState = 0x0` was read as `uint8_t` and
+compared `>= 2`. `Player+0x0` is the Il2CppObject klass pointer, whose low byte
+is almost never 0 or 1.
+
+**Root cause.** An OB55 field name that does not exist in the 1.135.1 dump;
+the constant was written as `0x0ULL` as a placeholder and never removed.
+
+**Fix (fix185).** Fallback deleted. `PlayerIsKnockedDownBleed` 0x13C8 (dump:
+`IsKnockedDownBleed`, next byte `IsKnockDownBleedingFromGS`) plus the PhysX
+pose == 8 remain the only knockdown signals.
+
+**Lesson.** A placeholder `0x0ULL` constant is never harmless — it is the
+object header.
+
+## BUG-184 — `PlayerIsDead` 0x7C reads padding (ESP/aim lifecycle gate)
+
+**Manifest.** Dead players stayed in the ESP track list; the aim gate never
+fired.
+
+**Evidence.** 1.135.1 `Player` instance layout around it: `0x88 Material[]
+JILDJFLJMCI`, `0x90 bool APABJHDNHDA`; nothing is allocated at 0x7C.
+`Player.get_IsReallyDead` (0x5b1dd60) returns `![player+0xB04]`, an obfuscated
+backing bool that is also 0 in states that are not death, so it cannot be
+substituted for a plain "is dead" test.
+
+**Fix (fix185).** Constant and both reads deleted (ESP collector chunk, silent
+aim local-player gate). `Entity.m_IsRecycle` (0x28) + knockdown remain the
+lifecycle signals.
+
+**Lesson.** A zeroed allocation makes a wrong byte offset look "mostly fine".
+Verify every lifecycle gate against the dump, not against observed behaviour.
+
+## BUG-185 — recoil machinery could write a bool into the weapon Animator
+
+**Manifest.** `WeaponNoRecoilFlag 0x548` is `LLKBKJNHFAO.JCMADCNFIOJ`
+(`Animator`) on 1.135.1; `killAll` (`recoilControl >= 99.5`) wrote `false`
+into it, zeroing the low byte of a live pointer.
+
+**Root cause.** OB55 donor knob, gated by `WeaponNoRecoilFlagValid=false` but
+still present with a live `RestoreNoRecoilFlag()` call in the panic-stop path.
+
+**Fix (fix185).** The flag/tangent machinery is deleted, not gated:
+`WeaponNoRecoilFlag*`, `WeaponFireComponent`, `WeaponTangentTheta*`,
+`sFlagWeapon`/`sTangentComp` and `RestoreNoRecoilFlag`. `TickNoRecoil` drives
+the gun-feel profile bytes only; the panic-stop path calls
+`RestoreRecoilProfiles()` + `RestoreFireSpeed()`.
+
+**Lesson.** A `false` gate is a comment, not a guarantee. Delete the write.

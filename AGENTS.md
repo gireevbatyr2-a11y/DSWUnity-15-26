@@ -742,3 +742,30 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   pointer and `weapon+0x628` a string — writing the donor's bool/float there
   corrupts memory. The `*Valid` flags in `GameOffsets.h` exist for this and must
   stay `false` until a dump names a replacement.
+
+## 2026-12-16 fix185 — OB56 audit rules (offset truth, no placeholders)
+
+- **The dump's `fields.offset` is per declaring class, not per merged layout.**
+  A class's own table mixes `static` fields (offsets inside the static block)
+  with instance fields. Read a field only after confirming the *declaring*
+  class: e.g. `Player+0x70` is `ReplicationEntity.m_PRIDataPool` inherited
+  through `AttackableEntity → COWReplicationEntity`, while the `Player` table's
+  `0x70` entry is a static event. Same trap on `Player+0x5F0/0x5F4` (bool/float
+  pair, not HP).
+- **Every offset gets its getter disassembled, not just the field table.**
+  `get_IsReallyDead` → `![player+0xB04]`; `GetAimRotation` → `[x19,#0x68c]`;
+  `UMASkeleton.GetBoneTransform` → returns `BoneData+0x10`, writes the frame to
+  `BoneData+0x20`, and the bone hash lives on `BoneData+0x18` →
+  `UMATransform+0x40` (parent +0x44). Field tables alone cost four bugs
+  (BUG-182..185).
+- **No placeholder constants.** `X = 0x0ULL` reads the Il2CppObject klass
+  pointer; `X = 0x7C` on a class with `Material[]` at 0x88 reads padding. If a
+  field does not exist in the dump, delete the constant and the code path —
+  never leave it "gated".
+- **Gates are not safety.** `WeaponNoRecoilFlagValid=false` still shipped a
+  `RestoreNoRecoilFlag()` call that could write a bool into the weapon
+  `Animator` at 0x548. When a knob is wrong, delete the write.
+- **The header must stay closed:** every `GameOffsets::X` used in `Cofi/` is
+  declared, and every declaration is used (only `ExpectedGameVersion` may be
+  unused). Check it before every build with a grep-based diff of
+  `inline constexpr` names against `GameOffsets::` uses.

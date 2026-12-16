@@ -97,8 +97,11 @@ static inline bool ResolveBoneSet(uint64_t player, BoneSet *out) {
             (uint64_t)i * sizeof(uint64_t));
         if (!ValidPtr(bone)) continue;
 
+        uint64_t umaTransform = ReadAddr<uint64_t>(
+            bone + GameOffsets::UmaBoneUmaTransformOffset);
+        if (!ValidPtr(umaTransform)) continue;
         int32_t hash = ReadAddr<int32_t>(
-            bone + GameOffsets::UmaBoneNameHashOffset);
+            umaTransform + GameOffsets::UmaTransformHashOffset);
         for (size_t j = 0; j < hashes.size(); j++) {
             if (hash != hashes[j]) continue;
             uint64_t transform = ReadAddr<uint64_t>(
@@ -194,8 +197,9 @@ static inline bool ReadPositions(uint64_t player,
 
 // ---------------------------------------------------------------------------
 // Full runtime skeleton graph: read EVERY BoneData in the live UMASkeleton
-// (nameHash 0x10, parentBoneNameHash 0x14, transform 0x18), compute world
-// positions, and resolve parent indices from parentBoneNameHash. This is the
+// (BoneData.transform @0x10, BoneData.umaTransform @0x18 ->
+// UMATransform.hash @0x40 / .parent @0x44), compute world positions, and
+// resolve parent indices from the parent hash. This is the
 // "better than a trimmed hash list" method — it adapts to any avatar/race and
 // uses the game's own hierarchy (no hand-made edge table).
 // ---------------------------------------------------------------------------
@@ -234,10 +238,14 @@ static inline bool ResolveFullGraph(uint64_t player, FullBoneGraph *out) {
             items + GameOffsets::UmaArrayItemsOffset +
             (uint64_t)i * sizeof(uint64_t));
         if (!ValidPtr(bone)) continue;
-        int32_t hash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneNameHashOffset);
-        int32_t phash = ReadAddr<int32_t>(bone + GameOffsets::UmaBoneParentHashOffset);
+        uint64_t umaTransform = ReadAddr<uint64_t>(
+            bone + GameOffsets::UmaBoneUmaTransformOffset);
         uint64_t tr = ReadAddr<uint64_t>(bone + GameOffsets::UmaBoneTransformOffset);
-        if (!ValidPtr(tr)) continue;
+        if (!ValidPtr(umaTransform) || !ValidPtr(tr)) continue;
+        int32_t hash = ReadAddr<int32_t>(
+            umaTransform + GameOffsets::UmaTransformHashOffset);
+        int32_t phash = ReadAddr<int32_t>(
+            umaTransform + GameOffsets::UmaTransformParentOffset);
         g.hashes[n] = hash;
         g.parents[n] = phash;
         g.transforms[n] = tr;

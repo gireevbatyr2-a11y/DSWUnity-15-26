@@ -171,15 +171,6 @@ bool IsPlayerKnockedDown(uint64_t player,
         return true;
     }
 
-    // A player being rescued is necessarily still knocked. This also covers
-    // the short transition where the bleed flags are updated out of order.
-    uint8_t rescueState = 0;
-    if (_read(static_cast<long>(
-                  player + GameOffsets::PlayerBeingRescuredState),
-              &rescueState, sizeof(rescueState)) && rescueState >= 2) {
-        return true;
-    }
-
     // PhysX pose is an independent fallback:
     // Player.FGAHFBDAKPI @ Player+0x1B80 -> active pose object @+0x20 ->
     // EOGPGNIDOKF @+0x10, where EPHYSXPOSE_KNOCKDOWN == 8.

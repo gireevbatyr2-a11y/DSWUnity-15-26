@@ -4,8 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 
-// Table for FreeFire 1.135.1 (OB56). Verified against the 1.135.1 dump
-// (branch dump/ob56-20261216): GetInventoryManager=0x7C0, ItemOnHand=0xA0,
+// FreeFire 1.135.1 == OB56 (previous build 1.132.1 == OB55; no 1.133 build
+// exists). Every numeric offset below was checked against the OB56 dump on
+// branch dump/ob56-20261216 and lands on a real field of the stated class:
+// GetInventoryManager=0x7C0, ItemOnHand=0xA0,
 // LLKBKJNHFAO.DLDJFMBHDPP=0x608, UGCWeaponRepItem.FireInterval=0x208,
 // RepeatFireInterval=0x230, LFAHJNMAECL=0x328, enableRecoil=0x214,
 // enableVisualRecoil=0x215, enableLegacyCameraShake=0x217, enableSpread=0x21A,
@@ -16,37 +18,25 @@ namespace GameOffsets {
 inline constexpr char ExpectedGameVersion[] = "1.135.1";
 
 inline constexpr uint64_t GameFacadeTypeInfo = 0xBA0F5A8ULL;
-inline constexpr uint64_t GameVarDefTypeInfo = 0xBA155B8ULL;
+inline constexpr uint64_t GameVarDefTypeInfo = 0xBA0F658ULL;   // COW.GameVarDef_TypeInfo
 inline constexpr uint64_t Il2CppClassStaticFields = 0xB8ULL;
 
 inline constexpr uint64_t GameFacadeCurrentGame = 0x0ULL;
 inline constexpr uint64_t GameFacadeCurrentMatchGame = 0x8ULL;
-inline constexpr uint64_t GameFacadeIsObserver = 0x15BULL;
-inline constexpr uint64_t GameFacadeIsMatchStarted = 0x211ULL;
 
-inline constexpr uint64_t BaseGameHasInited = 0x80ULL;
-inline constexpr uint64_t BaseGameHasLoadingFailed = 0x81ULL;
-inline constexpr uint64_t BaseGameHasFixedUpdated = 0x82ULL;
-inline constexpr uint64_t BaseGameSceneLoaded = 0x83ULL;
-inline constexpr uint64_t BaseGameIsPaused = 0x84ULL;
-inline constexpr uint64_t BaseGameIsMatchEnd = 0x8CULL;
 inline constexpr uint64_t MatchGameMatch = 0x90ULL;
-inline constexpr uint64_t MatchGameGRIDataPool = 0xD0ULL;
 inline constexpr uint64_t MatchGameCameraControllerManager = 0xE0ULL;
 inline constexpr uint64_t CameraControllerManagerGameCamera = 0x20ULL;
 inline constexpr uint64_t CameraControllerManagerAltCamera = 0x28ULL;
-inline constexpr uint64_t MatchLocalPlayer = 0xD8ULL;
-inline constexpr uint64_t MatchShortIdToPlayers = 0x148ULL;
+inline constexpr uint64_t MatchLocalPlayer = 0xD8ULL;      // HGLGCJPLLHH.LNFBEPBFNDM (Player)
+inline constexpr uint64_t MatchShortIdToPlayers = 0x148ULL; // HGLGCJPLLHH.MIFJEJHFJHE (Dictionary<byte,Player>)
 
 inline constexpr uint64_t EntityIsRecycle = 0x28ULL;
 inline constexpr uint64_t EntityCachedTransform = 0x58ULL;
-inline constexpr uint64_t EntityPRIReceivedFirstTime = 0x68ULL;
 inline constexpr uint64_t PlayerPRIDataPool = 0x70ULL;
-inline constexpr uint64_t PlayerIsDead = 0x7CULL;
 inline constexpr uint64_t PlayerUGCStartFiring = 0x2D1ULL;
 inline constexpr uint64_t PlayerIsPrepareAttack = 0x8C8ULL; // donor Good: fire-window precursor
 inline constexpr uint64_t PlayerIsInZeppelin = 0x364ULL;
-inline constexpr uint64_t PlayerLastStartFireTime = 0x3F4ULL;
 inline constexpr uint64_t PlayerMainCameraTransform = 0x460ULL;
 inline constexpr uint64_t PlayerId = 0x480ULL;
 inline constexpr uint64_t PlayerNickName = 0x508ULL;
@@ -57,39 +47,17 @@ inline constexpr uint64_t PlayerIsInVehicle = 0x570ULL;
 inline constexpr uint64_t PlayerAimRotation = 0x68CULL;
 inline constexpr uint64_t PlayerLastSmartFireTime = 0xEB0ULL;   // float
 inline constexpr uint64_t PlayerLastFireBtnDownTime = 0x19ECULL; // float
-// FollowCamera.HDGHBGGKHEA — the only quaternion on the camera controller.
-inline constexpr uint64_t FollowCameraAimQuaternion = 0x150ULL;
-// CameraControllerBase.JONOGBJJGEH (LFLGLDIPIOE) — the camera shake state.
-inline constexpr uint64_t FollowCameraShakeState = 0x48ULL;
-// LFLGLDIPIOE: amplitude @0x10, direction Vector2 @0x14, active @0x29.
-inline constexpr uint64_t ShakeAmplitude = 0x10ULL;
-inline constexpr uint64_t ShakeDirection = 0x14ULL;
-inline constexpr uint64_t ShakeActive = 0x29ULL;
-// 1.135.1 (dump-verified): the donor recoil knobs below are dead on
+// OB56 / 1.135.1 (dump-verified): the OB55 donor recoil knobs are dead on
 // LLKBKJNHFAO - 0x548 is an Animator pointer, 0x644 does not exist, 0x628 is a
-// string and 0x4B0 a uint. Recoil is killed through the gun-feel profile
-// (weapon+0x328 / weapon+0x320) instead; never write the flag or tangent.
-inline constexpr bool WeaponNoRecoilFlagValid = false;
-inline constexpr uint64_t WeaponNoRecoilFlag = 0x548ULL;
-inline constexpr bool WeaponTangentThetaValid = false;
-inline constexpr uint64_t WeaponFireComponent = 0x80ULL;
-inline constexpr uint64_t WeaponTangentTheta = 0x18ULL;
-inline constexpr bool WeaponRecoilAccumValid = false;
-inline constexpr uint64_t WeaponFPPRecoilAccum = 0x644ULL;
-inline constexpr uint64_t WeaponRecoilState = 0x4B0ULL;
-inline constexpr uint64_t WeaponRecoilTssSdt = 0x628ULL;
-inline constexpr bool WeaponRecoilChainVerified = true;
+// string and 0x4B0 a uint. They are deleted, not merely gated. Recoil is killed
+// through the gun-feel profile (weapon+0x328 / weapon+0x320).
 inline constexpr uint64_t PlayerAimRotationAux = 0x6A8ULL;
 inline constexpr uint64_t PlayerModelVisibilityState = 0xB78ULL;
 inline constexpr uint64_t PlayerIsKnockedDownBleed = 0x13C8ULL;
-inline constexpr uint64_t PlayerIsKnockDownBleedingFromGS = 0x13C9ULL;
-inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;
-inline constexpr uint64_t PlayerBeingRescuredState = 0x0ULL;
 inline constexpr uint64_t PlayerPhysXData = 0x2178ULL;
 inline constexpr uint64_t PhysXStateClassRef = 0x20ULL;
 inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 
-inline constexpr uint64_t PlayerRootNode = 0x748ULL;         // ITransformNode read by Player.RootTF() (0x5634C98)
 inline constexpr uint64_t PlayerHeadNode = 0x720ULL;
 inline constexpr uint64_t PlayerNeckNode = 0x728ULL;
 inline constexpr uint64_t PlayerChestNode = 0x730ULL;
@@ -98,22 +66,10 @@ inline constexpr uint64_t PlayerLeftAnkleNode = 0x758ULL;
 inline constexpr uint64_t PlayerRightAnkleNode = 0x760ULL;
 inline constexpr uint64_t PlayerLeftToeNode = 0x768ULL;
 inline constexpr uint64_t PlayerRightToeNode = 0x770ULL;
-inline constexpr uint64_t PlayerLeftShoulderNode = 0x788ULL;
-inline constexpr uint64_t PlayerRightShoulderNode = 0x790ULL;
-inline constexpr uint64_t PlayerRightHandNode = 0x798ULL;
-inline constexpr uint64_t PlayerLeftHandNode = 0x7A0ULL;
-inline constexpr uint64_t PlayerRightForeArmNode = 0x7A8ULL;
-inline constexpr uint64_t PlayerLeftForeArmNode = 0x7B0ULL;
 inline constexpr uint64_t PlayerSpineBone = 0xA80ULL;
-inline constexpr uint64_t PlayerHeadBone = 0xA98ULL;
-inline constexpr uint64_t PlayerHipsBone = 0xAA0ULL;
 
-inline constexpr uint64_t GameVarDefSensitivityBlock = 0x1268ULL;
-inline constexpr uint64_t GameVarDefRotationSensitivityMax = 0x126CULL;
-inline constexpr uint64_t GameVarDefAimRotationSensitivityMin = 0x1270ULL;
-inline constexpr uint64_t GameVarDefAimRotationSensitivityMax = 0x1274ULL;
 
-// ─── Aim Enhancement offsets (verified dump 55_3, mirrors reference Vip build) ───
+// ─── Aim Enhancement offsets (OB56 dump-verified) ───
 inline constexpr uint64_t PlayerAuxAimResetTime = 0xF00ULL;   // float — 0 => immediate target switch
 inline constexpr uint64_t PlayerMinAngleX = 0xF04ULL;         // float — pitch min (snap-aim window)
 inline constexpr uint64_t PlayerMaxAngleX = 0xF08ULL;         // float — pitch max (snap-aim window)
@@ -125,19 +81,19 @@ inline constexpr uint64_t PlayerAvatarManager = 0x7F0ULL;      // Player.m_Avata
 inline constexpr uint64_t AvatarManagerUmaAvatar = 0x138ULL;   // AvatarManager.m_Avatar
 inline constexpr uint64_t UmaAvatarIsVisible = 0x109ULL;       // IUmaAvatar.IsVisible (bool)
 
-// UMA skeleton chain (donor OB55): Player.AvatarManager -> IUmaAvatar ->
+// UMA skeleton chain (OB56): Player.AvatarManager -> IUmaAvatar ->
 // UMAData -> UMASkeleton -> bone list -> BoneData. Bone names are matched by
 // their Unity hash so the layout is independent of the avatar asset order.
 inline constexpr uint64_t UmaDataOffsetAvatarBase = 0x28ULL;   // IUmaAvatar: UMAData
 inline constexpr uint64_t UmaSkeletonOffset = 0x138ULL;        // UMAData: UMASkeleton
-inline constexpr uint64_t UmaRootBoneHashOffset = 0x18ULL;     // UMASkeleton: rootBoneHash
 inline constexpr uint64_t UmaBoneListOffset = 0x20ULL;         // UMASkeleton: boneHashDataBackup
 inline constexpr uint64_t UmaListItemsOffset = 0x10ULL;        // Unity List<T>: _items
 inline constexpr uint64_t UmaListSizeOffset = 0x18ULL;         // Unity List<T>: _size
 inline constexpr uint64_t UmaArrayItemsOffset = 0x20ULL;       // Il2CppArray: first element
-inline constexpr uint64_t UmaBoneNameHashOffset = 0x58ULL;     // BoneData: boneNameHash
-inline constexpr uint64_t UmaBoneParentHashOffset = 0x5CULL;   // BoneData: parentBoneNameHash
-inline constexpr uint64_t UmaBoneTransformOffset = 0x10ULL;    // BoneData: boneTransform
+inline constexpr uint64_t UmaBoneTransformOffset = 0x10ULL;    // UMASkeleton.BoneData: Transform
+inline constexpr uint64_t UmaBoneUmaTransformOffset = 0x18ULL; // UMASkeleton.BoneData: UMATransform
+inline constexpr uint64_t UmaTransformHashOffset = 0x40ULL;    // UMATransform: hash
+inline constexpr uint64_t UmaTransformParentOffset = 0x44ULL;  // UMATransform: parent hash
 
 inline constexpr int32_t UmaBoneHeadHash = -2111735698;
 inline constexpr int32_t UmaBoneNeckHash = 96688289;
@@ -166,86 +122,24 @@ inline constexpr int32_t UmaBoneRightToeHash = 1179749304;
 inline constexpr uint64_t PlayerPhysicalCCT = 0x2E0ULL;
 inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
 
-// ─── Exploit offsets (OB55 dump, same version as the aim/game chain) ───
+// ─── Exploit offsets (OB56 dump) ───
 inline constexpr uint64_t PlayerAttributes = 0x7E8ULL;
 inline constexpr uint64_t PlayerAttributesFallingSpeedUpScale = 0x2C4ULL;
 inline constexpr uint64_t PlayerAttributesRunSpeedUpScale = 0x2C8ULL;
 
-// PlayerAttributes modifier block — plain floats/bools, no TssSdt wrapper
-// (docs/OB55-GOLDEN-FUNCTIONS.md §2).
-inline constexpr uint64_t PlayerAttributesNoAmmoConsume = 0x110ULL;  // bool
+// PlayerAttributes modifier block — plain floats/bools, no TssSdt wrapper.
 inline constexpr uint64_t PlayerAttributesShootNoReload = 0x111ULL;  // bool
-inline constexpr uint64_t PlayerAttributesWeaponMoveSpeed = 0x180ULL;  // float
 inline constexpr uint64_t PlayerAttributesAmmoClip = 0x184ULL;  // int
-inline constexpr uint64_t PlayerAttributesIceWall = 0xC4ULL;   // bool InfiniteIceWall
-inline constexpr uint64_t PlayerAttributesPreIceWall = 0xC5ULL;   // bool PreInfiniteIceWall
-inline constexpr uint64_t PlayerAttributesAmmoFree = 0x194ULL;  // bool <IsAmmoFree>k__BackingField
-inline constexpr uint64_t PlayerAttributesDamageAddition = 0x15CULL;  // float
-inline constexpr uint64_t PlayerAttributesDamageScale = 0x178ULL;  // float
-inline constexpr uint64_t PlayerAttributesPetSkillCD = 0x1E4ULL;  // float
-inline constexpr uint64_t PlayerAttributesSkillCD = 0x1E8ULL;  // float
-inline constexpr uint64_t PlayerAttributesAimAssistDecay = 0x398ULL;  // float
-inline constexpr uint64_t PlayerAttributesAimAssistRange = 0x3A0ULL;  // float
-inline constexpr uint64_t PlayerAttributesAimAssistLock = 0x3A8ULL;  // float
 inline constexpr uint64_t PlayerAttributesMapTarget = 0x1C0ULL;  // bool
 inline constexpr uint64_t PlayerAttributesHudTarget = 0x1C1ULL;  // bool
 inline constexpr uint64_t PlayerAttributesFootstep = 0x1C2ULL;  // bool
 inline constexpr uint64_t PlayerAttributesFootstepMaxDist = 0x1C4ULL;  // int
 inline constexpr uint64_t PlayerAttributesFootstepMinDist = 0x1C8ULL;  // int
 inline constexpr uint64_t PlayerAttributesFootstepLimit = 0x1CCULL;  // int
-// KNODCJBPNAB : BitArrayBoolean holding the immortality-skill flags.
-// PlayerAttributes.IsInvincible() reads bit 1 (mask 2) of [obj+0x10] when
-// [obj+0x18] == 1, and Player.TakeDamage() returns 0 while it is set.
-inline constexpr uint64_t PlayerAttributesInvincibleBits = 0x2B8ULL;  // BitArrayBoolean*
-inline constexpr uint64_t PlayerAttributesInfiniteHealer = 0x2B4ULL;  // bool Eighth_GP_InfiniteHealer
-inline constexpr uint64_t PlayerAttributesSuperArmor = 0x2C0ULL;  // bool IsSuperArmorEnable
-// Player.HPLOIMEIFNF - current HP. The neighbours at +0x5F0/+0x5F4 are the
-// max-HP candidates; the lock probes them at run time and only writes when the
-// value passes a sanity range.
-// BuffEcaHpLossScale (OLLPOLAHFAI @ 0x148) scales incoming HP loss.
-inline constexpr uint64_t PlayerAttributesHpLossScale = 0x148ULL;
-inline constexpr uint64_t PlayerCurrentHp = 0x5ECULL;  // uint
-// ReplicationEntity.m_PRIDataPool: the replicated-property pool that owns
-// CurHP (varID 0) and MaxHP (varID 1).
-inline constexpr uint64_t PlayerPriDataPool = 0x70ULL;
-// IFix.WrappersManagerImpl type info: [base+off] -> Il2CppClass,
+// IFix.ILFixDynamicMethodWrapper_TypeInfo: [base+off] -> Il2CppClass,
 // [class+0xB8] -> static_fields, [static_fields] -> wrapperArray.
 inline constexpr uint64_t IFixWrappersManager = 0xBA10D20ULL;
-// GameVarDef static floats (static_fields offsets) that clamp shooting range.
-inline constexpr uint64_t GameVarDefShootRangeUpperLimit = 0x3318ULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperBuildGun = 0x331CULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperSquat = 0x332CULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperLie = 0x3334ULL;
-inline constexpr uint64_t PlayerMaxHpA = 0x5F0ULL;  // uint
-inline constexpr uint64_t PlayerMaxHpB = 0x5F4ULL;  // uint
 
-inline constexpr uint64_t FollowCameraBackOffset = 0x80ULL;
-
-// ─── Fire speed (1.132.x, cross-checked against tttanh48-alt/luvdev-50m
-// GameOffsets.mm: ARM64 ldr s0,[x19,#0x258] / [#0x270] in the fire-interval
-// path; 0x268 is FireIntervalScaleBuffECA_AccumulateWithBounds) ───
-inline constexpr uint64_t PlayerAttributesFireIntervalScale = 0x258ULL;
-inline constexpr uint64_t PlayerAttributesFireIntervalScaleTwo = 0x270ULL;
-
-// ─── Gloo wall placement (OB55 dump) ───
-// MatchGame.m_ReplicationEntitis (Dictionary<uint,ReplicationEntity>) holds
-// every replicated entity, ice walls included. IceWall.LevelIceWall @0x90 is
-// the view object; LevelIceWall.PIFBCLOACIJ @0x1F0 is the quaternion the wall
-// is placed with (LevelIceWall.SyncState(pos, rot, id) applies it).
-inline constexpr uint64_t MatchGameReplicationEntities = 0xC8ULL;
-inline constexpr uint64_t MatchGameLocalReplicationEntities = 0xD0ULL;
-inline constexpr uint64_t MatchGameLevelObjectManager = 0xB0ULL;
-inline constexpr uint64_t LevelObjectMgrLists = 0x58ULL;  // List<BaseLevelObject>
-inline constexpr uint64_t LevelObjectMgrLists2 = 0x60ULL;  // List<BaseLevelObject>
-inline constexpr uint64_t LevelObjectMgrSpawned = 0x40ULL;  // Dictionary<uint,BaseLevelObject>
-inline constexpr uint64_t IceWallLevelIceWall = 0x90ULL;
-inline constexpr uint64_t BaseLevelObjectRotation = 0x104ULL;
-inline constexpr uint64_t LevelIceWallArray = 0x138ULL;
-inline constexpr uint64_t LevelIceWallPosition = 0x1ECULL;
-inline constexpr uint64_t LevelIceWallRotation = 0x1F8ULL;
-
-// Frame-accurate fire edge; LastSmartFireTime (0xDF0) is the float next to it.
-inline constexpr uint64_t PlayerIsLastSmartFire = 0xEB4ULL;
 
 inline constexpr uint64_t PlayerUserControl = 0x548ULL;
 inline constexpr uint64_t UserControlAxisData = 0x70ULL;
@@ -265,13 +159,12 @@ inline constexpr uint64_t GameVarDefEnableLowFallingSwapWeapon = 0x32EDULL;
 inline constexpr uint64_t PlayerFollowCamera = 0x710ULL;
 inline constexpr uint64_t FollowCameraFOVOffset = 0x84ULL;
 
-// Minhduchehe silent uses 0xDC8/0xDD0 (FF/MAX); the Good donor uses 0xE50/0xE58.
-// All are probed at runtime; the first one with a live +0x4C origin wins.
-inline constexpr uint64_t PlayerHitObjectInfo = 0xBB8ULL;
-inline constexpr uint64_t PlayerHitObjectInfoAlt = 0xBC8ULL;
+// Aim-info pair, dump-verified: get_LastAimingInfoFromWeapon reads [x19,#0xf18]
+// and get_LastAuxAimingInfoFromWeapon reads [x19,#0xf20]. The first slot with a
+// live +0x4C origin wins.
 inline constexpr uint64_t PlayerLastAimInfo = 0xF18ULL;
 inline constexpr uint64_t PlayerLastAimInfoAlt = 0xF20ULL;
-// 1.135.1: the aim-info pair moved 0xE50/0xE58 -> 0xF18/0xF20. Only these two
+// OB56 (1.135.1): the aim-info pair moved 0xE50/0xE58 -> 0xF18/0xF20. Only these two
 // are aim info; 0xBB8/0xBC8 are the HitObjectInfo copies and must never be
 // probed as aim slots (a frozen 0xBB8 killed silent aim mid-match).
 inline constexpr uint64_t PlayerAimInfoSlots[] = {
@@ -283,52 +176,33 @@ inline constexpr int PlayerAimInfoSlotCount =
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
 inline constexpr uint64_t HitInfoScatter = 0x5CULL;
-// OB55 CGKJLKPMGDJ also carries the canonical NOCPOPHMLFA ray (start/dir) at
-// 0x28/0x34; the 0x40/0x4C pair above is a second copy. Write both.
-inline constexpr uint64_t HitInfoStartPositionAlt = 0x28ULL;
-inline constexpr uint64_t HitInfoRayDirectionAlt = 0x34ULL;
 
 // Weapon data chain (1.135.1 dump-verified): Player.InventoryManager(0x7C0) ->
 // itemOnHand(0xA0) -> LLKBKJNHFAO weapon -> UGCWeaponRepItem(0x608).
-inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // HBIBDMMOOOK — the one the donor patches
+inline constexpr uint64_t PlayerActiveSightingWeapon = 0x678ULL; // LLKBKJNHFAO — the one the donor patches
 inline constexpr uint64_t PlayerInventoryManager = 0x7C0ULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x608ULL;
-inline constexpr uint64_t WeaponItemID = 0x22CULL;             // int32 — UGCWeaponRepItem weapon id
 inline constexpr uint64_t WeaponRange = 0x204ULL;              // float — effective range (m)
 inline constexpr uint64_t WeaponFireInterval = 0x208ULL;       // float — seconds between shots
+inline constexpr uint64_t WeaponRepeatFireInterval = 0x230ULL; // float — repeat-fire interval
 inline constexpr uint64_t WeaponFullDamageDistance = 0x218ULL; // float — range where damage falls off
 inline constexpr uint64_t WeaponIsSingleShot = 0x28CULL;       // bool  — AWM/M590 style weapons
-inline constexpr uint64_t WeaponConfig = 0x98ULL;              // IOKEALMHBKN weapon config
-inline constexpr uint64_t WeaponConfigId = 0x68ULL;            // int32 — config GetId (0 = AK47)
-inline constexpr uint64_t WeaponConfigCategory = 0xC8ULL;      // int32 — ELNCBDCJNLC 0..36
-// Recoil accumulator found by disassembling the weapon class (HBIBDMMOOOK):
-// 0x644 is a plain float accumulated on every shot and decayed through the
-// TssSdt-protected float at 0x628 (KJBCPFKJCGF); 0x114 is the scale the decay
-// divides by. Zeroing the accumulator and the protected slot each tick is the
-// iOS port of OpenBrMods' "WeaponRecoil" (their info class float at +0xC).
-inline constexpr uint64_t WeaponRecoilAccumulator = 0x644ULL;  // float
-inline constexpr uint64_t WeaponRecoilSlot = 0x628ULL;         // TssSdtSmallFloat*
-inline constexpr uint64_t WeaponRecoilScale = 0x114ULL;        // float
-inline constexpr uint64_t TssSdtSlotOffset = 0x10ULL;          // TssSdtLongSlot*
-inline constexpr uint64_t TssSdtArray = 0x10ULL;               // long[]
-inline constexpr uint64_t TssSdtXorKey = 0x18ULL;              // int64
-inline constexpr uint64_t TssSdtIndex = 0x20ULL;               // int32
+// OB56 has no plain recoil accumulator on LLKBKJNHFAO (0x644 is unallocated,
+// 0x628 is a string, 0x640 a ResourceID). The OB55 OpenBrMods accumulator port
+// is gone; recoil lives only in the gun-feel profile below.
 
-// Gun-feel profile (dump: WeaponGunFeelProfileData, TypeDefIndex 11548).
-// Chain: weapon (HBIBDMMOOOK) + 0x4A0 -> profile object. The engine reads the
-// recoil/spread numbers from here on every shot, so scaling them is the
-// no-recoil path that never touches the TssSdt-protected weapon stats at
-// 0x4A8/0x628.
+// Gun-feel profile (dump: WeaponGunFeelProfileData). Chain: LLKBKJNHFAO
+// (weapon) + 0x328 -> LFAHJNMAECL (WeaponGunFeelProfileData), and + 0x320 ->
+// ACFKHPBIDAO (MHCJPPCFDGM) whose +0x18/+0x20 are the two live profiles. The
+// engine reads every recoil/spread number from here on each shot.
 inline constexpr uint64_t WeaponGunFeelProfile = 0x328ULL;
-// HBIBDMMOOOK.FLLGFKCHPAJ — the gun-feel recoil calculator (ABMDCDGBDGO). It
-// keeps its own profile refs at +0x18/+0x20, which is the reliable way in: the
-// weapon's own 0x4A0 is only set on some builds. ABMDCDGBDGO.MAMFDNEJAPF is the
-// per-shot recoil entry and ABMDCDGBDGO 0x5C724D4 bails out unless the profile's
-// enableRecoil byte is exactly 1.
-inline constexpr uint64_t WeaponGunFeelRecoilState = 0x320ULL;   // ABMDCDGBDGO*
-inline constexpr uint64_t GunFeelProfilePrimary = 0x18ULL;       // ABMDCDGBDGO -> profile
-inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // ABMDCDGBDGO -> profile
+// LLKBKJNHFAO.ACFKHPBIDAO (MHCJPPCFDGM) is the gun-feel recoil calculator and
+// keeps its own profile refs at +0x18/+0x20 - the reliable way in. Its per-shot
+// entry bails out unless the profile's enableRecoil byte is exactly 1.
+inline constexpr uint64_t WeaponGunFeelRecoilState = 0x320ULL;   // MHCJPPCFDGM* (ACFKHPBIDAO)
+inline constexpr uint64_t GunFeelProfilePrimary = 0x18ULL;       // MHCJPPCFDGM -> profile
+inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // MHCJPPCFDGM -> profile
 inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
 inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
 inline constexpr uint64_t GunFeelEnableLegacyCameraShake = 0x217ULL; // bool
@@ -364,7 +238,6 @@ inline constexpr uint64_t BytePlayerEntrySize = 0x18ULL;
 inline constexpr uint64_t StringLength = 0x10ULL;
 inline constexpr uint64_t StringFirstChar = 0x14ULL;
 inline constexpr uint64_t ReplicationDataPoolData = 0x10ULL;
-inline constexpr uint64_t ReplicationDataGroup = 0x10ULL;
 inline constexpr uint64_t ReplicationDataValue = 0x18ULL;
 inline constexpr uint64_t TransformNodeTransform = 0x10ULL;
 
@@ -384,8 +257,6 @@ inline constexpr uint64_t TransformData = 0x18ULL;
 inline constexpr uint64_t TransformParents = 0x20ULL;
 
 inline constexpr uint64_t BitArrayBooleanValue = 0x10ULL;
-inline constexpr uint64_t BitArrayBooleanInitialValue = 0x14ULL;
-inline constexpr uint64_t BitArrayBooleanMode = 0x18ULL;
 inline constexpr int32_t BitArrayBooleanAndTrue = 0;
 inline constexpr int32_t BitArrayBooleanOrTrue = 1;
 
