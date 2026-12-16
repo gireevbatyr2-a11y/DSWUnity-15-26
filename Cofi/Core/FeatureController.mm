@@ -646,58 +646,28 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
-static float QuatAngleDeg(const float *a, const float *b) {
-    float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-    float d = fabsf(dot);
-    if (d > 1.0f) d = 1.0f;
-    return 2.0f * acosf(d) * (180.0f / (float)M_PI);
-}
-
 static bool QuatFinite(const float *q) {
     float len2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
     return std::isfinite(len2) && len2 > 0.25f && len2 < 2.25f;
 }
 
-// Anti-recoil by rollback. The game applies the shot kick as a small delta on
-// the input aim quaternion (Player+0x68C, Player.GetAimRotation = ldr
-// s,[x19,#0x68c]) right after a shot, and the runtime copy at 0x5C8 is rebuilt
-// from it - so the kick cannot be removed by writing 0x5C8 (it is overwritten
-// every frame and is not a delta). Keeping the previous tick's 0x68C and
-// restoring it on the shot cancels the kick; the 10 degree guard rejects the
-// restore when the player really turned between the two samples.
-static void ApplyLegacyRecoil(uint64_t pawn, bool shotThisTick) {
+// Anti-recoil on the kick accumulator. Player+0x5DC is a float the game
+// integrates on every shot and decays back to zero (the 22:08 log shows
+// 2087 -> 1894 -> 1347 -> 641 -> 450 while standing still and firing), and
+// Player.UpdateAiming is its only reader. Neither 0x68C nor 0x5C8 moves on a
+// shot, so this accumulator is the only per-shot state left on the player.
+// Zeroing it every tick while the module is on removes the kick.
+static void ApplyLegacyRecoil(uint64_t pawn) {
     if (!isValidPtr(pawn)) return;
-
-    static float sPrev[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    static bool sPrevValid = false;
-
-    float aim[4];
-    _read(pawn + GameOffsets::PlayerAimRotation, aim, sizeof(aim));
-    if (!QuatFinite(aim)) {
-        sPrevValid = false;
-        return;
+    float angle = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle);
+    if (!std::isfinite(angle) || fabsf(angle) < 0.01f) return;
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilAngle, 0.0f);
+    static uint64_t sLogMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sLogMs >= 2000) {
+        sLogMs = now;
+        log_user("[RECOIL] zeroed kick angle=%.1f\n", (double)angle);
     }
-
-    if (shotThisTick && sPrevValid) {
-        float deg = QuatAngleDeg(sPrev, aim);
-        if (deg < 10.0f) {
-            for (int i = 0; i < 4; i++) {
-                FeatureWrite<float>(pawn + GameOffsets::PlayerAimRotation + i * 4, sPrev[i]);
-            }
-            for (int i = 0; i < 4; i++) aim[i] = sPrev[i];
-            static uint64_t sLogMs = 0;
-            uint64_t now = SilentNowMs();
-            if (now - sLogMs >= 2000) {
-                sLogMs = now;
-                log_user("[RECOIL] rollback kick=%.2fdeg aim=(%.3f,%.3f,%.3f,%.3f)\n",
-                         (double)deg, (double)aim[0], (double)aim[1],
-                         (double)aim[2], (double)aim[3]);
-            }
-        }
-    }
-
-    for (int i = 0; i < 4; i++) sPrev[i] = aim[i];
-    sPrevValid = true;
 }
 
 static void QuatForward(const float *q, float *out) {
@@ -718,7 +688,7 @@ static void QuatForward(const float *q, float *out) {
 static void LogRecoilProbe(uint64_t pawn) {
     static uint64_t sMs = 0;
     uint64_t now = SilentNowMs();
-    if (now - sMs < 200) return;
+    if (now - sMs < 1000) return;
     sMs = now;
 
     uint64_t cam = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerFollowCamera);
@@ -735,7 +705,8 @@ static void LogRecoilProbe(uint64_t pawn) {
     if (isValidPtr(ai)) {
         _read(ai + GameOffsets::HitInfoRayDirection, ray, sizeof(ray));
     }
-    log_user("[RECOILP] fwd=(%.2f,%.2f,%.2f) ray=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f,%.2f) mc=(%.2f,%.2f,%.2f,%.2f) camq=(%.2f,%.2f,%.2f,%.2f) ang=%.1f ac=%.0f\n",
+    log_user("[RECOILP] cam=0x%llx ai=0x%llx fwd=(%.2f,%.2f,%.2f) ray=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f,%.2f) mc=(%.2f,%.2f,%.2f,%.2f) camq=(%.2f,%.2f,%.2f,%.2f) ang=%.1f ac=%.0f\n",
+             (unsigned long long)cam, (unsigned long long)ai,
              (double)fwd[0], (double)fwd[1], (double)fwd[2],
              (double)ray[0], (double)ray[1], (double)ray[2],
              (double)cq[0], (double)cq[1], (double)cq[2], (double)cq[3],
@@ -892,7 +863,7 @@ void TickNoRecoil(uint64_t localPawn) {
             shotThisTick = true;
         }
     }
-    ApplyLegacyRecoil(localPawn, shotThisTick);
+    ApplyLegacyRecoil(localPawn);
     if (shotThisTick) LogRecoilProbe(localPawn);
     ApplyNoRecoilRay(localPawn);
 }
