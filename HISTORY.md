@@ -3663,3 +3663,15 @@ The dump names the path: `CameraControllerBase.StartGunFeelSpringRecoil`
 fields on `Player+0x710 → +0x48` every tick while No Recoil is on.
 
 | 2026-12-16 fix196 | `releases/BlackSword-2026-12-16-fix196.ipa` (run 49906237730) | arm64 `C02C4A83-A633-322C-B0EE-5D92CA2B2B75` | arm64e `5FDF9D6B-156C-3943-B3FF-274A43570DE0` | [RECOIL] cam spring off= |
+
+## fix197 (2026-12-16) — weapon scatter config zeroed
+
+The camera spring never moved (no `[RECOIL] cam spring` line), and the ray the
+game consumed still differed from the written aim direction. The dump puts the
+cone on `UGCWeaponRepItem`: `ScatterNum` 0x224, `ScatterMax` 0x228,
+`ScatterSpeed` 0x270, `ScatterRecoverSpeed` 0x274, `ScatterMove` 0x27c.
+fix197 zeroes all five on `GameWeaponRepItem(weapon)` every tick (originals
+restored on disable) and the donor's ray writer now also zeroes
+`HitInfo+0x5C` on both aim slots with the silent-aim write cadence.
+
+| 2026-12-16 fix197 | `releases/BlackSword-2026-12-16-fix197.ipa` (run 49912948824) | arm64 `39E0B4A2-566E-3A3F-A25E-769955306F54` | arm64e `125D017A-9C01-30D8-BA3D-B837140A4C7C` | [RECOIL] scatter rep= |

@@ -3186,3 +3186,33 @@ arm64e `5FDF9D6B-156C-3943-B3FF-274A43570DE0`).
 **Lesson.** Read the disassembly of the method whose name contains the word
 before sampling random fields; the offset that matters was two instructions
 away from a `stp`.
+
+## BUG-199 — spread lives on UGCWeaponRepItem, not on the camera or the ray
+
+**Manifest.** `BlackSword-log-20261217-003359.txt` (fix196). No
+`[RECOIL] cam spring` line appeared at all — `spring+0x38` never went non-zero,
+so the camera spring is not what the player sees. The same log shows
+`fwd=(-0.24,-0.17,-0.95) ray=(-0.30,-0.17,-0.94)`: the ray the game consumed
+differed from the aim direction we wrote.
+
+**Root cause.** The cone is the weapon's scatter config. The dump has
+`UGCWeaponRepItem` with `<ScatterNum>` @0x224, `<ScatterMax>` @0x228,
+`<ScatterSpeed>` @0x270, `<ScatterRecoverSpeed>` @0x274, `<ScatterMove>`
+@0x27c. The shot recomputes its direction from those values every bullet, so
+a ray write loses the race; silent aim wins only because it rewrites the ray
+inside the same window at several hundred Hz.
+
+**Fix (fix197).** `ApplyWeaponScatter` zeroes all five fields on
+`GameWeaponRepItem(weapon)` every tick while No Recoil is on, with the
+originals restored on disable, and logs
+`[RECOIL] scatter rep=0x… num=… max=… speed=… rec=… move=…` every 5 s.
+The donor's no-recoil ray writer now also zeroes `HitInfo+0x5C` on both
+aim-info slots and uses the silent-aim cadence (32 immediate writes per tick).
+
+**Status.** OPEN — run 49912948824, IPA
+`releases/BlackSword-2026-12-16-fix197.ipa` (arm64 `39E0B4A2-566E-3A3F-A25E-769955306F54`,
+arm64e `125D017A-9C01-30D8-BA3D-B837140A4C7C`).
+
+**Lesson.** "Recoil" and "spread" are separate systems: the kick is applied
+to the camera/aim, the cone comes from the weapon config. Zeroing the config
+is the only write the per-shot recompute cannot undo.
