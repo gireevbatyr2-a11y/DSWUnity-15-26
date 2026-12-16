@@ -700,6 +700,69 @@ static void ApplyLegacyRecoil(uint64_t pawn, bool shotThisTick) {
     sPrevValid = true;
 }
 
+static void QuatForward(const float *q, float *out) {
+    float x = q[0], y = q[1], z = q[2], w = q[3];
+    out[0] = 2.0f * (x * z + w * y);
+    out[1] = 2.0f * (y * z - w * x);
+    out[2] = 1.0f - 2.0f * (x * x + y * y);
+    float l = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+    if (l > 1e-6f) {
+        out[0] /= l;
+        out[1] /= l;
+        out[2] /= l;
+    }
+}
+
+// Probe: prints the aim candidates once per 200 ms while firing so the log
+// names the field the kick actually moves.
+static void LogRecoilProbe(uint64_t pawn) {
+    static uint64_t sMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sMs < 200) return;
+    sMs = now;
+
+    uint64_t cam = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerFollowCamera);
+    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
+    float aq[4] = {0, 0, 0, 1}, cq[4] = {0, 0, 0, 1}, mq[4] = {0, 0, 0, 1};
+    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
+    _read(pawn + GameOffsets::PlayerRecoilOffset, cq, sizeof(cq));
+    _read(pawn + GameOffsets::PlayerCurrentAimRotation, mq, sizeof(mq));
+    float fwd[3] = {0, 0, 0};
+    QuatForward(aq, fwd);
+    float camq[4] = {0, 0, 0, 1};
+    if (isValidPtr(cam)) _read(cam + 0x150, camq, sizeof(camq));
+    float ray[3] = {0, 0, 0};
+    if (isValidPtr(ai)) {
+        _read(ai + GameOffsets::HitInfoRayDirection, ray, sizeof(ray));
+    }
+    log_user("[RECOILP] fwd=(%.2f,%.2f,%.2f) ray=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f,%.2f) mc=(%.2f,%.2f,%.2f,%.2f) camq=(%.2f,%.2f,%.2f,%.2f) ang=%.1f ac=%.0f\n",
+             (double)fwd[0], (double)fwd[1], (double)fwd[2],
+             (double)ray[0], (double)ray[1], (double)ray[2],
+             (double)cq[0], (double)cq[1], (double)cq[2], (double)cq[3],
+             (double)mq[0], (double)mq[1], (double)mq[2], (double)mq[3],
+             (double)camq[0], (double)camq[1], (double)camq[2], (double)camq[3],
+             (double)ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle),
+             (double)ReadAddr<float>(pawn + GameOffsets::PlayerAimCount));
+}
+
+// No recoil on the shot ray: the bullet direction is rebuilt from the aim
+// quaternion instead of the camera's kicked forward. Silent aim owns the ray
+// when it is on, so this path stays out of its way.
+static void ApplyNoRecoilRay(uint64_t pawn) {
+    if (!isValidPtr(pawn)) return;
+    if (gPrefs.silentAim || gPrefs.silentLegit) return;
+    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
+    if (!isValidPtr(ai)) return;
+    float aq[4];
+    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
+    if (!QuatFinite(aq)) return;
+    float fwd[3];
+    QuatForward(aq, fwd);
+    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection, fwd[0]);
+    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection + 4, fwd[1]);
+    FeatureWrite<float>(ai + GameOffsets::HitInfoRayDirection + 8, fwd[2]);
+}
+
 // Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
 // offsets are dump- and binary-verified, so print every raw hop. Rate-limited
 // to one line per 5 s; remove once the live chain is confirmed.
@@ -830,6 +893,8 @@ void TickNoRecoil(uint64_t localPawn) {
         }
     }
     ApplyLegacyRecoil(localPawn, shotThisTick);
+    if (shotThisTick) LogRecoilProbe(localPawn);
+    ApplyNoRecoilRay(localPawn);
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {

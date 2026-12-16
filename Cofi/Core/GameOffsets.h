@@ -233,6 +233,7 @@ inline constexpr uint64_t WeaponIsSingleShot = 0x28CULL;       // bool  — AWM/
 inline constexpr uint64_t PlayerRecoilOffset = 0x5C8ULL;  // Quaternion
 inline constexpr uint64_t PlayerRecoilAngle = 0x5DCULL;   // float
 inline constexpr uint64_t PlayerAimCount = 0x5C4ULL;      // uint
+inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;  // Quaternion
 // Gun-feel profile (dump: WeaponGunFeelProfileData). Chain: LLKBKJNHFAO
 // (weapon) + 0x328 -> LFAHJNMAECL (WeaponGunFeelProfileData), and + 0x320 ->
 // ACFKHPBIDAO (MHCJPPCFDGM) whose +0x18/+0x20 are the two live profiles. The
