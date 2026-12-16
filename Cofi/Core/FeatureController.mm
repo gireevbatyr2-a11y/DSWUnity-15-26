@@ -638,6 +638,57 @@ static bool DisableRecoilProfile(uint64_t profile) {
     return true;
 }
 
+// Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
+// offsets are dump- and binary-verified, so print every raw hop. Rate-limited
+// to one line per 5 s; remove once the live chain is confirmed.
+static void LogWeaponChain(uint64_t localPawn) {
+    static uint64_t sMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sMs < 5000) return;
+    sMs = now;
+
+    uint64_t inv = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager) : 0;
+    int hold = -1;
+    if (isValidPtr(inv))
+        hold = ReadAddr<uint8_t>(inv + GameOffsets::InventoryHolderFlag) ? 1 : 0;
+    uint64_t onHand = isValidPtr(inv)
+        ? ReadAddr<uint64_t>(inv + (hold == 1 ? GameOffsets::InventoryItemOnHandHolder
+                                             : GameOffsets::InventoryItemOnHand)) : 0;
+    uint64_t active = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveWeapon) : 0;
+    uint64_t sighting = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveSightingWeapon) : 0;
+    uint64_t exec = isValidPtr(localPawn)
+        ? ReadAddr<uint64_t>(localPawn + 0x1970ULL) : 0;
+
+    struct Cand { const char *tag; uint64_t w; };
+    Cand cands[4] = {{"on", onHand}, {"act", active}, {"sig", sighting}, {"exe", exec}};
+    char buf[640];
+    int n = snprintf(buf, sizeof(buf), "[WEAPONDBG] p=0x%llx inv=0x%llx hold=%d",
+                     (unsigned long long)localPawn, (unsigned long long)inv, hold);
+    for (int i = 0; i < 4; i++) {
+        uint64_t w = cands[i].w;
+        uint64_t rep = isValidPtr(w)
+            ? ReadAddr<uint64_t>(w + GameOffsets::WeaponRepItem) : 0;
+        int32_t id = isValidPtr(rep)
+            ? ReadAddr<int32_t>(rep + GameOffsets::WeaponItemId) : -999;
+        float iv = isValidPtr(rep)
+            ? ReadAddr<float>(rep + GameOffsets::WeaponFireInterval) : 0.0f;
+        uint64_t feel = isValidPtr(w)
+            ? ReadAddr<uint64_t>(w + GameOffsets::WeaponGunFeelRecoilState) : 0;
+        uint64_t prof = isValidPtr(w)
+            ? ReadAddr<uint64_t>(w + GameOffsets::WeaponGunFeelProfile) : 0;
+        if (n < (int)sizeof(buf))
+            n += snprintf(buf + n, sizeof(buf) - n,
+                          " %s=0x%llx(rep=0x%llx,id=%d,iv=%.3f,feel=0x%llx,prof=0x%llx)",
+                          cands[i].tag, (unsigned long long)w,
+                          (unsigned long long)rep, id, (double)iv,
+                          (unsigned long long)feel, (unsigned long long)prof);
+    }
+    log_user("%s\n", buf);
+}
+
 static uint64_t ResolveWeapon(uint64_t localPawn) {
     // 1.135.1: three weapon pointers exist and only one is driven by the
     // firing code. GameResolveWeapon ranks them by live rep item + gun-feel
@@ -662,6 +713,7 @@ void TickNoRecoil(uint64_t localPawn) {
     }
     if (!isValidPtr(localPawn)) return;
 
+    LogWeaponChain(localPawn);
     uint64_t weapon = ResolveWeapon(localPawn);
     uint64_t feel = 0, profileA = 0, profileB = 0;
 
@@ -942,6 +994,7 @@ void TickFireSpeed(uint64_t localPawn) {
     }
     if (!isValidPtr(localPawn)) return;
 
+    LogWeaponChain(localPawn);
     uint64_t weapon = ResolveWeapon(localPawn);
     uint64_t rep = isValidPtr(weapon)
         ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem) : 0;
