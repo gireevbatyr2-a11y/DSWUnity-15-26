@@ -487,6 +487,10 @@ static NSString *InstalledGameVersion(void) {
     return best;
 }
 
+NSString *GameBuildTargetVersion(void) {
+    return InstalledGameVersion();
+}
+
 BOOL GameBuildOffsetsMatch(void) {
     static uint64_t sNextCheckMs = 0;
     static int sMatch = -1;   // -1 unknown, 0 no, 1 yes
