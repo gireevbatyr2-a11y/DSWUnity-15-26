@@ -569,20 +569,6 @@ void GunFeelRestoreAll(void) {
     gGunFeelLastScale = -1.0f;
 }
 
-// No recoil: FF keeps two rotations on the player — the input/aim quaternion
-// (PlayerAimRotation 0x614, written by the touch layer and by aim assist) and
-// the runtime m_CurrentAimRotation (0x1A8C) the camera follows. Recoil is an
-// offset the game adds to the runtime copy, so when the two differ by a small
-// angle (a kick, not a turn) the runtime copy is snapped back to the input
-// one. Freezing the input quaternion instead (fix91) locked the camera, so the
-// input copy is never touched here.
-static float QuatAngleDeg(const Quaternion &a, const Quaternion &b) {
-    float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    dot = fabsf(dot);
-    if (dot > 1.0f) dot = 1.0f;
-    return 2.0f * acosf(dot) * (180.0f / (float)M_PI);
-}
-
 // Gun-feel profile: WeaponGunFeelProfileData.enableRecoil (0x214) is the byte
 // ABMDCDGBDGO checks before it applies any kick (0x5C724D4 bails unless it is
 // exactly 1), and enableVisualRecoil (0x215) drives the gun model kick.
@@ -660,47 +646,61 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
-// Legacy recoil, the path that exists even when the game mode disables the
-// gun-feel system (the +0x320 calculator is then never built). Player keeps
-// the kick as a quaternion at 0x5C8..0x5D4 plus an accumulated angle at
-// 0x5DC; UpdateAiming refreshes it and FollowCamera.SetOffestRightAndBack
-// reads it. Writing identity here removes the kick without touching the aim
-// input quaternion (0x68C) the touch layer owns.
+// Legacy recoil. Player keeps two orientations: the input/aim quaternion at
+// 0x68C (Player.GetAimRotation) written by the touch layer, and the runtime
+// aim at 0x5C8 that UpdateAiming refreshes from it plus the shot kick. The
+// kick is a small angular difference between the two; a real turn is large.
+// Only inside the fire window, and only for small deltas, the runtime copy is
+// nlerped back toward the input one. 0x5DC is a running total that the game
+// owns - it is never touched.
+static bool QuatAngleDeg(const float *a, const float *b, float *outDot) {
+    float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    if (outDot) *outDot = dot;
+    float d = fabsf(dot);
+    if (d > 1.0f) d = 1.0f;
+    return 2.0f * acosf(d) * (180.0f / (float)M_PI);
+}
+
 static void ApplyLegacyRecoil(uint64_t pawn, float keepRatio) {
     if (!isValidPtr(pawn)) return;
     float t = 1.0f - keepRatio;
     if (t <= 0.0f) return;
-    float x = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset);
-    float y = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 4);
-    float z = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 8);
-    float w = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 12);
-    float angle = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle);
-    bool identity = fabsf(x) < 1e-4f && fabsf(y) < 1e-4f && fabsf(z) < 1e-4f &&
-                    fabsf(w - 1.0f) < 1e-4f && fabsf(angle) < 1e-4f;
-    if (identity) return;
 
-    float nx = x * keepRatio, ny = y * keepRatio, nz = z * keepRatio;
-    float nw = w * keepRatio + t;
-    float len = sqrtf(nx * nx + ny * ny + nz * nz + nw * nw);
-    if (len > 1e-6f) {
-        nx /= len;
-        ny /= len;
-        nz /= len;
-        nw /= len;
+    float aim[4], cur[4];
+    _read(pawn + GameOffsets::PlayerAimRotation, aim, sizeof(aim));
+    _read(pawn + GameOffsets::PlayerRecoilOffset, cur, sizeof(cur));
+    for (int i = 0; i < 4; i++) {
+        if (!std::isfinite(aim[i]) || !std::isfinite(cur[i])) return;
     }
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset, nx);
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 4, ny);
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 8, nz);
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 12, nw);
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilAngle, angle * keepRatio);
+    float lenA = sqrtf(aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2] + aim[3] * aim[3]);
+    float lenC = sqrtf(cur[0] * cur[0] + cur[1] * cur[1] + cur[2] * cur[2] + cur[3] * cur[3]);
+    if (lenA < 0.5f || lenA > 1.5f || lenC < 0.5f || lenC > 1.5f) return;
+
+    float dot = 0.0f;
+    float deg = QuatAngleDeg(aim, cur, &dot);
+    // Large difference = the player is actually turning; small = the shot kick.
+    if (deg < 0.02f || deg > 8.0f) return;
+
+    float sign = dot < 0.0f ? -1.0f : 1.0f;
+    float out[4];
+    for (int i = 0; i < 4; i++) {
+        out[i] = cur[i] * keepRatio + aim[i] * sign * t;
+    }
+    float len = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
+    if (len < 1e-6f) return;
+    for (int i = 0; i < 4; i++) out[i] /= len;
+    for (int i = 0; i < 4; i++) {
+        FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + i * 4, out[i]);
+    }
 
     static uint64_t sLogMs = 0;
     uint64_t now = SilentNowMs();
-    if (now - sLogMs >= 5000) {
+    if (now - sLogMs >= 3000) {
         sLogMs = now;
-        log_user("[RECOIL] legacy q=(%.3f,%.3f,%.3f,%.3f) angle=%.2f -> (%.3f,%.3f,%.3f,%.3f) keep=%.2f\n",
-                 (double)x, (double)y, (double)z, (double)w, (double)angle,
-                 (double)nx, (double)ny, (double)nz, (double)nw, (double)keepRatio);
+        log_user("[RECOIL] legacy kick=%.2fdeg cur=(%.3f,%.3f,%.3f,%.3f) aim=(%.3f,%.3f,%.3f,%.3f) -> (%.3f,%.3f,%.3f,%.3f)\n",
+                 (double)deg, (double)cur[0], (double)cur[1], (double)cur[2], (double)cur[3],
+                 (double)aim[0], (double)aim[1], (double)aim[2], (double)aim[3],
+                 (double)out[0], (double)out[1], (double)out[2], (double)out[3]);
     }
 }
 
@@ -775,6 +775,7 @@ void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sShotPollMs = 0;
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
+    static uint64_t sLastShotMs = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -782,10 +783,6 @@ void TickNoRecoil(uint64_t localPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
-
-    // No Recoil is a hard off switch: the recoil slider only matters when the
-    // module itself is enabled, and there it means "keep this fraction".
-    ApplyLegacyRecoil(localPawn, 0.0f);
 
     LogWeaponChain(localPawn);
     uint64_t weapon = ResolveWeapon(localPawn);
@@ -831,7 +828,15 @@ void TickNoRecoil(uint64_t localPawn) {
                     (fireBtn != sLastFireBtn && fireBtn > 0.0f);
         sLastSmartFire = smartFire;
         sLastFireBtn = fireBtn;
-        if (shot) gShotCounter.fetch_add(1, std::memory_order_relaxed);
+        if (shot) {
+            gShotCounter.fetch_add(1, std::memory_order_relaxed);
+            sLastShotMs = now;
+        }
+    }
+    // Only inside the fire window: outside it the two quaternions differ
+    // because the camera is turning, not because of a kick.
+    if (sLastShotMs && now - sLastShotMs < 400) {
+        ApplyLegacyRecoil(localPawn, 0.0f);
     }
 }
 

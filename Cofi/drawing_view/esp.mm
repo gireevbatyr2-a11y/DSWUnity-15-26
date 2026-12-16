@@ -581,6 +581,11 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             continue;
         }
 
+        // Corpses stay in the player list after death; their HP reads 0, so
+        // skip them instead of drawing a box over a body. Knocked-down players
+        // are still targets and keep their box.
+        if (p.currentHP <= 0 && !p.isKnocked) continue;
+
         ESPPlayerDrawEntry *entry = &packet->players[drawCount];
         entry->valid = 1;
         entry->isEnemy = 1;
