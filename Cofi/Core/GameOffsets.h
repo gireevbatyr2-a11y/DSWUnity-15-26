@@ -277,10 +277,10 @@ inline constexpr uint64_t LevelIceWallRotation  = 0x1F8ULL;
 inline constexpr uint64_t PlayerIsLastSmartFire = 0xEB4ULL;
 
 inline constexpr uint64_t PlayerUserControl = 0x548ULL;
-inline constexpr uint64_t UserControlAxisData = 0x68ULL;
-inline constexpr uint64_t UserControlFingerInDashArea = 0x90ULL;
-inline constexpr uint64_t UserControlLockFingerInDashArea = 0x94ULL;
-inline constexpr uint64_t UserControlDashByMovingJoystick = 0x9CULL;
+inline constexpr uint64_t UserControlAxisData = 0x70ULL;
+inline constexpr uint64_t UserControlFingerInDashArea = 0x98ULL;
+inline constexpr uint64_t UserControlLockFingerInDashArea = 0x9CULL;
+inline constexpr uint64_t UserControlDashByMovingJoystick = 0xA4ULL;
 inline constexpr uint64_t AxisDataIsTouched = 0x4BULL;
 
 inline constexpr uint64_t BaseGameGameTimer = 0x18ULL;
