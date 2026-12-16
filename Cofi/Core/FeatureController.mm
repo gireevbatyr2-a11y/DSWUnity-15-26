@@ -427,6 +427,10 @@ void TickSpeed(uint64_t localPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
 
     uint64_t attrs = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes);
     if (!isValidPtr(attrs)) return;
@@ -452,6 +456,10 @@ void TickSpeedTimer(void) {
         return;
     }
 
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
     float target = 0.055f;
     if (want == 1) {
         int level = gPrefs.speedLiteLevel;
@@ -478,6 +486,7 @@ void TickTelaParada(uint64_t localPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
+    if (!GameBuildOffsetsMatch()) return;
 
     uint64_t uch = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerUserControl);
     if (!isValidPtr(uch)) return;
@@ -498,6 +507,11 @@ void TickTelaParada(uint64_t localPawn) {
 void TickBackJump(void) {
     if (gPrefs.backJump == sBackJumpWasActive) return;
     if (!isValidPtr(ModuleBase)) return;
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
+
 
     uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
     if (!isValidPtr(typeInfo)) {
@@ -533,6 +547,7 @@ void TickHighCamera(uint64_t localPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
+    if (!GameBuildOffsetsMatch()) return;
 
     uint64_t follow = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerFollowCamera);
     if (!isValidPtr(follow)) return;
@@ -688,6 +703,10 @@ void TickNoRecoil(uint64_t localPawn) {
         RestoreRecoilProfiles();
         return;
     }
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
     if (!GameOffsets::WeaponRecoilChainVerified) {
         static bool sLoggedOb56 = false;
         if (!sLoggedOb56) {
@@ -865,6 +884,10 @@ uint64_t sLastAttrs = 0;
 uint64_t sLastAttrsMs = 0;
 
 void TickAttributes(uint64_t localPawn) {
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
     uint64_t attrs = isValidPtr(localPawn)
         ? ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes)
         : 0;
@@ -940,6 +963,11 @@ void TickFireSpeed(uint64_t localPawn) {
         if (sFireIntervalValid) RestoreFireIntervals();
         return;
     }
+    // Disarmed on a game build the offset table was not derived from: these
+    // writers follow weapon/attribute chains that moved in 1.135.1, and a
+    // write through a stale chain corrupts the game.
+    if (!GameBuildOffsetsMatch()) return;
+
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);

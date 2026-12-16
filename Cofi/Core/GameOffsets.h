@@ -25,6 +25,10 @@ inline constexpr char ExpectedGameVersion[] = "1.133.x (OB56)";
 inline constexpr bool WeaponRecoilChainVerified = true;
 
 inline constexpr uint64_t GameFacadeTypeInfo = 0xBA0F5A8ULL;  // slot used by GameFacade::get_GameServerAddr
+// Game build this table was derived from. GameBuild.mm compares it with the
+// running install and disarms every pointer-chain writer on a mismatch.
+inline constexpr const char *kOffsetsGameVersion = "1.133.0";
+
 inline constexpr uint64_t GameVarDefTypeInfo = 0xBA155B8ULL;  // slot used by GameVarDef::GetCatapultSpeed
 inline constexpr uint64_t Il2CppClassStaticFields = 0xB8ULL;
 

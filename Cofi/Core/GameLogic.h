@@ -62,3 +62,13 @@ bool IsPlayerKnockedDown(uint64_t player,
 bool TryGetPlayerPhysXState(uint64_t player, uint32_t *outState);
 
 #endif
+
+// --- target build -----------------------------------------------------------
+// CFBundleShortVersionString of the running Free Fire install, or nil when the
+// game is not running. The pid is found by bundle path because fix24 renames
+// the game's p_comm.
+NSString *GameBuildTargetVersion(void);
+// YES only when the running game build is the one GameOffsets.h was derived
+// from. Every pointer-chain writer gates on this: on an unknown build a stale
+// offset turns a write into arbitrary corruption inside the game.
+BOOL GameBuildOffsetsMatch(void);

@@ -1,22 +1,6 @@
-// SilentAimV2 — переписанный движок сайлента для OB55 (iOS 16–26, DarkSword).
-//
-// Что здесь сделано иначе, чем в старом SilentAimDonor.mm:
-//   1. Направление НОРМАЛИЗУЕТСЯ. Движок сам делает fsqrt + три fdiv перед
-//      использованием вектора (см. docs/SILENT-V2.md, разбор IPBGFJNGLOH).
-//      Старый код писал `aim - origin` длиной в десятки метров — это не то,
-//      что генерирует игра, и лишний повод для серверных проверок.
-//   2. Нет конуса/гейта. Никаких 45°/8° — пишется каждое попадание.
-//   3. Нет шторма записей. Пишем не «64 раза в цикле», а РОВНО ОДИН РАЗ на
-//      каждый факт того, что движок переписал поле (change-triggered).
-//      Нет изменения поля — нет записи.
-//   4. Нет «давания в тело». Если выбран хедшот, а кости головы нет — кадр
-//      пропускается. Никаких тихих подмен на тело/шею.
-//   5. Пишем только 0x40 (direction). 0x28 — это hit.point, 0x34 — hit.normal
-//      (доказано по get_point/get_normal в бинаре). Их трогать нельзя: это
-//      выход рейкаста, а не вход.
-//
-// API совпадает со старым файлом — можно просто заменить .mm в таргете.
-
+// Direct port of the Good donor's sources/silent.mm (95yd5qz4fb-gif/-exte).
+// Unnormalized RayDirection, 4-iteration lead, PhysX + bone velocity fuse,
+// primary LastAimInfo (0xE50) only, 45-degree anti-flag, worker thread.
 #import "MemoryUtils.h"
 #import "GameOffsets.h"
 #import "GameLogic.h"
@@ -24,91 +8,78 @@
 #import "../LogTextView.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
-#include <cstring>
 #include <mutex>
 #include <thread>
 #include <pthread/qos.h>
+#include <unistd.h>
 
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
 
-namespace sa2 {
+namespace donor_silent {
 
-// ── тюнинг ────────────────────────────────────────────────────────────────
-static constexpr float kBulletSpeed   = 700.0f;  // м/с, дефолт если нет своего
-static constexpr float kHitLag        = 0.020f;  // задержка между выстрелом и рейкастом
-static constexpr float kMaxLeadTime   = 0.200f;
-static constexpr float kMinLeadTime   = 0.000f;
-static constexpr float kMaxVelXZ      = 15.0f;
-static constexpr float kMaxVelY       = 10.0f;
-static constexpr float kYBias         = 0.03f;
+static constexpr float  kBulletSpeed  = 700.0f;
+static constexpr float  kHitLag       = 0.020f;
+static constexpr float  kMaxLeadTime  = 0.200f;
+static constexpr float  kMinLeadTime  = 0.000f;
+static constexpr float  kMaxVelXZ     = 15.0f;
+static constexpr float  kMaxVelY      = 10.0f;
+static constexpr float  kYBias        = 0.03f;
+static constexpr float  kGravity      = 0.0f;
+static constexpr uint64_t kGraceMs        = 60;
+static constexpr uint64_t kFireWindowMs   = 200;
+static constexpr uint64_t kPreFireBoostMs = 60;
+static constexpr uint64_t kLosGraceMs     = 350;
+static constexpr uint64_t kHeartbeatMs    = 200;
+static constexpr int      kFireRateSamples = 8;
+static constexpr float    kHeadCenterOffset = 0.03f;
+static constexpr float    kFuseBoneWeight = 0.5f;
+static constexpr float    kBoneVelEmaAlpha = 0.55f;
+static constexpr float    kBoneVelMaxDiff = 8.0f;
+static constexpr bool     kNormalizeDir  = false;
+static constexpr bool     kWriteScatter  = false;
+static constexpr bool     kWriteAltAimInfo = false;
 
-// Сравнение текущего вектора с целевым: если движок уже согласен — не пишем.
-static constexpr float kDirDotEps     = 0.999995f;  // ~0.18°
-static constexpr float kDirLenEps     = 0.0015f;
-
-// Тайминги опроса. В окне стрельбы опрашиваем часто (но только читаем),
-// вне окна — редко.
-static constexpr int kPollFireUs      = 400;
-static constexpr int kPollIdleUs      = 3000;
-static constexpr uint64_t kFireWindowMs    = 220;
-static constexpr uint64_t kPreFireBoostMs  = 80;
-static constexpr uint64_t kHeartbeatMs     = 250;
-
-// ── утилиты ───────────────────────────────────────────────────────────────
 static inline uint64_t NowMs() {
     using namespace std::chrono;
-    return (uint64_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    return (uint64_t)duration_cast<milliseconds>(
+        steady_clock::now().time_since_epoch()).count();
 }
-static inline uint64_t NowUs() {
-    using namespace std::chrono;
-    return (uint64_t)duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+static inline bool validPtr(uint64_t p) {
+    return p >= 0x100000000ULL && p <= 0x0000FFFFFFFFFFFFULL;
 }
-static inline bool validPtr(uint64_t p) { return p >= 0x100000000ULL && p <= 0x0000FFFFFFFFFFFFULL; }
-static inline bool finite3(const Vector3 &v) {
-    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+static inline bool validVec(const Vector3& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) &&
+           !(v.x == 0.f && v.y == 0.f && v.z == 0.f);
 }
-static inline bool validVec(const Vector3 &v) {
-    return finite3(v) && !(v.x == 0.f && v.y == 0.f && v.z == 0.f);
-}
-static inline bool worldPos(const Vector3 &p) {
-    if (!finite3(p)) return false;
+static inline bool looksLikeWorldPos(const Vector3 &p) {
     if (p.x == 0.f && p.y == 0.f && p.z == 0.f) return false;
+    if (isnan(p.x) || isnan(p.y) || isnan(p.z)) return false;
     if (fabsf(p.x) > 20000.f || fabsf(p.y) > 20000.f || fabsf(p.z) > 20000.f) return false;
     return true;
 }
-static inline float Len3(const Vector3 &v) { return sqrtf(v.x*v.x + v.y*v.y + v.z*v.z); }
-static inline bool Normalize(Vector3 &v) {
-    float m = Len3(v);
-    if (!(m > 1e-5f) || !std::isfinite(m)) return false;
-    float inv = 1.0f / m;
-    v.x *= inv; v.y *= inv; v.z *= inv;
-    return true;
-}
-static inline uint64_t Signature(const Vector3 &v) {
-    uint64_t s = 0;
-    memcpy(&s, &v, 8);
-    return s;
-}
-// Полная подпись вектора: три float'а, чтобы не спутать изменения по y/z.
-struct DirSig { uint32_t x, y, z; };
-static inline DirSig SigOf(const Vector3 &v) {
-    DirSig s{};
-    memcpy(&s.x, &v.x, 4); memcpy(&s.y, &v.y, 4); memcpy(&s.z, &v.z, 4);
-    return s;
-}
-static inline bool SigEq(const DirSig &a, const DirSig &b) {
-    return a.x == b.x && a.y == b.y && a.z == b.z;
+static inline float Length3(const Vector3& v) {
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
-// ── состояние ─────────────────────────────────────────────────────────────
+static std::mutex g_lock;
+static std::atomic<bool> g_hasData{false};
+static std::atomic<bool> g_started{false};
+static std::atomic<uint64_t> g_lastActivityMs{0};
+static std::atomic<uint64_t> g_matchGen{0};
+static std::atomic<uint64_t> g_firingUntilMs{0};
+static std::atomic<uint64_t> g_aimPtr{0};
+static std::atomic<uint64_t> g_writes{0};
+static std::atomic<uint64_t> g_fails{0};
+
 struct Snapshot {
-    Vector3 bone{};
-    Vector3 boneVel{};
+    Vector3 rawPos{};
+    Vector3 vel{};
     Vector3 localVel{};
     float bulletSpeed = kBulletSpeed;
     uint64_t timeMs = 0;
@@ -117,374 +88,430 @@ struct Snapshot {
     int posMode = 0;
     int headPct = 100;
 };
-
-static std::mutex g_lock;
 static Snapshot g_snap;
-static std::atomic<bool>  g_hasData{false};
-static std::atomic<bool>  g_started{false};
-static std::atomic<uint64_t> g_lastActivityMs{0};
-static std::atomic<uint64_t> g_matchGen{0};
-static std::atomic<uint64_t> g_firingUntilMs{0};
-static std::atomic<uint64_t> g_aimPtr{0};
-static std::atomic<uint64_t> g_writes{0};     // реальные записи
-static std::atomic<uint64_t> g_skips{0};      // «движок уже согласен»
-static std::atomic<uint64_t> g_fails{0};      // запись не прошла
-static std::atomic<uint32_t> g_trigT{0};      // LastSmartFireTime (raw float bits)
-static std::atomic<uint32_t> g_trigFlag{0};   // IsLastSmartFire
-static std::atomic<uint32_t> g_trigUgc{0};    // UGCStartFiring
-static std::atomic<uint32_t> g_trigPrep{0};   // IsPrepareAttack
-static std::atomic<uint64_t> g_events{0};     // обнаружено новых выстрелов
 static uint64_t g_lastMatch = 0;
 
-// ── кости ─────────────────────────────────────────────────────────────────
-static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
-    if (!validPtr(pawn)) return {};
-    uint64_t part = ReadAddr<uint64_t>(pawn + boneOffset);
-    if (!validPtr(part)) return {};
-    uint64_t node = ReadAddr<uint64_t>(part + GameOffsets::TransformNodeTransform);
-    if (!validPtr(node)) return {};
-    return getPositionExt(node);
+struct FireRateTracker {
+    uint64_t lastFrontMs = 0;
+    uint64_t intervalsMs[kFireRateSamples] = {};
+    int count = 0;
+    int head = 0;
+    bool wasOn = false;
+};
+static FireRateTracker g_fr;
+
+static inline uint64_t FireWindowEstimate(bool nowFiring) {
+    if (nowFiring && !g_fr.wasOn) {
+        uint64_t now = NowMs();
+        if (g_fr.lastFrontMs != 0) {
+            uint64_t dt = now - g_fr.lastFrontMs;
+            if (dt >= 20 && dt <= 1000) {
+                g_fr.intervalsMs[g_fr.head] = dt;
+                g_fr.head = (g_fr.head + 1) % kFireRateSamples;
+                if (g_fr.count < kFireRateSamples) g_fr.count++;
+            }
+        }
+        g_fr.lastFrontMs = now;
+    }
+    g_fr.wasOn = nowFiring;
+    if (g_fr.count < 3) return kFireWindowMs;
+    uint64_t sum = 0;
+    for (int i = 0; i < g_fr.count; i++) sum += g_fr.intervalsMs[i];
+    uint64_t avg = sum / (uint64_t)g_fr.count;
+    uint64_t est = avg + avg / 2;
+    if (est < kFireWindowMs) est = kFireWindowMs;
+    return est;
 }
 
-// Точка прицеливания. Никаких «проваливаний» в тело: если мода просит голову,
-// а головы нет — возвращаем пусто и кадр пропускается.
-static inline Vector3 AimPoint(uint64_t pawn, int mode) {
-    if (!validPtr(pawn)) return {};
-    if (mode <= 0) {
-        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
-        if (!validVec(head) || !worldPos(head)) return {};
-        return head;
-    }
-    if (mode == 1) {
-        Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
-        if (validVec(neck) && worldPos(neck)) return neck;
-        return {};
-    }
-    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
-    if (validVec(chest) && worldPos(chest)) return chest;
-    return {};
-}
-
-static inline int PickMode(int posMode, int headPct) {
-    if (posMode >= 3) {
-        static std::atomic<uint32_t> sRand{0};
-        return (int)((sRand.fetch_add(1, std::memory_order_relaxed) * 7u + 3u) % 3u);
-    }
-    if (posMode == 1 || posMode == 2) return posMode;
-    if (headPct >= 100) return 0;
-    if (headPct <= 0) return 2;
-    static std::atomic<uint32_t> sTick{0};
-    return ((sTick.fetch_add(1, std::memory_order_relaxed) % 100u) < (uint32_t)headPct) ? 0 : 2;
-}
-
-static inline bool GetWorldVelocity(uint64_t pawn, Vector3 &out) {
+static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
     if (!validPtr(pawn)) return false;
     uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
     if (!validPtr(cct)) return false;
     Vector3 v = ReadAddr<Vector3>(cct + GameOffsets::PhysicalCCTVelocity);
-    if (!finite3(v)) return false;
+    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) return false;
     if (fabsf(v.x) > 100.f || fabsf(v.y) > 100.f || fabsf(v.z) > 100.f) return false;
-    if (fabsf(v.x) > kMaxVelXZ || fabsf(v.z) > kMaxVelXZ) {
-        float xz = sqrtf(v.x*v.x + v.z*v.z);
-        float k = kMaxVelXZ / xz;
-        v.x *= k; v.z *= k;
-    }
-    if (fabsf(v.y) > kMaxVelY) v.y = (v.y > 0 ? 1.f : -1.f) * kMaxVelY;
     out = v;
     return true;
 }
-
-// ── резолв объекта выстрела ───────────────────────────────────────────────
-// Игра сама читает ровно одно поле: Player+0xE50 (get_LastAimingInfoFromWeapon
-// — это `ldr x0,[x1,#0xe50]; ret`). Никакой эвристики «какой слот менялся
-// последним» тут быть не должно: она и давала «сагание».
-static inline uint64_t AimInfoPrimary(uint64_t pawn) {
-    if (!validPtr(pawn)) return 0;
-    uint64_t p = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAimInfoSlots[0]);
-    return validPtr(p) ? p : 0;
+static inline bool IsLocalFiring(uint64_t localPawn) {
+    if (!validPtr(localPawn)) return false;
+    return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
+}
+// Server-side line-of-sight is enforced on hits, so a correction toward a
+// target that is behind geometry is both useless and a detectable outlier.
+static inline bool IsTargetVisible(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t avatarManager = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
+    if (!validPtr(avatarManager)) return false;
+    uint64_t uma = ReadAddr<uint64_t>(avatarManager + GameOffsets::AvatarManagerUmaAvatar);
+    if (!validPtr(uma)) return false;
+    return ReadAddr<uint8_t>(uma + GameOffsets::UmaAvatarIsVisible) != 0;
 }
 
-static inline uint64_t AimInfoAny(uint64_t pawn) {
-    uint64_t p = AimInfoPrimary(pawn);
-    if (validPtr(p)) return p;
-    for (int i = 1; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
-        p = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAimInfoSlots[i]);
-        if (validPtr(p)) return p;
+static inline bool IsPreparingAttack(uint64_t localPawn) {
+    if (!validPtr(localPawn)) return false;
+    return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsPrepareAttack) != 0;
+}
+
+struct BoneTracker {
+    uint64_t pawn = 0;
+    Vector3 lastPos{}, prevPos{}, vel{};
+    double lastTime = 0.0, prevTime = 0.0;
+    bool hasLast = false, hasPrev = false;
+};
+static BoneTracker g_boneTrack;
+
+static inline Vector3 UpdateBoneVelocity(uint64_t pawn, const Vector3& headPos) {
+    double now = CFAbsoluteTimeGetCurrent();
+    if (g_boneTrack.pawn != pawn) {
+        g_boneTrack = BoneTracker{};
+        g_boneTrack.pawn = pawn;
+        g_boneTrack.lastPos = headPos;
+        g_boneTrack.lastTime = now;
+        g_boneTrack.hasLast = true;
+        return {};
     }
-    return 0;
+    g_boneTrack.prevPos = g_boneTrack.lastPos;
+    g_boneTrack.prevTime = g_boneTrack.lastTime;
+    g_boneTrack.lastPos = headPos;
+    g_boneTrack.lastTime = now;
+    if (!g_boneTrack.hasPrev) { g_boneTrack.hasPrev = true; return {}; }
+    double dt = g_boneTrack.lastTime - g_boneTrack.prevTime;
+    if (dt < 0.002 || dt > 0.100) return g_boneTrack.vel;
+    Vector3 inst = {
+        (float)((g_boneTrack.lastPos.x - g_boneTrack.prevPos.x) / dt),
+        (float)((g_boneTrack.lastPos.y - g_boneTrack.prevPos.y) / dt),
+        (float)((g_boneTrack.lastPos.z - g_boneTrack.prevPos.z) / dt)
+    };
+    if (!std::isfinite(inst.x) || !std::isfinite(inst.y) || !std::isfinite(inst.z))
+        return g_boneTrack.vel;
+    const float a = kBoneVelEmaAlpha;
+    g_boneTrack.vel.x = g_boneTrack.vel.x * (1.f - a) + inst.x * a;
+    g_boneTrack.vel.y = g_boneTrack.vel.y * (1.f - a) + inst.y * a;
+    g_boneTrack.vel.z = g_boneTrack.vel.z * (1.f - a) + inst.z * a;
+    float vXZ = sqrtf(g_boneTrack.vel.x * g_boneTrack.vel.x +
+                      g_boneTrack.vel.z * g_boneTrack.vel.z);
+    if (vXZ > kMaxVelXZ) {
+        float inv = kMaxVelXZ / vXZ;
+        g_boneTrack.vel.x *= inv;
+        g_boneTrack.vel.z *= inv;
+    }
+    if (fabsf(g_boneTrack.vel.y) > kMaxVelY)
+        g_boneTrack.vel.y = (g_boneTrack.vel.y > 0 ? 1.f : -1.f) * kMaxVelY;
+    return g_boneTrack.vel;
 }
 
-// ── предикция + запись ────────────────────────────────────────────────────
-// Возвращает: 1 — записали, 0 — движок уже согласен, -1 — не смогли.
-static bool ComputeAimPoint(uint64_t info, const Snapshot &s,
-                            Vector3 &origin, Vector3 &aim) {
-    if (!validPtr(info)) return false;
+static inline Vector3 FuseVelocity(const Vector3& physX, const Vector3& boneVel) {
+    float bLen = Length3(boneVel);
+    if (bLen < 0.3f) return physX;
+    Vector3 diff = { boneVel.x - physX.x, boneVel.y - physX.y, boneVel.z - physX.z };
+    if (Length3(diff) > kBoneVelMaxDiff) return physX;
+    const float w = kFuseBoneWeight, iw = 1.0f - w;
+    return { physX.x * iw + boneVel.x * w,
+             physX.y * iw + boneVel.y * w,
+             physX.z * iw + boneVel.z * w };
+}
 
-    Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-    if (!validVec(start) || !worldPos(start)) return false;
+static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset);
 
-    const Vector3 &target = s.bone;
-    const Vector3 &tvel   = s.boneVel;
-    const Vector3 &lvel   = s.localVel;
-    const float bs        = (s.bulletSpeed > 1.0f) ? s.bulletSpeed : kBulletSpeed;
+// Body aim point. The chest node is trusted only when it is actually below the
+// head; otherwise a fixed drop under the head is used, so a headshot
+// percentage can never silently collapse into "always head" because a bone
+// lookup failed.
+static inline Vector3 BodyPoint(uint64_t pawn, const Vector3& head) {
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (validVec(chest) && chest.y < head.y - 0.05f && chest.y > head.y - 0.90f)
+        return chest;
+    Vector3 b = head;
+    b.y -= 0.30f;
+    return b;
+}
 
-    // Пара итераций на упреждение: время зависит от дистанции, дистанция —
-    // от упреждения, поэтому считаем дважды.
-    origin = start;
-    aim = target;
-    for (int i = 0; i < 3; i++) {
+static inline Vector3 BonePos(uint64_t pawn, uint64_t boneOffset) {
+    if (!validPtr(pawn)) return {};
+    uint64_t bodyPart = ReadAddr<uint64_t>(pawn + boneOffset);
+    if (!validPtr(bodyPart)) return {};
+    uint64_t node = ReadAddr<uint64_t>(bodyPart + GameOffsets::TransformNodeTransform);
+    if (!validPtr(node)) return {};
+    return getPositionExt(node);
+}
+static inline Vector3 HeadHitboxCenter(uint64_t pawn, const Vector3& head) {
+    if (kHeadCenterOffset <= 0.001f) return head;
+    Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+    if (!validVec(chest)) { Vector3 h = head; h.y += kHeadCenterOffset; return h; }
+    Vector3 d = { head.x - chest.x, head.y - chest.y, head.z - chest.z };
+    float m = Length3(d);
+    if (m < 0.05f) { Vector3 h = head; h.y += kHeadCenterOffset; return h; }
+    float k = kHeadCenterOffset / m;
+    return { head.x + d.x * k, head.y + d.y * k, head.z + d.z * k };
+}
+// Bone offsets are the donor's OB55 values (sources/silent.mm +
+// esp/drawing_view/offset.h): head 0x6A0, neck 0x6A8, chest 0x6B0, hip 0x6A8.
+// Mode 0 = head hitbox, 1 = neck, 2 = chest/body. Mode 3 is "random"
+// and is resolved to one of these by PickAimMode before it gets here.
+static inline Vector3 ResolveAimBone(uint64_t pawn, int posMode) {
+    if (!validPtr(pawn)) return {};
+    if (posMode < 0) posMode = 0;
+    if (posMode > 2) posMode = 2;
+    if (posMode == 0) {
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (!validVec(head)) return {};
+        return HeadHitboxCenter(pawn, head);
+    }
+    if (posMode == 1) {
+        Vector3 neck = BonePos(pawn, GameOffsets::PlayerNeckNode);
+        if (validVec(neck)) return neck;
+        Vector3 chest = BonePos(pawn, GameOffsets::PlayerChestNode);
+        if (validVec(chest)) return chest;
+        Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+        if (validVec(head)) { head.y -= 0.12f; return head; }
+        return {};
+    }
+    Vector3 head = BonePos(pawn, GameOffsets::PlayerHeadNode);
+    if (validVec(head)) return BodyPoint(pawn, head);
+    return {};
+}
+
+// Bone choice per write. A shotgun resolves several pellets from the direction
+// written at fire time, so this is the only lever that exists: Neck and Chest
+// are used as chosen, Head splits head/body by the headshot percentage, and
+// Random picks between the three.
+static inline int PickAimMode(int posMode, int headPct) {
+    // Aim Position = Random: every write picks head, neck or body.
+    if (posMode >= 3) {
+        static std::atomic<uint32_t> sRand{0};
+        return (int)((sRand.fetch_add(1, std::memory_order_relaxed) * 7u + 3u) % 3u);
+    }
+    // An explicitly chosen body bone is authoritative. Before this, a headshot
+    // percentage of 100 returned the head before the mode was ever looked at,
+    // so Neck and Chest silently did nothing.
+    if (posMode == 1 || posMode == 2) return posMode;
+    if (headPct >= 100) return 0;
+    if (headPct <= 0) return 2;
+    // Aim Position = Head: the percentage is the head/body split, delivered by
+    // a rolling counter so 4% really is 4 writes out of 100.
+    static std::atomic<uint32_t> sTick{0};
+    uint32_t t = sTick.fetch_add(1, std::memory_order_relaxed) % 100u;
+    return (t < (uint32_t)headPct) ? 0 : 2;
+}
+
+// Failure attribution for the periodic [SILENT] line: which check drops the
+// write tells us whether the mode/offset pair is wrong (start), the anti-flag
+// cone rejects it (gate), or the kernel write itself fails (write).
+static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
+
+static std::atomic<bool> g_silentFiring{false};
+
+static uint64_t g_lastOkWriteMs = 0;
+
+static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
+                                  const Vector3& targetVel, const Vector3& localVel,
+                                  float bulletSpeed) {
+    static thread_local Vector3 s_lastOrigin = {};
+    if (!validPtr(aimingInfo) || !validVec(targetPos)) {
+        g_failStart.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    Vector3 start = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+    if (!validVec(start)) {
+        if (!validVec(s_lastOrigin)) {
+            g_failStart.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        start = s_lastOrigin;
+    } else {
+        s_lastOrigin = start;
+    }
+    Vector3 origin = start, aim = targetPos;
+    for (int i = 0; i < 4; i++) {
         Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
-        float dist = Len3(d);
-        float t = (bs > 1.0f) ? (dist / bs + kHitLag) : kHitLag;
+        float dist = Length3(d);
+        float t = (bulletSpeed > 1.0f) ? (dist / bulletSpeed + kHitLag) : kHitLag;
         if (t < kMinLeadTime) t = kMinLeadTime;
         if (t > kMaxLeadTime) t = kMaxLeadTime;
-        origin.x = start.x + lvel.x * t;
-        origin.y = start.y + lvel.y * t;
-        origin.z = start.z + lvel.z * t;
-        aim.x = target.x + tvel.x * t;
-        aim.y = target.y + tvel.y * t + kYBias;
-        aim.z = target.z + tvel.z * t;
+        origin.x = start.x + localVel.x * t;
+        origin.y = start.y + localVel.y * t;
+        origin.z = start.z + localVel.z * t;
+        aim.x = targetPos.x + targetVel.x * t;
+        aim.y = targetPos.y + targetVel.y * t + kYBias;
+        aim.z = targetPos.z + targetVel.z * t;
+        if (kGravity > 0.01f) aim.y += 0.5f * kGravity * t * t;
+    }
+    Vector3 dir = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
+    float m = Length3(dir);
+    if (m <= 1e-4f) return false;
+    // The 45-degree guard only exists to keep the shot plausible while the
+    // weapon is actually firing. In ranked the game leaves RayDirection stale
+    // between shots, so gating on it rejected nearly every write
+    // (gate=5.6M vs writes=3.5k).
+    // The cone keeps follow-up corrections plausible. It must not reject the
+    // first correction of a burst: the ray is still pointing at whatever the
+    // player was aiming at, so the angle is large and every opening bullet
+    // stayed uncontrolled.
+    if (g_silentFiring && g_lastOkWriteMs != 0 &&
+        NowMs() - g_lastOkWriteMs < 250) {
+        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+        float cm = Length3(cur);
+        if (cm > 1e-4f) {
+            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
+            if (cosA < 0.70710678f) {
+                g_failGate.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
+        }
+    }
+    if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
+    bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                                 aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    if (kWriteScatter)
+        WriteAddr<float>(RemoteWriteDomain::Feature,
+                         aimingInfo + GameOffsets::HitInfoScatter, 0.0f);
+    if (ok) g_lastOkWriteMs = NowMs();
+    else g_failWrite.fetch_add(1, std::memory_order_relaxed);
+    return ok;
+}
+
+// Local pawn position, refreshed by SilentAimDonorRun. The aim-info record's
+// StartPosition is the local muzzle/camera origin, so a real record sits a few
+// metres from the local pawn. A stale slot on an unknown game build points at
+// some other object and this distance check is what keeps the writer from
+// corrupting it.
+static Vector3 g_localPos = {};
+static bool g_localPosValid = false;
+
+static uint64_t g_infoOffset = 0;
+static Vector3 g_slotStart[2] = {};
+static uint64_t g_slotChangeMs[2] = {0, 0};
+static uint64_t g_lastProbeLogMs = 0;
+
+static inline float VecLen(const Vector3& v) {
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+}
+
+// Both aim-info slots (0xE50 primary, 0xE58 alt) are live objects on most
+// builds; which one the engine consumes depends on the game build and on the
+// aim mode. Track each slot's start vector separately and keep the slot that
+// changed most recently, with hysteresis so the choice does not flip per tick.
+static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
+    constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
+    static uint64_t sStart[kSlots] = {};
+    static uint64_t sChangeMs[kSlots] = {};
+    static int sChosen = 0;
+
+    uint64_t now = NowMs();
+    uint64_t info[kSlots] = {};
+    bool usable[kSlots] = {};
+    for (int i = 0; i < kSlots; i++) {
+        info[i] = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
+        if (!validPtr(info[i])) continue;
+        Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
+        if (!validVec(st) || VecLen(st) <= 1.0f) continue;
+        if (g_localPosValid) {
+            Vector3 d = { st.x - g_localPos.x, st.y - g_localPos.y,
+                          st.z - g_localPos.z };
+            if (VecLen(d) > 6.0f) continue;
+        }
+        usable[i] = true;
+        uint64_t packed = 0;
+        memcpy(&packed, &st, sizeof(packed));
+        if (packed != sStart[i]) {
+            sStart[i] = packed;
+            sChangeMs[i] = now;
+        }
+    }
+
+    int chosen = sChosen;
+    if (chosen < 0 || chosen >= kSlots || !usable[chosen]) {
+        chosen = -1;
+        // Prefer a slot the game touched most recently; that is the one the
+        // weapon code is currently driving.
+        for (int i = 0; i < kSlots; i++) {
+            if (!usable[i]) continue;
+            if (chosen < 0 || sChangeMs[i] > sChangeMs[chosen]) chosen = i;
+        }
+    }
+    if (chosen < 0) {
+        if (now - g_lastProbeLogMs > 15000) {
+            g_lastProbeLogMs = now;
+            log_user("[SILENT] no usable aim-info slot among %d offsets\n", kSlots);
+        }
+        return 0;
+    }
+
+    bool switched = (sChosen != chosen);
+    sChosen = chosen;
+    if (now - g_lastProbeLogMs > (switched ? 3000 : 20000)) {
+        g_lastProbeLogMs = now;
+        log_user("[SILENT] info off=0x%llx ptr=0x%llx slot=%d%s\n",
+                 (unsigned long long)GameOffsets::PlayerAimInfoSlots[chosen],
+                 (unsigned long long)info[chosen], chosen,
+                 switched ? " (switched)" : "");
+    }
+    return info[chosen];
+}
+
+
+// Same witness as the probe, applied to the slot cached by ForceWrite: an
+// object-pool slot can be recycled for another weapon between ticks, and on a
+// build whose layout moved it can point at a non-HitInfo object entirely.
+static inline bool IsPlausibleAimInfo(uint64_t info) {
+    if (!validPtr(info)) return false;
+    Vector3 st = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+    if (!validVec(st) || VecLen(st) <= 1.0f) return false;
+    if (g_localPosValid) {
+        Vector3 d = { st.x - g_localPos.x, st.y - g_localPos.y,
+                      st.z - g_localPos.z };
+        if (VecLen(d) > 6.0f) return false;
     }
     return true;
 }
 
-static inline int WriteOnce(uint64_t info, const Snapshot &s, DirSig &seen) {
-    Vector3 origin{}, aim{};
-    if (!ComputeAimPoint(info, s, origin, aim)) return -1;
-
-    Vector3 want = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
-    if (!Normalize(want)) return -1;
-
-    Vector3 cur = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-    if (validVec(cur) && std::isfinite(cur.x)) {
-        float cl = Len3(cur);
-        if (cl > 1e-5f) {
-            float dot = (cur.x*want.x + cur.y*want.y + cur.z*want.z) / cl;
-            if (dot >= kDirDotEps && fabsf(cl - 1.0f) <= kDirLenEps) {
-                seen = SigOf(cur);
-                g_skips.fetch_add(1, std::memory_order_relaxed);
-                return 0;
+static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
+                             const Vector3& targetVel, const Vector3& localVel,
+                             float bulletSpeed) {
+    if (!validPtr(localPawn) || !validVec(targetPos)) return 0;
+    // The aim-info objects come from an ObjectPool, so a cached pointer can be
+    // recycled for another weapon or player. Re-read the pointer from the slot
+    // that was chosen last time and only fall back to a full probe when that
+    // slot went away.
+    static int sSlot = -1;
+    uint64_t info = 0;
+    if (sSlot >= 0 && sSlot < GameOffsets::PlayerAimInfoSlotCount)
+        info = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[sSlot]);
+    if (!validPtr(info)) {
+        info = ResolveAimInfo(localPawn);
+        sSlot = -1;
+        for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
+            if (ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]) == info) {
+                sSlot = i;
+                break;
             }
         }
     }
-
-    // The Aim domain is armed only by the Aimbot toggle (AimAssistEngine sync);
-    // silent aim runs with Aimbot off, so every write here failed closed and the
-    // engine reported fail=N, wr=0. Feature is armed by any active write feature.
-    if (!WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                            info + GameOffsets::HitInfoRayDirection, want)) {
-        g_fails.fetch_add(1, std::memory_order_relaxed);
-        return -1;
+    if (!IsPlausibleAimInfo(info)) {
+        sSlot = -1;
+        return 0;
     }
-    // The shot packet is built from hitInfo+0x28 (the hit POINT) plus the aim
-    // rotation; +0x40 alone is rewritten by the engine's own raycast before the
-    // shot is consumed, which is why writing only the direction redirected
-    // nothing. Write the point we actually want reported.
-    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                       info + GameOffsets::HitInfoHitPoint, aim);
-    seen = SigOf(want);
-    g_writes.fetch_add(1, std::memory_order_relaxed);
-    return 1;
+    g_aimPtr.store(info, std::memory_order_release);
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
-// ── закрепление прицела (единственный вход цепочки выстрела) ──────────────
-// Ground truth (UnityFramework 1.132.1, RVA == file offset):
-//   • Player.UpdateAiming @0x56a6978 читает Player+0x614 (кватернион прицела),
-//     поворачивает им Vector3.forward (@0x8d4dd48) и этим направлением делает
-//     рейкаст в hit-info (0x56a7104). То есть 0x614 — вход трассы пули.
-//   • FBOPIGOLLIF.BBCCPLBEBOJ @0x5b60fb4 берёт Player.GetAimRotation()
-//     (0x5624594 -> ldr s0..s3,[x19,#0x614]) и кладёт yaw в пакет выстрела.
-//   • Камера — ИСТОЧНИК прицела: UpdateAiming получает её из
-//     GameFacade.CurrentCameraControllerManager (0x5927f58). Обратной связи
-//     камера→0x614 нет: в бинаре 0x614 не читает ни один камерный класс.
-// Значит запись 0x614 перенаправляет пулю и hit-info, не трогая камеру.
-// Движок пересчитывает 0x614 каждый физический тик, поэтому пишем только в
-// окне стрельбы и повторяем часто — иначе значение живёт один тик.
-static constexpr uint64_t kPinIntervalUs = 600;
-static constexpr uint64_t kRecordIntervalUs = 1500;
-static std::atomic<bool>     g_pinEnabled{true};
-static std::atomic<uint64_t> g_pinWrites{0};
-static std::atomic<uint64_t> g_pinRestores{0};
-static std::atomic<uint32_t> g_pinLastDot{0};   // float bits: dot(fwd, want)
-static std::atomic<uint64_t> g_hitTypeWrites{0};
-static std::atomic<uint64_t> g_recordWrites{0};
-static Vector4 g_pinOrig{};
-static uint64_t g_pinPawn = 0;
-static bool g_pinHaveOrig = false;
-static bool g_pinActive = false;
-
-static inline bool VecNear(const Vector3 &a, const Vector3 &b, float eps) {
-    return fabsf(a.x-b.x) <= eps && fabsf(a.y-b.y) <= eps && fabsf(a.z-b.z) <= eps;
-}
-
-static inline Vector3 QuatForward(const Vector4 &q) {
-    return { 2.f * (q.x*q.z + q.w*q.y),
-             2.f * (q.y*q.z - q.w*q.x),
-             1.f - 2.f * (q.x*q.x + q.y*q.y) };
-}
-
-// Кватернион ZXY (yaw вокруг Y, pitch вокруг X, roll 0) — та же конвенция,
-// что у Unity: forward(q) воспроизводит переданный вектор.
-static inline Vector4 QuatFromDir(const Vector3 &d) {
-    float yaw   = atan2f(d.x, d.z);
-    float pitch = -asinf(fmaxf(-1.f, fminf(1.f, d.y)));
-    float cy = cosf(yaw * 0.5f), sy = sinf(yaw * 0.5f);
-    float cx = cosf(pitch * 0.5f), sx = sinf(pitch * 0.5f);
-    return { cy*sx, sy*cx, -sy*sx, cy*cx };
-}
-
-static void PinAim(uint64_t pawn, uint64_t info, const Vector3 &origin,
-                   const Vector3 &aim, int hitType, uint64_t nowUs) {
-    if (!g_pinEnabled.load(std::memory_order_relaxed)) return;
-    if (!validPtr(pawn)) return;
-    static uint64_t lastUs = 0;
-    if (nowUs - lastUs < kPinIntervalUs) return;
-    lastUs = nowUs;
-
-    Vector3 d = { aim.x - origin.x, aim.y - origin.y, aim.z - origin.z };
-    if (!Normalize(d)) return;
-
-    Vector4 cur = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
-    float n = sqrtf(cur.x*cur.x + cur.y*cur.y + cur.z*cur.z + cur.w*cur.w);
-    if (!std::isfinite(n) || fabsf(n - 1.0f) > 0.2f) return;
-
-    Vector3 f = QuatForward(cur);
-    float dot = f.x*d.x + f.y*d.y + f.z*d.z;
-    { float fd = dot; uint32_t bits; memcpy(&bits, &fd, 4);
-      g_pinLastDot.store(bits, std::memory_order_relaxed); }
-    // Запись самого hit-info. Рейкаст движка идёт сразу после его собственной
-    // записи 0x614 внутри UpdateAiming, поэтому наш пин в рейкаст не попадает:
-    // позицию и направление в записи обновляем сами (донор proxymenu делает то
-    // же самое, но в геттере, где гонки нет вообще).
-    static uint64_t lastRecUs = 0;
-    if (validPtr(info) && nowUs - lastRecUs >= kRecordIntervalUs) {
-        lastRecUs = nowUs;
-        Vector3 curDir = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-        if (!VecNear(curDir, d, 0.02f)) {
-            if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                   info + GameOffsets::HitInfoRayDirection, d))
-                g_recordWrites.fetch_add(1, std::memory_order_relaxed);
-        }
-        Vector3 curPt = ReadAddr<Vector3>(info + GameOffsets::HitInfoHitPoint);
-        if (!VecNear(curPt, aim, 0.05f)) {
-            if (WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                                   info + GameOffsets::HitInfoHitPoint, aim))
-                g_recordWrites.fetch_add(1, std::memory_order_relaxed);
-        }
-        if (hitType == 1 || hitType == 2) {
-            int curType = ReadAddr<int>(info + GameOffsets::HitInfoHitType);
-            if (curType != hitType &&
-                WriteAddr<int>(RemoteWriteDomain::Feature,
-                               info + GameOffsets::HitInfoHitType, hitType))
-                g_hitTypeWrites.fetch_add(1, std::memory_order_relaxed);
-        }
-    }
-
-    if (dot > 0.9999995f) return;          // уже смотрим в цель — не пишем
-
-    Vector4 want = QuatFromDir(d);
-    if (!g_pinHaveOrig || g_pinPawn != pawn) {
-        g_pinOrig = cur;
-        g_pinPawn = pawn;
-        g_pinHaveOrig = true;
-    }
-    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
-                           pawn + GameOffsets::PlayerAimRotation, want)) {
-        g_pinWrites.fetch_add(1, std::memory_order_relaxed);
-        g_pinActive = true;
-    }
-
-}
-
-// Возврат прицела к тому, что было до окна. Движок сам перезапишет 0x614 на
-// ближайшем тике, это страховка на случай lockUpdateRotation.
-static void RestoreRotation() {
-    if (!g_pinHaveOrig || !validPtr(g_pinPawn)) { g_pinActive = false; return; }
-    if (WriteAddr<Vector4>(RemoteWriteDomain::Feature,
-                           g_pinPawn + GameOffsets::PlayerAimRotation, g_pinOrig))
-        g_pinRestores.fetch_add(1, std::memory_order_relaxed);
-    g_pinHaveOrig = false;
-    g_pinActive = false;
-}
-
-// ── детект выстрела ───────────────────────────────────────────────────────
-// Три независимых триггера, чтобы покрыть все режимы:
-//   • Player+0xDF0 LastSmartFireTime — меняется на каждом «умном» выстреле
-//   • Player+0xDF4 IsLastSmartFire  — фронт 0→1
-//   • Player+0x259 UGCStartFiring   — очередь/автоогонь
-//   • Player+0x7D8 IsPrepareAttack  — префайр (нажатие уже есть, выстрела нет)
-struct FireState {
-    float lastSmartTime = 0.f;
-    uint8_t lastSmartFlag = 0;
-    uint8_t lastUgcFiring = 0;
-    uint8_t lastPrepare = 0;
-    uint64_t lastEdgeMs = 0;
-    bool primed = false;
-};
-
-static inline bool PollFire(uint64_t pawn, FireState &st, bool externalFiring, uint64_t now) {
-    if (!validPtr(pawn)) return false;
-    float t = ReadAddr<float>(pawn + GameOffsets::PlayerLastSmartFireTime);
-    uint8_t flag = ReadAddr<uint8_t>(pawn + GameOffsets::PlayerIsLastSmartFire);
-    uint8_t ugc  = ReadAddr<uint8_t>(pawn + GameOffsets::PlayerUGCStartFiring);
-    uint8_t prep = ReadAddr<uint8_t>(pawn + GameOffsets::PlayerIsPrepareAttack);
-
-    bool edge = false;
-    if (!st.primed) {
-        st.primed = true;
-        edge = (ugc != 0) || (prep != 0) || externalFiring;
-    } else {
-        if (std::isfinite(t) && t != st.lastSmartTime) edge = true;
-        if (flag && !st.lastSmartFlag) edge = true;
-        if (ugc && !st.lastUgcFiring) edge = true;
-        if (prep && !st.lastPrepare) edge = true;
-    }
-    if (externalFiring && !st.lastUgcFiring) edge = true;
-
-    { float ft = t; uint32_t bits; memcpy(&bits, &ft, 4);
-      g_trigT.store(bits, std::memory_order_relaxed); }
-    g_trigFlag.store(flag, std::memory_order_relaxed);
-    g_trigUgc.store(ugc, std::memory_order_relaxed);
-    g_trigPrep.store(prep, std::memory_order_relaxed);
-    st.lastSmartTime = std::isfinite(t) ? t : 0.f;
-    st.lastSmartFlag = flag;
-    st.lastUgcFiring = ugc;
-    st.lastPrepare = prep;
-    if (edge) st.lastEdgeMs = now;
-    // Только фронт. Постоянно высокий ugc/prep (на 16.6 ugc залипает в 1)
-    // держал окно открытым вечно — пин писал в прицел вне стрельбы.
-    // Удержание огня продлевает окно, но только если выстрел был недавно:
-    // так залипший на 16.6 ugc не может открыть окно сам по себе.
-    if (edge) return true;
-    if (prep && now - st.lastEdgeMs < 500) return true;
-    return false;
-}
-
-// ── воркер ────────────────────────────────────────────────────────────────
 static void Worker() {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     const uint64_t localGen = g_matchGen.load(std::memory_order_acquire);
-
-    Snapshot s;
-    FireState fire;
-    DirSig seen{};
-    uint64_t seenInfo = 0;
-    bool haveSeen = false;
-    int burstLeft = 0;
-
     while (true) {
         if (g_matchGen.load(std::memory_order_acquire) != localGen) {
             g_started.store(false, std::memory_order_release);
             g_firingUntilMs.store(0, std::memory_order_release);
-            RestoreRotation();
             return;
         }
         if (!g_hasData.load(std::memory_order_acquire)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kPollIdleUs));
+            // Never spin: an idle worker used to burn a full core and made
+            // every touch in the app lag.
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
             uint64_t last = g_lastActivityMs.load(std::memory_order_acquire);
             if (last != 0 && NowMs() - last > 1500) {
                 g_started.store(false, std::memory_order_release);
-                RestoreRotation();
                 return;
             }
             continue;
@@ -493,98 +520,96 @@ static void Worker() {
             g_hasData.store(false, std::memory_order_release);
             continue;
         }
-        { std::lock_guard<std::mutex> lk(g_lock); s = g_snap; }
-        if (!validPtr(s.localPawn) || !validVec(s.bone)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kPollIdleUs));
+        Snapshot snap;
+        { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; }
+        if (!validPtr(snap.localPawn) || !validVec(snap.rawPos)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
-
-        const uint64_t now = NowMs();
-        bool inWindow = (now < g_firingUntilMs.load(std::memory_order_acquire));
-        // Вне окна стрельбы не пишем вообще: объект из пула переиспользуется и
-        // «холостая» запись бьёт по чужим выстрелам.
-        if (!inWindow) {
-            if (g_pinActive) RestoreRotation();
-            std::this_thread::sleep_for(std::chrono::microseconds(kPollIdleUs));
-            continue;
+        auto refresh = [&]() { std::lock_guard<std::mutex> lk(g_lock); snap = g_snap; };
+        auto extrapolate = [&](Vector3& out) {
+            uint64_t now = NowMs();
+            float dt = (now > snap.timeMs) ? (float)(now - snap.timeMs) / 1000.0f : 0.0f;
+            if (dt > 0.20f) dt = 0.20f;
+            out.x = snap.rawPos.x + snap.vel.x * dt;
+            out.y = snap.rawPos.y + snap.vel.y * dt;
+            out.z = snap.rawPos.z + snap.vel.z * dt;
+        };
+        const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (fireWindow) {
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) {
+                    refresh();
+                    if (snap.headPct < 100 && validPtr(snap.enemy)) {
+                        int m = PickAimMode(snap.posMode, snap.headPct);
+                        Vector3 b = ResolveAimBone(snap.enemy, m);
+                        if (validVec(b) && looksLikeWorldPos(b)) {
+                            std::lock_guard<std::mutex> lk(g_lock);
+                            g_snap.rawPos = b;
+                            snap.rawPos = b;
+                        }
+                    }
+                }
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            }
+        } else {
+            // BrutalSilent behaviour: only write while actually firing. The
+            // bullet track (CGKJLKPMGDJ) is null/recycled outside the shot, so
+            // writing at rest only produced start=millions of fails and
+            // write=0 — no real damage. Rest = no writes (divergence-at-rest).
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-
-        uint64_t info = AimInfoPrimary(s.localPawn);
-        if (!validPtr(info)) info = AimInfoAny(s.localPawn);
-        if (!validPtr(info)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kPollFireUs));
-            continue;
-        }
-        g_aimPtr.store(info, std::memory_order_release);
-
-        { Vector3 eye{}, pt{};
-          if (ComputeAimPoint(info, s, eye, pt))
-              PinAim(s.localPawn, info, eye, pt, s.posMode == 0 ? 1 : 2, NowUs()); }
-
-        if (info != seenInfo) { seenInfo = info; haveSeen = false; }
-
-        // Hit-info — выход рейкаста (UpdateAiming пишет туда 0x40 и 0x28 из
-        // своего результата), а 0x28 у него же — НАЧАЛО луча. Пока пин прицела
-        // включён, в hit-info не пишем вообще: иначе в пакет уйдёт чужое
-        // начало выстрела. Legacy-ветка остаётся для pin=off.
-        if (g_pinEnabled.load(std::memory_order_relaxed)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kPollFireUs));
-            continue;
-        }
-
-        // change-triggered: пишем только если движок переписал поле
-        // (новый выстрел) или мы ещё не писали в этот объект.
-        Vector3 cur = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-        DirSig curSig = SigOf(cur);
-        bool engineRefreshed = !haveSeen || !SigEq(curSig, seen);
-        if (engineRefreshed) {
-            g_events.fetch_add(1, std::memory_order_relaxed);
-            DirSig before = seen;
-            int r = WriteOnce(info, s, seen);
-            if (r < 0) seen = SigEq(before, curSig) ? before : curSig;
-            haveSeen = true;
-            // The engine re-writes the field from its own raycast right around
-            // the shot, so one write loses the race with the packet builder.
-            // A short bounded follow-up (3 writes over ~1.2 ms) is enough and
-            // stays far from the old 64-round storm.
-            burstLeft = (r > 0) ? 3 : 0;
-        } else if (burstLeft > 0) {
-            if (WriteOnce(info, s, seen) < 0) seen = curSig;
-            burstLeft--;
-        }
-        std::this_thread::sleep_for(std::chrono::microseconds(kPollFireUs));
     }
 }
 
-// ── лог ───────────────────────────────────────────────────────────────────
-static void LogLine(uint64_t target, int mode, bool firing, uint64_t now) {
-    static uint64_t sLogMs = 0;
-    if (now - sLogMs < 2000) return;
-    sLogMs = now;
-    uint64_t info = g_aimPtr.load(std::memory_order_relaxed);
-    Vector3 start{}, dir{};
-    if (validPtr(info)) {
-        start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-        dir   = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-    }
-    log_user("[SA2] tgt=%llx mode=%d fire=%d start=(%.1f,%.1f,%.1f) "
-             "dir=(%.3f,%.3f,%.3f) |dir|=%.3f ev=%llu wr=%llu same=%llu fail=%llu\n",
-             (unsigned long long)target, mode, firing ? 1 : 0,
-             start.x, start.y, start.z,
-             dir.x, dir.y, dir.z, Len3(dir),
-             (unsigned long long)g_events.load(std::memory_order_relaxed),
-             (unsigned long long)g_writes.load(std::memory_order_relaxed),
-             (unsigned long long)g_skips.load(std::memory_order_relaxed),
-             (unsigned long long)g_fails.load(std::memory_order_relaxed));
+} // namespace donor_silent
+
+uint64_t SilentAimDonorAimInfo(void) {
+    return donor_silent::g_aimPtr.load(std::memory_order_acquire);
 }
 
-} // namespace sa2
+// The 7706ac4 engine writes the ray inside the burst window; there is no
+// pinned rotation or rotation steer, so these stay as compatibility no-ops for
+// the menu/FeatureController call sites.
+void SilentAimDonorSetAimPin(bool on) { (void)on; }
+void SilentAimDonorSetRotationSteer(bool on) { (void)on; }
 
-// ── внешний API (совместим со старым SilentAimDonor.mm) ───────────────────
+// Diagnostics come from the periodic [SILENT] donor line above; the menu tick
+// calls this every frame, so it must stay silent.
+void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match) {
+    (void)localPawn; (void)targetPawn; (void)match;
+}
+
+bool SilentAimAvatarChainKnown(uint64_t pawn) {
+    if (!validPtr(pawn)) return false;
+    uint64_t am = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
+    if (!validPtr(am)) return false;
+    return validPtr(ReadAddr<uint64_t>(am + GameOffsets::AvatarManagerUmaAvatar));
+}
+
+void SilentAimDonorReset(void) {
+    using namespace donor_silent;
+    g_hasData.store(false, std::memory_order_release);
+    g_firingUntilMs.store(0, std::memory_order_release);
+    g_matchGen.fetch_add(1, std::memory_order_acq_rel);
+    std::lock_guard<std::mutex> lk(g_lock);
+    g_snap = Snapshot{};
+    g_aimPtr.store(0, std::memory_order_release);
+    g_lastMatch = 0;
+    g_fr = FireRateTracker{};
+    g_boneTrack = BoneTracker{};
+    g_started.store(false, std::memory_order_release);
+}
+
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom) {
-    using namespace sa2;
+    using namespace donor_silent;
+    (void)boneRandom;
+    g_silentFiring.store(firing, std::memory_order_relaxed);
     if (!validPtr(match) || !validPtr(target) || !validPtr(localPawn)) {
         SilentAimDonorReset();
         return;
@@ -595,150 +620,140 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         g_matchGen.fetch_add(1, std::memory_order_acq_rel);
         return;
     }
-    if (ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0) return;
-
-    int mode = PickMode(posMode, headshotPercent);
-    Vector3 bone = AimPoint(target, mode);
-    if (!validVec(bone) || !worldPos(bone)) return;   // без подмены на тело
-
-    Vector3 vel{};
-    if (!GetWorldVelocity(target, vel)) vel = {};
-    Vector3 lvel{};
-    if (!GetWorldVelocity(localPawn, lvel)) lvel = {};
-
-    const uint64_t now = NowMs();
+    bool targetOk = true;
+    if (IsPlayerKnockedDown(target)) targetOk = false;
+    // A dead local player is spectating: every write in that state is a
+    // correction the server never asked for.
+    if (validPtr(localPawn) &&
+        ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) != 0)
+        targetOk = false;
+    Vector3 rawBone{};
+    int boneMode = posMode;
+    if (targetOk) {
+        boneMode = PickAimMode(posMode, headshotPercent);
+        rawBone = ResolveAimBone(target, boneMode);
+        if (!validVec(rawBone) || !looksLikeWorldPos(rawBone)) targetOk = false;
+    }
+    static std::atomic<uint64_t> s_lastVisibleMs{0};
+    const uint64_t nowForLos = NowMs();
+    // Bone presence is not visibility: a pawn behind a wall still has a head
+    // node, so that clause disabled the gate entirely.
+    bool visible = IsTargetVisible(target);
+    if (!visible) visible = IsPlayerAvatarRendered(target);
+    if (targetOk && visible) {
+        s_lastVisibleMs.store(nowForLos, std::memory_order_release);
+    } else if (targetOk &&
+               nowForLos - s_lastVisibleMs.load(std::memory_order_acquire) > kLosGraceMs) {
+        targetOk = false;
+    }
+    if (!targetOk) {
+        if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kGraceMs)
+            g_hasData.store(false, std::memory_order_release);
+        return;
+    }
+    Vector3 physVel{};
+    if (!GetWorldVelocity(target, physVel)) {
+        physVel = {};
+    } else {
+        float vXZ = sqrtf(physVel.x * physVel.x + physVel.z * physVel.z);
+        if (vXZ > kMaxVelXZ) {
+            float inv = kMaxVelXZ / vXZ;
+            physVel.x *= inv;
+            physVel.z *= inv;
+        }
+        if (fabsf(physVel.y) > kMaxVelY)
+            physVel.y = (physVel.y > 0 ? 1.f : -1.f) * kMaxVelY;
+    }
+    Vector3 rawHead = BonePos(target, GameOffsets::PlayerHeadNode);
+    Vector3 boneVel{};
+    if (validVec(rawHead)) boneVel = UpdateBoneVelocity(target, rawHead);
+    Vector3 vel = FuseVelocity(physVel, boneVel);
+    Vector3 localVel{};
+    if (!GetWorldVelocity(localPawn, localVel)) localVel = {};
+    uint64_t nowMs = NowMs();
+    {
+        Vector3 lp = BonePos(localPawn, GameOffsets::PlayerHeadNode);
+        if (validVec(lp)) { g_localPos = lp; g_localPosValid = true; }
+    }
     {
         std::lock_guard<std::mutex> lk(g_lock);
-        g_snap.bone = bone;
-        g_snap.boneVel = vel;
-        g_snap.localVel = lvel;
+        g_snap.rawPos = rawBone;
+        g_snap.vel = vel;
+        g_snap.localVel = localVel;
         g_snap.bulletSpeed = kBulletSpeed;
-        g_snap.timeMs = now;
+        g_snap.timeMs = nowMs;
         g_snap.localPawn = localPawn;
         g_snap.enemy = target;
-        g_snap.posMode = mode;
+        g_snap.posMode = posMode;
         g_snap.headPct = headshotPercent;
     }
-
-    FireState tmp{};                 // окно считаем по внешнему признаку + полям
-    bool firingNow = firing || PollFire(localPawn, tmp, firing, now);
+    {
+        uint64_t info = ResolveAimInfo(localPawn);
+        if (validPtr(info)) g_aimPtr.store(info, std::memory_order_release);
+    }
+    g_lastActivityMs.store(nowMs, std::memory_order_release);
+    g_hasData.store(true, std::memory_order_release);
+    bool rawFiring = IsLocalFiring(localPawn);
+    bool preFiring = IsPreparingAttack(localPawn);
+    bool firingNow = firing || rawFiring || preFiring;
+    uint64_t windowMs = FireWindowEstimate(rawFiring);
+    if (preFiring) windowMs += kPreFireBoostMs;
     if (firingNow) {
-        uint64_t until = now + kFireWindowMs + (tmp.lastPrepare ? kPreFireBoostMs : 0);
+        uint64_t until = nowMs + windowMs;
         uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
         if (until > cur) g_firingUntilMs.store(until, std::memory_order_release);
     }
-
-    g_lastActivityMs.store(now, std::memory_order_release);
-    g_hasData.store(true, std::memory_order_release);
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-
-    // Предпрогрев: пока нажатие только «готовится», пишем один раз заранее —
-    // к моменту рейкаста поле уже наше.
-    if (firingNow) {
-        uint64_t info = AimInfoAny(localPawn);
-        Snapshot s;
-        { std::lock_guard<std::mutex> lk(g_lock); s = g_snap; }
-        if (validPtr(info)) {
-            g_aimPtr.store(info, std::memory_order_release);
-            Vector3 eye{}, pt{};
-            if (ComputeAimPoint(info, s, eye, pt)) {
-                PinAim(localPawn, info, eye, pt, mode == 0 ? 1 : 2, NowUs());
-                if (!g_pinEnabled.load(std::memory_order_relaxed)) {
-                    DirSig sig{};
-                    WriteOnce(info, s, sig);
+    // fix25 CPU budget: the burst lives inside the fire window only and never
+    // runs more than 6 rounds without yielding, otherwise the cpu_resource
+    // watchdog kills the app mid-match. Idle = no writes at all.
+    const int bursts = firingNow ? 6 : 0;
+    for (int burst = 0; burst < bursts; burst++) {
+        if (burst > 0) usleep(8000);
+        if ((burst & 3) == 0) {
+            boneMode = PickAimMode(posMode, headshotPercent);
+            Vector3 liveBone = ResolveAimBone(target, boneMode);
+            if (validVec(liveBone) && looksLikeWorldPos(liveBone)) {
+                Vector3 liveVel{};
+                if (!GetWorldVelocity(target, liveVel)) liveVel = vel;
+                Vector3 liveLocalVel{};
+                if (!GetWorldVelocity(localPawn, liveLocalVel)) liveLocalVel = localVel;
+                {
+                    std::lock_guard<std::mutex> lk(g_lock);
+                    g_snap.rawPos = liveBone;
+                    g_snap.vel = liveVel;
+                    g_snap.localVel = liveLocalVel;
+                    g_snap.timeMs = NowMs();
                 }
+                rawBone = liveBone;
+                vel = liveVel;
+                localVel = liveLocalVel;
             }
         }
+        int w = ForceWrite(localPawn, rawBone, vel, localVel, kBulletSpeed);
+        g_writes.fetch_add(w, std::memory_order_relaxed);
+        if (w == 0) g_fails.fetch_add(1, std::memory_order_relaxed);
     }
 
-    LogLine(target, mode, firingNow, now);
-}
-
-uint64_t SilentAimDonorAimInfo(void) {
-    return sa2::g_aimPtr.load(std::memory_order_acquire);
-}
-
-void SilentAimDonorSetAimPin(bool on) {
-    using namespace sa2;
-    g_pinEnabled.store(on, std::memory_order_relaxed);
-    if (!on) RestoreRotation();
-}
-
-// Backwards-compatible alias: "rotation steer" is now the aim pin.
-void SilentAimDonorSetRotationSteer(bool on) { SilentAimDonorSetAimPin(on); }
-
-void SilentAimDonorReset(void) {
-    using namespace sa2;
-    RestoreRotation();
-    g_hasData.store(false, std::memory_order_release);
-    g_firingUntilMs.store(0, std::memory_order_release);
-    g_aimPtr.store(0, std::memory_order_release);
-    g_lastMatch = 0;
-    std::lock_guard<std::mutex> lk(g_lock);
-    g_snap = Snapshot{};
-    g_started.store(false, std::memory_order_release);
-}
-
-bool SilentAimAvatarChainKnown(uint64_t pawn) {
-    if (!sa2::validPtr(pawn)) return false;
-    uint64_t am = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerAvatarManager);
-    if (!sa2::validPtr(am)) return false;
-    return sa2::validPtr(ReadAddr<uint64_t>(am + GameOffsets::AvatarManagerUmaAvatar));
-}
-
-void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match) {
-    using namespace sa2;
-    static uint64_t sDiagMs = 0;
-    uint64_t now = NowMs();
-    if (now - sDiagMs < 2000) return;
-    sDiagMs = now;
-
-    uint8_t dead = validPtr(localPawn) ? ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerIsDead) : 0xFF;
-    uint8_t fire = validPtr(localPawn) ? ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) : 0xFF;
-    float smart  = validPtr(localPawn) ? ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime) : 0.f;
-
-    { float ft; uint32_t bits = g_trigT.load(std::memory_order_relaxed);
-      memcpy(&ft, &bits, 4);
-      log_user("[SA2] trig t=%.3f flag=%u ugc=%u prep=%u\n", ft,
-               g_trigFlag.load(std::memory_order_relaxed),
-               g_trigUgc.load(std::memory_order_relaxed),
-               g_trigPrep.load(std::memory_order_relaxed)); }
-    { // Convention check: the forward our quaternion math derives must match the
-      // direction the engine actually shot with, and after a write it must track
-      // the target — otherwise the game owns this field and steering is useless.
-      uint64_t pawn = 0, info = g_aimPtr.load(std::memory_order_relaxed);
-      { std::lock_guard<std::mutex> lk(g_lock); pawn = g_snap.localPawn; }
-      Vector4 q = ReadAddr<Vector4>(pawn + GameOffsets::PlayerAimRotation);
-      Vector3 f = { 2.f*(q.x*q.z + q.w*q.y), 2.f*(q.y*q.z - q.w*q.x),
-                    1.f - 2.f*(q.x*q.x + q.y*q.y) };
-      Vector3 d = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
-      float dn = Len3(d);
-      float dot = dn > 1e-4f ? (f.x*d.x + f.y*d.y + f.z*d.z) / dn : 0.f;
-      log_user("[SA2] rotf q=(%.3f,%.3f,%.3f,%.3f) fwd=(%.2f,%.2f,%.2f) dot(dir)=%.3f\n",
-               q.x, q.y, q.z, q.w, f.x, f.y, f.z, dot); }
-    { float fd; uint32_t bits = g_pinLastDot.load(std::memory_order_relaxed);
-      memcpy(&fd, &bits, 4);
-      log_user("[SA2] pin w=%llu r=%llu rec=%llu ht=%llu dot=%.4f en=%d\n",
-               (unsigned long long)g_pinWrites.load(std::memory_order_relaxed),
-               (unsigned long long)g_pinRestores.load(std::memory_order_relaxed),
-               (unsigned long long)g_recordWrites.load(std::memory_order_relaxed),
-               (unsigned long long)g_hitTypeWrites.load(std::memory_order_relaxed),
-               fd, g_pinEnabled.load(std::memory_order_relaxed) ? 1 : 0); }
-    log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
-             (unsigned long long)localPawn, (unsigned long long)targetPawn,
-             (unsigned long long)match, dead, fire, smart);
-
-    if (!validPtr(localPawn)) return;
-    for (int i = 0; i < GameOffsets::PlayerAimInfoSlotCount; i++) {
-        uint64_t p = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAimInfoSlots[i]);
-        if (!validPtr(p)) continue;
-        Vector3 st  = ReadAddr<Vector3>(p + GameOffsets::HitInfoStartPosition);
-        Vector3 dir = ReadAddr<Vector3>(p + GameOffsets::HitInfoRayDirection);
-        Vector3 pt  = ReadAddr<Vector3>(p + 0x28);
-        log_user("[SA2] slot[%d] %#llx start=(%.1f,%.1f,%.1f) dir=(%.3f,%.3f,%.3f) "
-                 "|dir|=%.3f point=(%.1f,%.1f,%.1f)\n",
-                 i, (unsigned long long)p, st.x, st.y, st.z,
-                 dir.x, dir.y, dir.z, Len3(dir), pt.x, pt.y, pt.z);
+    static uint64_t sLogMs = 0;
+    if (nowMs - sLogMs >= 2000) {
+        sLogMs = nowMs;
+        Vector3 start = ReadAddr<Vector3>(g_aimPtr.load(std::memory_order_relaxed) +
+                                          GameOffsets::HitInfoStartPosition);
+        log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
+                 "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
+                 "why(start=%d gate=%d write=%d)\n",
+                 (unsigned long long)target, boneMode,
+                 start.x, start.y, start.z,
+                 rawBone.x, rawBone.y, rawBone.z,
+                 vel.x, vel.y, vel.z,
+                 headshotPercent,
+                 (unsigned long long)g_writes.load(std::memory_order_relaxed),
+                 (unsigned long long)g_fails.load(std::memory_order_relaxed),
+                 firingNow ? 1 : 0,
+                 g_failStart.load(std::memory_order_relaxed),
+                 g_failGate.load(std::memory_order_relaxed),
+                 g_failWrite.load(std::memory_order_relaxed));
     }
 }

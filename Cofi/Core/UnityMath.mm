@@ -527,10 +527,24 @@ bool FindCameraProjection(uint64_t cameraMain,
             locked.cameraSource = chosenManaged;
             locked.nativeCameraSource = nativeCamera;
 
-            if (anchorDrifted) {
-                // Drift dominates every other signal: the game stopped
-                // writing this matrix (camera mode switch, recycled object),
-                // so whatever it projects is stale. Short grace only.
+            const bool scoreProven = isfinite(lockedScore) &&
+                lockedScore >= kLockedScoreThreshold;
+            if (scoreProven) {
+                // Geometric proof on live head/toe samples outranks the anchor
+                // baseline. A camera that is moving (or a position field that
+                // shifted by a build) moves the residual every frame, and
+                // suppressing proven frames here made the ESP blink out for the
+                // whole drift grace and again during the recalibration.
+                lockedInvalidFrames = 0;
+                chosenCameraFailFrames = 0;
+                lockedAnchorBaseline = anchor;
+                hasAnchorBaseline = true;
+                locked.score = lockedScore;
+                locked.lockScore = lockedScore;
+            } else if (anchorDrifted) {
+                // Unproven frame plus a moved anchor: the game stopped writing
+                // this matrix (camera mode switch, recycled object), so
+                // whatever it projects is stale. Short grace only.
                 lockedInvalidFrames++;
                 if (lockedInvalidFrames >= kAnchorDriftFrameLimit) {
                     DropLock();
@@ -538,16 +552,6 @@ bool FindCameraProjection(uint64_t cameraMain,
                 }
                 // Keep selection during grace, but never publish a stale matrix.
                 PROJ_FAIL("anchor-drift-grace");
-            } else if (isfinite(lockedScore) &&
-                       lockedScore >= kLockedScoreThreshold) {
-                // High confidence projection on active enemies. Geometric
-                // proof re-affirms the anchor baseline so a legitimately
-                // re-verified matrix self-heals instead of drifting out.
-                lockedInvalidFrames = 0;
-                chosenCameraFailFrames = 0;
-                if (hasAnchorBaseline) lockedAnchorBaseline = anchor;
-                locked.score = lockedScore;
-                locked.lockScore = lockedScore;
             } else if (lockedScore == -FLT_MAX) {
                 // Enemies are off-screen or behind camera.
                 // The camera matrix is live and verified by anchor residual.

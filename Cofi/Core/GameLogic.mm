@@ -1,4 +1,8 @@
 #import "GameLogic.h"
+#import "GameOffsets.h"
+#import "../LogTextView.h"
+#import <libproc.h>
+#import <string.h>
 
 #include <cstring>
 
@@ -451,4 +455,77 @@ bool TrySetDataUInt16(uint64_t player, int varID, uint16_t value) {
         return true;
     }
     return false;
+}
+
+// --- target build gate ------------------------------------------------------
+
+static NSString *ReadBundleVersionForPid(int pid) {
+    char path[PROC_PIDPATHINFO_MAXSIZE] = {};
+    if (proc_pidpath(pid, path, sizeof(path)) <= 0) return nil;
+    // .../FreeFire.app/FreeFire -> .../FreeFire.app
+    NSString *exe = [NSString stringWithUTF8String:path];
+    NSString *bundle = [exe stringByDeletingLastPathComponent];
+    if (![bundle.pathExtension isEqualToString:@"app"]) return nil;
+    NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:
+                           [bundle stringByAppendingPathComponent:@"Info.plist"]];
+    return plist[@"CFBundleShortVersionString"];
+}
+
+// The bundle path is used instead of proc_name because fix24 renames the
+// game's p_comm, which makes a name match unreliable.
+static int FindGamePid(void) {
+    int bytes = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
+    if (bytes <= 0) return 0;
+    int capacity = bytes / (int)sizeof(int) + 32;
+    int *pids = (int *)calloc((size_t)capacity, sizeof(int));
+    if (!pids) return 0;
+    int count = proc_listpids(PROC_ALL_PIDS, 0, pids, capacity * (int)sizeof(int));
+    int found = 0;
+    for (int i = 0; i < count / (int)sizeof(int); i++) {
+        if (pids[i] <= 0) continue;
+        char path[PROC_PIDPATHINFO_MAXSIZE] = {};
+        if (proc_pidpath(pids[i], path, sizeof(path)) <= 0) continue;
+        if (strstr(path, "/FreeFire.app/") == NULL) continue;
+        found = pids[i];
+        break;
+    }
+    free(pids);
+    return found;
+}
+
+NSString *GameBuildTargetVersion(void) {
+    int pid = FindGamePid();
+    if (pid <= 0) return nil;
+    return ReadBundleVersionForPid(pid);
+}
+
+BOOL GameBuildOffsetsMatch(void) {
+    static uint64_t sNextCheckMs = 0;
+    static int sMatch = -1;   // -1 unknown, 0 no, 1 yes
+    uint64_t now = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    if (sMatch >= 0 && now < sNextCheckMs) return sMatch == 1;
+
+    sNextCheckMs = now + 5000;
+    NSString *version = GameBuildTargetVersion();
+    if (version == nil) {
+        // Not running yet: do not arm writers against an unknown target.
+        sMatch = 0;
+        return NO;
+    }
+    BOOL match = [version isEqualToString:
+                  [NSString stringWithUTF8String:GameOffsets::kOffsetsGameVersion]];
+    if ((match ? 1 : 0) != sMatch) {
+        sMatch = match ? 1 : 0;
+        if (match) {
+            log_user("[BUILD] game=%s matches offset table %s\n",
+                     version.UTF8String, GameOffsets::kOffsetsGameVersion);
+        } else {
+            log_user("[BUILD] game=%s but the offset table is derived from %s — "
+                     "pointer-chain writers disarmed (fire speed, no recoil, gun "
+                     "feel, attributes, backjump, speed timer). Re-derive the "
+                     "table from this build before enabling them.\n",
+                     version.UTF8String, GameOffsets::kOffsetsGameVersion);
+        }
+    }
+    return match;
 }
