@@ -3552,3 +3552,24 @@ fix188 switches the whole chain to those two:
 whether the chain is right or whether the mode has no gun-feel at all.
 
 | 2026-12-16 fix188 | `releases/BlackSword-2026-12-16-fix188.ipa` (run 49838002080) | arm64 `E979A05A-53A6-370A-9CC9-5BF1D066CE4D` | arm64e `FB196C40-DFA4-384B-8FA7-B8BB2764C48E` | [WEAPONDBG] wd= |
+
+## fix189 (2026-12-16) — legacy recoil quaternion + readable names
+
+fix188 made the weapon resolve (`wd=0x133bc4320 iid=8 wid=8 iv=0.028`) and
+Fire Speed landed (`0.0790 -> 0.0277`), but the same log showed
+`feel=0x0 prof=0x0` in-match: BR on 1.135.1 runs with
+`GameModeSetting.EnableGunFeelSystem = 0`, so `weapon+0x320/+0x328` are never
+built and the profile path was a no-op.
+
+The recoil that actually moves the camera lives on the player:
+`Player.UpdateAiming` writes `Player+0x5C8..0x5D4` (quaternion, identity = no
+kick) and `+0x5DC` (accumulated angle); `FollowCamera.SetOffestRightAndBack`
+reads them every frame. fix189 nlerps that quaternion to identity (and scales
+0x5DC) on every No Recoil tick, without touching the aim input at `+0x68C`.
+`[RECOIL] legacy q=… -> (0,0,0,1)` confirms it on device.
+
+Names: the item data carries `TXT_ITEM_UMP`-style keys, so
+`GameWeaponDisplayName` strips the key prefix and underscores; a surviving key
+falls back to `esp_weapon_name(id)`.
+
+| 2026-12-16 fix189 | `releases/BlackSword-2026-12-16-fix189.ipa` (run 49847527083) | arm64 `4934B00C-B704-3651-AAE7-7FC087134DB9` | arm64e `18F7CF27-CF53-3BCC-8832-7B232DC47AE1` | [RECOIL] legacy |

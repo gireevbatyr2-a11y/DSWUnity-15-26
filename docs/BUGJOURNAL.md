@@ -2939,3 +2939,40 @@ that game mode and needs the legacy path.
 **Lesson.** Never pick an acceptance predicate from the *optional* half of a
 class. WeaponData is on every weapon; the UGC rep item and the gun-feel
 calculator are not.
+
+## BUG-191 — gun-feel is off in BR, so No Recoil had no profile to touch
+
+**Manifest.** `BlackSword-log-20261216-192908.txt` (fix188). Weapon now
+resolves (`wd=0x133bc4320 iid=8 wid=8 iv=0.028`) and Fire Speed writes
+(`interval=0.0790 -> 0.0277`, next dump reads `iv=0.028`), but every
+`[RECOIL]` line in-match says `feel=0x0 profile=0x0 pA=0x0 pB=0x0`.
+
+**Root cause.** `LLKBKJNHFAO.CCEILBDBKKA` returns before building the
+calculator when `GameFacade.CurrentGameModeSetting().EnableGunFeelSystem`
+(`GameModeSetting+0xC9`) is 0. In BR on 1.135.1 it is 0, so `weapon+0x320`
+and `+0x328` never exist and every write the profile path makes is a no-op.
+Recoil is then applied by the legacy path:
+
+```
+Player.UpdateAiming          writes Player+0x5C8..0x5D4 (Quaternion kick)
+                             and Player+0x5DC (accumulated angle)
+FollowCamera.SetOffestRightAndBack  reads 0x5C4 (AimCount) + 0x5C8..0x5D4
+```
+
+`Player+0x5C8` is the recoil quaternion (identity = no kick); the aim input
+the touch layer owns is `Player+0x68C` (`GetAimRotation` = `ldr s,[x19,#0x68c]`).
+
+**Fix (fix189).** `ApplyLegacyRecoil` runs on every No Recoil tick, independent
+of the weapon: it nlerps 0x5C8..0x5D4 toward identity by `keepRatio`
+(0 for the module) and scales 0x5DC. Aim input is never touched. Weapon names:
+the item data holds `TXT_ITEM_*` localization keys, so `GameWeaponDisplayName`
+strips `TXT_ITEM_`/`TXT_WEAPON_`/`TXT_`, turns `_` into spaces, and falls back
+to the WeaponTable name when a key survives.
+
+**Status.** FIXED-UNVERIFIED — run 49847527083, IPA
+`releases/BlackSword-2026-12-16-fix189.ipa` (arm64 `4934B00C-B704-3651-AAE7-7FC087134DB9`,
+arm64e `18F7CF27-CF53-3BCC-8832-7B232DC47AE1`). Device log must show
+`[RECOIL] legacy q=(…) angle=… -> (0,0,0,1)` while firing.
+
+**Lesson.** A mode flag can remove a whole subsystem; the acceptance path for
+any feature must have a branch that does not depend on it.
