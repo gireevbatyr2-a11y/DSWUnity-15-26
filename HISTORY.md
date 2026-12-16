@@ -3525,3 +3525,30 @@ This build adds one diagnostic line per 5 s:
 Nothing else changed. Next device log pins the empty hop.
 
 | 2026-12-16 fix187 | `releases/BlackSword-2026-12-16-fix187.ipa` (run 49828443616) | arm64 `FF05A29A-B4B4-313C-8462-A4DC2D88D1AA` | arm64e `71E835BA-3581-3F2F-8090-24BCEDE0B143` | [WEAPONDBG] |
+
+## fix188 (2026-12-16) — the weapon is found through WeaponData
+
+`BlackSword-log-20261216-184253.txt` (fix187) printed `wd`-less candidates:
+`on`/`sig` pointed at a live weapon object (it changed with the weapon switch)
+but `rep=0x0, feel=0x0, prof=0x0`, so fix186's acceptance rule (readable UGC
+rep item) rejected it and the resolver returned 0 for the whole session.
+
+Dump + binary say why: `UGCWeaponRepItem` (+0x608) is UGC-only, and the
+gun-feel calculator (+0x320) / profile (+0x328) are only built when
+`GameModeSetting.EnableGunFeelSystem` is on. Every weapon, however, has
+`WeaponData` at `+0x98` (`get_WeaponData`) and item data at `+0x28`.
+
+fix188 switches the whole chain to those two:
+
+| what | read |
+|---|---|
+| is it a weapon | `weapon+0x98` → `JLKLCBKGBAO` (id 0x4C, interval 0x134) |
+| name | item data `+0x10`, then WeaponData `+0x10`, then rep `+0x2A8` |
+| icon id | `CHJDJHMPOJG.GetId()` = `[item+0x44]`, then `wd+0x4C` |
+| fire speed | write `wd+0x134` / `wd+0x140`, originals restored |
+| no recoil | enable bytes + profile curves × `recoilControl/100` |
+
+`[WEAPONDBG]` now carries `wd= iid= wid= iv=`, so one device log decides
+whether the chain is right or whether the mode has no gun-feel at all.
+
+| 2026-12-16 fix188 | `releases/BlackSword-2026-12-16-fix188.ipa` (run 49838002080) | arm64 `E979A05A-53A6-370A-9CC9-5BF1D066CE4D` | arm64e `FB196C40-DFA4-384B-8FA7-B8BB2764C48E` | [WEAPONDBG] wd= |

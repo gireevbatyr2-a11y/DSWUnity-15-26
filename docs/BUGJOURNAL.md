@@ -2885,3 +2885,57 @@ once per 5 s so the next log names the empty hop instead of guessing.
 **Lesson.** A resolver that silently returns 0 hides *which* hop failed.
 Rank-and-reject needs a companion dump of the raw chain, shipped in the same
 build as the ranking.
+
+## BUG-190 — the weapon chain is WeaponData, not the UGC rep item
+
+**Manifest.** `BlackSword-log-20261216-184253.txt` (fix187). Every
+`[WEAPONDBG]` line, lobby and in-match:
+`on=0x139586000` then `on=0x13abec000` with `rep=0x0, feel=0x0, prof=0x0`;
+`act=0x0`; `sig` equals `on`; `exe` stays on the pre-switch object.
+`[FIRESPEED] no rep item (src=0 weapon=0x0)` and no `[RECOIL]` line.
+
+**Evidence / root cause.** Three facts from the dump + binary:
+1. `UGCWeaponRepItem` (`weapon+0x608`) is only written by
+   `LLKBKJNHFAO.MKLAHFBBGHK(UGCWeaponRepItem)` — a UGC-weapon setter. Ordinary
+   App Store weapons never carry one, so `rep == 0` is *normal*.
+2. `weapon+0x320` (the `MHCJPPCFDGM` calculator) is created only inside
+   `LLKBKJNHFAO.CCEILBDBKKA`, which returns early when
+   `GameFacade.CurrentGameModeSetting().EnableGunFeelSystem (+0xc9)` is 0.
+   `weapon+0x328` is the same gate. A null calculator is therefore a *mode*
+   property, not evidence against the object.
+3. The object itself is the weapon: `sig` and `on` are the same pointer and it
+   changes with the weapon switch; `Player.GetWeaponOnHand` reads exactly
+   `[inv+0x160] ? [inv+0xA8] : [inv+0xA0]`.
+
+So the resolver's acceptance rule (rep item readable, score >= 2) could never
+accept an ordinary weapon — it returned 0 forever.
+
+**Verified chain (1.135.1, binary + dump):**
+```
+LLKBKJNHFAO.DOCCDJKDEDJ()   -> ldr x0,[x19,#0x98]   WeaponData (JLKLCBKGBAO)
+JLKLCBKGBAO.GetId()         -> ldr w0,[x19,#0x4c]   weapon id
+JLKLCBKGBAO+0x10            string                  name
+WeaponPropertyUtil.GetWeaponRateOfFire:
+   ldr w0,[x21,#0x138]  fireType
+   ldr s0,[x21,#0x134]  fireInterval
+   ldr s1,[x21,#0x140]  repeatFireInterval  -> RateOfFireFormula
+DJKGFKKGLKK+0x28            CHJDJHMPOJG             item data
+CHJDJHMPOJG.GetId()         -> ldr w0,[x19,#0x44]   WeaponTable id
+CHJDJHMPOJG+0x10            string                  item name
+```
+
+**Fix (fix188).** `GameResolveWeapon` accepts a candidate only with a readable
+WeaponData (score >= 8); item data (+4), rep item (+2) and gun-feel state
+(+1 each) rank. ESP name/icon come from item data / WeaponData. Fire Speed
+writes `wd+0x134` / `wd+0x140` with the originals kept and restored. No Recoil
+additionally scales the profile curves by `recoilControl/100` when a profile
+exists. `[WEAPONDBG]` now prints `wd= iid= wid= iv=` per candidate.
+
+**Status.** FIXED-UNVERIFIED — build ok (run 49838002080), device log pending.
+If the next log shows `wd=0x0` for the on-hand object the offset chain is
+wrong; if it shows `wd=0x…, wid=…` but `feel=0x0`, No Recoil has no lever in
+that game mode and needs the legacy path.
+
+**Lesson.** Never pick an acceptance predicate from the *optional* half of a
+class. WeaponData is on every weapon; the UGC rep item and the gun-feel
+calculator are not.
