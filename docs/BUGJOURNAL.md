@@ -2976,3 +2976,33 @@ arm64e `18F7CF27-CF53-3BCC-8832-7B232DC47AE1`). Device log must show
 
 **Lesson.** A mode flag can remove a whole subsystem; the acceptance path for
 any feature must have a branch that does not depend on it.
+
+## BUG-192 — Player+0x5C8 is the runtime aim, not a kick offset
+
+**Manifest.** `BlackSword-log-20261216-200843.txt` (fix189). `[RECOIL] legacy`
+printed `q=(-0.018,0.981,0.149,0.121)`, `(0.086,-0.048,0.004,0.995)`,
+`(0.050,0.539,0.032,-0.840)` — full orientations, and recoil was unchanged.
+
+**Root cause.** `Player+0x5C8` (`KPJBJIPPDEA`, Quaternion) is the runtime aim
+`UpdateAiming` refreshes from the input quaternion `Player+0x68C`
+(`GetAimRotation` = `ldr s,[x19,#0x68c]`) plus the shot kick. Writing identity
+there is overwritten every frame, and it is not a delta. `Player+0x5DC` is a
+running total owned by the game. The earlier claim that `FollowCamera` reads
+these was a misread: that method reads `GameVarDef+0x45C4/0x45C8`
+(`ldr x8,[x0,#0xb8]; add x9,x8,#4,lsl#12`), not a Player.
+
+**Fix (fix190).** `ApplyLegacyRecoil` runs only inside a 400 ms window after a
+detected shot, reads 0x68C and 0x5C8, and nlerps 0x5C8 back to 0x68C only when
+the angular difference is 0.02..8 degrees (a kick). A real turn is much
+larger, so aiming is untouched. 0x5DC is never written.
+
+Also fix190: the ESP skips corpses (`currentHP <= 0 && !isKnocked`), same rule
+the silent-aim target already used.
+
+**Status.** FIXED-UNVERIFIED — run 49856176336, IPA
+`releases/BlackSword-2026-12-16-fix190.ipa` (arm64 `81724C20-381C-30F2-B0CE-51063B8FCA20`,
+arm64e `576489AB-4CB3-36F9-B7D2-2C136FA432B3`). Device log must show
+`[RECOIL] legacy kick=…deg` while firing and no box on bodies.
+
+**Lesson.** Verify an offset's *meaning* by the values it holds, not by a
+coincidental index match in another class's disassembly.

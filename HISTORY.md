@@ -3573,3 +3573,17 @@ Names: the item data carries `TXT_ITEM_UMP`-style keys, so
 falls back to `esp_weapon_name(id)`.
 
 | 2026-12-16 fix189 | `releases/BlackSword-2026-12-16-fix189.ipa` (run 49847527083) | arm64 `4934B00C-B704-3651-AAE7-7FC087134DB9` | arm64e `18F7CF27-CF53-3BCC-8832-7B232DC47AE1` | [RECOIL] legacy |
+
+## fix190 (2026-12-16) — recoil snap against the input quaternion + corpses
+
+fix189 wrote identity into `Player+0x5C8`; the 20:08 log showed that field
+holds full orientations (`q=(-0.018,0.981,0.149,0.121)`), i.e. it is the
+runtime aim `UpdateAiming` rebuilds from the input quaternion at `0x68C` plus
+the shot kick — identity is overwritten every frame and changes nothing.
+
+fix190 only acts inside a 400 ms window after a shot and nlerps `0x5C8`
+toward `0x68C` when the angular difference is a kick-sized 0.02..8 degrees;
+normal turns are far larger and stay untouched. `0x5DC` (running total) is
+never written. ESP now skips corpses (`currentHP <= 0 && !isKnocked`).
+
+| 2026-12-16 fix190 | `releases/BlackSword-2026-12-16-fix190.ipa` (run 49856176336) | arm64 `81724C20-381C-30F2-B0CE-51063B8FCA20` | arm64e `576489AB-4CB3-36F9-B7D2-2C136FA432B3` | [RECOIL] legacy kick= |
