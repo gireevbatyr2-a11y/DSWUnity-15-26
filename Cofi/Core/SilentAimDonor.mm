@@ -486,6 +486,15 @@ static void Worker() {
 
         if (info != seenInfo) { seenInfo = info; haveSeen = false; }
 
+        // Hit-info — выход рейкаста (UpdateAiming пишет туда 0x40 и 0x28 из
+        // своего результата), а 0x28 у него же — НАЧАЛО луча. Пока пин прицела
+        // включён, в hit-info не пишем вообще: иначе в пакет уйдёт чужое
+        // начало выстрела. Legacy-ветка остаётся для pin=off.
+        if (g_pinEnabled.load(std::memory_order_relaxed)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(kPollFireUs));
+            continue;
+        }
+
         // change-triggered: пишем только если движок переписал поле
         // (новый выстрел) или мы ещё не писали в этот объект.
         Vector3 cur = ReadAddr<Vector3>(info + GameOffsets::HitInfoRayDirection);
@@ -594,11 +603,15 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         Snapshot s;
         { std::lock_guard<std::mutex> lk(g_lock); s = g_snap; }
         if (validPtr(info)) {
-            DirSig sig{};
-            WriteOnce(info, s, sig);
             g_aimPtr.store(info, std::memory_order_release);
             Vector3 eye{}, pt{};
-            if (ComputeAimPoint(info, s, eye, pt)) PinAim(localPawn, eye, pt, NowUs());
+            if (ComputeAimPoint(info, s, eye, pt)) {
+                PinAim(localPawn, eye, pt, NowUs());
+                if (!g_pinEnabled.load(std::memory_order_relaxed)) {
+                    DirSig sig{};
+                    WriteOnce(info, s, sig);
+                }
+            }
         }
     }
 

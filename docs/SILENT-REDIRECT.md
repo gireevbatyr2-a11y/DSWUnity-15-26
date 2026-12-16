@@ -14,7 +14,7 @@ All RVAs are from `UnityFramework` of the shipping build, RVA == file offset
 | ↳ writes the direction back to hit-info `+0x40` | 0x56a713c | `+0x40` is an **output**, not an input |
 | `FBOPIGOLLIF.BBCCPLBEBOJ(hit,out msg)` | 0x5b60e00 | builds the shot packet |
 | ↳ `Player.GetAimRotation()` | 0x5b60fb4 → 0x5624594 | packet direction = `Player+0x614` |
-| ↳ `hit+0x28` (hit point) | 0x5b60f0c | packet position = hit point |
+| ↳ `hit+0x28` | 0x5b60f0c | packet position (the same field `UpdateAiming` uses as the ray **origin**, 0x56a7670) |
 | ↳ if `|hitPoint − actionTarget| < 5 m` use the action target | 0x5b60f70..0x5b60f8c | the game's own 5 m correction |
 | `PlayerNetwork.StartFiring(weapon)` | 0x5a5b868 | fire-start packet |
 | ↳ reads `Player+0x614` vs `Match+0x4b0` | 0x5a5ba58 | sends an aim angular-speed metric |
@@ -41,6 +41,11 @@ All RVAs are from `UnityFramework` of the shipping build, RVA == file offset
 * `SilentAimDonor.mm` — `PinAim()` writes the ZXY quaternion of the
   lead-corrected target direction into `Player+0x614` at ≤600 µs cadence while
   the fire window is open, and restores the captured quaternion when it closes.
+* While the pin is on, the old hit-info writes are **skipped**: `+0x40` and
+  `+0x28` are raycast outputs (`UpdateAiming` writes both, 0x56a713c/0x56a7734)
+  and `+0x28` doubles as the next ray's origin — writing the target point there
+  puts a foreign shot origin into the packet. The legacy branch stays for
+  `renew.silentPin = OFF`.
 * The window opens only on **shot edges** (`LastSmartFireTime` change,
   `IsLastSmartFire`/`UGCStartFiring`/`IsPrepareAttack` rising edges). A held
   trigger extends it only if a shot happened in the last 500 ms, so the 16.6
