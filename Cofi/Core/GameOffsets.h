@@ -191,6 +191,24 @@ inline constexpr uint64_t PlayerActiveWeapon = 0x680ULL;
 // 0xA8 is GBFFIIGJEEJ (: LLKBKJNHFAO), the multi-weapon holder.
 inline constexpr uint64_t InventoryHolderFlag = 0x160ULL;
 inline constexpr uint64_t InventoryItemOnHandHolder = 0xA8ULL;
+// The weapon's own data, both binary-verified on 1.135.1:
+//   LLKBKJNHFAO.DOCCDJKDEDJ() (get_WeaponData)   -> ldr x0,[x19,#0x98]
+//   DJKGFKKGLKK.PHAFMDHPJKH   (+0x28)            -> CHJDJHMPOJG item data,
+//     CHJDJHMPOJG.GetId() -> ldr w0,[x19,#0x44]    (the WeaponTable id our
+//     glyph/name tables are keyed by), +0x10 = item name string.
+// WeaponData (JLKLCBKGBAO) is the weapon config row: GetId() -> [0x4C],
+// +0x10 name string, and the three RateOfFire inputs read by
+// WeaponPropertyUtil.GetWeaponRateOfFire (fireType 0x138, fireInterval 0x134,
+// repeatFireInterval 0x140).
+inline constexpr uint64_t WeaponItemData = 0x28ULL;             // CHJDJHMPOJG
+inline constexpr uint64_t WeaponData = 0x98ULL;                 // JLKLCBKGBAO
+inline constexpr uint64_t ItemDataId = 0x44ULL;                 // uint
+inline constexpr uint64_t ItemDataName = 0x10ULL;               // string
+inline constexpr uint64_t WeaponDataId = 0x4CULL;               // uint (GetId)
+inline constexpr uint64_t WeaponDataName = 0x10ULL;             // string
+inline constexpr uint64_t WeaponDataFireInterval = 0x134ULL;    // float
+inline constexpr uint64_t WeaponDataFireType = 0x138ULL;        // uint
+inline constexpr uint64_t WeaponDataRepeatFireInterval = 0x140ULL; // float
 // UGCWeaponRepItem accessors (get_WeaponItemID / get_DisplayName /
 // get_SlotIcon / enableGunFeel gate that creates MHCJPPCFDGM).
 inline constexpr uint64_t WeaponItemId = 0x22CULL;       // int  — WeaponTable id

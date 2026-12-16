@@ -1,6 +1,7 @@
 #import "GameLogic.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #pragma mark - Function Game
@@ -447,17 +448,46 @@ bool TrySetDataUInt16(uint64_t player, int varID, uint16_t value) {
 
 #pragma mark - Weapon resolution
 
-// A candidate is only useful when the game itself could read it: the rep item
-// (weapon+0x608, UGCWeaponRepItem) is created with the weapon and carries the
-// WeaponTable id. Gun-feel state (0x320 calculator / 0x328 profile) only
-// exists for guns whose profile has enableGunFeel set, so it ranks but never
-// disqualifies (melee and the fist have neither).
+// Il2Cpp string: klass(0x0) monitor(0x8) length(0x10 int32) chars(0x14 UTF-16).
+// Probe mode (out == nullptr or cap == 0) validates the layout only.
+static bool ReadIl2CppString(uint64_t str, char *out, size_t cap) {
+    if (!isValidPtr(str)) return false;
+    int32_t len = ReadAddr<int32_t>(str + 0x10);
+    if (len <= 0 || len > 48) return false;
+    char tmp[64];
+    for (int32_t i = 0; i < len; i++) {
+        uint16_t ch = ReadAddr<uint16_t>(str + 0x14 + i * 2);
+        if (ch < 0x20 || ch > 0x7E) return false;
+        tmp[i] = (char)ch;
+    }
+    tmp[len] = '\0';
+    if (out == nullptr || cap == 0) return true;
+    snprintf(out, cap, "%s", tmp);
+    return true;
+}
+
+// Every real weapon carries a WeaponData row (LLKBKJNHFAO.get_WeaponData ->
+// +0x98) and an item-data object (+0x28). The UGCWeaponRepItem at +0x608 only
+// exists for UGC weapons and the gun-feel calculator at +0x320 only exists
+// when the game mode enables the gun-feel system, so neither can be used to
+// decide "is this a weapon".
+static bool WeaponDataLooksValid(uint64_t wd, int32_t *outId) {
+    if (!isValidPtr(wd)) return false;
+    int32_t id = ReadAddr<int32_t>(wd + GameOffsets::WeaponDataId);
+    if (id <= -20000 || id >= 1100000) return false;
+    float interval = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
+    bool intervalOk = std::isfinite(interval) && interval >= 0.0f && interval <= 20.0f;
+    bool nameOk = ReadIl2CppString(
+        ReadAddr<uint64_t>(wd + GameOffsets::WeaponDataName), nullptr, 0);
+    if (!intervalOk && !nameOk) return false;
+    if (outId) *outId = id;
+    return true;
+}
+
 static bool WeaponRepLooksValid(uint64_t rep, int32_t *outId) {
     if (!isValidPtr(rep)) return false;
     int32_t id = ReadAddr<int32_t>(rep + GameOffsets::WeaponItemId);
     if (id <= -20000 || id >= 1100000) return false;
-    // A random heap pointer that happens to land on a sane id is still
-    // unlikely to carry a finite FireInterval at the rep item's own offset.
     float interval = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
     if (!std::isfinite(interval) || interval < 0.0f || interval > 5.0f) return false;
     if (outId) *outId = id;
@@ -466,12 +496,15 @@ static bool WeaponRepLooksValid(uint64_t rep, int32_t *outId) {
 
 static int WeaponCandidateScore(uint64_t weapon) {
     if (!isValidPtr(weapon)) return 0;
-    // A readable rep item dominates: it is the only field that proves the
-    // object is a weapon and not an unrelated inventory item.
     int score = 0;
+    if (WeaponDataLooksValid(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponData),
+                             nullptr))
+        score += 8;
+    if (isValidPtr(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponItemData)))
+        score += 4;
     if (WeaponRepLooksValid(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem),
                             nullptr))
-        score += 4;
+        score += 2;
     if (isValidPtr(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState)))
         score += 1;
     if (isValidPtr(ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile)))
@@ -485,10 +518,40 @@ uint64_t GameWeaponRepItem(uint64_t weapon) {
     return isValidPtr(rep) ? rep : 0;
 }
 
+uint64_t GameWeaponData(uint64_t weapon) {
+    if (!isValidPtr(weapon)) return 0;
+    uint64_t wd = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponData);
+    return isValidPtr(wd) ? wd : 0;
+}
+
 int32_t GameWeaponItemId(uint64_t weapon) {
+    if (!isValidPtr(weapon)) return -1;
+    // CHJDJHMPOJG.GetId() reads +0x44 - the id the WeaponTable is keyed by.
+    uint64_t item = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponItemData);
+    if (isValidPtr(item)) {
+        int32_t id = ReadAddr<int32_t>(item + GameOffsets::ItemDataId);
+        if (id > -20000 && id < 1100000) return id;
+    }
     int32_t id = -1;
-    if (!WeaponRepLooksValid(GameWeaponRepItem(weapon), &id)) return -1;
-    return id;
+    if (WeaponDataLooksValid(GameWeaponData(weapon), &id)) return id;
+    if (WeaponRepLooksValid(GameWeaponRepItem(weapon), &id)) return id;
+    return -1;
+}
+
+float GameWeaponFireInterval(uint64_t weapon) {
+    uint64_t wd = GameWeaponData(weapon);
+    if (!isValidPtr(wd)) return -1.0f;
+    float v = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
+    if (!std::isfinite(v) || v < 0.0f || v > 20.0f) return -1.0f;
+    return v;
+}
+
+float GameWeaponRepeatInterval(uint64_t weapon) {
+    uint64_t wd = GameWeaponData(weapon);
+    if (!isValidPtr(wd)) return -1.0f;
+    float v = ReadAddr<float>(wd + GameOffsets::WeaponDataRepeatFireInterval);
+    if (!std::isfinite(v) || v < 0.0f || v > 20.0f) return -1.0f;
+    return v;
 }
 
 uint64_t GameResolveWeapon(uint64_t player, int *outSrc) {
@@ -535,9 +598,8 @@ uint64_t GameResolveWeapon(uint64_t player, int *outSrc) {
             bestIndex = i;
         }
     }
-    // Below 2 the candidate carries neither a readable rep item nor gun-feel
-    // state: it is not a weapon.
-    if (bestIndex < 0 || bestScore < 2) return 0;
+    // Below 8 there is no readable WeaponData: the object is not a weapon.
+    if (bestIndex < 0 || bestScore < 8) return 0;
     if (outSrc) *outSrc = sources[bestIndex];
     return candidates[bestIndex];
 }
@@ -545,21 +607,22 @@ uint64_t GameResolveWeapon(uint64_t player, int *outSrc) {
 bool GameWeaponDisplayName(uint64_t weapon, char *out, size_t cap) {
     if (out == nullptr || cap == 0) return false;
     out[0] = '\0';
+    if (!isValidPtr(weapon)) return false;
+
+    uint64_t item = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponItemData);
+    if (isValidPtr(item) &&
+        ReadIl2CppString(ReadAddr<uint64_t>(item + GameOffsets::ItemDataName),
+                         out, cap))
+        return true;
+    uint64_t wd = GameWeaponData(weapon);
+    if (isValidPtr(wd) &&
+        ReadIl2CppString(ReadAddr<uint64_t>(wd + GameOffsets::WeaponDataName),
+                         out, cap))
+        return true;
     uint64_t rep = GameWeaponRepItem(weapon);
-    if (!rep) return false;
-
-    uint64_t str = ReadAddr<uint64_t>(rep + GameOffsets::WeaponDisplayName);
-    if (!isValidPtr(str)) return false;
-    // Il2Cpp string: klass(0x0) monitor(0x8) length(0x10, int32) chars(0x14).
-    int32_t len = ReadAddr<int32_t>(str + 0x10);
-    if (len <= 0 || len >= (int32_t)cap) return false;
-
-    size_t n = 0;
-    for (int32_t i = 0; i < len; i++) {
-        uint16_t ch = ReadAddr<uint16_t>(str + 0x14 + i * 2);
-        if (ch < 0x20 || ch > 0x7E) return false; // non-ASCII: use the table
-        out[n++] = (char)ch;
-    }
-    out[n] = '\0';
-    return n > 0;
+    if (isValidPtr(rep) &&
+        ReadIl2CppString(ReadAddr<uint64_t>(rep + GameOffsets::WeaponDisplayName),
+                         out, cap))
+        return true;
+    return false;
 }

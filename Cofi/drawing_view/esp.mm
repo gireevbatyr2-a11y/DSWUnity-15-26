@@ -634,23 +634,23 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         if (wmode != 0 && p.pawn) {
             // 1.135.1: the in-hand weapon is the inventory on-hand item the
             // game's own Player.GetWeaponOnHand reads (0x7C0 -> 0xA0/0xA8),
-            // not Player+0x740 (an ITransformNode on OB56). The rep item
-            // (weapon+0x608) carries both the localized name and the
-            // WeaponTable id the glyph table is keyed by.
+            // not Player+0x740 (an ITransformNode on OB56). The name comes
+            // from the weapon's item data (+0x28 -> +0x10) and the id from
+            // CHJDJHMPOJG.GetId (+0x44) - the key of our glyph/name tables.
             weapon = GameResolveWeapon(p.pawn, nullptr);
             if (weapon) weaponId = GameWeaponItemId(weapon);
         }
-        if (wmode != 0 && weaponId >= 0) {
-            if (wmode == 2 || wmode == 3) {
+        if (wmode != 0 && weapon) {
+            if ((wmode == 2 || wmode == 3) && weaponId >= 0) {
                 // Only weapons that exist in the icon table get a picture; a
                 // weapon without one shows its name alone (no class stand-in).
                 entry->weaponGlyph = esp_weapon_glyph(weaponId);
             }
             if (wmode == 1 || wmode == 3) {
-                char dn[32] = {0};
+                char dn[48] = {0};
                 const char *nm = nullptr;
                 if (GameWeaponDisplayName(weapon, dn, sizeof(dn))) nm = dn;
-                else nm = esp_weapon_name(weaponId);
+                else if (weaponId >= 0) nm = esp_weapon_name(weaponId);
                 if (nm) {
                     NSString *wn = [NSString stringWithUTF8String:nm];
                     const char *u = wn.UTF8String;

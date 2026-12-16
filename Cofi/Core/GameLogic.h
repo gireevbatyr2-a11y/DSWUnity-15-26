@@ -67,15 +67,23 @@ bool TryGetPlayerPhysXState(uint64_t player, uint32_t *outState);
 //   inventory(0x7C0) + (holderFlag ? 0xA8 : 0xA0)  <- Player.GetWeaponOnHand
 //   Player+0x680                                   <- Player.GetActiveWeapon
 //   Player+0x678 ActiveUISightingWeapon            <- UI copy, no gun-feel
-// A candidate is accepted when its UGCWeaponRepItem (weapon+0x608) is readable
-// and carries a plausible WeaponItemID; live gun-feel state (weapon+0x320 /
-// 0x328) ranks it higher. Returns 0 when no candidate is readable.
+// A candidate is accepted only when its WeaponData row (weapon+0x98) is
+// readable; the item-data object (+0x28), the UGC rep item (+0x608) and live
+// gun-feel state (+0x320 / +0x328) rank it higher. Returns 0 when no candidate
+// is a weapon.
 // outSrc: 1 on-hand · 2 active weapon · 3 sighting weapon · 0 none.
 uint64_t GameResolveWeapon(uint64_t player, int *outSrc);
 uint64_t GameWeaponRepItem(uint64_t weapon);
+// LLKBKJNHFAO.get_WeaponData() (+0x98) - the weapon config row every weapon
+// has, unlike the UGC-only rep item or the gun-feel calculator.
+uint64_t GameWeaponData(uint64_t weapon);
 int32_t GameWeaponItemId(uint64_t weapon);
-// Copies UGCWeaponRepItem.<DisplayName> (the game's own localized name) into
-// out as UTF-8. False when the field is empty or not a plain string.
+// WeaponData+0x134 / +0x140 (the two RateOfFire inputs). Negative = no data.
+float GameWeaponFireInterval(uint64_t weapon);
+float GameWeaponRepeatInterval(uint64_t weapon);
+// Copies the game's own weapon name into out as UTF-8, from the item data
+// (+0x28 -> +0x10), the WeaponData row (+0x98 -> +0x10) or the UGC rep item
+// (+0x608 -> +0x2A8), in that order. False when none is a plain ASCII string.
 bool GameWeaponDisplayName(uint64_t weapon, char *out, size_t cap);
 
 #endif

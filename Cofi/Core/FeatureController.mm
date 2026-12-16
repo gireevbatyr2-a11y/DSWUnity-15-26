@@ -638,6 +638,28 @@ static bool DisableRecoilProfile(uint64_t profile) {
     return true;
 }
 
+// The engine reads every recoil/spread number from the gun-feel profile on
+// each shot; the three enable bytes are only gates. Scaling the numbers by
+// recoilControl/100 (0 = no recoil) is the lever that works whenever a profile
+// exists - the calculator (+0x320) may be absent in modes that disable the
+// gun-feel system, in which case there is nothing to scale.
+static void ApplyGunFeelTuning(uint64_t profile) {
+    if (!isValidPtr(profile)) return;
+    GunFeelOrigin *slot = GunFeelSlotFor(profile);
+    if (!slot) return;
+    float scale = gPrefs.recoilControl / 100.0f;
+    if (!(scale >= 0.0f)) scale = 0.0f;
+    if (scale > 1.0f) scale = 1.0f;
+    for (int i = 0; i < kGunFeelRecoilCount; i++) {
+        FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i],
+                            slot->recoil[i] * scale);
+    }
+    for (int i = 0; i < kGunFeelSpreadCount; i++) {
+        FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i],
+                            slot->spread[i] * scale);
+    }
+}
+
 // Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
 // offsets are dump- and binary-verified, so print every raw hop. Rate-limited
 // to one line per 5 s; remove once the live chain is confirmed.
@@ -669,21 +691,24 @@ static void LogWeaponChain(uint64_t localPawn) {
                      (unsigned long long)localPawn, (unsigned long long)inv, hold);
     for (int i = 0; i < 4; i++) {
         uint64_t w = cands[i].w;
-        uint64_t rep = isValidPtr(w)
-            ? ReadAddr<uint64_t>(w + GameOffsets::WeaponRepItem) : 0;
-        int32_t id = isValidPtr(rep)
-            ? ReadAddr<int32_t>(rep + GameOffsets::WeaponItemId) : -999;
-        float iv = isValidPtr(rep)
-            ? ReadAddr<float>(rep + GameOffsets::WeaponFireInterval) : 0.0f;
+        uint64_t wd = isValidPtr(w) ? GameWeaponData(w) : 0;
+        uint64_t item = isValidPtr(w)
+            ? ReadAddr<uint64_t>(w + GameOffsets::WeaponItemData) : 0;
+        int32_t iid = isValidPtr(item)
+            ? ReadAddr<int32_t>(item + GameOffsets::ItemDataId) : -999;
+        int32_t wid = isValidPtr(wd)
+            ? ReadAddr<int32_t>(wd + GameOffsets::WeaponDataId) : -999;
+        float iv = isValidPtr(wd)
+            ? ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval) : 0.0f;
         uint64_t feel = isValidPtr(w)
             ? ReadAddr<uint64_t>(w + GameOffsets::WeaponGunFeelRecoilState) : 0;
         uint64_t prof = isValidPtr(w)
             ? ReadAddr<uint64_t>(w + GameOffsets::WeaponGunFeelProfile) : 0;
         if (n < (int)sizeof(buf))
             n += snprintf(buf + n, sizeof(buf) - n,
-                          " %s=0x%llx(rep=0x%llx,id=%d,iv=%.3f,feel=0x%llx,prof=0x%llx)",
+                          " %s=0x%llx(wd=0x%llx,iid=%d,wid=%d,iv=%.3f,feel=0x%llx,prof=0x%llx)",
                           cands[i].tag, (unsigned long long)w,
-                          (unsigned long long)rep, id, (double)iv,
+                          (unsigned long long)wd, iid, wid, (double)iv,
                           (unsigned long long)feel, (unsigned long long)prof);
     }
     log_user("%s\n", buf);
@@ -691,9 +716,10 @@ static void LogWeaponChain(uint64_t localPawn) {
 
 static uint64_t ResolveWeapon(uint64_t localPawn) {
     // 1.135.1: three weapon pointers exist and only one is driven by the
-    // firing code. GameResolveWeapon ranks them by live rep item + gun-feel
-    // state; the old fixed order read Player+0x678 (the UI sighting copy),
-    // whose gun-feel profile is null, so No Recoil and Fire Speed were dead.
+    // firing code. GameResolveWeapon ranks them by readable WeaponData
+    // (weapon+0x98) and item data (+0x28); the old fixed order read
+    // Player+0x678 (the UI sighting copy) and required the UGC rep item,
+    // which ordinary weapons do not have, so nothing ever resolved.
     return GameResolveWeapon(localPawn, nullptr);
 }
 
@@ -725,18 +751,22 @@ void TickNoRecoil(uint64_t localPawn) {
             DisableRecoilProfile(profileA);
             DisableRecoilProfile(profileB);
         }
-        DisableRecoilProfile(
-            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile));
+        uint64_t weaponProfile =
+            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
+        DisableRecoilProfile(weaponProfile);
+        ApplyGunFeelTuning(profileA);
+        ApplyGunFeelTuning(profileB);
+        ApplyGunFeelTuning(weaponProfile);
 
         static uint64_t sRecoilLogMs = 0;
         if (now - sRecoilLogMs >= 5000) {
             sRecoilLogMs = now;
             int src = 0;
             (void)GameResolveWeapon(localPawn, &src);
-            uint64_t rep = GameWeaponRepItem(weapon);
-            log_user("[RECOIL] src=%d weapon=0x%llx rep=0x%llx id=%d feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
+            log_user("[RECOIL] src=%d weapon=0x%llx wd=0x%llx id=%d feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
                      src,
-                     (unsigned long long)weapon, (unsigned long long)rep,
+                     (unsigned long long)weapon,
+                     (unsigned long long)GameWeaponData(weapon),
                      GameWeaponItemId(weapon),
                      (unsigned long long)feel,
                      (unsigned long long)ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile),
@@ -968,20 +998,20 @@ void TickAttributes(uint64_t localPawn) {
 // ---------------------------------------------------------------------------
 constexpr float kFireSpeedScale = 0.35f;
 
-static uint64_t sFireRep = 0;
+static uint64_t sFireWd = 0;
 static float sFireOrig = 0.0f;
 static float sFireOrigRepeat = 0.0f;
 static bool sFireActive = false;
 
 static void RestoreFireSpeed(void) {
-    if (sFireActive && isValidPtr(sFireRep)) {
-        FeatureWrite<float>(sFireRep + GameOffsets::WeaponFireInterval, sFireOrig);
+    if (sFireActive && isValidPtr(sFireWd)) {
+        FeatureWrite<float>(sFireWd + GameOffsets::WeaponDataFireInterval, sFireOrig);
         if (sFireOrigRepeat > 0.0f) {
-            FeatureWrite<float>(sFireRep + GameOffsets::WeaponRepeatFireInterval,
+            FeatureWrite<float>(sFireWd + GameOffsets::WeaponDataRepeatFireInterval,
                                 sFireOrigRepeat);
         }
     }
-    sFireRep = 0;
+    sFireWd = 0;
     sFireOrig = 0.0f;
     sFireOrigRepeat = 0.0f;
     sFireActive = false;
@@ -996,42 +1026,46 @@ void TickFireSpeed(uint64_t localPawn) {
 
     LogWeaponChain(localPawn);
     uint64_t weapon = ResolveWeapon(localPawn);
-    uint64_t rep = isValidPtr(weapon)
-        ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem) : 0;
-    if (!isValidPtr(rep)) {
-        static uint64_t sNoRepLogMs = 0;
+    uint64_t wd = GameWeaponData(weapon);
+    if (!isValidPtr(wd)) {
+        static uint64_t sNoDataLogMs = 0;
         uint64_t now = SilentNowMs();
-        if (now - sNoRepLogMs >= 5000) {
-            sNoRepLogMs = now;
+        if (now - sNoDataLogMs >= 5000) {
+            sNoDataLogMs = now;
             int src = 0;
             (void)GameResolveWeapon(localPawn, &src);
-            log_user("[FIRESPEED] no rep item (src=%d weapon=0x%llx)\n",
+            log_user("[FIRESPEED] no weapon data (src=%d weapon=0x%llx)\n",
                      src, (unsigned long long)weapon);
         }
         RestoreFireSpeed();
         return;
     }
-    if (rep != sFireRep) {
+    if (wd != sFireWd) {
         RestoreFireSpeed();
-        float f = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
-        if (!std::isfinite(f) || f <= 0.0f || f > 5.0f) return;
-        float r = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
-        sFireRep = rep;
+        float f = GameWeaponFireInterval(weapon);
+        if (f <= 0.0f) return;
+        float r = GameWeaponRepeatInterval(weapon);
+        sFireWd = wd;
         sFireOrig = f;
-        sFireOrigRepeat = (std::isfinite(r) && r > 0.0f && r <= 5.0f) ? r : 0.0f;
+        sFireOrigRepeat = r > 0.0f ? r : 0.0f;
         sFireActive = true;
+        log_user("[FIRESPEED] weapon=0x%llx id=%d interval=%.4f repeat=%.4f -> %.4f/%.4f\n",
+                 (unsigned long long)weapon, GameWeaponItemId(weapon),
+                 (double)f, (double)r,
+                 (double)(f * kFireSpeedScale),
+                 (double)(r * kFireSpeedScale));
     }
 
     float want = sFireOrig * kFireSpeedScale;
-    float cur = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
-    if (!std::isfinite(cur) || fabsf(cur - want) > 1e-5f) {
-        FeatureWrite<float>(rep + GameOffsets::WeaponFireInterval, want);
+    float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
+    if (!std::isfinite(cur) || fabsf(cur - want) > 1e-6f) {
+        FeatureWrite<float>(wd + GameOffsets::WeaponDataFireInterval, want);
     }
     if (sFireOrigRepeat > 0.0f) {
         float wantR = sFireOrigRepeat * kFireSpeedScale;
-        float curR = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
-        if (!std::isfinite(curR) || fabsf(curR - wantR) > 1e-5f) {
-            FeatureWrite<float>(rep + GameOffsets::WeaponRepeatFireInterval, wantR);
+        float curR = ReadAddr<float>(wd + GameOffsets::WeaponDataRepeatFireInterval);
+        if (!std::isfinite(curR) || fabsf(curR - wantR) > 1e-6f) {
+            FeatureWrite<float>(wd + GameOffsets::WeaponDataRepeatFireInterval, wantR);
         }
     }
 }
