@@ -62,3 +62,37 @@ All RVAs are from `UnityFramework` of the shipping build, RVA == file offset
 * The first shot of a burst can be missed: the packet may be built before the
   pin lands. Every later shot in the burst is covered.
 * No wall-bang: the raycast still stops at geometry; only the direction changes.
+
+## Donor cross-check: `dtnhan205/proxymenu` (ESPLogic.SilentAim)
+
+Their silent aim is IL-woven into `Player.get_LastAimingInfoFromWeapon`
+(0x562453c = `ldr x0,[x19,#0xE50]`, the getter of `Player.FDMIEDDNCEC`), so it
+rewrites the record **at read time** — the one moment an external writer cannot
+reach. The record they fill, derived independently from the same 1.132.1 dump
+by type signature, matches our `CGKJLKPMGDJ` layout exactly:
+
+| offset | type | donor meaning | our constant |
+|---|---|---|---|
+| 0x18 | GameObject | target object | `HitInfoGameObject` |
+| 0x20 | Collider | target collider | `HitInfoCollider` |
+| 0x28 | Vector3 | hit position | `HitInfoHitPoint` |
+| 0x34 | Vector3 | trace position / normal | `HitInfoHitNormal` |
+| 0x40 | Vector3 | direction | `HitInfoRayDirection` |
+| 0x4C | Vector3 | origin (`Player.AimStartPostion`) | `HitInfoStartPosition` |
+| 0x64 | enum `LKOOALMKJND` | **hit type: 0=Default 1=Head 2=Body** | `HitInfoHitType` |
+| 0x70/0x71 | bool | flags cleared | — |
+| 0x80 | short | zeroed | — |
+
+Two things we did not have:
+
+1. **`+0x64` is the hit type** and the donor sets it to **1 (Head)** — the
+   engine never writes it in the aim path (no native store in `UpdateAiming`,
+   `IPBGFJNGLOH` or the shot action), so one write per shot sticks. `fix179b`
+   writes it from our own aim mode (head → 1, body → 2) during the pin.
+2. They set position, direction **and** origin together, so the packet stays
+   geometrically consistent. Our pin achieves the same consistency the other
+   way round: the engine's own raycast runs along the pinned `0x614`, so it
+   fills position/direction/origin itself and we only add the hit type.
+
+Their approach cannot be replicated externally (a getter hook needs IL weaving
+or a code patch); the pin + hit-type write is the external equivalent.

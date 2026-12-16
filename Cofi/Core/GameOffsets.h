@@ -297,6 +297,9 @@ inline constexpr int PlayerAimInfoSlotCount =
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
 inline constexpr uint64_t HitInfoScatter = 0x5CULL;
+inline constexpr uint64_t HitInfoHitType = 0x64ULL;      // enum LKOOALMKJND: 0=Default 1=Head 2=Body
+inline constexpr uint64_t HitInfoGameObject = 0x18ULL;
+inline constexpr uint64_t HitInfoCollider = 0x20ULL;
 // CORRECTED (verified in UnityFramework.bin, IPBGFJNGLOH @0x63977F0):
 //   0x28 = RaycastHit.get_point()   -> hit POINT  (output)
 //   0x34 = RaycastHit.get_normal()  -> surface NORMAL (output)

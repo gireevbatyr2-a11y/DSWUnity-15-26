@@ -305,6 +305,7 @@ static std::atomic<bool>     g_pinEnabled{true};
 static std::atomic<uint64_t> g_pinWrites{0};
 static std::atomic<uint64_t> g_pinRestores{0};
 static std::atomic<uint32_t> g_pinLastDot{0};   // float bits: dot(fwd, want)
+static std::atomic<uint64_t> g_hitTypeWrites{0};
 static Vector4 g_pinOrig{};
 static uint64_t g_pinPawn = 0;
 static bool g_pinHaveOrig = false;
@@ -326,8 +327,8 @@ static inline Vector4 QuatFromDir(const Vector3 &d) {
     return { cy*sx, sy*cx, -sy*sx, cy*cx };
 }
 
-static void PinAim(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
-                   uint64_t nowUs) {
+static void PinAim(uint64_t pawn, uint64_t info, const Vector3 &origin,
+                   const Vector3 &aim, int hitType, uint64_t nowUs) {
     if (!g_pinEnabled.load(std::memory_order_relaxed)) return;
     if (!validPtr(pawn)) return;
     static uint64_t lastUs = 0;
@@ -345,6 +346,18 @@ static void PinAim(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
     float dot = f.x*d.x + f.y*d.y + f.z*d.z;
     { float fd = dot; uint32_t bits; memcpy(&bits, &fd, 4);
       g_pinLastDot.store(bits, std::memory_order_relaxed); }
+    // Hit type (enum 0=Default 1=Head 2=Body). The engine fills the rest of the
+    // record from its own raycast, which now runs along our pinned aim, but it
+    // never sets this one — the donor (proxymenu ESPLogic.SilentAim) writes 1
+    // for head damage. Match our own aim point instead of always-Head.
+    if (validPtr(info) && (hitType == 1 || hitType == 2)) {
+        int curType = ReadAddr<int>(info + GameOffsets::HitInfoHitType);
+        if (curType != hitType &&
+            WriteAddr<int>(RemoteWriteDomain::Feature,
+                           info + GameOffsets::HitInfoHitType, hitType))
+            g_hitTypeWrites.fetch_add(1, std::memory_order_relaxed);
+    }
+
     if (dot > 0.9999995f) return;          // уже смотрим в цель — не пишем
 
     Vector4 want = QuatFromDir(d);
@@ -358,6 +371,7 @@ static void PinAim(uint64_t pawn, const Vector3 &origin, const Vector3 &aim,
         g_pinWrites.fetch_add(1, std::memory_order_relaxed);
         g_pinActive = true;
     }
+
 }
 
 // Возврат прицела к тому, что было до окна. Движок сам перезапишет 0x614 на
@@ -482,7 +496,8 @@ static void Worker() {
         g_aimPtr.store(info, std::memory_order_release);
 
         { Vector3 eye{}, pt{};
-          if (ComputeAimPoint(info, s, eye, pt)) PinAim(s.localPawn, eye, pt, NowUs()); }
+          if (ComputeAimPoint(info, s, eye, pt))
+              PinAim(s.localPawn, info, eye, pt, s.posMode == 0 ? 1 : 2, NowUs()); }
 
         if (info != seenInfo) { seenInfo = info; haveSeen = false; }
 
@@ -606,7 +621,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
             g_aimPtr.store(info, std::memory_order_release);
             Vector3 eye{}, pt{};
             if (ComputeAimPoint(info, s, eye, pt)) {
-                PinAim(localPawn, eye, pt, NowUs());
+                PinAim(localPawn, info, eye, pt, mode == 0 ? 1 : 2, NowUs());
                 if (!g_pinEnabled.load(std::memory_order_relaxed)) {
                     DirSig sig{};
                     WriteOnce(info, s, sig);
@@ -682,9 +697,10 @@ void SilentAimDonorDiag(uint64_t localPawn, uint64_t targetPawn, uint64_t match)
                q.x, q.y, q.z, q.w, f.x, f.y, f.z, dot); }
     { float fd; uint32_t bits = g_pinLastDot.load(std::memory_order_relaxed);
       memcpy(&fd, &bits, 4);
-      log_user("[SA2] pin w=%llu r=%llu dot=%.4f en=%d\n",
+      log_user("[SA2] pin w=%llu r=%llu ht=%llu dot=%.4f en=%d\n",
                (unsigned long long)g_pinWrites.load(std::memory_order_relaxed),
                (unsigned long long)g_pinRestores.load(std::memory_order_relaxed),
+               (unsigned long long)g_hitTypeWrites.load(std::memory_order_relaxed),
                fd, g_pinEnabled.load(std::memory_order_relaxed) ? 1 : 0); }
     log_user("[SA2] diag local=%#llx target=%#llx match=%#llx dead=%d fire=%d smart=%.3f\n",
              (unsigned long long)localPawn, (unsigned long long)targetPawn,
