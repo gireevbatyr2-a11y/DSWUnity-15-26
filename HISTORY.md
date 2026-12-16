@@ -3350,3 +3350,51 @@ every 100 ms), the per-shot `[SHOT]`/`LogQuat` dumps, the 1 s `[FIRE]`,
 counter keeps running - only its prints are gone. Preference-change lines
 (`[SILENT] preference`, `[NORECOIL] preference`, `[SLIDER]`) stay: they fire on
 a menu action, not on a timer.
+
+## fix184 — rollback to 7706ac4 + OB56 (1.135.1) offset table
+
+The fix23–fix183 line drifted away from the engine that was device-proven for
+silent aim (the 7706ac4 donor worker) and accumulated gates that disarmed whole
+writer families instead of naming the moved fields. The user asked for a hard
+rollback: `ob56-rebuild` is branched from `7706ac4` ("tester build: in-app only
+logging + Share from Log tab") and the OB56 work restarts there. The previous
+line stays untouched on `fix/panic-20261209-resetcounter` (HEAD `2b9b96f`).
+
+**Dump.** `dump/ob56-20261216` (also branched from `7706ac4`) carries the whole
+FreeFire 1.135.1 set: `UnityFramework.bin.gz` (207 300 128 B thin arm64),
+`global-metadata.dat.gz`, `dump.cs.gz`, `script.json.gz`, `il2cpp.h.gz`,
+`stringliteral.json.gz`, `DummyDll.tgz`, `dump56.sqlite.gz`, plus a README with
+every offset below and the disassembly it came from.
+
+**Table (1.135.1, all dump/binary verified).**
+
+| field | 1.132.1 | 1.135.1 | evidence |
+|---|---|---|---|
+| `PlayerInventoryManager` | 0x770 | **0x7C0** | `Player.GetInventoryManager` → `ldr x0,[x19,#0x7c0]` |
+| `WeaponRepItem` | 0x768 | **0x608** | `LLKBKJNHFAO.DLDJFMBHDPP` |
+| `WeaponFireInterval` | — | **0x208** | `UGCWeaponRepItem.<FireInterval>k__BackingField` |
+| `WeaponRepeatFireInterval` | — | **0x230** | `UGCWeaponRepItem.<RepeatFireInterval>` |
+| `WeaponGunFeelProfile` | 0x328 | **0x328** | `LLKBKJNHFAO.LFAHJNMAECL` |
+| `PlayerAimInfo` pair | 0xE50/0xE58 | **0xF18/0xF20** | `get_LastAimingInfoFromWeapon` / `…Aux…` |
+| `PlayerHitObjectInfo` | 0xDC8 | **0xBB8** | `Player.NKMDDEENOEG` (`JNHPMNJDKEN`) |
+
+The remaining ~100 values (Player/Entity/MatchGame/GameVarDef) come from the
+1.133-derived table that the device already ran on 1.135.1 (ESP roster, bones,
+projection all live in the fix183 log), merged into the 7706ac4 header so every
+symbol the rolled-back code references still exists.
+
+**Code.**
+
+- `SilentAimDonor::ResolveAimInfo` — primary-first, no recency heuristic
+  (BUG-179). Slot table is `{0xF18, 0xF20}`.
+- `FeatureController::ResolveWeapon` — `Player+0x678` (`ActiveUISightingWeapon`)
+  then `inventory(0x7C0)+0xA0`; the `PlayerCurrentWeapon=0x0` fallback (which
+  read the Il2CppClass pointer as a weapon) is gone.
+- `TickNoRecoil` — the donor bool at 0x548 (an `Animator` on 1.135.1) and the
+  tangent theta at `weapon+0x80+0x18` are gated off; recoil is killed through
+  `WeaponGunFeelProfileData.enableRecoil/enableVisualRecoil/
+  enableLegacyCameraShake` (0x214/0x215/0x217) on `weapon+0x328` and on the
+  `weapon+0x320` pair (+0x18/+0x20). `[RECOIL]` line every 5 s.
+
+**Status.** FIXED-UNVERIFIED — needs the device run (silent mid-match, no
+recoil, overlay staying over Free Fire).

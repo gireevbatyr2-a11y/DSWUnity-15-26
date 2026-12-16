@@ -1,0 +1,37 @@
+--- orig/Il2CppDumper-6.7.46/Il2CppDumper/Il2Cpp/MetadataClass.cs	2026-12-16 08:08:02.883873685 +0000
++++ Il2CppDumper-6.7.46/Il2CppDumper/Il2Cpp/MetadataClass.cs	2026-12-16 08:01:47.292879504 +0000
+@@ -243,6 +243,8 @@
+         [Version(Max = 24)]
+         public int customAttributeIndex;
+         public int genericContainerIndex;
++        [Version(Min = 31)]
++        public int unknown24;
+         [Version(Max = 24.1)]
+         public int methodIndex;
+         [Version(Max = 24.1)]
+--- orig/Il2CppDumper-6.7.46/Il2CppDumper/Il2Cpp/Il2Cpp.cs	2026-12-16 08:08:02.882873685 +0000
++++ Il2CppDumper-6.7.46/Il2CppDumper/Il2Cpp/Il2Cpp.cs	2026-12-16 07:54:40.005886348 +0000
+@@ -28,6 +28,7 @@
+         private bool fieldOffsetsArePointers;
+         protected long metadataUsagesCount;
+         public Dictionary<string, Il2CppCodeGenModule> codeGenModules;
++        private static int oorLog;
+         public Dictionary<string, ulong[]> codeGenModuleMethodPointers;
+         public Dictionary<string, Dictionary<uint, Il2CppRGCTXDefinition[]>> rgctxsDictionary;
+         public bool IsDumped;
+@@ -327,6 +328,15 @@
+                 var methodToken = methodDef.token;
+                 var ptrs = codeGenModuleMethodPointers[imageName];
+                 var methodPointerIndex = methodToken & 0x00FFFFFFu;
++                if (methodPointerIndex == 0 || methodPointerIndex - 1 >= ptrs.Length)
++                {
++                    if (oorLog < 8)
++                    {
++                        oorLog++;
++                        Console.WriteLine($"[OOR] image={imageName} token=0x{methodToken:x8} rid={methodPointerIndex} len={ptrs.Length} nameIdx={methodDef.nameIndex}");
++                    }
++                    return 0;
++                }
+                 return ptrs[methodPointerIndex - 1];
+             }
+             else

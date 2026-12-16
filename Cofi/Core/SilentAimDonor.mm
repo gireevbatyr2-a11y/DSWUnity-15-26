@@ -379,14 +379,13 @@ static inline float VecLen(const Vector3& v) {
     return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
-// Both aim-info slots (0xE50 primary, 0xE58 alt) are live objects on most
-// builds; which one the engine consumes depends on the game build and on the
-// aim mode. Track each slot's start vector separately and keep the slot that
-// changed most recently, with hysteresis so the choice does not flip per tick.
+// 1.135.1 dump: Player.get_LastAimingInfoFromWeapon reads 0xF18 (primary) and
+// get_LastAuxAimingInfoFromWeapon reads 0xF20 (aux). The engine fires from the
+// primary, so it wins whenever it is usable; the aux is a fallback only. A
+// "most recently touched" heuristic latched onto a frozen slot (0xBB8, the
+// HitObjectInfo copy) mid-match and silent aim died - never do that again.
 static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
     constexpr int kSlots = GameOffsets::PlayerAimInfoSlotCount;
-    static uint64_t sStart[kSlots] = {};
-    static uint64_t sChangeMs[kSlots] = {};
     static int sChosen = 0;
 
     uint64_t now = NowMs();
@@ -398,22 +397,13 @@ static inline uint64_t ResolveAimInfo(uint64_t localPawn) {
         Vector3 st = ReadAddr<Vector3>(info[i] + GameOffsets::HitInfoStartPosition);
         if (!validVec(st) || VecLen(st) <= 1.0f) continue;
         usable[i] = true;
-        uint64_t packed = 0;
-        memcpy(&packed, &st, sizeof(packed));
-        if (packed != sStart[i]) {
-            sStart[i] = packed;
-            sChangeMs[i] = now;
-        }
     }
 
-    int chosen = sChosen;
-    if (chosen < 0 || chosen >= kSlots || !usable[chosen]) {
-        chosen = -1;
-        // Prefer a slot the game touched most recently; that is the one the
-        // weapon code is currently driving.
-        for (int i = 0; i < kSlots; i++) {
-            if (!usable[i]) continue;
-            if (chosen < 0 || sChangeMs[i] > sChangeMs[chosen]) chosen = i;
+    int chosen = -1;
+    for (int i = 0; i < kSlots; i++) {
+        if (usable[i]) {
+            chosen = i;
+            break;
         }
     }
     if (chosen < 0) {

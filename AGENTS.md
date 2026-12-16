@@ -718,3 +718,27 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   `script.json` from the dump branch by itself and runs on any push to
   `tools/ghidra/**`. Full auto-analysis of the 208 MB binary exceeds a normal
   runner's budget — the post-scripts still run when the analysis timeout hits.
+
+## 2026-12-16 fix184 — branch `ob56-rebuild` (rollback base) + 1.135.1 table
+
+- **Base of the current line is `7706ac4`** (branch `ob56-rebuild`). The
+  fix23–fix183 line is frozen on `fix/panic-20261209-resetcounter`; do not
+  resurrect its build gate (`GameBuildOffsetsMatch`) or its overlay
+  secure-mode self-suspend.
+- **Dump for this line: branch `dump/ob56-20261216`** — FreeFire 1.135.1
+  `UnityFramework` (thin arm64, RVA == file offset), `global-metadata.dat`,
+  `dump.cs`, `script.json`, `il2cpp.h`, `DummyDll`, `dump56.sqlite`, and a
+  README that maps every verified offset to the instruction it came from.
+  `gunzip -c UnityFramework.bin.gz > /tmp/UF.bin` before running `tools/ufre`.
+- **Aim info is `Player+0xF18` (primary) / `+0xF20` (aux)** — the fields
+  `get_LastAimingInfoFromWeapon` / `get_LastAuxAimingInfoFromWeapon` load.
+  `0xBB8/0xBC8` are `HitObjectInfo` copies: never probe them as aim slots and
+  never choose a slot by "most recently changed" (BUG-179).
+- **Weapon chain: `Player+0x678` (`ActiveUISightingWeapon`, LLKBKJNHFAO) or
+  `Player+0x7C0` (`InventoryManager`) → `+0xA0`.** The weapon's rep item is
+  `+0x608`; fire interval `rep+0x208`, repeat `rep+0x230`; gun-feel profile
+  `weapon+0x328` (+ holder `+0x320` → `+0x18`/`+0x20`).
+- **Type-check before writing.** On 1.135.1 `weapon+0x548` is an `Animator`
+  pointer and `weapon+0x628` a string — writing the donor's bool/float there
+  corrupts memory. The `*Valid` flags in `GameOffsets.h` exist for this and must
+  stay `false` until a dump names a replacement.

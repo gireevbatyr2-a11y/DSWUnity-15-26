@@ -637,12 +637,10 @@ static bool DisableRecoilProfile(uint64_t profile) {
 }
 
 static uint64_t ResolveWeapon(uint64_t localPawn) {
-    // The donor (silenttipa WeaponOnHand) patches Player.ActiveUISightingWeapon
-    // at 0x600, not the 0x17E8 entity: 0x17E8's fire component carries a zero
-    // tangent on this build, so writing it was a no-op.
+    // 1.135.1: Player+0x678 is ActiveUISightingWeapon (LLKBKJNHFAO) - the same
+    // class the gun-feel profile and the rep item live on. Fall back to the
+    // inventory chain when the sighting slot is empty (weapon swap frame).
     uint64_t weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerActiveSightingWeapon);
-    if (isValidPtr(weapon)) return weapon;
-    weapon = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerCurrentWeapon);
     if (isValidPtr(weapon)) return weapon;
     uint64_t inventory = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerInventoryManager);
     if (!isValidPtr(inventory)) return 0;
@@ -693,7 +691,7 @@ void TickNoRecoil(uint64_t localPawn) {
     uint64_t weapon = ResolveWeapon(localPawn);
     uint64_t feel = 0, profileA = 0, profileB = 0;
 
-    if (isValidPtr(weapon)) {
+    if (isValidPtr(weapon) && GameOffsets::WeaponNoRecoilFlagValid) {
         // Weapon-level switch first: it is the one the donor proved works
         // without a gun-feel profile. 0x548 only changes on weapon swap.
         if (sFlagWeapon != weapon) {
@@ -716,7 +714,9 @@ void TickNoRecoil(uint64_t localPawn) {
         // is full no-recoil and control=0 is stock. Guard is the donor's own
         // (finite, |v| <= 1) so a subclass whose 0x18 is a bool or a pointer is
         // left alone instead of being overwritten.
-        uint64_t comp = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent);
+        uint64_t comp = GameOffsets::WeaponTangentThetaValid
+                            ? ReadAddr<uint64_t>(weapon + GameOffsets::WeaponFireComponent)
+                            : 0;
         if (isValidPtr(comp)) {
             if (sTangentComp != comp) {
                 if (isValidPtr(sTangentComp) && sTangentValid) {
@@ -748,6 +748,16 @@ void TickNoRecoil(uint64_t localPawn) {
         }
         DisableRecoilProfile(
             ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile));
+
+        static uint64_t sRecoilLogMs = 0;
+        if (now - sRecoilLogMs >= 5000) {
+            sRecoilLogMs = now;
+            log_user("[RECOIL] weapon=0x%llx feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
+                     (unsigned long long)weapon, (unsigned long long)feel,
+                     (unsigned long long)ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile),
+                     (unsigned long long)profileA, (unsigned long long)profileB,
+                     (double)gPrefs.recoilControl);
+        }
     }
 
     if (now - sShotPollMs >= 50) {

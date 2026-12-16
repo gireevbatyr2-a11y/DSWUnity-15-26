@@ -2565,3 +2565,80 @@ at `+0x10`, so the write target is the same node the game calls root.
 **Lesson.** A "sanity" guard that is not in the donor is a behavior change. The
 donor's contract is "whatever the matrix slot says is the truth"; (0,0,0) is a
 legal local position, not a failed read.
+
+## BUG-179 — silent aim dies mid-match: aux/HitObjectInfo slot latch (1.135.1)
+
+**Manifest.** Silent aim hits for a while after activation, then stops in the
+same match while ESP keeps tracking. Chain log (2026-12-16 14:43, iPhone13,2 /
+16.6 / 20G75, build fix183):
+
+```
+[14:41:01] [SILENT] info off=0xf18 ptr=0x131527960 slot=0
+[14:41:07] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:42:57] [SILENT] info off=0xbb8 ptr=0x131527320 slot=2
+[14:42:58..14:43:04] start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98)   (frozen)
+```
+
+**Evidence.** `Player.get_LastAimingInfoFromWeapon` (1.135.1, RVA 0x5b099c4)
+is `ldr x0,[x19,#0xf18]`; `get_LastAuxAimingInfoFromWeapon` (0x5b8ee9c) is
+`ldr x0,[x19,#0xf20]`. Dump: `Player.AHIECPJOJOL` @0xF18 and `BDIDJEBPDHD`
+@0xF20, both `JNHPMNJDKEN`; `0xBB8/0xBC8` are the `HitObjectInfo` copies.
+
+**Root cause.** The slot resolver kept "the slot whose start vector changed
+most recently". That picks the aux slot when the primary is quiet, and latches
+onto `0xBB8` (a frozen HitObjectInfo copy) when the local player stands still.
+Writes then land in an object the engine does not fire from - silent aim
+silently no-ops.
+
+**Fix (fix184).** Slot table is `{0xF18, 0xF20}` only, resolved **primary
+first**: the primary is used whenever it is usable, the aux is a fallback for
+the frame the primary is empty. No recency heuristic, no HitObjectInfo slots.
+
+**Lesson.** Aim info is a *named* field, not "whatever changed last". Resolve
+by the getter the engine itself uses (`get_LastAimingInfoFromWeapon`).
+
+## BUG-180 — no recoil dead on 1.135.1 (weapon chain + donor knobs)
+
+**Manifest.** `[NORECOIL] preference ON`, no recoil still applied.
+
+**Evidence (1.135.1 dump, branch `dump/ob56-20261216`).**
+- `Player.GetInventoryManager` → `ldr x0,[x19,#0x7c0]` (was 0x740).
+- `Player+0x678` = `ActiveUISightingWeapon : LLKBKJNHFAO`; `LLKBKJNHFAO` extends
+  `LGDPEFPFOBK`, so `inventory+0xA0` and `0x678` are the same weapon class.
+- `LLKBKJNHFAO+0x548` is an **Animator pointer** → the donor "no-recoil bool"
+  write corrupted a reference.
+- `LLKBKJNHFAO+0x628` is a **string**, `+0x4B0` a **uint**, `+0x644` does not
+  exist → every donor recoil-accumulator write was garbage.
+- `LLKBKJNHFAO+0x328` = `LFAHJNMAECL : WeaponGunFeelProfileData`; `+0x320` =
+  `MHCJPPCFDGM` with profiles at `+0x18`/`+0x20`.
+- `WeaponGunFeelProfileData`: `enableRecoil` 0x214, `enableVisualRecoil` 0x215,
+  `enableLegacyCameraShake` 0x217, `enableSpread` 0x21A.
+
+**Root cause.** `PlayerInventoryManager` moved 0x740→0x7C0 (and the recoil
+knobs the donor used no longer exist), so `ResolveWeapon` walked into a
+transform node and every downstream pointer was null.
+
+**Fix (fix184).** Table set to the dump values; `ResolveWeapon` reads
+`Player+0x678` first and the `0x7C0 → 0xA0` chain as fallback; the dead knob
+writes are gated by `WeaponNoRecoilFlagValid=false` / `WeaponTangentThetaValid=
+false`; recoil is killed through the gun-feel profile flags (0x214/0x215/0x217,
+plus the 0x320 profiles). `[RECOIL] weapon=… feel=… profile=… pA=… pB=…` every
+5 s names the resolved chain for the next run.
+
+**Lesson.** Never write a bool into an offset you have not type-checked against
+the current dump. `Animator` at 0x548 is how a "harmless" bool becomes a crash.
+
+## BUG-181 — overlay appears then disappears after entering Free Fire
+
+**Manifest.** fix183 build: overlay draws once, then
+`[ESPOverlay] suspended (secure-mode guard)` and it is gone for the rest of the
+session while ESP data keeps flowing (`[ESP] tick=… count=3`).
+
+**Root cause.** fix182 added a secure-mode self-suspend to the overlay. It
+fires as soon as the game foregrounds (the game uses a secure window).
+
+**Fix (fix184).** The rollback to `7706ac4` drops that guard entirely; the
+overlay there is the donor `HUDMainWindow` + `SBSAccessibilityWindowHostingController`
+registration at level 10000010, which is the device-proven path.
+
+**Status.** FIXED-UNVERIFIED (needs the device run of the fix184 IPA).
