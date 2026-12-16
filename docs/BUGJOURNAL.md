@@ -2725,3 +2725,44 @@ the gun-feel profile bytes only; the panic-stop path calls
 `RestoreRecoilProfiles()` + `RestoreFireSpeed()`.
 
 **Lesson.** A `false` gate is a comment, not a guarantee. Delete the write.
+
+## BUG-186 — "did the dump get all the offsets?" / OB55-era fork cannot dump metadata v31
+
+**Manifest.** Question raised after fix185: the sqlite index reports 261 502
+fields and 335 137 methods, while `global-metadata.dat` declares 499 018 field
+definitions and 342 788 method definitions. Suspicion: the dump lost offsets.
+
+**Evidence.**
+- `global-metadata.dat` (v31) parsed directly: 44 575 typedefs (index 0..44574),
+  499 018 field defs, 342 788 method defs.
+- Method-definition stride measured, not assumed: 32/36/44/48 B give 2–22 %
+  plausible `(nameIndex, declaringType)` pairs, **40 B gives 100 %**
+  (20 000/20 000).
+- `dump.cs`: 44 575 `// TypeDefIndex:` blocks (every type present, none
+  missing), 263 056 field offsets, 335 166 `// RVA:` lines.
+- `script.json`: 604 318 method entries, **0** with `Address: 0`.
+- Full re-parse of `dump.cs` diffed against `dump56.sqlite`: **0 classes
+  missing, 0 offsets mismatched**.
+- `Player`: 1 894 field lines, 1 785 with `// 0x`; DB holds exactly those
+  1 785. The 109 remainder are `const`/`static` (no instance slot).
+
+**Root cause.** Nothing was lost. The gap between metadata counts and DB counts
+is (a) `const`/`static` fields, which have no offset, and (b) open generic
+definitions whose code never materialises. The DB is a lossless index of
+`dump.cs`, and `dump.cs` covers every type in the metadata.
+
+**Fix.** No code change. `docs/OB56-DUMP-COMPLETENESS.md` records the audit.
+Tooling lesson: the `dumper.zip` stock 6.7.46 build reads a 36-byte v31
+methodDef (upstream has `returnParameterToken`, our patch adds `unknown24` →
+40 B) and produces 50 × `ERROR: Some errors in dumping` plus a truncated
+`dump.cs`; the `ob50-dumper` FF fork rejects v31 outright and, once patched to
+accept it, picks `CodeRegistration 0xb10bde8` (correct value `0xb10bdd8`) and
+crashes in its decompiler. Only `6.7.46 + tools/il2cppdb/v31-methoddef-40b.patch`
+dumps this build cleanly, and it is md5-reproducible.
+
+**Status.** FIXED (audit closed; dump provenance documented).
+
+**Lesson.** "Fewer rows than metadata" is not evidence of a lost dump. Compare
+`dump.cs` ↔ index (must be 0 diffs) and metadata ↔ `dump.cs` (must be 1:1 on
+typedefs); and never trust a dumper's stride without measuring it on the real
+table.

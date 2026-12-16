@@ -769,3 +769,20 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   declared, and every declaration is used (only `ExpectedGameVersion` may be
   unused). Check it before every build with a grep-based diff of
   `inline constexpr` names against `GameOffsets::` uses.
+
+## 2026-12-16 dump provenance — v31 stride is 40, the index is lossless
+
+- **`Il2CppMethodDefinition` on metadata v31 is 40 bytes** (`nameIndex,
+  declaringType, returnType, returnParameterToken(31+), parameterStart,
+  genericContainerIndex, unknown24(31+), token, flags, iflags, slot,
+  parameterCount`). Upstream 6.7.46 already has `returnParameterToken`;
+  `tools/il2cppdb/v31-methoddef-40b.patch` adds `unknown24`. A 36-byte read
+  silently shreds the method table (stock `dumper.zip` build: 50 ×
+  `ERROR: Some errors in dumping`, `dump.cs` truncated).
+- **The OB50/OB55 FF fork (`ob56/dumper.zip`) cannot dump v31** — version gate
+  ≤29, wrong `CodeRegistration` (`0xb10bde8` vs `0xb10bdd8`) and an
+  `Il2CppDecompiler` crash. Do not use it for OB56; use 6.7.46 + the patch.
+- **Completeness test, not row-count intuition:** metadata ↔ `dump.cs` must be
+  1:1 on typedefs (44 575 for OB56) and `dump.cs` ↔ sqlite must diff to zero.
+  Field counts are lower than metadata by design (`const`/`static` have no
+  offset). Full audit: `docs/OB56-DUMP-COMPLETENESS.md`, BUG-186.
