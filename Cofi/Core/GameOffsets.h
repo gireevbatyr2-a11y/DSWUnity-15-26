@@ -224,6 +224,15 @@ inline constexpr uint64_t WeaponIsSingleShot = 0x28CULL;       // bool  — AWM/
 // 0x628 is a string, 0x640 a ResourceID). The OB55 OpenBrMods accumulator port
 // is gone; recoil lives only in the gun-feel profile below.
 
+// Player-side recoil state (1.135.1, binary-verified). Player.UpdateAiming
+// keeps the camera kick in a quaternion at 0x5C8..0x5D4 (identity = no kick)
+// and FollowCamera.SetOffestRightAndBack reads it every frame; 0x5DC is the
+// accumulated kick angle and 0x5C4 (AimCount) the burst counter. This is the
+// legacy path and it exists whether or not the gun-feel system is enabled -
+// GameModeSetting.EnableGunFeelSystem gates only the +0x320 calculator.
+inline constexpr uint64_t PlayerRecoilOffset = 0x5C8ULL;  // Quaternion
+inline constexpr uint64_t PlayerRecoilAngle = 0x5DCULL;   // float
+inline constexpr uint64_t PlayerAimCount = 0x5C4ULL;      // uint
 // Gun-feel profile (dump: WeaponGunFeelProfileData). Chain: LLKBKJNHFAO
 // (weapon) + 0x328 -> LFAHJNMAECL (WeaponGunFeelProfileData), and + 0x320 ->
 // ACFKHPBIDAO (MHCJPPCFDGM) whose +0x18/+0x20 are the two live profiles. The

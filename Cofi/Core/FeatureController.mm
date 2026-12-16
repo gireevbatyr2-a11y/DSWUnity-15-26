@@ -660,6 +660,50 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
+// Legacy recoil, the path that exists even when the game mode disables the
+// gun-feel system (the +0x320 calculator is then never built). Player keeps
+// the kick as a quaternion at 0x5C8..0x5D4 plus an accumulated angle at
+// 0x5DC; UpdateAiming refreshes it and FollowCamera.SetOffestRightAndBack
+// reads it. Writing identity here removes the kick without touching the aim
+// input quaternion (0x68C) the touch layer owns.
+static void ApplyLegacyRecoil(uint64_t pawn, float keepRatio) {
+    if (!isValidPtr(pawn)) return;
+    float t = 1.0f - keepRatio;
+    if (t <= 0.0f) return;
+    float x = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset);
+    float y = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 4);
+    float z = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 8);
+    float w = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilOffset + 12);
+    float angle = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle);
+    bool identity = fabsf(x) < 1e-4f && fabsf(y) < 1e-4f && fabsf(z) < 1e-4f &&
+                    fabsf(w - 1.0f) < 1e-4f && fabsf(angle) < 1e-4f;
+    if (identity) return;
+
+    float nx = x * keepRatio, ny = y * keepRatio, nz = z * keepRatio;
+    float nw = w * keepRatio + t;
+    float len = sqrtf(nx * nx + ny * ny + nz * nz + nw * nw);
+    if (len > 1e-6f) {
+        nx /= len;
+        ny /= len;
+        nz /= len;
+        nw /= len;
+    }
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset, nx);
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 4, ny);
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 8, nz);
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + 12, nw);
+    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilAngle, angle * keepRatio);
+
+    static uint64_t sLogMs = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sLogMs >= 5000) {
+        sLogMs = now;
+        log_user("[RECOIL] legacy q=(%.3f,%.3f,%.3f,%.3f) angle=%.2f -> (%.3f,%.3f,%.3f,%.3f) keep=%.2f\n",
+                 (double)x, (double)y, (double)z, (double)w, (double)angle,
+                 (double)nx, (double)ny, (double)nz, (double)nw, (double)keepRatio);
+    }
+}
+
 // Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
 // offsets are dump- and binary-verified, so print every raw hop. Rate-limited
 // to one line per 5 s; remove once the live chain is confirmed.
@@ -738,6 +782,10 @@ void TickNoRecoil(uint64_t localPawn) {
         return;
     }
     if (!isValidPtr(localPawn)) return;
+
+    // No Recoil is a hard off switch: the recoil slider only matters when the
+    // module itself is enabled, and there it means "keep this fraction".
+    ApplyLegacyRecoil(localPawn, 0.0f);
 
     LogWeaponChain(localPawn);
     uint64_t weapon = ResolveWeapon(localPawn);

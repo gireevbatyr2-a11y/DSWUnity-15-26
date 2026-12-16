@@ -604,25 +604,46 @@ uint64_t GameResolveWeapon(uint64_t player, int *outSrc) {
     return candidates[bestIndex];
 }
 
+// The item data carries a localization key ("TXT_ITEM_UMP"), not the English
+// name. Strip the key prefix and turn the remaining underscores into spaces so
+// the ESP shows "UMP"; anything left that still looks like a key falls back to
+// the WeaponTable name in the caller.
+static void CleanWeaponName(char *s) {
+    static const char *kPrefixes[] = {"TXT_ITEM_", "TXT_WEAPON_", "TXT_"};
+    for (size_t i = 0; i < sizeof(kPrefixes) / sizeof(kPrefixes[0]); i++) {
+        size_t n = strlen(kPrefixes[i]);
+        if (strncmp(s, kPrefixes[i], n) == 0) {
+            memmove(s, s + n, strlen(s + n) + 1);
+            break;
+        }
+    }
+    for (char *c = s; *c; c++) {
+        if (*c == '_') *c = ' ';
+    }
+}
+
 bool GameWeaponDisplayName(uint64_t weapon, char *out, size_t cap) {
     if (out == nullptr || cap == 0) return false;
     out[0] = '\0';
     if (!isValidPtr(weapon)) return false;
 
+    char name[64] = {0};
     uint64_t item = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponItemData);
-    if (isValidPtr(item) &&
-        ReadIl2CppString(ReadAddr<uint64_t>(item + GameOffsets::ItemDataName),
-                         out, cap))
-        return true;
     uint64_t wd = GameWeaponData(weapon);
-    if (isValidPtr(wd) &&
-        ReadIl2CppString(ReadAddr<uint64_t>(wd + GameOffsets::WeaponDataName),
-                         out, cap))
-        return true;
     uint64_t rep = GameWeaponRepItem(weapon);
-    if (isValidPtr(rep) &&
-        ReadIl2CppString(ReadAddr<uint64_t>(rep + GameOffsets::WeaponDisplayName),
-                         out, cap))
-        return true;
-    return false;
+    bool ok = (isValidPtr(item) &&
+               ReadIl2CppString(ReadAddr<uint64_t>(item + GameOffsets::ItemDataName),
+                                name, sizeof(name))) ||
+              (isValidPtr(wd) &&
+               ReadIl2CppString(ReadAddr<uint64_t>(wd + GameOffsets::WeaponDataName),
+                                name, sizeof(name))) ||
+              (isValidPtr(rep) &&
+               ReadIl2CppString(ReadAddr<uint64_t>(rep + GameOffsets::WeaponDisplayName),
+                                name, sizeof(name)));
+    if (!ok) return false;
+
+    CleanWeaponName(name);
+    if (name[0] == '\0' || strstr(name, "TXT_") != nullptr) return false;
+    snprintf(out, cap, "%s", name);
+    return true;
 }
