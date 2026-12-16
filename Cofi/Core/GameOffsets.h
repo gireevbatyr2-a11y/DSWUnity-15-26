@@ -21,8 +21,8 @@ inline constexpr char ExpectedGameVersion[] = "1.133.x (OB56)";
 //   WeaponNoRecoilFlag, WeaponTangentTheta.
 inline constexpr bool WeaponRecoilChainVerified = false;
 
-inline constexpr uint64_t GameFacadeTypeInfo = 0xBB46A50ULL;
-inline constexpr uint64_t GameVarDefTypeInfo = 0xBB46AF8ULL;
+inline constexpr uint64_t GameFacadeTypeInfo = 0xBA0F5A8ULL;  // slot used by GameFacade::get_GameServerAddr
+inline constexpr uint64_t GameVarDefTypeInfo = 0xBA155B8ULL;  // slot used by GameVarDef::GetCatapultSpeed
 inline constexpr uint64_t Il2CppClassStaticFields = 0xB8ULL;
 
 inline constexpr uint64_t GameFacadeCurrentGame = 0x0ULL;
@@ -137,10 +137,10 @@ inline constexpr uint64_t PlayerSpineBone = 0xA80ULL;
 inline constexpr uint64_t PlayerHeadBone = 0xA98ULL;
 inline constexpr uint64_t PlayerHipsBone = 0xAA0ULL;
 
-inline constexpr uint64_t GameVarDefSensitivityBlock = 0x1140ULL;
-inline constexpr uint64_t GameVarDefRotationSensitivityMax = 0x1144ULL;
-inline constexpr uint64_t GameVarDefAimRotationSensitivityMin = 0x1148ULL;
-inline constexpr uint64_t GameVarDefAimRotationSensitivityMax = 0x114CULL;
+inline constexpr uint64_t GameVarDefSensitivityBlock = 0x1268ULL;
+inline constexpr uint64_t GameVarDefRotationSensitivityMax = 0x126CULL;
+inline constexpr uint64_t GameVarDefAimRotationSensitivityMin = 0x1270ULL;
+inline constexpr uint64_t GameVarDefAimRotationSensitivityMax = 0x1274ULL;
 
 // ─── Aim Enhancement offsets (verified dump 55_3, mirrors reference Vip build) ───
 inline constexpr uint64_t PlayerAuxAimResetTime = 0xF00ULL;   // float — 0 => immediate target switch
@@ -239,12 +239,12 @@ inline constexpr uint64_t PlayerCurrentHp                  = 0x5ECULL;  // uint
 inline constexpr uint64_t PlayerPriDataPool                 = 0x70ULL;
 // IFix.WrappersManagerImpl type info: [base+off] -> Il2CppClass,
 // [class+0xB8] -> static_fields, [static_fields] -> wrapperArray.
-inline constexpr uint64_t IFixWrappersManager               = 0xBB481D0ULL;
+inline constexpr uint64_t IFixWrappersManager               = 0xBA10D20ULL;  // native IFix GetPatch (0x7781e74)
 // GameVarDef static floats (static_fields offsets) that clamp shooting range.
-inline constexpr uint64_t GameVarDefShootRangeUpperLimit    = 0x3080ULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperBuildGun = 0x3084ULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperSquat    = 0x3094ULL;
-inline constexpr uint64_t GameVarDefShootRangeUpperLie      = 0x309CULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperLimit    = 0x3318ULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperBuildGun = 0x331CULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperSquat    = 0x332CULL;
+inline constexpr uint64_t GameVarDefShootRangeUpperLie      = 0x3334ULL;
 inline constexpr uint64_t PlayerMaxHpA                    = 0x5F0ULL;  // uint
 inline constexpr uint64_t PlayerMaxHpB                    = 0x5F4ULL;  // uint
 
@@ -288,8 +288,8 @@ inline constexpr uint64_t BaseGameSimulationTimer = 0x20ULL;
 inline constexpr uint64_t TimeServiceFixedDeltaTime = 0x2CULL;
 inline constexpr float FixedDeltaOff = 0.033f;
 
-inline constexpr uint64_t GameVarDefEnableAccelerationOnFalling = 0x2CDFULL;
-inline constexpr uint64_t GameVarDefEnableLowFallingSwapWeapon = 0x3055ULL;
+inline constexpr uint64_t GameVarDefEnableAccelerationOnFalling = 0x2F47ULL;
+inline constexpr uint64_t GameVarDefEnableLowFallingSwapWeapon = 0x32EDULL;
 
 inline constexpr uint64_t PlayerFollowCamera = 0x710ULL;
 inline constexpr uint64_t FollowCameraFOVOffset = 0x84ULL;

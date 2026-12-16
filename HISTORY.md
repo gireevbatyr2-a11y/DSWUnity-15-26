@@ -3739,3 +3739,12 @@ valid). Aim-record resolver probes the nine `JNHPMNJDKEN` slots.
 The weapon recoil/spread writer chain (weapon-level flag + fire-component tangent) has no
 verified OB56 equivalent, so `WeaponRecoilChainVerified=false` disables it with one log
 line instead of writing into a stale field (BUG-171).
+
+### fix181d — type-info slots + GameVarDef statics
+
+Type-info slots are data addresses: GameFacade 0xBB46A50 → **0xBA0F5A8**, GameVarDef
+0xBB46AF8 → **0xBA155B8**, IFixWrappersManager 0xBB481D0 → **0xBA10D20** (each read from
+the game's own accessor). GameVarDef static offsets by name: sensitivity block 0x1140 →
+0x1268, shoot-range upper 0x3080 → 0x3318, squat 0x3094 → 0x332C, lie 0x309C → 0x3334,
+falling-accel 0x2CDF → 0x2F47, low-falling-swap 0x3055 → 0x32ED. AvatarManager
+`IUmaAvatar` 0x138 unchanged; UserControlHandler axis data 0x70, dash area 0x98/0x9C/0xA4.

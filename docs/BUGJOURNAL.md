@@ -2763,3 +2763,30 @@ yet — a stale *writer* is the only thing here that can corrupt memory.
 **Lesson.** After every game update: dump first, re-derive each offset from its accessor,
 never from a delta; keep the aim-record slot list probed rather than pinned; and gate any
 writer whose target offset is unverified instead of leaving it pointing at a stale field.
+
+## BUG-172 — IL2CPP type-info slots are per-build addresses, not offsets into code
+
+**Manifest.** After a game update, `GameFacade.CurrentMatchGame` reads 0 forever: the
+ESP never finds a match, so no player is ever collected. No crash — `isValidPtr` just
+returns 0.
+
+**Evidence.** `GameFacadeTypeInfo` (0xBB46A50 on OB55) is the address of a slot in
+`__data` that holds the `Il2CppClass*`. In OB56 the same slot is at **0xBA0F5A8**
+(`GameFacade::get_GameServerAddr`: `adrp x19,#0xba0f000; add x19,x19,#0x5a8; ldr x0,[x19]`).
+`GameVarDefTypeInfo` moved 0xBB46AF8 → **0xBA155B8** (`GameVarDef::GetCatapultSpeed`),
+`IFixWrappersManager` 0xBB481D0 → **0xBA10D20** (native `IFix GetPatch` @0x7781e74 reads
+`[x20]` with `x20 = 0xba10d20`, then `[klass+0xb8]`, `[statics]`, `[array+0x18]`).
+
+**Root cause.** These constants are data-section addresses. They are not derivable from
+metadata and change with every link, independently of the field layout.
+
+**Fix.** fix181d: re-derived each slot from the game's own accessor (disassemble a method
+that touches the static field, read the `adrp/add` pair). GameVarDef static offsets moved
+too (sensitivity 0x1140 → **0x1268**, shoot-range upper 0x3080 → **0x3318**, squat
+0x3094 → **0x332C**, lie 0x309C → **0x3334**), so those were remapped by field name.
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** After each game update, re-derive type-info slots by disassembling one
+accessor per class; never assume the old data address still points at the same class.
+A wrong slot fails silently in exactly the way a wrong field offset does.
