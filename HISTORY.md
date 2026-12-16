@@ -1861,7 +1861,7 @@ per weapon.
   csgo silhouette table is no longer used for weapon icons.
 | 2026-12-17 fix179 | `releases/BlackSword-2026-12-17-fix179.ipa` | run 49733923266 | arm64 `5E07C791-8CE6-3382-80AB-E5707E00D4F5` / arm64e `4D511B1E-511D-3943-B9EA-7B3B2AB90062` | silent redirect = pin Player+0x614 in the shot window (camera untouched), hit-info writes off while pin on, shot-edge fire window, `renew.silentPin` |
 | 2026-12-17 fix179f | `releases/BlackSword-2026-12-17-fix179f.ipa` | run 49736339190 | arm64 `0D4B33A8-8C06-3E74-974F-398F686C2AAB` / arm64e `A1C76930-45E2-3318-9E7A-3B237AF6BFED` | pin refreshes the hit record (0x40 dir, 0x28 point, 0x64 hit type head/body) every 1.5 ms in the window; proxymenu donor cross-check documented |
-| 2026-12-16 fix181 | `releases/BlackSword-2026-12-16-fix181.ipa` | run 49757536611 | arm64 `C1B851A5-C146-3FC9-94AD-E621B4CAE855` / arm64e `8F8EA0C4-D2EE-3F8D-A15F-2480FEF4FBD0` | OB56 (1.133.x) full remap: aim 0x614→0x68C, aim record 0xE50→0xF18, nodes +0x80, type-info slots re-derived, recoil writers gated |
+| 2026-12-16 fix181 | `releases/BlackSword-2026-12-16-fix181.ipa` | run 49758563334 | arm64 `31083C26-750D-3EB4-B6D7-FD87ABC59300` / arm64e `DD8E5A3D-10B7-335B-A335-E9AFB01C20B6` | OB56 (1.133.x) full remap: aim 0x614→0x68C, aim record 0xE50→0xF18, nodes +0x80, type-info slots re-derived, recoil + fire-interval writers gated |
 
 Coverage: 27 weapon families (AK, M4A1, AWM, Kar98k, M14, M24, SVD, SKS, M60,
 M249, P90, MP40, MP5, Mac10, Thompson, VSS, AN94, AR15, AUG, G36, BM94,
