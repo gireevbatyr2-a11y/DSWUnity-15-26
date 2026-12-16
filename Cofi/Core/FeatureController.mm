@@ -694,7 +694,7 @@ static void RestoreWeaponScatter(void) {
     if (!gScatter.valid) return;
     if (isValidPtr(gScatter.rep)) {
         FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterNum, gScatter.num);
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMax, gScatter.max);
+        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMax, gScatter.maxv);
         FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterSpeed, gScatter.speed);
         FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterRecoverSpeed, gScatter.rec);
         FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMove, gScatter.move);
