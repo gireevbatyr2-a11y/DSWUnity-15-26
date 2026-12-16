@@ -3098,3 +3098,38 @@ arm64e `938D515E-4C5F-3C6F-87A3-E411BB97F020`). Device log must show
 
 **Lesson.** Test the candidate fields while standing still; a moving camera
 hides a kick inside a 70-degree orientation change.
+
+## BUG-196 — Player+0x5DC is a signed running total, not the kick
+
+**Manifest.** `BlackSword-log-20261216-222333.txt` (fix193). The zeroing line
+printed `angle=7497.9`, then `425.7`, `384.6`, `-384.6`, `298.3`, `-564.0`,
+`-130.2` — sign flips included — while `fwd`/`cur` stayed frozen and the shots
+kept kicking.
+
+**Root cause.** A value that alternates sign and keeps growing is a signed
+accumulator (yaw travel), not a recoil magnitude. Zeroing it every tick both
+did nothing and risked fighting the game's own bookkeeping.
+
+**Fix (fix194).** The write is removed. Recoil is now zeroed at the source:
+`GameModeSetting` (`MatchGame+0x98`) carries `FPPRecoil` @0xA40,
+`FPPRecoilY/ZCycle` @0xA50/0xA54, `FPPRecoilY/ZFactor` @0xA58/0xA5C and
+`FPPRecoilBackwardX/Z/Speed` @0xA60..0xA68. That object exists in every mode,
+unlike the gun-feel profile. The originals are saved once per setting object
+and restored when the module is switched off. `MatchGame` comes from the
+collector's `getMatchGame(ModuleBase)`.
+
+Also fix194: the ESP info row is now two boxes split by a vertical rule
+(`layout.distanceBackground`, `layout.dividerX`), the name box is 52 px wide so
+a long nickname cannot reach the digits, and the distance renders bare (`%dM`).
+
+fix194b: the local `extern uint64_t ModuleBase;` inside `ResolveModeSetting`
+landed in the anonymous namespace and the arm64e link failed on
+`(anonymous namespace)::ModuleBase`; the file-scope extern is used instead.
+
+**Status.** OPEN — run 49886704172, IPA
+`releases/BlackSword-2026-12-16-fix194.ipa` (arm64 `F2B96EA4-77C2-33C4-9291-76ACF9D1722E`,
+arm64e `2ABC8769-93A5-3CF3-83A4-F2791F6EE226`). Log must show
+`[RECOIL] mode gms=0x… fpp=1 yF=… zF=…`.
+
+**Lesson.** A kick that alternates sign is not a magnitude; check the sign
+before writing zeroes into anything.

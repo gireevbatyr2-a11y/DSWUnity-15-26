@@ -3629,3 +3629,16 @@ object is never built (`EnableGunFeelSystem = 0`, `feel=0x0 prof=0x0`), so the
 OB55 code cannot be ported as-is for this mode.
 
 | 2026-12-16 fix193 | `releases/BlackSword-2026-12-16-fix193.ipa` (run 49881110506) | arm64 `ABDB519A-3FDB-3C75-9497-C8F431A42DEA` | arm64e `938D515E-4C5F-3C6F-87A3-E411BB97F020` | [RECOIL] zeroed kick |
+
+## fix194 (2026-12-16) — recoil zeroed in GameModeSetting + name/distance boxes
+
+fix193's target (`Player+0x5DC`) turned out to be a signed running total
+(±564, sign flips), so that write is gone. The recoil knobs that exist in
+every mode live on `GameModeSetting` (`MatchGame+0x98`): `FPPRecoil` and the
+`FPPRecoilY/Z*` / `FPPRecoilBackward*` factors at 0xA40..0xA68. fix194 saves
+the originals per setting object, zeroes them each tick while No Recoil is on,
+and restores them on disable. The ESP info row now draws the name and the
+distance in two boxes split by a vertical rule with the distance as bare
+`%dM`.
+
+| 2026-12-16 fix194 | `releases/BlackSword-2026-12-16-fix194.ipa` (run 49886704172) | arm64 `F2B96EA4-77C2-33C4-9291-76ACF9D1722E` | arm64e `2ABC8769-93A5-3CF3-83A4-F2791F6EE226` | [RECOIL] mode gms= |
