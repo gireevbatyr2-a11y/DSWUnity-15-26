@@ -652,10 +652,12 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
                 entry->weaponGlyph = esp_weapon_glyph(weaponId);
             }
             if (wmode == 1 || wmode == 3) {
+                // The game string is a localization key for skinned weapons
+                // (T_32_U_GOLD_MP5_III), so the WeaponTable name wins whenever
+                // the id is known; the game string is only the fallback.
+                const char *nm = weaponId >= 0 ? esp_weapon_name(weaponId) : nullptr;
                 char dn[48] = {0};
-                const char *nm = nullptr;
-                if (GameWeaponDisplayName(weapon, dn, sizeof(dn))) nm = dn;
-                else if (weaponId >= 0) nm = esp_weapon_name(weaponId);
+                if (!nm && GameWeaponDisplayName(weapon, dn, sizeof(dn))) nm = dn;
                 if (nm) {
                     NSString *wn = [NSString stringWithUTF8String:nm];
                     const char *u = wn.UTF8String;

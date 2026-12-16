@@ -646,62 +646,58 @@ static void ApplyGunFeelTuning(uint64_t profile) {
     }
 }
 
-// Legacy recoil. Player keeps two orientations: the input/aim quaternion at
-// 0x68C (Player.GetAimRotation) written by the touch layer, and the runtime
-// aim at 0x5C8 that UpdateAiming refreshes from it plus the shot kick. The
-// kick is a small angular difference between the two; a real turn is large.
-// Only inside the fire window, and only for small deltas, the runtime copy is
-// nlerped back toward the input one. 0x5DC is a running total that the game
-// owns - it is never touched.
-static bool QuatAngleDeg(const float *a, const float *b, float *outDot) {
+static float QuatAngleDeg(const float *a, const float *b) {
     float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-    if (outDot) *outDot = dot;
     float d = fabsf(dot);
     if (d > 1.0f) d = 1.0f;
     return 2.0f * acosf(d) * (180.0f / (float)M_PI);
 }
 
-static void ApplyLegacyRecoil(uint64_t pawn, float keepRatio) {
+static bool QuatFinite(const float *q) {
+    float len2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+    return std::isfinite(len2) && len2 > 0.25f && len2 < 2.25f;
+}
+
+// Anti-recoil by rollback. The game applies the shot kick as a small delta on
+// the input aim quaternion (Player+0x68C, Player.GetAimRotation = ldr
+// s,[x19,#0x68c]) right after a shot, and the runtime copy at 0x5C8 is rebuilt
+// from it - so the kick cannot be removed by writing 0x5C8 (it is overwritten
+// every frame and is not a delta). Keeping the previous tick's 0x68C and
+// restoring it on the shot cancels the kick; the 10 degree guard rejects the
+// restore when the player really turned between the two samples.
+static void ApplyLegacyRecoil(uint64_t pawn, bool shotThisTick) {
     if (!isValidPtr(pawn)) return;
-    float t = 1.0f - keepRatio;
-    if (t <= 0.0f) return;
 
-    float aim[4], cur[4];
+    static float sPrev[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    static bool sPrevValid = false;
+
+    float aim[4];
     _read(pawn + GameOffsets::PlayerAimRotation, aim, sizeof(aim));
-    _read(pawn + GameOffsets::PlayerRecoilOffset, cur, sizeof(cur));
-    for (int i = 0; i < 4; i++) {
-        if (!std::isfinite(aim[i]) || !std::isfinite(cur[i])) return;
-    }
-    float lenA = sqrtf(aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2] + aim[3] * aim[3]);
-    float lenC = sqrtf(cur[0] * cur[0] + cur[1] * cur[1] + cur[2] * cur[2] + cur[3] * cur[3]);
-    if (lenA < 0.5f || lenA > 1.5f || lenC < 0.5f || lenC > 1.5f) return;
-
-    float dot = 0.0f;
-    float deg = QuatAngleDeg(aim, cur, &dot);
-    // Large difference = the player is actually turning; small = the shot kick.
-    if (deg < 0.02f || deg > 8.0f) return;
-
-    float sign = dot < 0.0f ? -1.0f : 1.0f;
-    float out[4];
-    for (int i = 0; i < 4; i++) {
-        out[i] = cur[i] * keepRatio + aim[i] * sign * t;
-    }
-    float len = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
-    if (len < 1e-6f) return;
-    for (int i = 0; i < 4; i++) out[i] /= len;
-    for (int i = 0; i < 4; i++) {
-        FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilOffset + i * 4, out[i]);
+    if (!QuatFinite(aim)) {
+        sPrevValid = false;
+        return;
     }
 
-    static uint64_t sLogMs = 0;
-    uint64_t now = SilentNowMs();
-    if (now - sLogMs >= 3000) {
-        sLogMs = now;
-        log_user("[RECOIL] legacy kick=%.2fdeg cur=(%.3f,%.3f,%.3f,%.3f) aim=(%.3f,%.3f,%.3f,%.3f) -> (%.3f,%.3f,%.3f,%.3f)\n",
-                 (double)deg, (double)cur[0], (double)cur[1], (double)cur[2], (double)cur[3],
-                 (double)aim[0], (double)aim[1], (double)aim[2], (double)aim[3],
-                 (double)out[0], (double)out[1], (double)out[2], (double)out[3]);
+    if (shotThisTick && sPrevValid) {
+        float deg = QuatAngleDeg(sPrev, aim);
+        if (deg < 10.0f) {
+            for (int i = 0; i < 4; i++) {
+                FeatureWrite<float>(pawn + GameOffsets::PlayerAimRotation + i * 4, sPrev[i]);
+            }
+            for (int i = 0; i < 4; i++) aim[i] = sPrev[i];
+            static uint64_t sLogMs = 0;
+            uint64_t now = SilentNowMs();
+            if (now - sLogMs >= 2000) {
+                sLogMs = now;
+                log_user("[RECOIL] rollback kick=%.2fdeg aim=(%.3f,%.3f,%.3f,%.3f)\n",
+                         (double)deg, (double)aim[0], (double)aim[1],
+                         (double)aim[2], (double)aim[3]);
+            }
+        }
     }
+
+    for (int i = 0; i < 4; i++) sPrev[i] = aim[i];
+    sPrevValid = true;
 }
 
 // Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
@@ -775,7 +771,6 @@ void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sShotPollMs = 0;
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
-    static uint64_t sLastShotMs = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -820,6 +815,7 @@ void TickNoRecoil(uint64_t localPawn) {
         }
     }
 
+    bool shotThisTick = false;
     if (now - sShotPollMs >= 50) {
         sShotPollMs = now;
         float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
@@ -830,14 +826,10 @@ void TickNoRecoil(uint64_t localPawn) {
         sLastFireBtn = fireBtn;
         if (shot) {
             gShotCounter.fetch_add(1, std::memory_order_relaxed);
-            sLastShotMs = now;
+            shotThisTick = true;
         }
     }
-    // Only inside the fire window: outside it the two quaternions differ
-    // because the camera is turning, not because of a kick.
-    if (sLastShotMs && now - sLastShotMs < 400) {
-        ApplyLegacyRecoil(localPawn, 0.0f);
-    }
+    ApplyLegacyRecoil(localPawn, shotThisTick);
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
