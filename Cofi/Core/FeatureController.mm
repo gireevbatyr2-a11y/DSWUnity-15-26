@@ -584,7 +584,10 @@ constexpr int kRecoilProfileBackups = 6;
 RecoilProfileBackup gRecoilBackups[kRecoilProfileBackups];
 int gRecoilBackupCount = 0;
 
+static void RestoreModeRecoil(void);
+
 void RestoreRecoilProfiles(void) {
+    RestoreModeRecoil();
     for (int i = 0; i < gRecoilBackupCount; i++) {
         const RecoilProfileBackup &backup = gRecoilBackups[i];
         if (!isValidPtr(backup.profile)) continue;
@@ -651,23 +654,77 @@ static bool QuatFinite(const float *q) {
     return std::isfinite(len2) && len2 > 0.25f && len2 < 2.25f;
 }
 
-// Anti-recoil on the kick accumulator. Player+0x5DC is a float the game
-// integrates on every shot and decays back to zero (the 22:08 log shows
-// 2087 -> 1894 -> 1347 -> 641 -> 450 while standing still and firing), and
-// Player.UpdateAiming is its only reader. Neither 0x68C nor 0x5C8 moves on a
-// shot, so this accumulator is the only per-shot state left on the player.
-// Zeroing it every tick while the module is on removes the kick.
-static void ApplyLegacyRecoil(uint64_t pawn) {
-    if (!isValidPtr(pawn)) return;
-    float angle = ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle);
-    if (!std::isfinite(angle) || fabsf(angle) < 0.01f) return;
-    FeatureWrite<float>(pawn + GameOffsets::PlayerRecoilAngle, 0.0f);
-    static uint64_t sLogMs = 0;
-    uint64_t now = SilentNowMs();
-    if (now - sLogMs >= 2000) {
-        sLogMs = now;
-        log_user("[RECOIL] zeroed kick angle=%.1f\n", (double)angle);
+// Anti-recoil at the source: GameModeSetting carries the mode's own recoil
+// knobs (FPPRecoil*), and unlike the gun-feel profile that object exists in
+// every mode. MatchGame+0x98 points at it, and MatchGame comes from
+// GameFacade, which the collector already resolves. The original values are
+// saved once per setting object and restored when the module is switched off.
+struct ModeRecoilBackup {
+    uint64_t gms;
+    uint8_t enabled;
+    float yCycle, zCycle, yFactor, zFactor, backX, backZ, backSpeed;
+};
+static ModeRecoilBackup gModeRecoil = {0};
+
+static uint64_t ResolveModeSetting(void) {
+    extern uint64_t ModuleBase;
+    if (!isValidPtr(ModuleBase)) return 0;
+    uint64_t matchGame = getMatchGame(ModuleBase);
+    if (!isValidPtr(matchGame)) return 0;
+    uint64_t gms = ReadAddr<uint64_t>(matchGame + GameOffsets::MatchGameModeSetting);
+    return isValidPtr(gms) ? gms : 0;
+}
+
+static void ApplyModeRecoil(void) {
+    uint64_t gms = ResolveModeSetting();
+    if (!gms) return;
+
+    if (gModeRecoil.gms != gms) {
+        gModeRecoil.gms = gms;
+        gModeRecoil.enabled = ReadAddr<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil);
+        gModeRecoil.yCycle = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilYCycle);
+        gModeRecoil.zCycle = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilZCycle);
+        gModeRecoil.yFactor = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilYFactor);
+        gModeRecoil.zFactor = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilZFactor);
+        gModeRecoil.backX = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackX);
+        gModeRecoil.backZ = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackZ);
+        gModeRecoil.backSpeed = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackSpeed);
+        log_user("[RECOIL] mode gms=0x%llx fpp=%u yC=%.3f zC=%.3f yF=%.3f zF=%.3f bX=%.3f bZ=%.3f bS=%.3f\n",
+                 (unsigned long long)gms, (unsigned)gModeRecoil.enabled,
+                 (double)gModeRecoil.yCycle, (double)gModeRecoil.zCycle,
+                 (double)gModeRecoil.yFactor, (double)gModeRecoil.zFactor,
+                 (double)gModeRecoil.backX, (double)gModeRecoil.backZ,
+                 (double)gModeRecoil.backSpeed);
     }
+
+    if (gModeRecoil.enabled != 0) {
+        FeatureWrite<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil, 0);
+    }
+    const uint64_t kFloats[] = {
+        GameOffsets::ModeSettingFPPRecoilYFactor,
+        GameOffsets::ModeSettingFPPRecoilZFactor,
+        GameOffsets::ModeSettingFPPRecoilBackX,
+        GameOffsets::ModeSettingFPPRecoilBackZ,
+        GameOffsets::ModeSettingFPPRecoilBackSpeed,
+    };
+    for (uint64_t off : kFloats) {
+        if (ReadAddr<float>(gms + off) != 0.0f) FeatureWrite<float>(gms + off, 0.0f);
+    }
+}
+
+static void RestoreModeRecoil(void) {
+    uint64_t gms = gModeRecoil.gms;
+    if (!isValidPtr(gms)) {
+        gModeRecoil.gms = 0;
+        return;
+    }
+    FeatureWrite<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil, gModeRecoil.enabled);
+    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilYFactor, gModeRecoil.yFactor);
+    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilZFactor, gModeRecoil.zFactor);
+    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackX, gModeRecoil.backX);
+    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackZ, gModeRecoil.backZ);
+    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackSpeed, gModeRecoil.backSpeed);
+    gModeRecoil.gms = 0;
 }
 
 static void QuatForward(const float *q, float *out) {
@@ -863,7 +920,7 @@ void TickNoRecoil(uint64_t localPawn) {
             shotThisTick = true;
         }
     }
-    ApplyLegacyRecoil(localPawn);
+    ApplyModeRecoil();
     if (shotThisTick) LogRecoilProbe(localPawn);
     ApplyNoRecoilRay(localPawn);
 }

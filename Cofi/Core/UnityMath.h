@@ -16,11 +16,13 @@ typedef struct { double x, y, width, height; } UnityScreenRect;
 typedef struct {
     UnityScreenRect panel;
     UnityScreenRect nameBackground;
+    UnityScreenRect distanceBackground; // separate box right of the divider
     UnityScreenRect healthFill;
     UnityScreenRect name;
     UnityScreenPoint triangle[3];
     UnityScreenRect distance;
     UnityScreenRect weapon; // in-hand weapon icon + name (below the box)
+    double dividerX;        // vertical rule between name and distance
 } UnityPlayerInfoLayout;
 
 bool unity_math_info_layout(double x, double y, double width, double height,

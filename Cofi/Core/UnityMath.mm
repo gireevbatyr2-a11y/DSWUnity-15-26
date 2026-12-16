@@ -18,14 +18,22 @@ bool unity_math_info_layout(double x, double y, double width, double height,
     double left = (x + width * 0.5) - 37.5;
     double top = (y - 40.0) + 2.0;
     double center = left + 37.5;
+    // The name and the distance sit in two boxes split by a vertical rule, so
+    // a long nickname can never run into the distance digits.
+    const double nameWidth = 52.0;
+    const double distanceWidth = 75.0 - nameWidth;
     out->panel = (UnityScreenRect){left, top + 10.0, 75.0, 22.0};
-    out->nameBackground = (UnityScreenRect){left, top + 10.0, 75.0, 15.0};
+    out->nameBackground = (UnityScreenRect){left, top + 10.0, nameWidth, 15.0};
+    out->distanceBackground =
+        (UnityScreenRect){left + nameWidth, top + 10.0, distanceWidth, 15.0};
+    out->dividerX = left + nameWidth;
     out->healthFill = (UnityScreenRect){left, top + 25.0, ratio * 75.0, 2.0};
-    out->name = (UnityScreenRect){left + 2.0, (top + 10.0) + 2.0, 46.0, 12.0};
+    out->name = (UnityScreenRect){left + 2.0, (top + 10.0) + 2.0, nameWidth - 4.0, 12.0};
     out->triangle[0] = (UnityScreenPoint){center - 5.0, top + 27.0};
     out->triangle[1] = (UnityScreenPoint){center, (top + 27.0) + 5.0};
     out->triangle[2] = (UnityScreenPoint){center + 5.0, top + 27.0};
-    out->distance = (UnityScreenRect){left + 48.0, top + 11.0, 27.0, 13.0};
+    out->distance =
+        (UnityScreenRect){left + nameWidth + 1.0, top + 11.0, distanceWidth - 2.0, 13.0};
     out->weapon = (UnityScreenRect){left, (y + height) + 3.0, 75.0, 15.0};
     return true;
 }

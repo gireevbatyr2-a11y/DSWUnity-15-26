@@ -234,6 +234,20 @@ inline constexpr uint64_t PlayerRecoilOffset = 0x5C8ULL;  // Quaternion
 inline constexpr uint64_t PlayerRecoilAngle = 0x5DCULL;   // float
 inline constexpr uint64_t PlayerAimCount = 0x5C4ULL;      // uint
 inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;  // Quaternion
+
+// GameModeSetting (MatchGame+0x98, dump-verified). FPPRecoil* are the
+// first-person recoil knobs the mode ships with; they exist in every mode,
+// unlike the gun-feel profile which is only built when EnableGunFeelSystem is
+// on. Zeroing the factors removes the kick at the source.
+inline constexpr uint64_t MatchGameModeSetting = 0x98ULL;
+inline constexpr uint64_t ModeSettingFPPRecoil = 0xA40ULL;        // bool
+inline constexpr uint64_t ModeSettingFPPRecoilYCycle = 0xA50ULL;  // float
+inline constexpr uint64_t ModeSettingFPPRecoilZCycle = 0xA54ULL;  // float
+inline constexpr uint64_t ModeSettingFPPRecoilYFactor = 0xA58ULL; // float
+inline constexpr uint64_t ModeSettingFPPRecoilZFactor = 0xA5CULL; // float
+inline constexpr uint64_t ModeSettingFPPRecoilBackX = 0xA60ULL;   // float
+inline constexpr uint64_t ModeSettingFPPRecoilBackZ = 0xA64ULL;   // float
+inline constexpr uint64_t ModeSettingFPPRecoilBackSpeed = 0xA68ULL; // float
 // Gun-feel profile (dump: WeaponGunFeelProfileData). Chain: LLKBKJNHFAO
 // (weapon) + 0x328 -> LFAHJNMAECL (WeaponGunFeelProfileData), and + 0x320 ->
 // ACFKHPBIDAO (MHCJPPCFDGM) whose +0x18/+0x20 are the two live profiles. The

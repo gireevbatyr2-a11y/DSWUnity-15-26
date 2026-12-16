@@ -250,7 +250,16 @@ static CGRect esp_info_rect(UnityScreenRect rect);
             }
         }
         if (p->showDistance && isfinite(e->distanceMeters) && e->distanceMeters >= 0) {
-            NSString *d = [NSString stringWithFormat:@"[%dM]", (int)e->distanceMeters];
+            [[UIColor colorWithWhite:0.0 alpha:0.5] setFill];
+            UIRectFill(esp_info_rect(layout.distanceBackground));
+            UIBezierPath *rule = [UIBezierPath bezierPath];
+            [rule moveToPoint:CGPointMake(layout.dividerX, layout.nameBackground.y)];
+            [rule addLineToPoint:CGPointMake(layout.dividerX,
+                                             layout.nameBackground.y + layout.nameBackground.height)];
+            rule.lineWidth = 1.0;
+            [[UIColor whiteColor] setStroke];
+            [rule stroke];
+            NSString *d = [NSString stringWithFormat:@"%dM", (int)e->distanceMeters];
             [d drawInRect:esp_info_rect(layout.distance) withAttributes:distAttrs];
         }
     }
@@ -277,6 +286,8 @@ typedef struct {
     UIView *hpBg;
     UIView *hpFill;
     UIView *nameBg;
+    UIView *distBg;
+    UIView *divider;
     UILabel *nameLabel;
     UILabel *distLabel;
     BOOL allocated;
@@ -455,6 +466,16 @@ static void esp_draw_overlay_ensure_player_slot(NSUInteger index, UIView *parent
     slot->nameBg.hidden = YES;
     [parent addSubview:slot->nameBg];
 
+    slot->distBg = [[UIView alloc] initWithFrame:CGRectZero];
+    slot->distBg.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.5];
+    slot->distBg.hidden = YES;
+    [parent addSubview:slot->distBg];
+
+    slot->divider = [[UIView alloc] initWithFrame:CGRectZero];
+    slot->divider.backgroundColor = [UIColor whiteColor];
+    slot->divider.hidden = YES;
+    [parent addSubview:slot->divider];
+
     slot->nameLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     slot->nameLabel.font = [UIFont boldSystemFontOfSize:11.0f];
     slot->nameLabel.textColor = [UIColor whiteColor];
@@ -481,6 +502,8 @@ static void esp_draw_overlay_hide_player_slot(ESPPlayerSlotView *slot) {
     slot->hpBg.hidden = YES;
     slot->hpFill.hidden = YES;
     slot->nameBg.hidden = YES;
+    slot->distBg.hidden = YES;
+    slot->divider.hidden = YES;
     slot->nameLabel.hidden = YES;
     slot->distLabel.hidden = YES;
 }
@@ -496,6 +519,8 @@ static void esp_draw_overlay_destroy_slots(void) {
         [slot->hpBg removeFromSuperview];
         [slot->hpFill removeFromSuperview];
         [slot->nameBg removeFromSuperview];
+        [slot->distBg removeFromSuperview];
+        [slot->divider removeFromSuperview];
         [slot->nameLabel removeFromSuperview];
         [slot->distLabel removeFromSuperview];
         slot->boxLayer = nil;
@@ -1302,10 +1327,16 @@ static void esp_draw_overlay_apply_distance(ESPPlayerSlotView *slot,
     BOOL showDistance = enabled && isfinite(player->distanceMeters) &&
         player->distanceMeters >= 0 && player->distanceMeters < INT_MAX;
     if (showDistance) {
-        slot->distLabel.text = [NSString stringWithFormat:@"[%dM]", (int)player->distanceMeters];
+        slot->distLabel.text = [NSString stringWithFormat:@"%dM", (int)player->distanceMeters];
         slot->distLabel.frame = esp_info_rect(layout->distance);
+        slot->distBg.frame = esp_info_rect(layout->distanceBackground);
+        slot->divider.frame = CGRectMake(layout->dividerX,
+                                         layout->nameBackground.y, 1.0,
+                                         layout->nameBackground.height);
     }
     slot->distLabel.hidden = !showDistance;
+    slot->distBg.hidden = !showDistance;
+    slot->divider.hidden = !showDistance;
 }
 
 // Called inside the packet's main-thread CATransaction. Slot identity remains
