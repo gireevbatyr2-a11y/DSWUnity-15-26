@@ -3498,3 +3498,5 @@ methods. The game therefore cannot apply recoil to a weapon with
 **Status.** FIXED-UNVERIFIED — next device log should show `[RECOIL] src=1
 feel=0x… profile=0x…` (non-zero), `[SILENT] trigger=<mode>` with the mode the
 menu holds, and a weapon name/icon on the ESP.
+
+| 2026-12-16 fix186 | `releases/BlackSword-2026-12-16-fix186.ipa` (run 49822564835) | arm64 `FD85696C-43D8-31B2-9579-156237DCFD32` | arm64e `9D5E7489-D2FF-3012-88B4-A8F0F7ADA914` | [RECOIL] src= feel=0x profile=0x |
