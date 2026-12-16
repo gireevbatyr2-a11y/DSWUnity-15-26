@@ -786,3 +786,34 @@ rebuilt as a colour `sbix` font with one glyph per weapon instead of the
   1:1 on typedefs (44 575 for OB56) and `dump.cs` ↔ sqlite must diff to zero.
   Field counts are lower than metadata by design (`const`/`static` have no
   offset). Full audit: `docs/OB56-DUMP-COMPLETENESS.md`, BUG-186.
+
+## 2026-12-17 fix198 — spread: the cone gate, and the real camera spring
+
+Device log `BlackSword-log-20261217-010216.txt` proved three things at once:
+`[RECOIL] ... feel=0x0 profile=0x0` (the gun-feel calculator/profile are **null**
+on the inventory weapon the fire code uses), `[RECOILP] fwd == ray` in every
+sample (the no-recoil ray write reproduces the value the game already had), and
+no `[RECOIL] scatter` line at all (`UGCWeaponRepItem` only exists on UGC
+weapons).
+
+Durable rules from this:
+
+- **`WeaponGunFeelProfileData` has readable field names** — read them instead of
+  guessing: `enableRecoil` 0x214, `enableVisualRecoil` 0x215,
+  `enableLegacyCameraShake` 0x217, `enableGunFeel` 0x218, **`enableSpread`
+  0x21A**, `enableAdsSettle` 0x21C, plus the whole `hipSpread*` / `adsSpread*`
+  table. `enableSpread` is the cone gate: recoil off + spread on still walks the
+  shot off the crosshair.
+- **Never scale the spread table by a user slider.** "No recoil" means the cone
+  is zero; `recoilControl/100` at the default 100 left it vanilla-width.
+- **The shot direction is the camera rotation**, not the aim rotation:
+  `OJEPLDGCFEF.HEFLKBBPKOD` → `CameraControllerBase.get_TargetCamera` →
+  `Transform.get_forward`, fed into `NCDPPPKFHHO.MOPLNHJHDOH`. `Player+0x68C`
+  is only the input aim; `Player+0x5C8` is a per-frame *copy* of the camera
+  rotation written by `Player.UpdateAiming`.
+- **`CameraControllerBase+0x48` (`NNBIBGIFEJP`) spring layout**: Vector2 applied
+  kick @0x34, Vector2 target @0x3C, floats 0x44..0x50, flags 0x54/0x55,
+  Vector2 accumulators 0x58/0x60/0x68. The old 0x38/0x48 pair straddled two
+  different Vector2s (Y of one, X of the next) and could never read as a kick.
+- **Log the pointer, not the write count.** `writes=5504 fails=0` was true and
+  meaningless while the profile pointer was null.

@@ -240,15 +240,20 @@ inline constexpr uint64_t PlayerCurrentAimRotation = 0x1C94ULL;  // Quaternion
 // unlike the gun-feel profile which is only built when EnableGunFeelSystem is
 // on. Zeroing the factors removes the kick at the source.
 // CameraControllerBase (FollowCamera is one) keeps its gun-feel spring recoil
-// state in a sub-object at +0x48. StartGunFeelSpringRecoil accumulates the kick
-// into spring+0x38 (2 floats) and clamps it against spring+0x50; the reset path
-// zeroes spring+0x58/+0x60 and clears spring+0x55. This is the camera kick.
+// state in a sub-object at +0x48 (dump: NNBIBGIFEJP). Its live state is two
+// Vector2 pairs at +0x34 / +0x3C plus Vector2 accumulators at +0x58 / +0x60 /
+// +0x68 and float timers at +0x44..+0x50. The old 0x38/0x48 pair straddled the
+// two Vector2s (0x38 is the Y of the first, 0x3C the X of the second), which is
+// why the kick never read back as a sane pair.
 inline constexpr uint64_t CameraControllerSpring = 0x48ULL;
-inline constexpr uint64_t CameraSpringOffset = 0x38ULL;   // 2 floats, applied kick
-inline constexpr uint64_t CameraSpringTarget = 0x48ULL;   // 2 floats
+inline constexpr uint64_t CameraSpringOffset = 0x34ULL;   // Vector2, applied kick
+inline constexpr uint64_t CameraSpringTarget = 0x3CULL;   // Vector2, spring target
 inline constexpr uint64_t CameraSpringActive = 0x55ULL;   // bool
-inline constexpr uint64_t CameraSpringVel = 0x58ULL;      // 2 floats
-inline constexpr uint64_t CameraSpringVel2 = 0x60ULL;     // 2 floats
+inline constexpr uint64_t CameraSpringActive2 = 0x54ULL;  // bool
+inline constexpr uint64_t CameraSpringVel = 0x58ULL;      // Vector2
+inline constexpr uint64_t CameraSpringVel2 = 0x60ULL;     // Vector2
+inline constexpr uint64_t CameraSpringVel3 = 0x68ULL;     // Vector2
+inline constexpr uint64_t CameraSpringTimer = 0x44ULL;    // 4 floats
 
 // UGCWeaponRepItem scatter config (dump: <ScatterNum>k__BackingField 0x224,
 // <ScatterMax> 0x228, <ScatterSpeed> 0x270, <ScatterRecoverSpeed> 0x274,
@@ -282,6 +287,9 @@ inline constexpr uint64_t GunFeelProfileSecondary = 0x20ULL;     // MHCJPPCFDGM 
 inline constexpr uint64_t GunFeelEnableRecoil = 0x214ULL;      // bool
 inline constexpr uint64_t GunFeelEnableVisualRecoil = 0x215ULL;// bool
 inline constexpr uint64_t GunFeelEnableLegacyCameraShake = 0x217ULL; // bool
+inline constexpr uint64_t GunFeelEnableGunFeel = 0x218ULL;    // bool
+inline constexpr uint64_t GunFeelEnableSpread = 0x21AULL;     // bool (the cone gate)
+inline constexpr uint64_t GunFeelEnableAdsSettle = 0x21CULL;  // bool
 // recoil scales / maxima (pitch and yaw, hip and ADS)
 inline constexpr uint64_t GunFeelHipRecoilPitchScale = 0x1E8ULL;
 inline constexpr uint64_t GunFeelHipRecoilYawScale = 0xE4ULL;

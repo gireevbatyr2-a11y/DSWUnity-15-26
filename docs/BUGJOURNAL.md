@@ -3216,3 +3216,55 @@ arm64e `125D017A-9C01-30D8-BA3D-B837140A4C7C`).
 **Lesson.** "Recoil" and "spread" are separate systems: the kick is applied
 to the camera/aim, the cone comes from the weapon config. Zeroing the config
 is the only write the per-shot recompute cannot undo.
+
+## BUG-200 — the gun-feel stack is dead on the held weapon, and the spring offsets straddled two Vector2s
+
+**Manifest.** `BlackSword-log-20261217-010216.txt` (fix197). `[RECOIL] src=1
+weapon=0x14c28f000 wd=0x135a95640 id=7 feel=0x0 profile=0x0 pA=0x0 pB=0x0`.
+There is no `[RECOIL] scatter` line anywhere in the file, and
+`[NORECOIL] ray writes=5504 fails=0` is followed by `[RECOILP] fwd=(x,y,z)
+ray=(x,y,z)` with the two vectors equal in every sample.
+
+**Evidence / root cause.** Three separate facts, all from the dump and the
+log:
+
+1. `LLKBKJNHFAO+0x320` (`MHCJPPCFDGM`, the gun-feel calculator) and
+   `+0x328` (`WeaponGunFeelProfileData`) are **null** on the weapon the fire
+   code uses (inventory `itemOnHand`). Every fix196/fix197 profile write was
+   therefore a no-op, and `ApplyWeaponScatter` never logged because
+   `UGCWeaponRepItem` (`weapon+0x608`) only exists for UGC weapons.
+2. `fwd == ray` in every sample means the no-recoil ray writer is writing the
+   value the game already computed — it cannot change the shot.
+3. The shot direction is `TargetCamera.transform.forward`
+   (`OJEPLDGCFEF.HEFLKBBPKOD` -> `CameraControllerBase.get_TargetCamera` ->
+   `Transform.get_forward`, consumed by `OJEPLDGCFEF.DOBILAELENI` ->
+   `NCDPPPKFHHO.MOPLNHJHDOH`). The camera rotation is the shot.
+4. `CameraControllerBase+0x48` is `NNBIBGIFEJP`; its live spring state is
+   **Vector2 @0x34** (applied kick) and **Vector2 @0x3C** (target), with
+   accumulators at 0x58/0x60/0x68 and flags at 0x54/0x55. fix196 read 0x38
+   (the Y of the first vector) and 0x48 (a float timer), so the kick never
+   read back as a sane pair and the reset never fired.
+
+**Fix (fix198).**
+- `DisableRecoilProfile` also clears `WeaponGunFeelProfileData.enableSpread`
+  (0x21A, the cone gate) and restores it; `enableGunFeel` 0x218 and
+  `enableAdsSettle` 0x21C are now named in `GameOffsets.h`.
+- `ApplyGunFeelTuning` writes **0** to the whole spread table instead of
+  scaling it by `recoilControl/100` (at the default 100 the cone stayed
+  vanilla-width).
+- `ApplyCameraSpringRecoil` targets the real Vector2 pair (0x34/0x3C) plus the
+  three accumulator Vector2s and both flags, logs
+  `[RECOIL] camspring=0x… off=(x,y) tgt=(x,y) live=N` every 2 s.
+- When the held weapon has no calculator, `TickNoRecoil` falls back to
+  `Player+0x678` (`ActiveUISightingWeapon`, the second live `LLKBKJNHFAO`)
+  and logs which one it used.
+
+**Status.** FIXED-UNVERIFIED — needs one device run; the `[RECOIL] camspring`
+line is the tell: `live=1` with a non-zero `off`/`tgt` while firing means the
+kick is real and now being zeroed.
+
+**Lesson.** A null profile pointer makes every profile write silently
+harmless; log the pointer, not just the write count. And a `Vector2` field is
+8 bytes — reading "two floats" at +0x38 of a pair that starts at +0x34 gives
+the Y of one vector and the X of the next, which looks like a plausible
+`(0, 0)` forever.
