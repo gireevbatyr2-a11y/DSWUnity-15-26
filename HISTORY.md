@@ -3653,3 +3653,13 @@ with no enemy and, in the fire window, writes the ray from `Player+0x68C`
 four times per pass — the same cadence that makes silent aim work.
 
 | 2026-12-16 fix195 | `releases/BlackSword-2026-12-16-fix195.ipa` (run 49891869824) | arm64 `F4EAC98F-52B0-330B-9C2E-048AE614D1DE` | arm64e `FE015A59-00DB-3557-9155-7E49DA4D0C44` | worker path |
+
+## fix196 (2026-12-16) — camera gun-feel spring recoil zeroed
+
+The dump names the path: `CameraControllerBase.StartGunFeelSpringRecoil`
+@0x5e027e0 writes the kick into `[spring+0x38]` (spring = `[camera+0x48]`) and
+`ResetGunFeelSpringRecoil` @0x5e029c4 zeroes `+0x58`/`+0x60`, clears `+0x55`.
+`FollowCamera` derives from `CameraControllerBase`, so fix196 zeroes those
+fields on `Player+0x710 → +0x48` every tick while No Recoil is on.
+
+| 2026-12-16 fix196 | `releases/BlackSword-2026-12-16-fix196.ipa` (run 49906237730) | arm64 `C02C4A83-A633-322C-B0EE-5D92CA2B2B75` | arm64e `5FDF9D6B-156C-3943-B3FF-274A43570DE0` | [RECOIL] cam spring off= |

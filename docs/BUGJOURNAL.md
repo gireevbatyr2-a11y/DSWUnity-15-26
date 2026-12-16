@@ -3159,3 +3159,30 @@ arm64e `FE015A59-00DB-3557-9155-7E49DA4D0C44`).
 
 **Lesson.** A config knob that is already zero cannot be the cause; check the
 value before writing it and look for the writer that loses the race instead.
+
+## BUG-198 — the kick is the camera gun-feel spring, found in the dump
+
+**Manifest.** `BlackSword-log-20261217-001022.txt` (fix195). `ray` tracked
+`fwd` in every probe line, `cur`/`mc` stayed put, `fpp=0`, and the camera still
+kicked — so the kick is not in the player, the mode, or the shot ray.
+
+**Evidence (dump, not guesswork).**
+`CameraControllerBase.StartGunFeelSpringRecoil(Vector2,float,float,Vector2)`
+@0x5e027e0 takes the spring object from `[camera+0x48]` and its inner body
+(0x5e028c0) does `stp s4,s2,[x19,#0x48]`, `stp s0,s1,[x19,#0x50]`, then adds
+the kick into `[x19,#0x38]` and clamps it against `x19+0x50` — `+0x38` is the
+offset the camera applies. `ResetGunFeelSpringRecoil` @0x5e029c4 zeroes
+`+0x58`/`+0x60` and clears `+0x55`. `classes.base` confirms
+`FollowCamera <- CameraControllerBase`, and `Player+0x710` is that FollowCamera.
+
+**Fix (fix196).** While No Recoil is on, read camera → spring and zero
+`spring+0x38`, `+0x48`, `+0x58`, `+0x60`, clear `+0x55` whenever `+0x38` is
+non-zero. Logs `[RECOIL] cam spring off=(x,y)` once per 2 s.
+
+**Status.** OPEN — run 49906237730, IPA
+`releases/BlackSword-2026-12-16-fix196.ipa` (arm64 `C02C4A83-A633-322C-B0EE-5D92CA2B2B75`,
+arm64e `5FDF9D6B-156C-3943-B3FF-274A43570DE0`).
+
+**Lesson.** Read the disassembly of the method whose name contains the word
+before sampling random fields; the offset that matters was two instructions
+away from a `stp`.
