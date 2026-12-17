@@ -3497,3 +3497,26 @@ weapon=… rep=… cfg=… num=… max=…` line per weapon change.
 **Lesson.** Find the *cache* before the config: an il2cpp weapon copies its
 item fields into itself and the gameplay code reads the copy. Grep the
 disassembly for `ldr s?, [x?, #<field>]` to see who consumes a field.
+
+## BUG-209 — weapon+0x10c is not scatter; zeroing it made hits deal no damage
+
+**Manifest.** fix206: Zero Spread removed the cone, but every hit became fake
+(no damage). Log 10:57: `[SPREAD] weapon=0x149710000 rep=0x0 cfg=0x1355dc080
+num=4 max=1.8720`.
+
+**Root cause.** `num=4` at `weapon+0x10c` — ScatterNum is a ~0.03 float, so the
+store I attributed to it in `MJCGJDCDLOF` actually belongs to a different load
+(the 0x224 read feeds an `fcvtzs`+store pair that is not ScatterNum's cache).
+The real cone value is `weapon+0x110 = 1.8720` — the scatter multiplier the fire
+path reads. Writing 0 there removed the cone in fix206; writing 0 to 0x10c
+removed the damage.
+
+**Fix (fix207).** Only `weapon+0x110` is written (1e-4). `weapon+0x10c` is left
+alone. rep ScatterNum/Max are backed up and restored properly.
+
+**Status.** FIXED-UNVERIFIED (run 50005555353, IPA
+`releases/BlackSword-2026-12-17-fix207.ipa`).
+
+**Lesson.** A log line with the read-back value is what caught this. When a fix
+lands, check every field it wrote against a plausible range before shipping:
+`num=4` next to `max=1.8720` was the tell.
