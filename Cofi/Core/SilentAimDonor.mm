@@ -363,19 +363,28 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // Same ray as the last write: skip it. A stationary target inside the fire
     // window used to produce 64 identical writes per tick; the value is what
     // the game reads, not the number of writes.
-    static thread_local Vector3 s_lastDir = {};
-    static thread_local uint64_t s_lastDirInfo = 0;
-    if (s_lastDirInfo == aimingInfo &&
-        fabsf(s_lastDir.x - dir.x) < 1e-5f &&
-        fabsf(s_lastDir.y - dir.y) < 1e-5f &&
-        fabsf(s_lastDir.z - dir.z) < 1e-5f) {
+    // The writer alternates between the primary and the aux aim-info slots, so
+    // the cache is keyed per info pointer: a flip must not re-enable a write
+    // that carries the same value.
+    struct LastDir { uint64_t info; Vector3 dir; };
+    static thread_local LastDir s_last[4] = {};
+    int slot = -1, freeSlot = 0;
+    for (int i = 0; i < 4; i++) {
+        if (s_last[i].info == aimingInfo) { slot = i; break; }
+        if (s_last[i].info == 0 && freeSlot == 0) freeSlot = i;
+    }
+    if (slot >= 0 &&
+        fabsf(s_last[slot].dir.x - dir.x) < 1e-5f &&
+        fabsf(s_last[slot].dir.y - dir.y) < 1e-5f &&
+        fabsf(s_last[slot].dir.z - dir.z) < 1e-5f) {
         return true;
     }
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
     if (ok) {
-        s_lastDir = dir;
-        s_lastDirInfo = aimingInfo;
+        int target = (slot >= 0) ? slot : freeSlot;
+        s_last[target].info = aimingInfo;
+        s_last[target].dir = dir;
     }
     if (kWriteScatter)
         WriteAddr<float>(RemoteWriteDomain::Feature,

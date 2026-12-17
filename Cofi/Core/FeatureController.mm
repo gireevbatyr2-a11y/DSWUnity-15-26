@@ -43,6 +43,8 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
+    bool zeroSpread = false;
+    int zeroSpreadPct = 100;
     bool fireSpeed = false;
     bool attrNoReload = false;
     bool attrBigMag = false;
@@ -351,7 +353,7 @@ inline bool FeatureWriteIfChanged(uint64_t address, const T &value, float eps = 
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera ||
+           gPrefs.highCamera || gPrefs.zeroSpread ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
@@ -795,6 +797,60 @@ void TickAttributes(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
+// Spread scale — weapon+0x110
+//
+// 0x110 is the scatter multiplier cache MJCGJDCDLOF copies from
+// UGCWeaponRepItem.ScatterMax (+0x228) and the fire path reads. Zeroing it
+// removes the cone but every hit then deals no damage, so the write is
+// orig*pct/100: 100 = untouched, lower narrows the cone. One write per change,
+// restored on disable or weapon swap.
+// ---------------------------------------------------------------------------
+static void TickZeroSpread(uint64_t localPawn) {
+    static uint64_t sWeapon = 0;
+    static float sOrig = 0.0f;
+    static int sPct = 100;
+
+    int pct = FeatureOn(gPrefs.zeroSpread) ? gPrefs.zeroSpreadPct : 100;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+
+    if (pct >= 100) {
+        if (sWeapon && isValidPtr(sWeapon) && sOrig > 0.0f) {
+            FeatureWriteIfChanged<float>(sWeapon + GameOffsets::WeaponScatterCache, sOrig, 1e-4f);
+        }
+        sWeapon = 0;
+        sOrig = 0.0f;
+        sPct = 100;
+        return;
+    }
+    if (!isValidPtr(localPawn)) return;
+
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (!isValidPtr(weapon)) return;
+
+    if (weapon != sWeapon || sOrig <= 0.0f) {
+        uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+        float orig = ReadAddr<float>(weapon + GameOffsets::WeaponScatterCache);
+        if (isValidPtr(rep)) {
+            float repMax = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
+            if (std::isfinite(repMax) && repMax > 0.0f && repMax < 1000.0f) orig = repMax;
+        }
+        if (!std::isfinite(orig) || orig <= 0.0f || orig > 1000.0f) return;
+        sWeapon = weapon;
+        sOrig = orig;
+        sPct = -1;
+        log_user("[SPREAD] weapon=0x%llx max=%.4f pct=%d\n",
+                 (unsigned long long)weapon, (double)orig, pct);
+    }
+    float want = sOrig * (float)pct / 100.0f;
+    if (FeatureWriteIfChanged<float>(weapon + GameOffsets::WeaponScatterCache, want, 1e-4f) &&
+        pct != sPct) {
+        sPct = pct;
+        log_user("[SPREAD] pct=%d -> %.5f\n", pct, (double)want);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Fire speed — the weapon's own interval fields
 //
 // OB56: PlayerAttributes+0x258 is GrenadeThrowSpeedScale and +0x270 is a
@@ -902,6 +958,10 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
+    gPrefs.zeroSpread  = [d boolForKey:@"renew.zeroSpread"];
+    gPrefs.zeroSpreadPct = (int)lroundf([d floatForKey:@"renew.zeroSpreadPct"]);
+    if (gPrefs.zeroSpreadPct < 0) gPrefs.zeroSpreadPct = 0;
+    if (gPrefs.zeroSpreadPct > 100) gPrefs.zeroSpreadPct = 100;
     gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
@@ -1065,6 +1125,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         TickBackJump();
         TickHighCamera(localPawn);
         TickAttributes(localPawn);
+        TickZeroSpread(localPawn);
         TickFireSpeed(localPawn);
         SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         sForceRestore = false;
@@ -1099,6 +1160,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickBackJump();
     TickHighCamera(localPawn);
     TickAttributes(localPawn);
+    TickZeroSpread(localPawn);
     TickFireSpeed(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
@@ -1110,6 +1172,8 @@ void FeatureReset(void) {
     gPrefs.telaParada = false;
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
+    gPrefs.zeroSpread = false;
+    gPrefs.zeroSpreadPct = 100;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
@@ -1125,5 +1189,6 @@ void FeatureReset(void) {
     TickBackJump();
     TickHighCamera(0);
     TickAttributes(0);
+    TickZeroSpread(0);
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }
