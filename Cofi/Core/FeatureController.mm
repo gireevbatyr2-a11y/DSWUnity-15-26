@@ -328,9 +328,25 @@ void SilentStartIfNeeded(void) {
     }
 }
 
+std::atomic<uint64_t> gFeatureWrites{0};
+
 template <typename T>
 inline bool FeatureWrite(uint64_t address, const T &value) {
-    return WriteAddr<T>(RemoteWriteDomain::Feature, address, value);
+    bool ok = WriteAddr<T>(RemoteWriteDomain::Feature, address, value);
+    if (ok) gFeatureWrites.fetch_add(1, std::memory_order_relaxed);
+    return ok;
+}
+
+// Same value, no write: a steady state must not look like a write storm.
+template <typename T>
+inline bool FeatureWriteIfChanged(uint64_t address, const T &value, float eps = 0.0f) {
+    T cur = ReadAddr<T>(address);
+    if (eps > 0.0f) {
+        if (std::isfinite((float)cur) && fabsf((float)cur - (float)value) <= eps) return false;
+    } else if (cur == value) {
+        return false;
+    }
+    return FeatureWrite<T>(address, value);
 }
 
 bool AnyWriteFeatureEnabled(void) {
@@ -357,7 +373,8 @@ void WriteFixedDelta(float value) {
     for (int i = 0; i < 2; i++) {
         uint64_t timer = ReadAddr<uint64_t>(baseGame + timers[i]);
         if (isValidPtr(timer)) {
-            FeatureWrite<float>(timer + GameOffsets::TimeServiceFixedDeltaTime, value);
+            FeatureWriteIfChanged<float>(timer + GameOffsets::TimeServiceFixedDeltaTime,
+                                         value, 0.0005f);
         }
     }
 }
@@ -367,8 +384,8 @@ void TickSpeed(uint64_t localPawn) {
         if (sSpeedWasActive && isValidPtr(localPawn)) {
             uint64_t attrs = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes);
             if (isValidPtr(attrs)) {
-                FeatureWrite<float>(attrs + GameOffsets::PlayerAttributesRunSpeedUpScale, sRunDefault);
-                FeatureWrite<float>(attrs + GameOffsets::PlayerAttributesFallingSpeedUpScale, sFallDefault);
+                FeatureWriteIfChanged<float>(attrs + GameOffsets::PlayerAttributesRunSpeedUpScale, sRunDefault, 0.001f);
+                FeatureWriteIfChanged<float>(attrs + GameOffsets::PlayerAttributesFallingSpeedUpScale, sFallDefault, 0.001f);
             }
         }
         sSpeedWasActive = false;
@@ -386,8 +403,8 @@ void TickSpeed(uint64_t localPawn) {
         if (!(sFallDefault > 0.0f)) sFallDefault = 1.0f;
         sSpeedWasActive = true;
     }
-    FeatureWrite<float>(attrs + GameOffsets::PlayerAttributesRunSpeedUpScale, 1.7f);
-    FeatureWrite<float>(attrs + GameOffsets::PlayerAttributesFallingSpeedUpScale, 1.7f);
+    FeatureWriteIfChanged<float>(attrs + GameOffsets::PlayerAttributesRunSpeedUpScale, 1.7f, 0.001f);
+    FeatureWriteIfChanged<float>(attrs + GameOffsets::PlayerAttributesFallingSpeedUpScale, 1.7f, 0.001f);
 }
 
 void TickSpeedTimer(void) {
@@ -438,9 +455,9 @@ void TickTelaParada(uint64_t localPawn) {
     sTelaWasActive = true;
     sTelaPawn = localPawn;
 
-    FeatureWrite<bool>(uch + GameOffsets::UserControlLockFingerInDashArea, false);
-    FeatureWrite<bool>(uch + GameOffsets::UserControlDashByMovingJoystick, touched);
-    FeatureWrite<int>(uch + GameOffsets::UserControlFingerInDashArea, touched ? 1 : 0);
+    FeatureWriteIfChanged<bool>(uch + GameOffsets::UserControlLockFingerInDashArea, false);
+    FeatureWriteIfChanged<bool>(uch + GameOffsets::UserControlDashByMovingJoystick, touched);
+    FeatureWriteIfChanged<int>(uch + GameOffsets::UserControlFingerInDashArea, touched ? 1 : 0);
 }
 
 void TickBackJump(void) {
@@ -474,8 +491,8 @@ void TickHighCamera(uint64_t localPawn) {
 
     sLastFollowCamera = follow;
     sHighCameraWasActive = true;
-    FeatureWrite<float>(follow + GameOffsets::FollowCameraFOVOffset,
-                        gPrefs.highCameraLevel);
+    FeatureWriteIfChanged<float>(follow + GameOffsets::FollowCameraFOVOffset,
+                                 gPrefs.highCameraLevel, 0.01f);
 }
 
 static void LogWeaponChain(uint64_t localPawn) {
@@ -755,7 +772,7 @@ void TickAttributes(uint64_t localPawn) {
 // loop reads UGCWeaponRepItem.FireInterval @0x208 and RepeatFireInterval
 // @0x230, both plain floats - scaling those is exact and safe.
 // ---------------------------------------------------------------------------
-constexpr float kFireSpeedScale = 0.35f;
+constexpr float kFireSpeedScale = 0.5f;   // interval multiplier; 0.5 = twice the stock rate
 
 static uint64_t sFireWd = 0;
 static float sFireOrig = 0.0f;
@@ -996,6 +1013,23 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         SilentStop();
     }
     if (!AnyWriteFeatureEnabled()) return;
+
+    static uint64_t sWriteLogMs = 0;
+    static uint64_t sWriteLast = 0;
+    {
+        uint64_t now = SilentNowMs();
+        if (now - sWriteLogMs >= 5000) {
+            uint64_t total = gFeatureWrites.load(std::memory_order_relaxed);
+            if (sWriteLogMs != 0 && total != sWriteLast) {
+                log_user("[WRITES] %llu/s total=%llu\n",
+                         (unsigned long long)((total - sWriteLast) * 1000ULL /
+                                              (now - sWriteLogMs)),
+                         (unsigned long long)total);
+            }
+            sWriteLogMs = now;
+            sWriteLast = total;
+        }
+    }
 
     TickSpeed(localPawn);
     TickSpeedTimer();
