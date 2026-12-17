@@ -525,12 +525,14 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
-        // Wall-clock paced, not burst paced. A 64-write burst lands inside one
-        // millisecond and then leaves the rest of the frame uncovered: it burns
-        // the CPU and still loses the race on some frames. One write every
-        // 4 ms covers the whole frame with 4x fewer writes and a fresher ray.
+        // The fire flags on 1.135.1 toggle per frame, so a window built from them
+        // opens and closes at random and the writer idles exactly when a bullet
+        // is sampled. While a target is held the ray is refreshed on a steady
+        // clock instead: 6 ms during the fire window, 8 ms while armed. Cost is
+        // ~125-165 writes/s, one shot per write, no burst.
+        const bool armed = g_preArm.load(std::memory_order_acquire);
         static uint64_t sBoneMs = 0;
-        if (fireWindow) {
+        if (fireWindow || armed) {
             refresh();
             if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
                 sBoneMs = NowMs();
@@ -546,17 +548,8 @@ static void Worker() {
             extrapolate(cur);
             if (validPtr(snap.localPawn) && validVec(cur))
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            // Under CPU pressure stretch the cadence instead of adding heat.
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                FeatureCpuThrottled() ? 12 : 6));
-        } else if (g_preArm.load(std::memory_order_acquire)) {
-            // Armed but not firing: refresh the ray at 30 Hz so the first
-            // bullet of a tap already sees it.
-            Vector3 cur;
-            extrapolate(cur);
-            if (validPtr(snap.localPawn) && validVec(cur))
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(33));
+                FeatureCpuThrottled() ? 14 : (fireWindow ? 6 : 8)));
         } else {
             // Disarmed: no writes at all (divergence-at-rest).
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -683,7 +676,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     bool firingNow = triggerOk && (firing || fireEdge || preFiring);
     uint64_t windowMs = FireWindowEstimate(firing || rawFiring);
     if (preFiring && triggerOk) windowMs += kPreFireBoostMs;
-    g_preArm.store(triggerOk && validPtr(target), std::memory_order_release);
+    g_preArm.store(validPtr(target) && (triggerOk || firing), std::memory_order_release);
     if (firingNow) {
         uint64_t until = nowMs + windowMs;
         uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
