@@ -640,7 +640,37 @@ static void Worker() {
         // the shared-object transport aborts the vnode pager and the game dies
         // with SIGBUS in the same 16K page (BUG-223).
         if (false) SilentAimHookEnsureInstalled();
-        if (fireWindow || armed) {
+        if (fireWindow) {
+            // fix215 behaviour (the build that redirected best): a tight rewrite
+            // loop while the window is open, so the engine's own per-frame
+            // recompute of the ray never survives into a shot. Bounded to 2 ms
+            // per pass with a 1 ms rest, and cut short by the CPU guard, so the
+            // burn stays far under the watchdog that killed the old 64-round
+            // zero-sleep loop.
+            uint64_t burstStart = NowMs();
+            while (NowMs() < g_firingUntilMs.load(std::memory_order_acquire) &&
+                   NowMs() - burstStart < 2) {
+                refresh();
+                if (snap.headPct < 100 && validPtr(snap.enemy) &&
+                    NowMs() - sBoneMs >= 50) {
+                    sBoneMs = NowMs();
+                    int m = PickAimMode(snap.posMode, snap.headPct);
+                    Vector3 b = ResolveAimBone(snap.enemy, m);
+                    if (validVec(b) && looksLikeWorldPos(b)) {
+                        std::lock_guard<std::mutex> lk(g_lock);
+                        g_snap.rawPos = b;
+                        snap.rawPos = b;
+                    }
+                }
+                Vector3 cur;
+                extrapolate(cur);
+                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+                if (FeatureCpuThrottled()) break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(
+                FeatureCpuThrottled() ? 14 : 1));
+        } else if (armed) {
             refresh();
             if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
                 sBoneMs = NowMs();
@@ -657,7 +687,7 @@ static void Worker() {
             if (validPtr(snap.localPawn) && validVec(cur))
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                FeatureCpuThrottled() ? 14 : (fireWindow ? 6 : 8)));
+                FeatureCpuThrottled() ? 14 : 8));
         } else {
             // Disarmed: no writes at all (divergence-at-rest).
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -784,7 +814,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     bool firingNow = triggerOk && (firing || fireEdge || preFiring);
     uint64_t windowMs = FireWindowEstimate(firing || rawFiring);
     if (preFiring && triggerOk) windowMs += kPreFireBoostMs;
-    g_preArm.store(validPtr(target) && (triggerOk || firing), std::memory_order_release);
+    g_preArm.store(triggerOk && validPtr(target), std::memory_order_release);
     if (firingNow) {
         uint64_t until = nowMs + windowMs;
         uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);
@@ -794,7 +824,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         std::thread(Worker).detach();
     // The worker paces the real writes; the caller only needs to seed the value
     // so a shot that lands before the worker's next 4 ms slot still sees it.
-    const int bursts = firingNow ? 2 : 0;
+    const int bursts = firingNow ? 8 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             boneMode = PickAimMode(posMode, headshotPercent);
