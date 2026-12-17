@@ -3561,3 +3561,25 @@ Decision (2026-12-17): Zero Spread stays in the tree, default OFF, Spread Scale
 default 100 %. No Recoil is the shipped recoil feature. Revisit spread only with
 a resolver that proves the weapon and a target test that compares damage numbers,
 not feel.
+
+## BUG-211 — the write features were a per-frame storm
+
+**Manifest.** Every remaining feature re-wrote its value on every tick even when
+it already held it: speed scales (2 writes/frame), fixed delta (2), tela parada
+flags (3), camera FOV (1), plus the restore paths. At 60 fps that is a constant
+~500 writes/s against the same addresses — the loudest possible footprint.
+
+**Fix (fix209/fix210).**
+- No Recoil and Zero Spread deleted entirely (code, prefs, rows, sliders); they
+  were the two loudest writers and spread was not viable (BUG-207..210).
+- `FeatureWriteIfChanged` — compare first, write only on change (eps 0.001 for
+  scales, 0.0005 for fixed delta, 0.01 for FOV).
+- `FeatureWrite` counts successes; `FeatureTick` logs `[WRITES] n/s total=n`
+  every 5 s so the footprint is measurable instead of assumed.
+- Fire-speed interval multiplier 0.35 -> 0.5 (twice stock rate, still plausible).
+
+**Status.** FIXED-UNVERIFIED (run 50018686742, IPA
+`releases/BlackSword-2026-12-17-fix210.ipa`).
+
+**Lesson.** A "storm of writes" is not one big write — it is the same write
+repeated at frame rate. Change-only is the cheapest stealth win there is.
