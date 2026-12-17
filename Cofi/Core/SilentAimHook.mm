@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <mutex>
+#include <libkern/OSCacheControl.h>
 #include <atomic>
 
 #include "MemoryUtils.h"
@@ -41,9 +42,8 @@ bool WriteBytes(uint64_t addr, const void *src, size_t len) {
 }
 
 void FlushCode(uint64_t addr, size_t len) {
-    // Only meaningful for our own address space, but it costs nothing and the
-    // game's page is the same physical page on iOS (no cross-process alias).
-    extern void sys_icache_invalidate(void *, size_t);
+    // Only meaningful for our own address space, but the game's page is the
+    // same physical page on iOS (no cross-process alias).
     sys_icache_invalidate((void *)addr, len);
 }
 
