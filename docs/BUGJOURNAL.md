@@ -3640,3 +3640,27 @@ start, not only when the toggle flips.
 
 **Lesson.** A cache keyed on "the" pointer breaks the moment a component
 alternates between two live objects; key it on the object.
+
+## BUG-214 — spread slider did nothing; silent burst still ~1400 writes/s
+
+**Manifest (device log 17:41).**
+- No `[SPREAD]` line at all, not even `weapon=`. The tick was gated on the
+  "Zero Spread" toggle, so moving the slider alone changed nothing.
+- `[SILENT] writes=42496` in ~30 s: the burst re-extrapolated the target on
+  every one of the 64 writes, so each value differed by >1e-5 and the
+  identical-ray check never matched.
+
+**Fix (fix213).**
+- The slider (0–100 %, 100 = stock) is the only control; the toggle is gone.
+  `[SPREAD] slider=N%` on change, `[SPREAD] weapon=0x… max=… pct=N` on the first
+  write, `[SPREAD] pct=N no weapon resolved` every 5 s if the weapon is not
+  found.
+- Silent burst computes the target once per group of eight writes: identical
+  coverage in the fire window, 8 distinct values per tick instead of 64.
+
+**Status.** FIXED-UNVERIFIED (run 50078952344, IPA
+`releases/BlackSword-2026-12-17-fix213.ipa`).
+
+**Lesson.** If a feature has two controls and one of them gates the other, the
+log must say which one is active — otherwise "it doesn't work" costs a full
+device round-trip.
