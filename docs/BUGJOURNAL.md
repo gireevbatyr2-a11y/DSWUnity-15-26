@@ -3520,3 +3520,26 @@ alone. rep ScatterNum/Max are backed up and restored properly.
 **Lesson.** A log line with the read-back value is what caught this. When a fix
 lands, check every field it wrote against a plausible range before shipping:
 `num=4` next to `max=1.8720` was the tell.
+
+## BUG-210 — zeroing weapon+0x110 removes the cone and the damage
+
+**Manifest.** fix207 (only `weapon+0x110 = 1e-4`): spread gone, every hit fake
+again.
+
+**Evidence.** `weapon+0x110` reads back as 1.872 and its writer is
+`LLKBKJNHFAO.MJCGJDCDLOF` (copy of `UGCWeaponRepItem+0x228 ScatterMax`).
+`APIGPOPGNCE` only *sets* 0x110/0x10c from `UGCSimpleValue` (skin props), so it
+is a data field, not the hit test. Two explanations remain: the cone feeds the
+hit-test radius, or the server validates the client's scatter and rejects hits
+whose cone is implausibly small.
+
+**Fix (fix208).** The write is now `orig * pct / 100` with a 0..100 "Spread
+Scale" slider (100 = untouched, feature off = 100). This makes the threshold
+measurable: 50%, 20%, 5%, 1% each tell us where damage breaks.
+
+**Status.** OPEN — measurement pending (run 50007050233, IPA
+`releases/BlackSword-2026-12-17-fix208.ipa`).
+
+**Lesson.** A config value that removes a visual effect but also kills damage is
+either part of the hit computation or server-checked. Do not ship it as a
+zero — ship it as a scale and find the usable floor.
