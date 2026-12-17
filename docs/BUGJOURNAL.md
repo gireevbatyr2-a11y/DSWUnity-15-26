@@ -3543,3 +3543,21 @@ measurable: 50%, 20%, 5%, 1% each tell us where damage breaks.
 **Lesson.** A config value that removes a visual effect but also kills damage is
 either part of the hit computation or server-checked. Do not ship it as a
 zero — ship it as a scale and find the usable floor.
+
+### BUG-210 follow-up (11:27 log) — the percentage test was invalid
+
+`BlackSword-log-20261217-112722.txt` has the probe (`[SPREAD] deg=…`) but **no
+`[SPREAD] weapon=…` line at all**, and no `[NORECOIL] preference` / `[RECOIL]`
+lines. `ApplyZeroSpread` returns before logging when `ResolveWeapon` fails, so
+with Zero Spread ON at 50/1/0/99 % nothing was written in that session: the
+"spread went down a little" was placebo and the fake damage came from outside
+this code path.
+
+Consequence: the 0x110 threshold is still unmeasured. Before any further test
+the resolver must report failure, otherwise a silent no-op looks like a working
+knob. Added rule: every writer logs its first unresolved weapon.
+
+Decision (2026-12-17): Zero Spread stays in the tree, default OFF, Spread Scale
+default 100 %. No Recoil is the shipped recoil feature. Revisit spread only with
+a resolver that proves the weapon and a target test that compares damage numbers,
+not feel.
