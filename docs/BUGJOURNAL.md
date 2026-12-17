@@ -3617,3 +3617,26 @@ arm64e `F2BF8C3A-E209-377F-94B9-5F49DDCB8DCE`).
 **Lesson.** Statics are the only feature state that outlives a match or the app.
 Anything written into `GameVarDef` must be restored unconditionally at process
 start, not only when the toggle flips.
+
+## BUG-213 — spread slider returns; silent dedupe keyed wrong
+
+**Manifest (device log 17:26-17:28).**
+- `[MATCH] in match - writes armed`, `[WRITES] 0..4/s` — lobby/match gate and
+  change-only writes verified on device.
+- `[SILENT] ... writes=59397` in ~55 s (~1000/s) even with the identical-ray
+  check: the writer alternates between the primary (0xF18) and aux (0xF20)
+  aim-info slots, and the cache was keyed on a single pointer, so every flip
+  looked like a new target.
+
+**Fix (fix212).**
+- Silent dedupe keeps four `{info, dir}` entries, keyed per aim-info pointer.
+- Zero Spread is back as a percentage: `weapon+0x110 = ScatterMax(+0x228) *
+  pct/100`, written once per change, restored on disable, weapon swap or
+  forced restore. Slider "Spread Scale" 0-100% next to a "Zero Spread" toggle.
+  100% is a no-op, so the old zero-damage mode is not reachable by accident.
+
+**Status.** FIXED-UNVERIFIED (run 50076540437, IPA
+`releases/BlackSword-2026-12-17-fix212.ipa`).
+
+**Lesson.** A cache keyed on "the" pointer breaks the moment a component
+alternates between two live objects; key it on the object.
