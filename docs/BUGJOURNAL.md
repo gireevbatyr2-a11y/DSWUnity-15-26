@@ -3396,3 +3396,23 @@ also got a row in the 17+ overlay menu (`ESPMenuOverlay.m`).
 **Lesson.** A probe that shares the tick with a writer measures the writer.
 Whenever a measurement reads exactly the value we write, disable the writer
 first.
+
+## BUG-205 — three separate UI surfaces, toggles added to only two
+
+**Manifest.** "ESP Configuration" has no Zero Spread row (user report,
+2026-12-17 09:5x).
+
+**Root cause.** The app has three independent preference UIs:
+`SettingsViewController.m` (the "ESP Configuration" screen reached from the app
+menu), `ESPMenuLocal.m` (pre-17 in-app panel) and `ESPMenuOverlay.m` (17+
+overlay). `renew.zeroSpread` and `renew.wipeInv` were added to the last two
+only, and neither key was registered in `settings_register_defaults`.
+
+**Fix (fix203).** Both keys registered (`@NO`) and both rows added to the
+Exploits section of `SettingsViewController`.
+
+**Status.** FIXED (run 49997258151, IPA
+`releases/BlackSword-2026-12-17-fix203.ipa`).
+
+**Lesson.** A new `renew.*` preference needs a row in all three surfaces plus a
+registered default; grep `renew.noRecoil` to find every list.
