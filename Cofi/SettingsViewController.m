@@ -51,6 +51,8 @@ NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
 NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
+NSString * const kSettingsZeroSpread        = @"renew.zeroSpread";
+NSString * const kSettingsWipeInv           = @"renew.wipeInv";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
@@ -93,6 +95,8 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
+        kSettingsZeroSpread:        @NO,
+        kSettingsWipeInv:           @NO,
     }];
 }
 
@@ -374,6 +378,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"No Recoil", kSettingsNoRecoil),
         SliderRow(@"Recoil", @"0% = stock, 100% = no recoil", kSettingsRecoilControl,
                   0.0f, 100.0f, @"%"),
+        ToggleRow(@"Zero Spread", kSettingsZeroSpread),
+        ToggleRow(@"Wipe Inventories", kSettingsWipeInv),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Silent Legit", kSettingsSilentLegit),
         SliderRow(@"Headshot", @"Head split when Aim Position = Head", kSettingsHeadshotPercent,
