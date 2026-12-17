@@ -145,10 +145,6 @@ struct AimQuat { float x, y, z, w; };
 // Restored when the writer disarms so the player's own input keeps working
 // from the value the game had, not from ours.
 static AimQuat g_origQuat = {0, 0, 0, 1};
-// One-frame camera snap: the shot samples Player+0x68C once per shot, so the
-// rotation only has to be ours for the frame the shot lands on. Holding it for
-// ~18 ms per shot keeps the view still the rest of the time.
-static uint64_t g_snapUntilMs = 0;
 static uint64_t g_origQuatPawn = 0;
 static bool g_origQuatValid = false;
 __attribute__((unused)) static inline void RestoreAimRotation(void) {
@@ -422,16 +418,6 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
 
-    if (NowMs() < g_snapUntilMs && validPtr(localPawn)) {
-        if (!g_origQuatValid || g_origQuatPawn != localPawn) {
-            g_origQuat = ReadAddr<AimQuat>(localPawn + GameOffsets::PlayerAimRotation);
-            g_origQuatPawn = localPawn;
-            g_origQuatValid = true;
-        }
-        AimQuat q = QuatLookRotation(dir);
-        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
-                           localPawn + GameOffsets::PlayerAimRotation, q);
-    }
     // Shot-path hook: the engine samples Player.GetAimRotation once per shot
     // inside OJEPLDGCFEF.GLCEGCPGICB, and that call now returns our
     // quaternion. Nothing else needs writing, and the camera never moves.
@@ -654,11 +640,6 @@ static void Worker() {
         // the shared-object transport aborts the vnode pager and the game dies
         // with SIGBUS in the same 16K page (BUG-223).
         if (false) SilentAimHookEnsureInstalled();
-        if (fireWindow) g_snapUntilMs = NowMs() + 18;
-        else if (g_snapUntilMs != 0 && NowMs() > g_snapUntilMs + 4) {
-            g_snapUntilMs = 0;
-            RestoreAimRotation();
-        }
         if (fireWindow || armed) {
             refresh();
             if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
