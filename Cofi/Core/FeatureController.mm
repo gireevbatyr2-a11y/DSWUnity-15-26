@@ -888,52 +888,76 @@ static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
              (unsigned long long)wd, st);
 }
 
-// Zero the shot cone. The fire path (LLKDKHNLKLC.CKHLCMCJIEM) resolves
-// weapon+0x758 -> +0xE0 (MFOFICFPHPG) and reads the cone from it. The block
-// logged on 2026-12-17 (cfg=0x13346a200) is, in order:
-//   0x3c 0.030  scatter start    0x48 0.090  scatter max
-//   0x4c 0.800  recovery speed   0x5c 2.300  recover speed
-//   0x54 80.0   range            0x60 1.875  move factor
-// 0x48 gates the multi-pellet pass (0 = skip the shot), so it gets 1e-4, not 0.
+// Zero the shot cone. Three copies of the same data exist, all weapon config
+// (never input):
+//   1. weapon+0x608 (UGCWeaponRepItem): ScatterNum +0x224, ScatterMax +0x228
+//   2. weapon+0x10c / +0x110: the int/float cache MJCGJDCDLOF copies from (1)
+//      at weapon setup — this is what the fire code reads
+//   3. weapon+0x758 -> +0xE0 (MFOFICFPHPG): base shot config, 0x3c / 0x48
+// 0x228 and 0x48 both gate work when zero, so they get 1e-4 instead of 0.
 static void ApplyZeroSpread(uint64_t weapon) {
-    struct Backup { uint64_t cfg; float f3c, f48, f4c, f5c; bool valid; };
-    static Backup sB = {0, 0, 0, 0, 0, false};
+    struct Backup { uint64_t weapon, rep, cfg; int32_t num; float maxv, f3c, f48, f4c, f5c; bool valid; };
+    static Backup sB = {};
 
     if (!gPrefs.zeroSpread) {
         if (sB.valid) {
-            FeatureWrite<float>(sB.cfg + 0x3c, sB.f3c);
-            FeatureWrite<float>(sB.cfg + 0x48, sB.f48);
-            FeatureWrite<float>(sB.cfg + 0x4c, sB.f4c);
-            FeatureWrite<float>(sB.cfg + 0x5c, sB.f5c);
-            log_user("[SPREAD] restored cfg=0x%llx\n", (unsigned long long)sB.cfg);
+            if (isValidPtr(sB.weapon)) {
+                FeatureWrite<int32_t>(sB.weapon + 0x10c, sB.num);
+                FeatureWrite<float>(sB.weapon + 0x110, sB.maxv);
+            }
+            if (isValidPtr(sB.rep)) {
+                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterNum, (float)sB.num);
+                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterMax, sB.maxv);
+            }
+            if (isValidPtr(sB.cfg)) {
+                FeatureWrite<float>(sB.cfg + 0x3c, sB.f3c);
+                FeatureWrite<float>(sB.cfg + 0x48, sB.f48);
+                FeatureWrite<float>(sB.cfg + 0x4c, sB.f4c);
+                FeatureWrite<float>(sB.cfg + 0x5c, sB.f5c);
+            }
+            log_user("[SPREAD] restored weapon=0x%llx\n", (unsigned long long)sB.weapon);
             sB.valid = false;
         }
         return;
     }
     if (!isValidPtr(weapon)) return;
 
+    uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
     uint64_t wd = ReadAddr<uint64_t>(weapon + 0x758);
-    if (!isValidPtr(wd)) return;
-    uint64_t cfg = ReadAddr<uint64_t>(wd + 0xE0);
-    if (!isValidPtr(cfg)) return;
+    uint64_t cfg = isValidPtr(wd) ? ReadAddr<uint64_t>(wd + 0xE0) : 0;
 
-    if (!sB.valid || sB.cfg != cfg) {
-        float block[18];
-        if (!_read(cfg + 0x28, block, sizeof(block))) return;
-        sB.cfg = cfg;
-        sB.f3c = block[(0x3c - 0x28) / 4];
-        sB.f48 = block[(0x48 - 0x28) / 4];
-        sB.f4c = block[(0x4c - 0x28) / 4];
-        sB.f5c = block[(0x5c - 0x28) / 4];
+    if (!sB.valid || sB.weapon != weapon) {
+        sB = Backup{};
+        sB.weapon = weapon;
+        sB.rep = isValidPtr(rep) ? rep : 0;
+        sB.cfg = isValidPtr(cfg) ? cfg : 0;
+        sB.num = ReadAddr<int32_t>(weapon + 0x10c);
+        sB.maxv = ReadAddr<float>(weapon + 0x110);
+        if (sB.cfg) {
+            sB.f3c = ReadAddr<float>(sB.cfg + 0x3c);
+            sB.f48 = ReadAddr<float>(sB.cfg + 0x48);
+            sB.f4c = ReadAddr<float>(sB.cfg + 0x4c);
+            sB.f5c = ReadAddr<float>(sB.cfg + 0x5c);
+        }
         sB.valid = true;
-        log_user("[SPREAD] cfg=0x%llx num=%.4f max=%.4f spd=%.4f rec=%.4f\n",
-                 (unsigned long long)cfg, (double)sB.f3c, (double)sB.f48,
-                 (double)sB.f4c, (double)sB.f5c);
+        log_user("[SPREAD] weapon=0x%llx rep=0x%llx cfg=0x%llx num=%d max=%.4f cfg3c=%.4f cfg48=%.4f\n",
+                 (unsigned long long)weapon, (unsigned long long)sB.rep,
+                 (unsigned long long)sB.cfg, sB.num, (double)sB.maxv,
+                 (double)sB.f3c, (double)sB.f48);
     }
-    FeatureWrite<float>(cfg + 0x3c, 0.0f);
-    FeatureWrite<float>(cfg + 0x48, 1e-4f);
-    FeatureWrite<float>(cfg + 0x4c, 0.0f);
-    FeatureWrite<float>(cfg + 0x5c, 0.0f);
+
+    FeatureWrite<int32_t>(weapon + 0x10c, 0);
+    FeatureWrite<float>(weapon + 0x110, 1e-4f);
+    if (isValidPtr(rep)) {
+        FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterNum, 0.0f);
+        FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMax, 1e-4f);
+    }
+    if (isValidPtr(cfg)) {
+        FeatureWrite<float>(cfg + 0x3c, 0.0f);
+        FeatureWrite<float>(cfg + 0x48, 1e-4f);
+        FeatureWrite<float>(cfg + 0x4c, 0.0f);
+        FeatureWrite<float>(cfg + 0x5c, 0.0f);
+    }
 }
 
 static void LogRecoilProbe(uint64_t pawn) {
