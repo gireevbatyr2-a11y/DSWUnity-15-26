@@ -3664,3 +3664,37 @@ alternates between two live objects; key it on the object.
 **Lesson.** If a feature has two controls and one of them gates the other, the
 log must say which one is active — otherwise "it doesn't work" costs a full
 device round-trip.
+
+## BUG-215 — fake damage after re-enabling the external mid-match
+
+**Manifest.** First launch of the external in a match: hits deal real damage.
+Close the app, reopen it without restarting Free Fire: every bullet shows a hit
+marker and deals no damage, for the rest of that match.
+
+**Root cause.** The writes are not all per-match. `weapon+0x110` (scatter cache)
+lives on the weapon object and the `WeaponData` row (`weapon+0x98`,
+`+0x134`/`+0x140`) is shared config. A run killed while those were scaled leaves
+the scaled values in place, and nothing re-syncs them: the next run's writer
+starts from whatever the previous one left. A narrowed cone or a shortened fire
+interval makes the client register hits the server does not confirm — the
+classic "fake damage" state. It also explains why the first launch was fine:
+nothing had been written yet.
+
+**Fix (fix214).**
+- `HealWeaponState`: once per weapon per process, re-sync
+  `weapon+0x110` from `UGCWeaponRepItem.ScatterMax (+0x228)` and
+  `WeaponData+0x134/+0x140` from the rep's own `+0x208/+0x230`. Logs
+  `[HEAL] weapon=… fire=… scatter=… fixed=N` when it repairs anything.
+- Zero Spread removed for good — it was the only writer that touched
+  `weapon+0x110`, and it never actually removed the cone (BUG-207..210).
+- Silent aim pre-arms at 30 Hz while a target is held: a tap fires on the same
+  frame as the button, so an edge-triggered writer was always one frame late.
+  Sustained fire hid it; single shots did not.
+
+**Status.** FIXED-UNVERIFIED (run 50087337320, IPA
+`releases/BlackSword-2026-12-17-fix214.ipa`, arm64 `0578FCA1-F857-39FD-A952-F3D0773EBABC`,
+arm64e `F39021EF-ABE3-3168-B1A3-C3EBFFF25380`).
+
+**Lesson.** Anything written into shared game config must be re-synced at process
+start from its authoritative copy, not merely restored when the toggle flips.
+A killed process never runs its restore path.
