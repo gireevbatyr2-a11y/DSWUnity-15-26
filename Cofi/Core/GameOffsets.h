@@ -190,7 +190,8 @@ inline constexpr uint64_t ItemQuantityAlt = 0x5CULL;
 inline constexpr uint64_t InventoryItemOnHand = 0xA0ULL;
 inline constexpr uint64_t WeaponRepItem = 0x608ULL;
 // Scatter multiplier cache MJCGJDCDLOF copies from ScatterMax; the fire path
-// reads this one.
+// reads this one. Only the heal path touches it (a killed run can leave a
+// scaled value behind, which is what turns hits into fake damage).
 inline constexpr uint64_t WeaponScatterCache = 0x110ULL;
 // Player.GetActiveWeapon() -> ldr x0,[x19,#0x680]; NMOIKEFPIIJ : LLKBKJNHFAO.
 // This is the instance the firing code drives — 0x678 is the UI-sighting copy

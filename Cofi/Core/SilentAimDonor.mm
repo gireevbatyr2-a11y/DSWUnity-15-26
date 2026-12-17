@@ -72,6 +72,11 @@ static std::atomic<bool> g_started{false};
 static std::atomic<uint64_t> g_lastActivityMs{0};
 static std::atomic<uint64_t> g_matchGen{0};
 static std::atomic<uint64_t> g_firingUntilMs{0};
+// Pre-arm: while the trigger condition is satisfied and a target exists, keep
+// the ray correct at a low rate. A single tap fires on the same frame the
+// button goes down, so a writer that only starts on the fire edge is always one
+// frame late — sustained fire hides that, taps do not.
+static std::atomic<bool> g_preArm{false};
 static std::atomic<uint64_t> g_aimPtr{0};
 static std::atomic<uint64_t> g_writes{0};
 static std::atomic<uint64_t> g_fails{0};
@@ -541,11 +546,16 @@ static void Worker() {
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
+        } else if (g_preArm.load(std::memory_order_acquire)) {
+            // Armed but not firing: refresh the ray at 30 Hz so the first
+            // bullet of a tap already sees it.
+            Vector3 cur;
+            extrapolate(cur);
+            if (validPtr(snap.localPawn) && validVec(cur))
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            std::this_thread::sleep_for(std::chrono::milliseconds(33));
         } else {
-            // BrutalSilent behaviour: only write while actually firing. The
-            // bullet track (CGKJLKPMGDJ) is null/recycled outside the shot, so
-            // writing at rest only produced start=millions of fails and
-            // write=0 — no real damage. Rest = no writes (divergence-at-rest).
+            // Disarmed: no writes at all (divergence-at-rest).
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
@@ -557,6 +567,7 @@ void SilentAimDonorReset(void) {
     using namespace donor_silent;
     g_hasData.store(false, std::memory_order_release);
     g_firingUntilMs.store(0, std::memory_order_release);
+    g_preArm.store(false, std::memory_order_release);
     g_matchGen.fetch_add(1, std::memory_order_acq_rel);
     std::lock_guard<std::mutex> lk(g_lock);
     g_snap = Snapshot{};
@@ -664,6 +675,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     bool firingNow = triggerOk && (firing || fireEdge || preFiring);
     uint64_t windowMs = FireWindowEstimate(firing || rawFiring);
     if (preFiring && triggerOk) windowMs += kPreFireBoostMs;
+    g_preArm.store(triggerOk && validPtr(target), std::memory_order_release);
     if (firingNow) {
         uint64_t until = nowMs + windowMs;
         uint64_t cur = g_firingUntilMs.load(std::memory_order_relaxed);

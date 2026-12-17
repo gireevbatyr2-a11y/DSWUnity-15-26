@@ -43,7 +43,6 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
-    int zeroSpreadPct = 100;
     bool fireSpeed = false;
     bool attrNoReload = false;
     bool attrBigMag = false;
@@ -352,7 +351,7 @@ inline bool FeatureWriteIfChanged(uint64_t address, const T &value, float eps = 
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.zeroSpreadPct < 100 ||
+           gPrefs.highCamera ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
@@ -796,70 +795,6 @@ void TickAttributes(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
-// Spread scale — weapon+0x110
-//
-// 0x110 is the scatter multiplier cache MJCGJDCDLOF copies from
-// UGCWeaponRepItem.ScatterMax (+0x228) and the fire path reads. Zeroing it
-// removes the cone but every hit then deals no damage, so the write is
-// orig*pct/100: 100 = untouched, lower narrows the cone. One write per change,
-// restored on disable or weapon swap.
-// ---------------------------------------------------------------------------
-static void TickZeroSpread(uint64_t localPawn) {
-    static uint64_t sWeapon = 0;
-    static float sOrig = 0.0f;
-    static int sPct = 100;
-
-    // The slider is the control: below 100 the scale applies, at 100 the
-    // feature is a no-op. The legacy toggle no longer gates it.
-    int pct = sForceRestore ? 100 : gPrefs.zeroSpreadPct;
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
-
-    if (pct >= 100) {
-        if (sWeapon && isValidPtr(sWeapon) && sOrig > 0.0f) {
-            FeatureWriteIfChanged<float>(sWeapon + GameOffsets::WeaponScatterCache, sOrig, 1e-4f);
-        }
-        sWeapon = 0;
-        sOrig = 0.0f;
-        sPct = 100;
-        return;
-    }
-    if (!isValidPtr(localPawn)) return;
-
-    uint64_t weapon = ResolveWeapon(localPawn);
-    if (!isValidPtr(weapon)) {
-        static uint64_t sNoWpMs = 0;
-        uint64_t now = SilentNowMs();
-        if (now - sNoWpMs >= 5000) {
-            sNoWpMs = now;
-            log_user("[SPREAD] pct=%d no weapon resolved\n", pct);
-        }
-        return;
-    }
-
-    if (weapon != sWeapon || sOrig <= 0.0f) {
-        uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
-        float orig = ReadAddr<float>(weapon + GameOffsets::WeaponScatterCache);
-        if (isValidPtr(rep)) {
-            float repMax = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
-            if (std::isfinite(repMax) && repMax > 0.0f && repMax < 1000.0f) orig = repMax;
-        }
-        if (!std::isfinite(orig) || orig <= 0.0f || orig > 1000.0f) return;
-        sWeapon = weapon;
-        sOrig = orig;
-        sPct = -1;
-        log_user("[SPREAD] weapon=0x%llx max=%.4f pct=%d\n",
-                 (unsigned long long)weapon, (double)orig, pct);
-    }
-    float want = sOrig * (float)pct / 100.0f;
-    if (FeatureWriteIfChanged<float>(weapon + GameOffsets::WeaponScatterCache, want, 1e-4f) &&
-        pct != sPct) {
-        sPct = pct;
-        log_user("[SPREAD] pct=%d -> %.5f\n", pct, (double)want);
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Fire speed — the weapon's own interval fields
 //
 // OB56: PlayerAttributes+0x258 is GrenadeThrowSpeedScale and +0x270 is a
@@ -967,16 +902,6 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
-    gPrefs.zeroSpreadPct = (int)lroundf([d floatForKey:@"renew.zeroSpreadPct"]);
-    if (gPrefs.zeroSpreadPct < 0) gPrefs.zeroSpreadPct = 0;
-    if (gPrefs.zeroSpreadPct > 100) gPrefs.zeroSpreadPct = 100;
-    {
-        static int sLoggedPct = -1;
-        if (gPrefs.zeroSpreadPct != sLoggedPct) {
-            sLoggedPct = gPrefs.zeroSpreadPct;
-            log_user("[SPREAD] slider=%d%%\n", gPrefs.zeroSpreadPct);
-        }
-    }
     gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
@@ -1109,6 +1034,58 @@ static void DisableIFixPatchesOnce(void) {
 // The donor threads run at 1-6 ms; this one runs at 8 ms and honours
 // FeatureCpuThrottled().
 // ---------------------------------------------------------------------------
+// A previous run that was killed mid-match leaves its writes behind: the
+// weapon's scatter cache can still hold a scaled value and the shared
+// WeaponData row can still hold a scaled fire interval. Both make the client
+// register hits the server rejects - the "every bullet deals fake damage"
+// state after re-enabling the external inside the same match. Re-sync both from
+// the per-weapon UGCWeaponRepItem row, once per weapon per process.
+static void HealWeaponState(uint64_t localPawn) {
+    static uint64_t sHealed = 0;
+    static uint64_t sHealTries = 0;
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (!isValidPtr(weapon) || weapon == sHealed) return;
+    if (++sHealTries > 200) return;
+
+    uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
+    if (!isValidPtr(rep)) return;
+
+    int fixed = 0;
+    float repFire = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
+    float repRepeat = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
+    uint64_t wd = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponData);
+    if (isValidPtr(wd)) {
+        if (repFire > 0.0f && repFire < 10.0f) {
+            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
+            if (std::isfinite(cur) && fabsf(cur - repFire) > 1e-4f) {
+                FeatureWrite<float>(wd + GameOffsets::WeaponDataFireInterval, repFire);
+                fixed |= 1;
+            }
+        }
+        if (repRepeat > 0.0f && repRepeat < 10.0f) {
+            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataRepeatFireInterval);
+            if (std::isfinite(cur) && fabsf(cur - repRepeat) > 1e-4f) {
+                FeatureWrite<float>(wd + GameOffsets::WeaponDataRepeatFireInterval, repRepeat);
+                fixed |= 2;
+            }
+        }
+    }
+    float repScatter = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
+    if (repScatter > 0.0f && repScatter < 1000.0f) {
+        float cur = ReadAddr<float>(weapon + GameOffsets::WeaponScatterCache);
+        if (std::isfinite(cur) && fabsf(cur - repScatter) > 1e-3f) {
+            FeatureWrite<float>(weapon + GameOffsets::WeaponScatterCache, repScatter);
+            fixed |= 4;
+        }
+    }
+    sHealed = weapon;
+    if (fixed) {
+        log_user("[HEAL] weapon=0x%llx fire=%.4f/%.4f scatter=%.4f fixed=%d\n",
+                 (unsigned long long)weapon, (double)repFire, (double)repRepeat,
+                 (double)repScatter, fixed);
+    }
+}
+
 void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     DisableIFixPatchesOnce();
     FeatureSyncPreferences();
@@ -1140,8 +1117,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         TickBackJump();
         TickHighCamera(localPawn);
         TickAttributes(localPawn);
-        TickZeroSpread(localPawn);
-        TickFireSpeed(localPawn);
+            TickFireSpeed(localPawn);
         SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         sForceRestore = false;
         return;
@@ -1169,13 +1145,13 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         }
     }
 
+    HealWeaponState(localPawn);
     TickSpeed(localPawn);
     TickSpeedTimer();
     TickTelaParada(localPawn);
     TickBackJump();
     TickHighCamera(localPawn);
     TickAttributes(localPawn);
-    TickZeroSpread(localPawn);
     TickFireSpeed(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
@@ -1187,7 +1163,6 @@ void FeatureReset(void) {
     gPrefs.telaParada = false;
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
-    gPrefs.zeroSpreadPct = 100;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
@@ -1203,6 +1178,5 @@ void FeatureReset(void) {
     TickBackJump();
     TickHighCamera(0);
     TickAttributes(0);
-    TickZeroSpread(0);
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }
