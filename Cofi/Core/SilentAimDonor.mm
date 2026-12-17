@@ -540,6 +540,21 @@ static void Worker() {
 
 } // namespace donor_silent
 
+void SilentAimDonorReset(void) {
+    using namespace donor_silent;
+    g_hasData.store(false, std::memory_order_release);
+    g_firingUntilMs.store(0, std::memory_order_release);
+    g_matchGen.fetch_add(1, std::memory_order_acq_rel);
+    std::lock_guard<std::mutex> lk(g_lock);
+    g_snap = Snapshot{};
+    g_aimPtr.store(0, std::memory_order_release);
+    g_lastMatch = 0;
+    g_fr = FireRateTracker{};
+    g_boneTrack = BoneTracker{};
+    g_started.store(false, std::memory_order_release);
+}
+
+
 void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom, bool triggerOk) {
