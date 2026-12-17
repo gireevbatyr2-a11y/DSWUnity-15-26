@@ -7,7 +7,6 @@
 #import "UnityMath.h"
 #import "../LogTextView.h"
 #import "CpuGuard.h"
-#import "SilentAimHook.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -21,7 +20,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
-bool SilentAimDonorWindowOpen(void);
 
 namespace donor_silent {
 
@@ -140,54 +138,6 @@ static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
     out = v;
     return true;
 }
-struct AimQuat { float x, y, z, w; };
-
-// Restored when the writer disarms so the player's own input keeps working
-// from the value the game had, not from ours.
-static AimQuat g_origQuat = {0, 0, 0, 1};
-static uint64_t g_origQuatPawn = 0;
-static bool g_origQuatValid = false;
-__attribute__((unused)) static inline void RestoreAimRotation(void) {
-    if (g_origQuatValid && validPtr(g_origQuatPawn)) {
-        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
-                           g_origQuatPawn + GameOffsets::PlayerAimRotation, g_origQuat);
-    }
-    g_origQuatValid = false;
-    g_origQuatPawn = 0;
-}
-
-// Unity Quaternion.LookRotation(dir, up=(0,1,0)) without the Unity types.
-__attribute__((unused)) static inline AimQuat QuatLookRotation(const Vector3& dir) {
-    AimQuat q = {0.0f, 0.0f, 0.0f, 1.0f};
-    float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-    if (!(len > 1e-5f)) return q;
-    float fx = dir.x / len, fy = dir.y / len, fz = dir.z / len;
-    float rx = fz, ry = 0.0f, rz = -fx;              // cross(up, f)
-    float rl = sqrtf(rx * rx + rz * rz);
-    if (rl < 1e-4f) { rx = 1.0f; rz = 0.0f; } else { rx /= rl; rz /= rl; }
-    float ux = fy * rz - fz * ry;                    // cross(f, r)
-    float uy = fz * rx - fx * rz;
-    float uz = fx * ry - fy * rx;
-    float m00 = rx, m01 = ux, m02 = fx;
-    float m10 = ry, m11 = uy, m12 = fy;
-    float m20 = rz, m21 = uz, m22 = fz;
-    float tr = m00 + m11 + m22;
-    if (tr > 0.0f) {
-        float s = sqrtf(tr + 1.0f) * 2.0f;
-        q.w = 0.25f * s; q.x = (m21 - m12) / s; q.y = (m02 - m20) / s; q.z = (m10 - m01) / s;
-    } else if (m00 > m11 && m00 > m22) {
-        float s = sqrtf(1.0f + m00 - m11 - m22) * 2.0f;
-        q.w = (m21 - m12) / s; q.x = 0.25f * s; q.y = (m01 + m10) / s; q.z = (m02 + m20) / s;
-    } else if (m11 > m22) {
-        float s = sqrtf(1.0f + m11 - m00 - m22) * 2.0f;
-        q.w = (m02 - m20) / s; q.x = (m01 + m10) / s; q.y = 0.25f * s; q.z = (m12 + m21) / s;
-    } else {
-        float s = sqrtf(1.0f + m22 - m00 - m11) * 2.0f;
-        q.w = (m10 - m01) / s; q.x = (m02 + m20) / s; q.y = (m12 + m21) / s; q.z = 0.25f * s;
-    }
-    return q;
-}
-
 static inline bool IsLocalFiring(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
@@ -359,8 +309,7 @@ static std::atomic<bool> g_silentFiring{false};
 
 static uint64_t g_lastOkWriteMs = 0;
 
-static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
-                                  const Vector3& targetPos,
+static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
                                   float bulletSpeed) {
     static thread_local Vector3 s_lastOrigin = {};
@@ -417,23 +366,6 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
-
-    // Shot-path hook: the engine samples Player.GetAimRotation once per shot
-    // inside OJEPLDGCFEF.GLCEGCPGICB, and that call now returns our
-    // quaternion. Nothing else needs writing, and the camera never moves.
-    if (SilentAimHookActive()) {
-        AimQuat q = QuatLookRotation(dir);
-        static thread_local AimQuat sLastQ = {0, 0, 0, 1};
-        if (fabsf(q.x - sLastQ.x) > 1e-6f || fabsf(q.y - sLastQ.y) > 1e-6f ||
-            fabsf(q.z - sLastQ.z) > 1e-6f || fabsf(q.w - sLastQ.w) > 1e-6f) {
-            if (!SilentAimHookSetQuaternion(q.x, q.y, q.z, q.w)) return false;
-            sLastQ = q;
-            g_lastOkWriteMs = NowMs();
-            log_user("[SILENT] hook q=(%.3f,%.3f,%.3f,%.3f)\n",
-                     (double)q.x, (double)q.y, (double)q.z, (double)q.w);
-        }
-        return true;
-    }
     // Same ray as the last write: skip it. A stationary target inside the fire
     // window used to produce 64 identical writes per tick; the value is what
     // the game reads, not the number of writes.
@@ -451,47 +383,10 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
         fabsf(s_last[slot].dir.x - dir.x) < 1e-5f &&
         fabsf(s_last[slot].dir.y - dir.y) < 1e-5f &&
         fabsf(s_last[slot].dir.z - dir.z) < 1e-5f) {
-        // Only skip when the live fields still hold our value: the engine
-        // rewrites both every frame, and skipping on "we wrote this once"
-        // would leave the game's own ray in place.
-        Vector3 live = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
-        if (fabsf(live.x - dir.x) < 1e-4f &&
-            fabsf(live.y - dir.y) < 1e-4f &&
-            fabsf(live.z - dir.z) < 1e-4f) {
-            return true;
-        }
+        return true;
     }
-    // Write the dir the engine rebuilds the ray from AND the ray itself. With
-    // only 0x40 written, the engine's per-frame recompute of 0x40 from 0x34
-    // overwrites our value before the shot samples it - that is the race this
-    // feature used to lose. Keeping the pair identical makes the recompute a
-    // no-op for our value.
-    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
-                       aimingInfo + GameOffsets::HitInfoDir, dir);
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
-    {
-        static uint64_t sVecLogMs = 0;
-        uint64_t nowVec = NowMs();
-        if (nowVec - sVecLogMs >= 5000) {
-            sVecLogMs = nowVec;
-            Vector3 v28 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoVec28);
-            Vector3 v34 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoDir);
-            Vector3 v40 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
-            Vector3 v4c = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
-            AimQuat qLive = ReadAddr<AimQuat>(localPawn + GameOffsets::PlayerAimRotation);
-            AimQuat qWrote = QuatLookRotation(dir);
-            log_user("[SILENT] vec 28=(%.2f,%.2f,%.2f) 34=(%.2f,%.2f,%.2f) "
-                     "40=(%.2f,%.2f,%.2f) 4c=(%.2f,%.2f,%.2f) "
-                     "q=(%.3f,%.3f,%.3f,%.3f) qw=(%.3f,%.3f,%.3f,%.3f)\n",
-                     (double)v28.x, (double)v28.y, (double)v28.z,
-                     (double)v34.x, (double)v34.y, (double)v34.z,
-                     (double)v40.x, (double)v40.y, (double)v40.z,
-                     (double)v4c.x, (double)v4c.y, (double)v4c.z,
-                     (double)qLive.x, (double)qLive.y, (double)qLive.z, (double)qLive.w,
-                     (double)qWrote.x, (double)qWrote.y, (double)qWrote.z, (double)qWrote.w);
-        }
-    }
     if (ok) {
         int target = (slot >= 0) ? slot : freeSlot;
         s_last[target].info = aimingInfo;
@@ -586,7 +481,7 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     }
     if (!validPtr(info)) return 0;
     g_aimPtr.store(info, std::memory_order_release);
-    return WriteSilentDir(localPawn, info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
+    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {
@@ -629,65 +524,40 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
-        // The fire flags on 1.135.1 toggle per frame, so a window built from them
-        // opens and closes at random and the writer idles exactly when a bullet
-        // is sampled. While a target is held the ray is refreshed on a steady
-        // clock instead: 6 ms during the fire window, 8 ms while armed. Cost is
-        // ~125-165 writes/s, one shot per write, no burst.
-        const bool armed = g_preArm.load(std::memory_order_acquire);
-        static uint64_t sBoneMs = 0;
-        // Code patching is disabled: writing a file-backed __text page through
-        // the shared-object transport aborts the vnode pager and the game dies
-        // with SIGBUS in the same 16K page (BUG-223).
-        if (false) SilentAimHookEnsureInstalled();
         if (fireWindow) {
-            // fix215 behaviour (the build that redirected best): a tight rewrite
-            // loop while the window is open, so the engine's own per-frame
-            // recompute of the ray never survives into a shot. Bounded to 2 ms
-            // per pass with a 1 ms rest, and cut short by the CPU guard, so the
-            // burn stays far under the watchdog that killed the old 64-round
-            // zero-sleep loop.
-            uint64_t burstStart = NowMs();
-            while (NowMs() < g_firingUntilMs.load(std::memory_order_acquire) &&
-                   NowMs() - burstStart < 2) {
-                refresh();
-                if (snap.headPct < 100 && validPtr(snap.enemy) &&
-                    NowMs() - sBoneMs >= 50) {
-                    sBoneMs = NowMs();
-                    int m = PickAimMode(snap.posMode, snap.headPct);
-                    Vector3 b = ResolveAimBone(snap.enemy, m);
-                    if (validVec(b) && looksLikeWorldPos(b)) {
-                        std::lock_guard<std::mutex> lk(g_lock);
-                        g_snap.rawPos = b;
-                        snap.rawPos = b;
+            // One target per group of eight writes. Re-extrapolating every
+            // iteration made every write carry a slightly different value,
+            // which defeated the identical-ray check and turned one shot into
+            // thousands of distinct kernel writes.
+            Vector3 cur;
+            for (int i = 0; i < 64; i++) {
+                if ((i & 7) == 0) {
+                    refresh();
+                    if (snap.headPct < 100 && validPtr(snap.enemy)) {
+                        int m = PickAimMode(snap.posMode, snap.headPct);
+                        Vector3 b = ResolveAimBone(snap.enemy, m);
+                        if (validVec(b) && looksLikeWorldPos(b)) {
+                            std::lock_guard<std::mutex> lk(g_lock);
+                            g_snap.rawPos = b;
+                            snap.rawPos = b;
+                        }
                     }
+                    extrapolate(cur);
                 }
-                Vector3 cur;
-                extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
                 if (FeatureCpuThrottled()) break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(
                 FeatureCpuThrottled() ? 14 : 1));
-        } else if (armed) {
-            refresh();
-            if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
-                sBoneMs = NowMs();
-                int m = PickAimMode(snap.posMode, snap.headPct);
-                Vector3 b = ResolveAimBone(snap.enemy, m);
-                if (validVec(b) && looksLikeWorldPos(b)) {
-                    std::lock_guard<std::mutex> lk(g_lock);
-                    g_snap.rawPos = b;
-                    snap.rawPos = b;
-                }
-            }
+        } else if (g_preArm.load(std::memory_order_acquire)) {
+            // Armed but not firing: refresh the ray at 30 Hz so the first
+            // bullet of a tap already sees it.
             Vector3 cur;
             extrapolate(cur);
             if (validPtr(snap.localPawn) && validVec(cur))
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
-            std::this_thread::sleep_for(std::chrono::milliseconds(
-                FeatureCpuThrottled() ? 14 : 8));
+            std::this_thread::sleep_for(std::chrono::milliseconds(33));
         } else {
             // Disarmed: no writes at all (divergence-at-rest).
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -822,10 +692,9 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    // The worker paces the real writes; the caller only needs to seed the value
-    // so a shot that lands before the worker's next 4 ms slot still sees it.
-    const int bursts = firingNow ? 8 : 0;
+    const int bursts = firingNow ? 32 : 0;
     for (int burst = 0; burst < bursts; burst++) {
+        if (FeatureCpuThrottled()) break;
         if ((burst & 3) == 0) {
             boneMode = PickAimMode(posMode, headshotPercent);
             Vector3 liveBone = ResolveAimBone(target, boneMode);
