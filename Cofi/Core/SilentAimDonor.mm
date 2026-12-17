@@ -519,6 +519,11 @@ static void Worker() {
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
         if (fireWindow) {
+            // One target per group of eight writes. Re-extrapolating every
+            // iteration made every write carry a slightly different value,
+            // which defeated the identical-ray check and turned one shot into
+            // thousands of distinct kernel writes.
+            Vector3 cur;
             for (int i = 0; i < 64; i++) {
                 if ((i & 7) == 0) {
                     refresh();
@@ -531,9 +536,8 @@ static void Worker() {
                             snap.rawPos = b;
                         }
                     }
+                    extrapolate(cur);
                 }
-                Vector3 cur;
-                extrapolate(cur);
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }

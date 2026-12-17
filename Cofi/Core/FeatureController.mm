@@ -43,7 +43,6 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
-    bool zeroSpread = false;
     int zeroSpreadPct = 100;
     bool fireSpeed = false;
     bool attrNoReload = false;
@@ -353,7 +352,7 @@ inline bool FeatureWriteIfChanged(uint64_t address, const T &value, float eps = 
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.zeroSpread ||
+           gPrefs.highCamera || gPrefs.zeroSpreadPct < 100 ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
@@ -810,7 +809,9 @@ static void TickZeroSpread(uint64_t localPawn) {
     static float sOrig = 0.0f;
     static int sPct = 100;
 
-    int pct = FeatureOn(gPrefs.zeroSpread) ? gPrefs.zeroSpreadPct : 100;
+    // The slider is the control: below 100 the scale applies, at 100 the
+    // feature is a no-op. The legacy toggle no longer gates it.
+    int pct = sForceRestore ? 100 : gPrefs.zeroSpreadPct;
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
 
@@ -826,7 +827,15 @@ static void TickZeroSpread(uint64_t localPawn) {
     if (!isValidPtr(localPawn)) return;
 
     uint64_t weapon = ResolveWeapon(localPawn);
-    if (!isValidPtr(weapon)) return;
+    if (!isValidPtr(weapon)) {
+        static uint64_t sNoWpMs = 0;
+        uint64_t now = SilentNowMs();
+        if (now - sNoWpMs >= 5000) {
+            sNoWpMs = now;
+            log_user("[SPREAD] pct=%d no weapon resolved\n", pct);
+        }
+        return;
+    }
 
     if (weapon != sWeapon || sOrig <= 0.0f) {
         uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
@@ -958,10 +967,16 @@ void FeatureSyncPreferences(void) {
     gPrefs.speedLite   = [d boolForKey:@"renew.speedLite"];
     gPrefs.speedTimer  = [d boolForKey:@"renew.speedTimer"];
     gPrefs.highCamera  = [d boolForKey:@"renew.highCamera"];
-    gPrefs.zeroSpread  = [d boolForKey:@"renew.zeroSpread"];
     gPrefs.zeroSpreadPct = (int)lroundf([d floatForKey:@"renew.zeroSpreadPct"]);
     if (gPrefs.zeroSpreadPct < 0) gPrefs.zeroSpreadPct = 0;
     if (gPrefs.zeroSpreadPct > 100) gPrefs.zeroSpreadPct = 100;
+    {
+        static int sLoggedPct = -1;
+        if (gPrefs.zeroSpreadPct != sLoggedPct) {
+            sLoggedPct = gPrefs.zeroSpreadPct;
+            log_user("[SPREAD] slider=%d%%\n", gPrefs.zeroSpreadPct);
+        }
+    }
     gPrefs.fireSpeed   = [d boolForKey:@"renew.fireSpeed"];
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
@@ -1172,7 +1187,6 @@ void FeatureReset(void) {
     gPrefs.telaParada = false;
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
-    gPrefs.zeroSpread = false;
     gPrefs.zeroSpreadPct = 100;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;

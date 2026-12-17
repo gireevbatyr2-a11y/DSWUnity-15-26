@@ -43,7 +43,6 @@ NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
 NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
-NSString * const kSettingsZeroSpread         = @"renew.zeroSpread";
 NSString * const kSettingsZeroSpreadPct      = @"renew.zeroSpreadPct";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
@@ -92,7 +91,6 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
-        kSettingsZeroSpread:        @NO,
         kSettingsZeroSpreadPct:     @100,
         kSettingsWipeInv:           @NO,
     }];
@@ -383,8 +381,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Speed Lite", kSettingsSpeedLite),
         SliderRow(@"Speed Lite Level", @"0 - 10", kSettingsSpeedLiteLevel, 0.0f, 10.0f, @""),
         ToggleRow(@"Speed Timer", kSettingsSpeedTimer),
-        ToggleRow(@"Zero Spread", kSettingsZeroSpread),
-        SliderRow(@"Spread Scale", @"100% = stock; lower narrows the cone", kSettingsZeroSpreadPct,
+        SliderRow(@"Zero Spread", @"100% = stock; lower narrows the cone", kSettingsZeroSpreadPct,
                   0.0f, 100.0f, @"%"),
         ToggleRow(@"High Camera", kSettingsHighCamera),
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
