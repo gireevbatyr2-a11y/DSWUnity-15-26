@@ -636,13 +636,10 @@ static void Worker() {
         // ~125-165 writes/s, one shot per write, no burst.
         const bool armed = g_preArm.load(std::memory_order_acquire);
         static uint64_t sBoneMs = 0;
-        if ((fireWindow || armed) && !SilentAimHookActive()) {
-            static uint64_t sHookTryMs = 0;
-            if (NowMs() - sHookTryMs > 3000) {
-                sHookTryMs = NowMs();
-                SilentAimHookEnsureInstalled();
-            }
-        }
+        // Code patching is disabled: writing a file-backed __text page through
+        // the shared-object transport aborts the vnode pager and the game dies
+        // with SIGBUS in the same 16K page (BUG-223).
+        if (false) SilentAimHookEnsureInstalled();
         if (fireWindow || armed) {
             refresh();
             if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
