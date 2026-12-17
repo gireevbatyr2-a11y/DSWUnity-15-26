@@ -6,6 +6,7 @@
 #import "GameLogic.h"
 #import "UnityMath.h"
 #import "../LogTextView.h"
+#import "CpuGuard.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -523,29 +524,30 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        // Wall-clock paced, not burst paced. A 64-write burst lands inside one
+        // millisecond and then leaves the rest of the frame uncovered: it burns
+        // the CPU and still loses the race on some frames. One write every
+        // 4 ms covers the whole frame with 4x fewer writes and a fresher ray.
+        static uint64_t sBoneMs = 0;
         if (fireWindow) {
-            // One target per group of eight writes. Re-extrapolating every
-            // iteration made every write carry a slightly different value,
-            // which defeated the identical-ray check and turned one shot into
-            // thousands of distinct kernel writes.
-            Vector3 cur;
-            for (int i = 0; i < 64; i++) {
-                if ((i & 7) == 0) {
-                    refresh();
-                    if (snap.headPct < 100 && validPtr(snap.enemy)) {
-                        int m = PickAimMode(snap.posMode, snap.headPct);
-                        Vector3 b = ResolveAimBone(snap.enemy, m);
-                        if (validVec(b) && looksLikeWorldPos(b)) {
-                            std::lock_guard<std::mutex> lk(g_lock);
-                            g_snap.rawPos = b;
-                            snap.rawPos = b;
-                        }
-                    }
-                    extrapolate(cur);
+            refresh();
+            if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
+                sBoneMs = NowMs();
+                int m = PickAimMode(snap.posMode, snap.headPct);
+                Vector3 b = ResolveAimBone(snap.enemy, m);
+                if (validVec(b) && looksLikeWorldPos(b)) {
+                    std::lock_guard<std::mutex> lk(g_lock);
+                    g_snap.rawPos = b;
+                    snap.rawPos = b;
                 }
-                if (!validPtr(snap.localPawn) || !validVec(cur)) break;
-                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             }
+            Vector3 cur;
+            extrapolate(cur);
+            if (validPtr(snap.localPawn) && validVec(cur))
+                ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+            // Under CPU pressure stretch the cadence instead of adding heat.
+            std::this_thread::sleep_for(std::chrono::milliseconds(
+                FeatureCpuThrottled() ? 8 : 4));
         } else if (g_preArm.load(std::memory_order_acquire)) {
             // Armed but not firing: refresh the ray at 30 Hz so the first
             // bullet of a tap already sees it.
@@ -683,7 +685,9 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
-    const int bursts = firingNow ? 32 : 0;
+    // The worker paces the real writes; the caller only needs to seed the value
+    // so a shot that lands before the worker's next 4 ms slot still sees it.
+    const int bursts = firingNow ? 2 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
             boneMode = PickAimMode(posMode, headshotPercent);
