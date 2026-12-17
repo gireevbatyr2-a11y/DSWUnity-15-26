@@ -3804,3 +3804,33 @@ per slot, no burst. No target = no writes.
 **Lesson.** A writer whose duty cycle is driven by a flag that flickers at frame
 rate has no duty cycle. Pace it on the clock and gate it on the stable
 condition (target held).
+
+## BUG-220 — silent aim is a race because only the ray (0x40) is written
+
+**Manifest.** `[SILENT] donor … writes` grew at the expected rate, `fails=0`,
+and the player still saw no redirect.
+
+**Root cause (dump: CGKJLKPMGDJ, docs/OB55-DUMP-MAP.md).** The struct holds
+`0x28` / `0x34` dir / `0x40` ray / `0x4C` start. The shot consumes `0x40`, but
+the engine **rebuilds `0x40` from the `0x34` dir** as part of its own per-frame
+update. Writing only `0x40` means every write is undone before the shot samples
+it, and the feature degenerates into a write race that it loses at random. The
+identical-ray skip made it worse: it skipped on "we wrote this value once", so a
+single write per target stayed overwritten forever.
+
+**Fix (fix219).**
+- Write `0x34` and `0x40` with the same normalized vector: the engine's
+  recompute of `0x40` from `0x34` is then a no-op for our value, so the ray
+  survives the frame without racing.
+- The skip path first re-reads the live `0x40`; it may only skip when the field
+  still holds our value.
+- `[SILENT] vec 28=… 34=… 40=… 4c=… wrote=…` every 5 s while writing, so the
+  layout and the overwrite behaviour are verifiable from a log.
+
+**Status.** FIXED-UNVERIFIED (run 50132389149, IPA
+`releases/BlackSword-2026-12-17-fix219.ipa`, arm64 `12A4AD6C-4F41-378F-9A46-A6518DD9D125`,
+arm64e `5C555DA0-0CBF-34FA-95C2-9A7CF8B494D3`).
+
+**Lesson.** Write the field the engine *derives from*, not only the field it
+consumes. A derived field is recomputed every frame by design; racing it is
+guaranteed loss.
