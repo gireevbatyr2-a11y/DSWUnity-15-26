@@ -500,21 +500,6 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
     return ok;
 }
 
-// The aim rotation is restored when the writer disarms so the player's own
-// input keeps working from the value the game had, not from ours.
-static AimQuat g_origQuat = {0, 0, 0, 1};
-static uint64_t g_origQuatPawn = 0;
-static bool g_origQuatValid = false;
-
-static inline void RestoreAimRotation(void) {
-    if (g_origQuatValid && validPtr(g_origQuatPawn)) {
-        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
-                           g_origQuatPawn + GameOffsets::PlayerAimRotation, g_origQuat);
-    }
-    g_origQuatValid = false;
-    g_origQuatPawn = 0;
-}
-
 static uint64_t g_infoOffset = 0;
 static Vector3 g_slotStart[2] = {};
 static uint64_t g_slotChangeMs[2] = {0, 0};
