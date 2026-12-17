@@ -139,6 +139,54 @@ static inline bool GetWorldVelocity(uint64_t pawn, Vector3& out) {
     out = v;
     return true;
 }
+struct AimQuat { float x, y, z, w; };
+
+// Restored when the writer disarms so the player's own input keeps working
+// from the value the game had, not from ours.
+static AimQuat g_origQuat = {0, 0, 0, 1};
+static uint64_t g_origQuatPawn = 0;
+static bool g_origQuatValid = false;
+static inline void RestoreAimRotation(void) {
+    if (g_origQuatValid && validPtr(g_origQuatPawn)) {
+        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
+                           g_origQuatPawn + GameOffsets::PlayerAimRotation, g_origQuat);
+    }
+    g_origQuatValid = false;
+    g_origQuatPawn = 0;
+}
+
+// Unity Quaternion.LookRotation(dir, up=(0,1,0)) without the Unity types.
+static inline AimQuat QuatLookRotation(const Vector3& dir) {
+    AimQuat q = {0.0f, 0.0f, 0.0f, 1.0f};
+    float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+    if (!(len > 1e-5f)) return q;
+    float fx = dir.x / len, fy = dir.y / len, fz = dir.z / len;
+    float rx = fz, ry = 0.0f, rz = -fx;              // cross(up, f)
+    float rl = sqrtf(rx * rx + rz * rz);
+    if (rl < 1e-4f) { rx = 1.0f; rz = 0.0f; } else { rx /= rl; rz /= rl; }
+    float ux = fy * rz - fz * ry;                    // cross(f, r)
+    float uy = fz * rx - fx * rz;
+    float uz = fx * ry - fy * rx;
+    float m00 = rx, m01 = ux, m02 = fx;
+    float m10 = ry, m11 = uy, m12 = fy;
+    float m20 = rz, m21 = uz, m22 = fz;
+    float tr = m00 + m11 + m22;
+    if (tr > 0.0f) {
+        float s = sqrtf(tr + 1.0f) * 2.0f;
+        q.w = 0.25f * s; q.x = (m21 - m12) / s; q.y = (m02 - m20) / s; q.z = (m10 - m01) / s;
+    } else if (m00 > m11 && m00 > m22) {
+        float s = sqrtf(1.0f + m00 - m11 - m22) * 2.0f;
+        q.w = (m21 - m12) / s; q.x = 0.25f * s; q.y = (m01 + m10) / s; q.z = (m02 + m20) / s;
+    } else if (m11 > m22) {
+        float s = sqrtf(1.0f + m11 - m00 - m22) * 2.0f;
+        q.w = (m02 - m20) / s; q.x = (m01 + m10) / s; q.y = 0.25f * s; q.z = (m12 + m21) / s;
+    } else {
+        float s = sqrtf(1.0f + m22 - m00 - m11) * 2.0f;
+        q.w = (m10 - m01) / s; q.x = (m02 + m20) / s; q.y = (m12 + m21) / s; q.z = 0.25f * s;
+    }
+    return q;
+}
+
 static inline bool IsLocalFiring(uint64_t localPawn) {
     if (!validPtr(localPawn)) return false;
     return ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0;
@@ -310,7 +358,8 @@ static std::atomic<bool> g_silentFiring{false};
 
 static uint64_t g_lastOkWriteMs = 0;
 
-static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
+static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
+                                  const Vector3& targetPos,
                                   const Vector3& targetVel, const Vector3& localVel,
                                   float bulletSpeed) {
     static thread_local Vector3 s_lastOrigin = {};
@@ -394,6 +443,19 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
             return true;
         }
     }
+    // The aim rotation is what Player.UpdateAiming reads to build the ray, so
+    // writing it makes the engine produce the shot itself instead of racing
+    // its per-frame recompute of 0x34/0x40.
+    if (validPtr(localPawn)) {
+        if (!g_origQuatValid || g_origQuatPawn != localPawn) {
+            g_origQuat = ReadAddr<AimQuat>(localPawn + GameOffsets::PlayerAimRotation);
+            g_origQuatPawn = localPawn;
+            g_origQuatValid = true;
+        }
+        AimQuat q = QuatLookRotation(dir);
+        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
+                           localPawn + GameOffsets::PlayerAimRotation, q);
+    }
     // Write the dir the engine rebuilds the ray from AND the ray itself. With
     // only 0x40 written, the engine's per-frame recompute of 0x40 from 0x34
     // overwrites our value before the shot samples it - that is the race this
@@ -412,13 +474,17 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
             Vector3 v34 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoDir);
             Vector3 v40 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
             Vector3 v4c = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+            AimQuat qLive = ReadAddr<AimQuat>(localPawn + GameOffsets::PlayerAimRotation);
+            AimQuat qWrote = QuatLookRotation(dir);
             log_user("[SILENT] vec 28=(%.2f,%.2f,%.2f) 34=(%.2f,%.2f,%.2f) "
-                     "40=(%.2f,%.2f,%.2f) 4c=(%.2f,%.2f,%.2f) wrote=(%.2f,%.2f,%.2f)\n",
+                     "40=(%.2f,%.2f,%.2f) 4c=(%.2f,%.2f,%.2f) "
+                     "q=(%.3f,%.3f,%.3f,%.3f) qw=(%.3f,%.3f,%.3f,%.3f)\n",
                      (double)v28.x, (double)v28.y, (double)v28.z,
                      (double)v34.x, (double)v34.y, (double)v34.z,
                      (double)v40.x, (double)v40.y, (double)v40.z,
                      (double)v4c.x, (double)v4c.y, (double)v4c.z,
-                     (double)dir.x, (double)dir.y, (double)dir.z);
+                     (double)qLive.x, (double)qLive.y, (double)qLive.z, (double)qLive.w,
+                     (double)qWrote.x, (double)qWrote.y, (double)qWrote.z, (double)qWrote.w);
         }
     }
     if (ok) {
@@ -432,6 +498,21 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     if (ok) g_lastOkWriteMs = NowMs();
     else g_failWrite.fetch_add(1, std::memory_order_relaxed);
     return ok;
+}
+
+// The aim rotation is restored when the writer disarms so the player's own
+// input keeps working from the value the game had, not from ours.
+static AimQuat g_origQuat = {0, 0, 0, 1};
+static uint64_t g_origQuatPawn = 0;
+static bool g_origQuatValid = false;
+
+static inline void RestoreAimRotation(void) {
+    if (g_origQuatValid && validPtr(g_origQuatPawn)) {
+        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
+                           g_origQuatPawn + GameOffsets::PlayerAimRotation, g_origQuat);
+    }
+    g_origQuatValid = false;
+    g_origQuatPawn = 0;
 }
 
 static uint64_t g_infoOffset = 0;
@@ -515,7 +596,7 @@ static inline int ForceWrite(uint64_t localPawn, const Vector3& targetPos,
     }
     if (!validPtr(info)) return 0;
     g_aimPtr.store(info, std::memory_order_release);
-    return WriteSilentDir(info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
+    return WriteSilentDir(localPawn, info, targetPos, targetVel, localVel, bulletSpeed) ? 1 : 0;
 }
 
 static void Worker() {
@@ -585,6 +666,7 @@ static void Worker() {
                 FeatureCpuThrottled() ? 14 : (fireWindow ? 6 : 8)));
         } else {
             // Disarmed: no writes at all (divergence-at-rest).
+            RestoreAimRotation();
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }

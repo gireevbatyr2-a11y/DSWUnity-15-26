@@ -44,6 +44,10 @@ inline constexpr uint64_t PlayerOriginalNickName = 0x510ULL;
 inline constexpr uint64_t PlayerIsClientBot = 0x518ULL;
 inline constexpr uint64_t PlayerAvatarInitialized = 0x538ULL;
 inline constexpr uint64_t PlayerIsInVehicle = 0x570ULL;
+// Quaternion <FABFBCAOJLP>k__BackingField. Player.GetAimRotation returns it and
+// Player.UpdateAiming (0x5b8fb34) reads it at 5b90034 to derive HitInfo
+// 0x34/0x40 every frame - so writing the ray alone is a losing race, writing
+// this makes the engine build the shot itself.
 inline constexpr uint64_t PlayerAimRotation = 0x68CULL;
 inline constexpr uint64_t PlayerLastSmartFireTime = 0xEB0ULL;   // float
 inline constexpr uint64_t PlayerLastFireBtnDownTime = 0x19ECULL; // float
