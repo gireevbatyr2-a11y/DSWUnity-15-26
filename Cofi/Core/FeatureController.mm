@@ -625,7 +625,13 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         sShotSeenMs = trigNowMs;
     }
     bool shotRecent = sShotSeenMs != 0 && (trigNowMs - sShotSeenMs) < 350;
-    bool firing = fireLevel || shotRecent;
+    // The level latches at 1 for a whole weapon session on 1.135.1, so it can
+    // only open the window on its rising edge. Using the level itself kept the
+    // 64-write burst running for minutes at 60 Hz: heat, lag, no benefit.
+    static bool sFireLevelPrev = false;
+    bool fireEdge = fireLevel && !sFireLevelPrev;
+    sFireLevelPrev = fireLevel;
+    bool firing = shotRecent || fireEdge;
     // renew.aimTrigger: 0 always · 1 firing · 2 scoping · 3 fire|scope.
     // The setting used to live only in AimAssistEngine, whose steering was
     // removed — so selecting a condition changed nothing. Silent aim owns the
@@ -1035,54 +1041,107 @@ static void DisableIFixPatchesOnce(void) {
 // FeatureCpuThrottled().
 // ---------------------------------------------------------------------------
 // A previous run that was killed mid-match leaves its writes behind: the
-// weapon's scatter cache can still hold a scaled value and the shared
-// WeaponData row can still hold a scaled fire interval. Both make the client
-// register hits the server rejects - the "every bullet deals fake damage"
-// state after re-enabling the external inside the same match. Re-sync both from
-// the per-weapon UGCWeaponRepItem row, once per weapon per process.
+// weapon's scatter cache, the UGCWeaponRepItem row it is copied from, and the
+// shared WeaponData fire/repeat interval all survive the app. A narrowed cone
+// or a shortened interval makes the client register hits the server rejects -
+// the "every bullet deals fake damage" state after re-enabling the external in
+// the same match. The original values are archived per weapon id in
+// NSUserDefaults the first time a sane value is seen, so any later run (even
+// after a kill) can put them back.
 static void HealWeaponState(uint64_t localPawn) {
-    static uint64_t sHealed = 0;
-    static uint64_t sHealTries = 0;
-    uint64_t weapon = ResolveWeapon(localPawn);
-    if (!isValidPtr(weapon) || weapon == sHealed) return;
-    if (++sHealTries > 200) return;
+    static uint64_t sLastMs = 0;
+    static uint64_t sLastWeapon = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sLastMs < 500) return;
+    sLastMs = now;
 
+    uint64_t weapon = ResolveWeapon(localPawn);
+    if (!isValidPtr(weapon) || weapon == sLastWeapon) return;
     uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
     if (!isValidPtr(rep)) return;
+    sLastWeapon = weapon;
 
-    int fixed = 0;
+    int itemId = GameWeaponItemId(weapon);
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSString *kFire = [NSString stringWithFormat:@"renew.orig.fire.%d", itemId];
+    NSString *kRepeat = [NSString stringWithFormat:@"renew.orig.repeat.%d", itemId];
+    NSString *kScatter = [NSString stringWithFormat:@"renew.orig.scatter.%d", itemId];
+    NSString *kNum = [NSString stringWithFormat:@"renew.orig.scatternum.%d", itemId];
+
     float repFire = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
     float repRepeat = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
+    float repScatter = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
+    float repNum = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterNum);
     uint64_t wd = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponData);
-    if (isValidPtr(wd)) {
-        if (repFire > 0.0f && repFire < 10.0f) {
-            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
-            if (std::isfinite(cur) && fabsf(cur - repFire) > 1e-4f) {
-                FeatureWrite<float>(wd + GameOffsets::WeaponDataFireInterval, repFire);
-                fixed |= 1;
-            }
+
+    int fixed = 0;
+    // Fire / repeat interval: the game shares one WeaponData row per weapon id.
+    if (repFire > 0.0f && repFire < 10.0f) {
+        if ([d objectForKey:kFire] == nil) [d setFloat:repFire forKey:kFire];
+        float arch = [d floatForKey:kFire];
+        if (arch > 0.0f && arch < 10.0f && fabsf(repFire - arch) > 1e-4f) {
+            FeatureWrite<float>(rep + GameOffsets::WeaponFireInterval, arch);
+            fixed |= 1;
         }
-        if (repRepeat > 0.0f && repRepeat < 10.0f) {
-            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataRepeatFireInterval);
-            if (std::isfinite(cur) && fabsf(cur - repRepeat) > 1e-4f) {
-                FeatureWrite<float>(wd + GameOffsets::WeaponDataRepeatFireInterval, repRepeat);
+        if (isValidPtr(wd) && arch > 0.0f) {
+            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataFireInterval);
+            if (std::isfinite(cur) && fabsf(cur - arch) > 1e-4f) {
+                FeatureWrite<float>(wd + GameOffsets::WeaponDataFireInterval, arch);
                 fixed |= 2;
             }
         }
     }
-    float repScatter = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
-    if (repScatter > 0.0f && repScatter < 1000.0f) {
-        float cur = ReadAddr<float>(weapon + GameOffsets::WeaponScatterCache);
-        if (std::isfinite(cur) && fabsf(cur - repScatter) > 1e-3f) {
-            FeatureWrite<float>(weapon + GameOffsets::WeaponScatterCache, repScatter);
+    if (repRepeat > 0.0f && repRepeat < 10.0f) {
+        if ([d objectForKey:kRepeat] == nil) [d setFloat:repRepeat forKey:kRepeat];
+        float arch = [d floatForKey:kRepeat];
+        if (arch > 0.0f && arch < 10.0f && fabsf(repRepeat - arch) > 1e-4f) {
+            FeatureWrite<float>(rep + GameOffsets::WeaponRepeatFireInterval, arch);
             fixed |= 4;
+            repRepeat = arch;
+        }
+        if (isValidPtr(wd) && arch > 0.0f) {
+            float cur = ReadAddr<float>(wd + GameOffsets::WeaponDataRepeatFireInterval);
+            if (std::isfinite(cur) && fabsf(cur - arch) > 1e-4f) {
+                FeatureWrite<float>(wd + GameOffsets::WeaponDataRepeatFireInterval, arch);
+                fixed |= 8;
+            }
         }
     }
-    sHealed = weapon;
+    // Cone: ScatterMax on the rep, cached on the weapon at +0x110.
+    if (repScatter > 1e-3f && repScatter < 1000.0f) {
+        if ([d objectForKey:kScatter] == nil) [d setFloat:repScatter forKey:kScatter];
+        float arch = [d floatForKey:kScatter];
+        if (arch > 1e-3f && arch < 1000.0f && fabsf(repScatter - arch) > 1e-3f) {
+            FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMax, arch);
+            fixed |= 16;
+            repScatter = arch;
+        }
+    } else {
+        // A zeroed rep is the leftover of the old Zero Spread builds and cannot
+        // be reconstructed: the game has to be restarted once.
+        static int sWarnId = -999;
+        if (sWarnId != itemId) {
+            sWarnId = itemId;
+            log_user("[HEAL] scatter=%.5f id=%d was zeroed by an older build; "
+                     "restart Free Fire once to clear it\n",
+                     (double)repScatter, itemId);
+        }
+    }
+    if (repNum > 1e-3f && repNum < 1000.0f) {
+        if ([d objectForKey:kNum] == nil) [d setFloat:repNum forKey:kNum];
+    }
+    {
+        float cur = ReadAddr<float>(weapon + GameOffsets::WeaponScatterCache);
+        if (repScatter > 1e-3f && std::isfinite(cur) &&
+            fabsf(cur - repScatter) > 1e-3f) {
+            FeatureWrite<float>(weapon + GameOffsets::WeaponScatterCache, repScatter);
+            fixed |= 32;
+        }
+    }
     if (fixed) {
-        log_user("[HEAL] weapon=0x%llx fire=%.4f/%.4f scatter=%.4f fixed=%d\n",
-                 (unsigned long long)weapon, (double)repFire, (double)repRepeat,
-                 (double)repScatter, fixed);
+        log_user("[HEAL] weapon=0x%llx id=%d fire=%.4f repeat=%.4f scatter=%.4f fixed=%d\n",
+                 (unsigned long long)weapon, itemId, (double)repFire,
+                 (double)repRepeat, (double)repScatter, fixed);
     }
 }
 
