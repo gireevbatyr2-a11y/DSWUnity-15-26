@@ -45,6 +45,7 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     bool noRecoil = false;
+    bool zeroSpread = false;
     bool fireSpeed = false;
     bool attrNoReload = false;
     bool attrBigMag = false;
@@ -384,7 +385,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.noRecoil ||
+           gPrefs.highCamera || gPrefs.noRecoil || gPrefs.zeroSpread ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
@@ -887,6 +888,47 @@ static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
              (unsigned long long)wd, st);
 }
 
+// Zero the shot cone. The fire path (LLKDKHNLKLC.CKHLCMCJIEM) reads the weapon
+// data at weapon+0x758 -> +0xE0 (MFOFICFPHPG) and passes +0x4c and +0x5c into
+// the spread applier. Those two are config data, not input, so writing them
+// cannot desync the aim from the touch stream. +0x48 is left alone: it gates the
+// spread pass (0 = skip), and zeroing it would skip the shot itself.
+static void ApplyZeroSpread(uint64_t weapon) {
+    struct Backup { uint64_t cfg; float f4c, f5c; bool valid; };
+    static Backup sB = {0, 0, 0, false};
+
+    if (!gPrefs.zeroSpread) {
+        if (sB.valid) {
+            FeatureWrite<float>(sB.cfg + 0x4c, sB.f4c);
+            FeatureWrite<float>(sB.cfg + 0x5c, sB.f5c);
+            log_user("[SPREAD] restored cfg=0x%llx\n", (unsigned long long)sB.cfg);
+            sB.valid = false;
+        }
+        return;
+    }
+    if (!isValidPtr(weapon)) return;
+
+    uint64_t wd = ReadAddr<uint64_t>(weapon + 0x758);
+    if (!isValidPtr(wd)) return;
+    uint64_t cfg = ReadAddr<uint64_t>(wd + 0xE0);
+    if (!isValidPtr(cfg)) return;
+
+    if (!sB.valid || sB.cfg != cfg) {
+        float block[18];
+        if (!_read(cfg + 0x28, block, sizeof(block))) return;
+        sB.cfg = cfg;
+        sB.f4c = block[(0x4c - 0x28) / 4];
+        sB.f5c = block[(0x5c - 0x28) / 4];
+        sB.valid = true;
+        log_user("[SPREAD] cfg=0x%llx 4c=%.4f 5c=%.4f blk=", (unsigned long long)cfg,
+                 (double)sB.f4c, (double)sB.f5c);
+        for (int i = 0; i < 18; i++) log_user("%.3f ", (double)block[i]);
+        log_user("\n");
+    }
+    FeatureWrite<float>(cfg + 0x4c, 0.0f);
+    FeatureWrite<float>(cfg + 0x5c, 0.0f);
+}
+
 static void LogRecoilProbe(uint64_t pawn) {
     static uint64_t sMs = 0;
     uint64_t now = SilentNowMs();
@@ -1071,6 +1113,7 @@ void TickNoRecoil(uint64_t localPawn) {
     }
     ApplyCameraSpringRecoil(localPawn);
     ApplyModeRecoil();
+    ApplyZeroSpread(weapon);
     if (shotThisTick) LogRecoilProbe(localPawn);
     if (shotThisTick) sLastSpreadMs = now;
     if (sLastSpreadMs && now - sLastSpreadMs < 400)
@@ -1412,6 +1455,7 @@ void FeatureSyncPreferences(void) {
 
     bool wasNoRecoil = gPrefs.noRecoil;
     gPrefs.noRecoil = [d boolForKey:@"renew.noRecoil"];
+    gPrefs.zeroSpread = [d boolForKey:@"renew.zeroSpread"];
     if (wasNoRecoil != gPrefs.noRecoil) {
         log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
     }
@@ -1576,6 +1620,7 @@ void FeatureReset(void) {
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
     gPrefs.noRecoil = false;
+    gPrefs.zeroSpread = false;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
