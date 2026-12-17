@@ -30,7 +30,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom, bool triggerOk);
 void SilentAimDonorReset(void);
-void SilentAimDonorNoRecoilRun(uint64_t localPawn, bool firing);
 uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -357,6 +356,15 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
 
+static bool sForceRestore = false;
+
+// Every tick treats its preference as off while a forced restore runs, so the
+// restore paths execute without the feature being re-applied afterwards.
+inline bool FeatureOn(bool pref) { return pref && !sForceRestore; }
+
+// Lobby has no match object: no feature may write there.
+inline bool FeatureInMatch(void) { return isValidPtr(gEspCurrentMatch); }
+
 void WriteFixedDelta(float value) {
     if (!isValidPtr(ModuleBase)) return;
     uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameFacadeTypeInfo);
@@ -380,7 +388,7 @@ void WriteFixedDelta(float value) {
 }
 
 void TickSpeed(uint64_t localPawn) {
-    if (!gPrefs.speed) {
+    if (!FeatureOn(gPrefs.speed)) {
         if (sSpeedWasActive && isValidPtr(localPawn)) {
             uint64_t attrs = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes);
             if (isValidPtr(attrs)) {
@@ -408,7 +416,7 @@ void TickSpeed(uint64_t localPawn) {
 }
 
 void TickSpeedTimer(void) {
-    int want = gPrefs.speedTimer ? 2 : (gPrefs.speedLite ? 1 : 0);
+    int want = !FeatureOn(true) ? 0 : (FeatureOn(gPrefs.speedTimer) ? 2 : (FeatureOn(gPrefs.speedLite) ? 1 : 0));
     if (want == 0) {
         if (sTimerState != 0) {
             WriteFixedDelta(GameOffsets::FixedDeltaOff);
@@ -430,7 +438,7 @@ void TickSpeedTimer(void) {
 }
 
 void TickTelaParada(uint64_t localPawn) {
-    if (!gPrefs.telaParada) {
+    if (!FeatureOn(gPrefs.telaParada)) {
         if (sTelaWasActive && isValidPtr(sTelaPawn)) {
             uint64_t uch = ReadAddr<uint64_t>(sTelaPawn + GameOffsets::PlayerUserControl);
             if (isValidPtr(uch)) {
@@ -461,7 +469,28 @@ void TickTelaParada(uint64_t localPawn) {
 }
 
 void TickBackJump(void) {
-    if (gPrefs.backJump == sBackJumpWasActive) return;
+    bool wantBackJump = FeatureOn(gPrefs.backJump);
+    // The statics outlive a match and even the app: if a previous run died with
+    // Back Jump on, the flag stays false and the game keeps its own low-fall
+    // behaviour changed. One unconditional restore per process.
+    static bool sBackJumpInit = false;
+    if (!sBackJumpInit) {
+        sBackJumpInit = true;
+        if (!wantBackJump) {
+            if (!isValidPtr(ModuleBase)) return;
+            uint64_t ti = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
+            uint64_t st = isValidPtr(ti)
+                ? ReadAddr<uint64_t>(ti + GameOffsets::Il2CppClassStaticFields) : 0;
+            if (isValidPtr(st)) {
+                FeatureWriteIfChanged<bool>(st + GameOffsets::GameVarDefEnableAccelerationOnFalling, true);
+                FeatureWriteIfChanged<bool>(st + GameOffsets::GameVarDefEnableLowFallingSwapWeapon, true);
+                log_user("[BACKJUMP] statics restored at launch\n");
+            }
+            sBackJumpWasActive = false;
+            return;
+        }
+    }
+    if (wantBackJump == sBackJumpWasActive) return;
     if (!isValidPtr(ModuleBase)) return;
 
     uint64_t typeInfo = ReadAddr<uint64_t>(ModuleBase + GameOffsets::GameVarDefTypeInfo);
@@ -470,13 +499,13 @@ void TickBackJump(void) {
     if (!isValidPtr(statics)) return;
 
     FeatureWrite<bool>(statics + GameOffsets::GameVarDefEnableAccelerationOnFalling,
-                       gPrefs.backJump ? false : true);
+                       wantBackJump ? false : true);
     FeatureWrite<bool>(statics + GameOffsets::GameVarDefEnableLowFallingSwapWeapon, true);
-    sBackJumpWasActive = gPrefs.backJump;
+    sBackJumpWasActive = wantBackJump;
 }
 
 void TickHighCamera(uint64_t localPawn) {
-    if (!gPrefs.highCamera) {
+    if (!FeatureOn(gPrefs.highCamera)) {
         if (sHighCameraWasActive && isValidPtr(sLastFollowCamera)) {
             FeatureWrite<float>(sLastFollowCamera + GameOffsets::FollowCameraFOVOffset, 1.0f);
         }
@@ -630,7 +659,6 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         }
     }
     if (!silentOwnsRay) {
-        SilentAimDonorNoRecoilRun(localPawn, firing);
         return;
     }
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
@@ -732,7 +760,8 @@ void TickAttributes(uint64_t localPawn) {
         // float into a recycled object is a zone panic.
         attrs = sLastAttrs;
     }
-    bool anyToggle = gPrefs.attrNoReload || gPrefs.attrBigMag || gPrefs.attrRadar;
+    bool anyToggle = FeatureOn(gPrefs.attrNoReload) || FeatureOn(gPrefs.attrBigMag) ||
+                     FeatureOn(gPrefs.attrRadar);
     if (!anyToggle && !sA_NoReload.active &&
         !sA_AmmoClip.active &&
         !sA_MapTarget.active && !sA_HudTarget.active && !sA_Footstep.active &&
@@ -743,24 +772,25 @@ void TickAttributes(uint64_t localPawn) {
     if (!isValidPtr(attrs)) return;
 
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesShootNoReload,
-                  true, &sA_NoReload, gPrefs.attrNoReload);
+                  true, &sA_NoReload, FeatureOn(gPrefs.attrNoReload));
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesAmmoClip,
-                 60, &sA_AmmoClip, gPrefs.attrBigMag);
+                 60, &sA_AmmoClip, FeatureOn(gPrefs.attrBigMag));
 
     // Radar: the game's own enemy markers and footstep indicators are client
     // side talent flags - no world data has to be spoofed.
+    const bool radar = FeatureOn(gPrefs.attrRadar);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesMapTarget,
-                  true, &sA_MapTarget, gPrefs.attrRadar);
+                  true, &sA_MapTarget, radar);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesHudTarget,
-                  true, &sA_HudTarget, gPrefs.attrRadar);
+                  true, &sA_HudTarget, radar);
     AttrPatchBool(attrs, GameOffsets::PlayerAttributesFootstep,
-                  true, &sA_Footstep, gPrefs.attrRadar);
+                  true, &sA_Footstep, radar);
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepMaxDist,
-                 120, &sA_FootstepMax, gPrefs.attrRadar);
+                 120, &sA_FootstepMax, radar);
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepMinDist,
-                 0, &sA_FootstepMin, gPrefs.attrRadar);
+                 0, &sA_FootstepMin, radar);
     AttrPatchInt(attrs, GameOffsets::PlayerAttributesFootstepLimit,
-                 10, &sA_FootstepLimit, gPrefs.attrRadar);
+                 10, &sA_FootstepLimit, radar);
 
 }
 
@@ -794,7 +824,7 @@ static void RestoreFireSpeed(void) {
 }
 
 void TickFireSpeed(uint64_t localPawn) {
-    if (!gPrefs.fireSpeed) {
+    if (!FeatureOn(gPrefs.fireSpeed)) {
         RestoreFireSpeed();
         return;
     }
@@ -1012,7 +1042,39 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
          gSilentHasData.load(std::memory_order_relaxed))) {
         SilentStop();
     }
-    if (!AnyWriteFeatureEnabled()) return;
+    if (!AnyWriteFeatureEnabled()) {
+        SilentStop();
+        return;
+    }
+
+    if (!FeatureInMatch()) {
+        // Lobby / menu: the match object is gone. Run one restore pass with
+        // every preference forced off, then leave the game alone.
+        static uint64_t sLobbyMs = 0;
+        uint64_t now = SilentNowMs();
+        if (sLobbyMs == 0 || now - sLobbyMs >= 5000) {
+            if (sLobbyMs != 0) log_user("[MATCH] lobby - no writes\n");
+            sLobbyMs = now;
+        }
+        SilentStop();
+        sForceRestore = true;
+        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
+        TickSpeed(localPawn);
+        TickSpeedTimer();
+        TickTelaParada(localPawn);
+        TickBackJump();
+        TickHighCamera(localPawn);
+        TickAttributes(localPawn);
+        TickFireSpeed(localPawn);
+        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
+        sForceRestore = false;
+        return;
+    }
+    static bool sWasInMatch = false;
+    if (!sWasInMatch) {
+        sWasInMatch = true;
+        log_user("[MATCH] in match - writes armed\n");
+    }
 
     static uint64_t sWriteLogMs = 0;
     static uint64_t sWriteLast = 0;
