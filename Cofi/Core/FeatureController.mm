@@ -717,49 +717,6 @@ static void RestoreWeaponScatter(void) {
 // reset every tick while No Recoil is on removes the visible kick without
 // touching aim or the shot ray. FollowCamera (Player+0x710) derives from
 // CameraControllerBase, so the same offsets apply.
-// Aim lock. The shot is cast along TargetCamera.transform.forward, and the
-// camera follows Player+0x68C (device log: fwd == cur == ray every sample), so
-// recoil is added to 0x68C on the shot frame. Capturing the quaternion when the
-// burst opens and rewriting it for the burst keeps the camera on the pre-fire
-// aim, which is the only write the per-shot recompute cannot undo.
-static void TickAimLock(uint64_t pawn, bool firing) {
-    static bool sLocked = false;
-    static float sQuat[4] = {0, 0, 0, 0};
-    static uint64_t sLastFireMs = 0;
-    static uint64_t sLogMs = 0;
-    uint64_t now = SilentNowMs();
-
-    if (!gPrefs.noRecoil || !isValidPtr(pawn)) {
-        sLocked = false;
-        return;
-    }
-    if (firing) {
-        sLastFireMs = now;
-        if (!sLocked) {
-            float q[4];
-            for (int i = 0; i < 4; i++)
-                q[i] = ReadAddr<float>(pawn + GameOffsets::PlayerAimRotation + 4 * i);
-            float mag = fabsf(q[0]) + fabsf(q[1]) + fabsf(q[2]) + fabsf(q[3]);
-            if (std::isfinite(mag) && mag > 0.5f && mag < 4.0f) {
-                for (int i = 0; i < 4; i++) sQuat[i] = q[i];
-                sLocked = true;
-                log_user("[RECOIL] aimlock q=(%.3f,%.3f,%.3f,%.3f)\n",
-                         (double)q[0], (double)q[1], (double)q[2], (double)q[3]);
-            }
-        }
-    }
-    if (sLocked && now - sLastFireMs <= 350) {
-        for (int i = 0; i < 4; i++)
-            FeatureWrite<float>(pawn + GameOffsets::PlayerAimRotation + 4 * i, sQuat[i]);
-    } else if (sLocked) {
-        sLocked = false;
-        if (now - sLogMs >= 1000) {
-            sLogMs = now;
-            log_user("[RECOIL] aimlock released\n");
-        }
-    }
-}
-
 // NNBIBGIFEJP (camera+0x48) is the spring the gun-feel kick is accumulated in:
 // the live offset is the Vector2 at +0x34, the target at +0x3C, the velocity
 // accumulators at +0x58/+0x60/+0x68 and the timers at +0x44..+0x50. Zeroing the
@@ -887,6 +844,49 @@ static void QuatForward(const float *q, float *out) {
 
 // Probe: prints the aim candidates once per 200 ms while firing so the log
 // names the field the kick actually moves.
+// Read-only spread probe. Samples the aim quaternion, the ray the game wrote
+// into LastAimInfo and the weapon stat block at ~60 Hz for the first ~0.4 s of a
+// burst, so the next log shows the cone angle and which stat carries it. Writes
+// nothing: the camera/aim path is off limits (device bans).
+static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
+    static uint64_t sBurstMs = 0;
+    static uint64_t sLastMs = 0;
+    static int sLines = 0;
+    uint64_t now = SilentNowMs();
+    if (now - sBurstMs > 800) { sBurstMs = now; sLines = 0; }
+    if (sLines >= 24) return;
+    if (now - sLastMs < 15) return;
+    sLastMs = now;
+    sLines++;
+
+    float aq[4] = {0, 0, 0, 1}, fwd[3] = {0, 0, 0}, ray[3] = {0, 0, 0};
+    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
+    QuatForward(aq, fwd);
+    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
+    if (isValidPtr(ai)) _read(ai + GameOffsets::HitInfoRayDirection, ray, sizeof(ray));
+    float dot = fwd[0] * ray[0] + fwd[1] * ray[1] + fwd[2] * ray[2];
+    if (dot > 1.0f) dot = 1.0f;
+    if (dot < -1.0f) dot = -1.0f;
+    float deg = acosf(dot) * 57.2957795f;
+
+    char st[128];
+    int n = 0;
+    uint64_t wd = GameWeaponData(weapon);
+    st[0] = 0;
+    if (isValidPtr(wd)) {
+        float v[10];
+        if (_read(wd + 0x18, v, sizeof(v))) {
+            for (int i = 0; i < 10 && n < (int)sizeof(st) - 10; i++)
+                n += snprintf(st + n, sizeof(st) - n, " %.3f", (double)v[i]);
+        }
+    }
+    log_user("[SPREAD] deg=%.3f fwd=(%.3f,%.3f,%.3f) ray=(%.3f,%.3f,%.3f) wd=0x%llx st=%s\n",
+             (double)deg,
+             (double)fwd[0], (double)fwd[1], (double)fwd[2],
+             (double)ray[0], (double)ray[1], (double)ray[2],
+             (unsigned long long)wd, st);
+}
+
 static void LogRecoilProbe(uint64_t pawn) {
     static uint64_t sMs = 0;
     uint64_t now = SilentNowMs();
@@ -989,7 +989,7 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
 void TickNoRecoil(uint64_t localPawn) {
     static float sLastSmartFire = 0.0f;
     static float sLastFireBtn = 0.0f;
-    static uint64_t sShotDeadlineMs = 0;
+    static uint64_t sLastSpreadMs = 0;
     uint64_t now = SilentNowMs();
 
     if (!gPrefs.noRecoil) {
@@ -1067,13 +1067,14 @@ void TickNoRecoil(uint64_t localPawn) {
         if (shot) {
             gShotCounter.fetch_add(1, std::memory_order_relaxed);
             shotThisTick = true;
-            sShotDeadlineMs = now + 350;
         }
     }
     ApplyCameraSpringRecoil(localPawn);
     ApplyModeRecoil();
-    TickAimLock(localPawn, shotThisTick || (sShotDeadlineMs && now < sShotDeadlineMs));
     if (shotThisTick) LogRecoilProbe(localPawn);
+    if (shotThisTick) sLastSpreadMs = now;
+    if (sLastSpreadMs && now - sLastSpreadMs < 400)
+        LogSpreadProbe(localPawn, weapon);
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
