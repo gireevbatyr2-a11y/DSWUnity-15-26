@@ -3583,3 +3583,37 @@ flags (3), camera FOV (1), plus the restore paths. At 60 fps that is a constant
 
 **Lesson.** A "storm of writes" is not one big write — it is the same write
 repeated at frame rate. Change-only is the cheapest stealth win there is.
+
+## BUG-212 — lobby writes, silent write storm, Back Jump leak
+
+**Manifest.**
+1. Features kept writing while standing in the lobby (no match): speed scales,
+   fixed delta, tela parada flags all re-applied every frame against lobby
+   objects.
+2. Silent aim wrote the same ray 64× per fire tick even when the target was
+   stationary and the value never changed.
+3. Back Jump stayed active after the external was closed. `GameVarDef`
+   statics are process-lifetime: `EnableAccelerationOnFalling=false` was left
+   behind by a killed app, and nothing restored it — `FeatureReset` calls
+   `TickBackJump()` with the pref off and `sBackJumpWasActive` already false,
+   so the restore branch never ran.
+
+**Fix (fix211).**
+- `FeatureInMatch()` gates every feature tick on `gEspCurrentMatch`. Lobby runs
+  one forced restore pass (`sForceRestore` makes every tick treat its pref as
+  off) and then returns without writing. Log: `[MATCH] lobby - no writes` /
+  `[MATCH] in match - writes armed`.
+- `WriteSilentDir` keeps the last written ray per thread and skips an identical
+  write (1e-5 tolerance). Moving-target cadence is untouched; a static target
+  drops from 64 writes/tick to 1.
+- `TickBackJump` performs one unconditional static restore per process
+  (`[BACKJUMP] statics restored at launch`) before its normal on/off logic.
+- Removed the dead no-recoil ray path from the donor.
+
+**Status.** FIXED-UNVERIFIED (run 50067977827, IPA
+`releases/BlackSword-2026-12-17-fix211.ipa`, arm64 `7BA77834-DB88-3033-A227-082785A05D80`,
+arm64e `F2BF8C3A-E209-377F-94B9-5F49DDCB8DCE`).
+
+**Lesson.** Statics are the only feature state that outlives a match or the app.
+Anything written into `GameVarDef` must be restored unconditionally at process
+start, not only when the toggle flips.
