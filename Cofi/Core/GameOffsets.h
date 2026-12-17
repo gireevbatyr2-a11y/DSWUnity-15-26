@@ -173,7 +173,12 @@ inline constexpr uint64_t PlayerAimInfoSlots[] = {
 };
 inline constexpr int PlayerAimInfoSlotCount =
     (int)(sizeof(PlayerAimInfoSlots) / sizeof(PlayerAimInfoSlots[0]));
+// CGKJLKPMGDJ: 0x28 HPCOJHGFEEG, 0x34 DOJDNHCGFGK, 0x40 HLDECMJFKJK,
+// 0x4C EKPLMDDKOGB. 0x40 is the ray the shot consumes; the engine rebuilds it
+// from the 0x34 dir, which is why writing only 0x40 loses the race.
 inline constexpr uint64_t HitInfoRayDirection = 0x40ULL;
+inline constexpr uint64_t HitInfoDir = 0x34ULL;
+inline constexpr uint64_t HitInfoVec28 = 0x28ULL;
 inline constexpr uint64_t HitInfoStartPosition = 0x4CULL;
 inline constexpr uint64_t HitInfoScatter = 0x5CULL;
 

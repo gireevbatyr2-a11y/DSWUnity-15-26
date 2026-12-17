@@ -384,10 +384,43 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         fabsf(s_last[slot].dir.x - dir.x) < 1e-5f &&
         fabsf(s_last[slot].dir.y - dir.y) < 1e-5f &&
         fabsf(s_last[slot].dir.z - dir.z) < 1e-5f) {
-        return true;
+        // Only skip when the live fields still hold our value: the engine
+        // rewrites both every frame, and skipping on "we wrote this once"
+        // would leave the game's own ray in place.
+        Vector3 live = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+        if (fabsf(live.x - dir.x) < 1e-4f &&
+            fabsf(live.y - dir.y) < 1e-4f &&
+            fabsf(live.z - dir.z) < 1e-4f) {
+            return true;
+        }
     }
+    // Write the dir the engine rebuilds the ray from AND the ray itself. With
+    // only 0x40 written, the engine's per-frame recompute of 0x40 from 0x34
+    // overwrites our value before the shot samples it - that is the race this
+    // feature used to lose. Keeping the pair identical makes the recompute a
+    // no-op for our value.
+    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                       aimingInfo + GameOffsets::HitInfoDir, dir);
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
+    {
+        static uint64_t sVecLogMs = 0;
+        uint64_t nowVec = NowMs();
+        if (nowVec - sVecLogMs >= 5000) {
+            sVecLogMs = nowVec;
+            Vector3 v28 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoVec28);
+            Vector3 v34 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoDir);
+            Vector3 v40 = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+            Vector3 v4c = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoStartPosition);
+            log_user("[SILENT] vec 28=(%.2f,%.2f,%.2f) 34=(%.2f,%.2f,%.2f) "
+                     "40=(%.2f,%.2f,%.2f) 4c=(%.2f,%.2f,%.2f) wrote=(%.2f,%.2f,%.2f)\n",
+                     (double)v28.x, (double)v28.y, (double)v28.z,
+                     (double)v34.x, (double)v34.y, (double)v34.z,
+                     (double)v40.x, (double)v40.y, (double)v40.z,
+                     (double)v4c.x, (double)v4c.y, (double)v4c.z,
+                     (double)dir.x, (double)dir.y, (double)dir.z);
+        }
+    }
     if (ok) {
         int target = (slot >= 0) ? slot : freeSlot;
         s_last[target].info = aimingInfo;
