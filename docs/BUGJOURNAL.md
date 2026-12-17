@@ -3342,3 +3342,31 @@ quaternion, the game-written `LastAimInfo` ray and the weapon stat block
 aim quaternion, the camera and the spring are all input-derived. The cone is a
 *derived* quantity — find it by reading, then write only the derived value
 (the ray), which is what silent aim already does safely.
+
+## BUG-203 — the cone lives in MFOFICFPHPG (weapon shot config), not in the ray
+
+**Evidence (static, 20G75 UnityFramework).** Fire path:
+`LLKDKHNLKLC.CKHLCMCJIEM` @0x6984c14 (multi-pellet) and
+`OJEPLDGCFEF.CKHLCMCJIEM` (single) → `DOBILAELENI`. `CKHLCMCJIEM` does
+`weapon+0x758` (`EKGCLNDJDMO`, lazily built by `KELLOHCHMHD` @0x613c634) →
+`+0xE0` (`MFOFICFPHPG`) and loads:
+`ldr s11,[cfg+0x48]` (aborts the whole function when 0), `ldr s12,[cfg+0x4c]`,
+`ldr s13,[cfg+0x5c]`, `fmov s14,<vtable+0x438 getter>`, then passes them as the
+four float args of `DOBILAELENI(start, weapon, bool, f0x48, f0x4c, f0x5c, fget)`.
+`MFOFICFPHPG` field map: floats at 0x28, 0x34..0x40, 0x48..0x64, bools 0x68..0x6a.
+
+**Root cause of "spread remains".** The cone is applied inside the shot builder
+from weapon config, after the ray we write. Writing the ray (or the aim) can
+never remove it; `fwd == ray` in every sample is consistent with that.
+
+**Fix (fix201).** `ApplyZeroSpread` walks `weapon+0x758 → +0xE0` and writes
+`+0x4c` and `+0x5c` to 0.0f (config floats, not input), leaving `+0x48` alone
+because it gates the pass. Backup/restore on toggle, one `[SPREAD] cfg=… blk=…`
+line per weapon. Toggle `renew.zeroSpread` ("Zero Spread").
+
+**Status.** FIXED-UNVERIFIED (run 49993822885, IPA
+`releases/BlackSword-2026-12-17-fix201.ipa`).
+
+**Lesson.** Aim-path writes are banned and useless; the cone is a config value
+of the weapon shot data. Read the config block before writing — the block log
+names every candidate in one shot.
