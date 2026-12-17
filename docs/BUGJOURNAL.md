@@ -3416,3 +3416,25 @@ Exploits section of `SettingsViewController`.
 
 **Lesson.** A new `renew.*` preference needs a row in all three surfaces plus a
 registered default; grep `renew.noRecoil` to find every list.
+
+## BUG-206 — the "three menus" were one live screen and two dead panels
+
+**Manifest.** "у нас че два меню" (2026-12-17). Only "ESP Configuration" is
+reachable.
+
+**Evidence.** `esp_menu_local_initialize` and
+`esp_menu_overlay_initialize_in_session` had no callers outside their own files
+after fix18 made the pre-17 menu local-only and the settings button stopped
+opening the overlay. `espMenuButtonItem` was declared but never created; the
+"Open ESP Menu" row branch was unreachable.
+
+**Fix (fix204).** Deleted `ESPMenuLocal.{h,m}`, `ESPMenuOverlay.{h,m}`,
+`ESPMenuRemoteEntry.{h,m}` (the project uses synchronized root groups, so the
+build drops them automatically), plus the polling timer, nav-bar property and
+the installer's stop hook. `SettingsViewController` is the only menu.
+
+**Status.** FIXED (run 49999138498, IPA
+`releases/BlackSword-2026-12-17-fix204.ipa`).
+
+**Lesson.** Two row tables for the same preferences will always drift. One
+surface, one table.
