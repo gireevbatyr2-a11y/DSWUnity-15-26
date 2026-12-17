@@ -3438,3 +3438,31 @@ the installer's stop hook. `SettingsViewController` is the only menu.
 
 **Lesson.** Two row tables for the same preferences will always drift. One
 surface, one table.
+
+## BUG-207 — fix201 zeroed the decay rates, not the cone
+
+**Evidence.** `BlackSword-log-20261217-102313.txt` (fix203 build, No Recoil OFF,
+42 rounds standing):
+```
+[SPREAD] cfg=0x13346a200 4c=0.8000 5c=2.3000 blk=
+0x28 1.000  0x2c 0.000  0x30 0.000  0x34 1.500  0x38 1.150  0x3c 0.030
+0x40 0.100  0x44 0.000  0x48 0.090  0x4c 0.800  0x50 0.000  0x54 80.000
+0x58 1.500  0x5c 2.300  0x60 1.875  0x64 1.000  0x68 0.000  0x6c 0.000
+```
+`deg=0.000` on all 39 samples with No Recoil OFF — the game's own
+`LastAimInfo.RayDirection` is exactly the aim, so the cone never reaches the ray.
+
+**Root cause.** The quintet is in Num/Max/Speed/RecoverSpeed/Move order:
+start **0x3c = 0.030**, max **0x48 = 0.090**, speed 0x4c = 0.800, recover
+0x5c = 2.300, move 0x60 = 1.875, range 0x54 = 80.0. fix201 wrote only
+0x4c/0x5c — the decay rates. The cone itself was untouched.
+
+**Fix (fix205).** Write 0x3c = 0, 0x48 = 1e-4 (0x48 gates the multi-pellet
+pass; 0 would skip the shot), keep 0x4c/0x5c = 0, backup/restore all four.
+Log now prints `num=… max=… spd=… rec=…` before the writes.
+
+**Status.** FIXED-UNVERIFIED (run 50000564533, IPA
+`releases/BlackSword-2026-12-17-fix205.ipa`).
+
+**Lesson.** Read the block, map it to the documented field order
+(`<ScatterNum>`/`<ScatterMax>`/…), then write. Do not zero neighbours by guess.
