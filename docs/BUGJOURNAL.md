@@ -3466,3 +3466,34 @@ Log now prints `num=… max=… spd=… rec=…` before the writes.
 
 **Lesson.** Read the block, map it to the documented field order
 (`<ScatterNum>`/`<ScatterMax>`/…), then write. Do not zero neighbours by guess.
+
+## BUG-208 — the fire code reads the weapon's scatter cache, not the config
+
+**Manifest.** fix205 (cfg 0x3c/0x48 zeroed) — spread unchanged.
+
+**Evidence (static, 20G75).** `LLKBKJNHFAO.MJCGJDCDLOF` @0x613aa54 copies
+`weapon+0x608` (UGCWeaponRepItem) into the weapon object at setup:
+```
+0x224 ScatterNum          -> weapon+0x10c (int, fcvtzs)
+0x228 ScatterMax          -> weapon+0x110 (float)
+0x270 ScatterSpeed        -> weapon+0x124
+0x274 ScatterRecoverSpeed -> weapon+0x114
+0x27c ScatterMove         -> weapon+0x12c
+0x240 PlayerSpeedFactor   -> weapon+0x140      (and 0x244/0x248/0x24c/0x250/…)
+```
+Readers of the cache: `LLKBKJNHFAO.APIGPOPGNCE` (both 0x10c and 0x110),
+`FLJIMIJDDFK`, `DILEHKKFPGK`, `LENENPBENDK`, `CFICIPNCFEO`, `CPKCDDJJDNN`.
+So three copies exist — UGC item, weapon cache, `MFOFICFPHPG` base config — and
+the fire path uses the cache.
+
+**Fix (fix206).** `ApplyZeroSpread` writes `weapon+0x10c = 0`,
+`weapon+0x110 = 1e-4` (gate), the UGC item `+0x224/+0x228` (so a re-copy stays
+zero) and keeps the cfg writes. Backup/restore per weapon, one `[SPREAD]
+weapon=… rep=… cfg=… num=… max=…` line per weapon change.
+
+**Status.** FIXED-UNVERIFIED (run 50004367996, IPA
+`releases/BlackSword-2026-12-17-fix206.ipa`).
+
+**Lesson.** Find the *cache* before the config: an il2cpp weapon copies its
+item fields into itself and the gameplay code reads the copy. Grep the
+disassembly for `ldr s?, [x?, #<field>]` to see who consumes a field.
