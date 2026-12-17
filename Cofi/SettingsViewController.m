@@ -1,7 +1,6 @@
 #import "SettingsViewController.h"
 #import "DSKeepAlive.h"
 #import "LogTextView.h"
-#import "ESP/ESPMenuOverlay.h"
 #import "TaskRop/RemoteCall.h"
 #import <sys/utsname.h>
 #import "UITheme.h"
@@ -193,7 +192,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
 @property (nonatomic, strong) NSArray<NSString *> *sectionHeaders;
 @property (nonatomic, strong) NSArray<NSArray<NSDictionary *> *> *sectionRows;
 @property (nonatomic, strong) NSArray<NSString *> *sectionFooters;
-@property (nonatomic, strong) dispatch_source_t menuPollTimer;
 @end
 
 @implementation SettingsViewController
@@ -412,75 +410,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 }
 
-#pragma mark - ESP Menu Overlay Helper
-
-- (void)espMenuButtonTapped:(UIBarButtonItem *)sender {
-    // The in-game floating menu is intentionally not shown over other apps:
-    // every function lives in this app's settings, and the over-game overlay
-    // draws only the ESP + FOV packet (no interactive menu). This also avoids
-    // the SB-hosted menu crash on iOS 18.
-    (void)sender;
-    log_user("[MENU] button tapped — in-game menu disabled; configure in app settings\n");
-    UIAlertController *alert = [UIAlertController
-        alertControllerWithTitle:@"ESP Menu"
-                         message:@"All functions are in this app's settings. The overlay over the game shows only the ESP and FOV — there is no in-game menu."
-                  preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
-}
-
-- (void)updateESPMenuButton {
-    BOOL running = (esp_menu_overlay_state() == ESPMenuOverlayStateRunning);
-    UIColor *tint = running
-        ? [UIColor colorWithRed:0.025 green:0.714 blue:0.831 alpha:1.0]
-        : UIColor.labelColor;
-    self.espMenuButtonItem.tintColor = tint;
-}
-
-- (void)presentESPMenuError:(NSString *)message {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"ESP Menu"
-                                                                   message:message
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
-}
-
-- (void)startESPMenuPolling {
-    [self stopESPMenuPolling];
-    _menuPollTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(_menuPollTimer, dispatch_time(DISPATCH_TIME_NOW, 0),
-                              250 * NSEC_PER_MSEC, 50 * NSEC_PER_MSEC);
-
-    __weak typeof(self) weakSelf = self;
-    dispatch_source_set_event_handler(_menuPollTimer, ^{
-        if (esp_menu_overlay_state() != ESPMenuOverlayStateRunning) {
-            [weakSelf stopESPMenuPolling];
-            [weakSelf updateESPMenuButton];
-            return;
-        }
-
-        esp_menu_overlay_poll_changes_in_session(^(NSString *key, float value) {
-            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-            [ud setFloat:value forKey:key];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [[NSNotificationCenter defaultCenter]
-                    postNotificationName:@"SettingsStateDidChange" object:nil];
-                [weakSelf buildRows];
-                [weakSelf.tableView reloadData];
-            });
-        });
-    });
-
-    dispatch_resume(_menuPollTimer);
-}
-
-- (void)stopESPMenuPolling {
-    if (_menuPollTimer) {
-        dispatch_source_cancel(_menuPollTimer);
-        _menuPollTimer = nil;
-    }
-}
-
 #pragma mark - Table View Data Source
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -687,8 +616,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             [self confirmCleanup];
         } else if ([title isEqualToString:@"Safe Shutdown"]) {
             settings_safe_shutdown_now();
-        } else if ([title isEqualToString:@"Open ESP Menu"]) {
-            [self espMenuButtonTapped:nil];
         }
     }
 }
@@ -771,7 +698,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         if ([game isKindOfClass:ESPInstallerViewController.class]) {
             [game prepareForCleanup];
         }
-        [self stopESPMenuPolling];
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         for (NSString *key in defaults.dictionaryRepresentation) {
             if ([key hasPrefix:@"renew."]) [defaults removeObjectForKey:key];

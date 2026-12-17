@@ -27,7 +27,6 @@ extern uint64_t ModuleBase;
 #import "TaskRop/RemoteCall.h"
 #import "TaskRop/MigFilterBypassThread.h"
 #import "ESP/ESPDrawOverlay.h"
-#import "ESP/ESPMenuOverlay.h"
 #import "Core/CpuGuard.h"
 #include <errno.h>
 #include <signal.h>
@@ -679,7 +678,6 @@ static void DSAttachPulse(UIView *view) {
     // Drain pending reads before releasing their provider on the main thread.
     if (_workerQueue) dispatch_sync(_workerQueue, ^{});
     [self stopESP];
-    esp_menu_overlay_stop_in_session();
     return YES;
 }
 

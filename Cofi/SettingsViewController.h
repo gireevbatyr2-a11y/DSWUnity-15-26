@@ -51,7 +51,6 @@ void settings_application_did_enter_background(void);
 
 @property (nonatomic) NSInteger underlyingSection;
 @property (copy, nonatomic, nullable) NSString *bundleTitle;
-@property (retain, nonatomic, nullable) UIBarButtonItem *espMenuButtonItem;
 
 + (nonnull UIImage *)iconBadgeWithSymbol:(nonnull NSString *)symbol
                                    color:(nonnull UIColor *)color
