@@ -46,6 +46,7 @@ struct FeatureState {
     bool highCamera = false;
     bool noRecoil = false;
     bool zeroSpread = false;
+    int zeroSpreadPct = 100;
     bool fireSpeed = false;
     bool attrNoReload = false;
     bool attrBigMag = false;
@@ -888,75 +889,46 @@ static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
              (unsigned long long)wd, st);
 }
 
-// Zero the shot cone. Three copies of the same data exist, all weapon config
-// (never input):
-//   1. weapon+0x608 (UGCWeaponRepItem): ScatterNum +0x224, ScatterMax +0x228
-//   2. weapon+0x110: the scatter multiplier cache MJCGJDCDLOF writes from (1);
-//      this is what the fire code reads. weapon+0x10c sits next to it but holds
-//      a different value (log: 4) — zeroing it made every hit deal no damage.
-//   3. weapon+0x758 -> +0xE0 (MFOFICFPHPG): base shot config, 0x3c / 0x48
-// 0x228 and 0x48 both gate work when zero, so they get 1e-4 instead of 0.
+// Scale the shot cone. weapon+0x110 holds the scatter multiplier the fire path
+// reads (device log: 1.872). Setting it to ~0 removed the spread but every hit
+// dealt no damage, so the value is not free to zero — either the cone feeds the
+// hit test or the server validates it. Hence a percentage: 100 = untouched.
 static void ApplyZeroSpread(uint64_t weapon) {
-    struct Backup { uint64_t weapon, rep, cfg; float maxv, repnum, f3c, f48, f4c, f5c; bool valid; };
+    struct Backup { uint64_t weapon; float orig; bool valid; };
     static Backup sB = {};
+    static int sLastPct = -1;
 
-    if (!gPrefs.zeroSpread) {
-        if (sB.valid) {
-            if (isValidPtr(sB.weapon)) {
-                FeatureWrite<float>(sB.weapon + 0x110, sB.maxv);
-            }
-            if (isValidPtr(sB.rep)) {
-                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterNum, sB.repnum);
-                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterMax, sB.maxv);
-            }
-            if (isValidPtr(sB.cfg)) {
-                FeatureWrite<float>(sB.cfg + 0x3c, sB.f3c);
-                FeatureWrite<float>(sB.cfg + 0x48, sB.f48);
-                FeatureWrite<float>(sB.cfg + 0x4c, sB.f4c);
-                FeatureWrite<float>(sB.cfg + 0x5c, sB.f5c);
-            }
-            log_user("[SPREAD] restored weapon=0x%llx\n", (unsigned long long)sB.weapon);
-            sB.valid = false;
+    int pct = gPrefs.zeroSpread ? gPrefs.zeroSpreadPct : 100;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+
+    if (pct >= 100) {
+        if (sB.valid && isValidPtr(sB.weapon)) {
+            FeatureWrite<float>(sB.weapon + 0x110, sB.orig);
+            log_user("[SPREAD] restored weapon=0x%llx max=%.4f\n",
+                     (unsigned long long)sB.weapon, (double)sB.orig);
         }
+        sB.valid = false;
+        sLastPct = pct;
         return;
     }
     if (!isValidPtr(weapon)) return;
 
-    uint64_t rep = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponRepItem);
-    uint64_t wd = ReadAddr<uint64_t>(weapon + 0x758);
-    uint64_t cfg = isValidPtr(wd) ? ReadAddr<uint64_t>(wd + 0xE0) : 0;
-
     if (!sB.valid || sB.weapon != weapon) {
         sB = Backup{};
         sB.weapon = weapon;
-        sB.rep = isValidPtr(rep) ? rep : 0;
-        sB.cfg = isValidPtr(cfg) ? cfg : 0;
-        sB.maxv = ReadAddr<float>(weapon + 0x110);
-        sB.repnum = sB.rep ? ReadAddr<float>(sB.rep + GameOffsets::WeaponRepScatterNum) : 0.0f;
-        if (sB.cfg) {
-            sB.f3c = ReadAddr<float>(sB.cfg + 0x3c);
-            sB.f48 = ReadAddr<float>(sB.cfg + 0x48);
-            sB.f4c = ReadAddr<float>(sB.cfg + 0x4c);
-            sB.f5c = ReadAddr<float>(sB.cfg + 0x5c);
-        }
+        sB.orig = ReadAddr<float>(weapon + 0x110);
+        if (!std::isfinite(sB.orig) || sB.orig <= 0.0f || sB.orig > 1000.0f) return;
         sB.valid = true;
-        log_user("[SPREAD] weapon=0x%llx rep=0x%llx cfg=0x%llx max=%.4f cfg3c=%.4f cfg48=%.4f\n",
-                 (unsigned long long)weapon, (unsigned long long)sB.rep,
-                 (unsigned long long)sB.cfg, (double)sB.maxv,
-                 (double)sB.f3c, (double)sB.f48);
+        sLastPct = -1;
+        log_user("[SPREAD] weapon=0x%llx max=%.4f pct=%d\n",
+                 (unsigned long long)weapon, (double)sB.orig, pct);
     }
-
-    FeatureWrite<float>(weapon + 0x110, 1e-4f);
-    if (isValidPtr(rep)) {
-        FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterNum, 0.0f);
-        FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMax, 1e-4f);
+    if (pct != sLastPct) {
+        sLastPct = pct;
+        log_user("[SPREAD] pct=%d -> %.5f\n", pct, (double)(sB.orig * pct / 100.0f));
     }
-    if (isValidPtr(cfg)) {
-        FeatureWrite<float>(cfg + 0x3c, 0.0f);
-        FeatureWrite<float>(cfg + 0x48, 1e-4f);
-        FeatureWrite<float>(cfg + 0x4c, 0.0f);
-        FeatureWrite<float>(cfg + 0x5c, 0.0f);
-    }
+    FeatureWrite<float>(weapon + 0x110, sB.orig * (float)pct / 100.0f);
 }
 
 static void LogRecoilProbe(uint64_t pawn) {
@@ -1488,6 +1460,7 @@ void FeatureSyncPreferences(void) {
     bool wasNoRecoil = gPrefs.noRecoil;
     gPrefs.noRecoil = [d boolForKey:@"renew.noRecoil"];
     gPrefs.zeroSpread = [d boolForKey:@"renew.zeroSpread"];
+    gPrefs.zeroSpreadPct = [d integerForKey:@"renew.zeroSpreadPct"];
     if (wasNoRecoil != gPrefs.noRecoil) {
         log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
     }
@@ -1653,6 +1626,7 @@ void FeatureReset(void) {
     gPrefs.highCamera = false;
     gPrefs.noRecoil = false;
     gPrefs.zeroSpread = false;
+    gPrefs.zeroSpreadPct = 100;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
