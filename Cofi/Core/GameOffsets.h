@@ -209,6 +209,14 @@ inline constexpr uint64_t PlayerActiveWeapon = 0x680ULL;
 // AACOHFNEAJJ.GetItemOnHand: [inv+0x160] bool ? [inv+0xA8] : [inv+0xA0].
 // 0xA8 is GBFFIIGJEEJ (: LLKBKJNHFAO), the multi-weapon holder.
 inline constexpr uint64_t InventoryHolderFlag = 0x160ULL;
+// AACOHFNEAJJ keeps three weapon slots as DEHNGIAKIJK objects; each slot holds
+// its LLKBKJNHFAO weapon at +0x68 (dump: DLAJNLJFIFI/JGGMDIKJENP/DPMNKPMADCH).
+inline constexpr uint64_t InventorySlot1 = 0x170ULL;
+inline constexpr uint64_t InventorySlot2 = 0x178ULL;
+inline constexpr uint64_t InventorySlot3 = 0x180ULL;
+inline constexpr uint64_t InventorySlotWeapon = 0x68ULL;
+// Player.CEMHJOIHAHH — the weapon the execute/skill path holds.
+inline constexpr uint64_t PlayerExecutionWeapon = 0x1970ULL;
 inline constexpr uint64_t InventoryItemOnHandHolder = 0xA8ULL;
 // The weapon's own data, both binary-verified on 1.135.1:
 //   LLKBKJNHFAO.DOCCDJKDEDJ() (get_WeaponData)   -> ldr x0,[x19,#0x98]

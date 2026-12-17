@@ -329,6 +329,74 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
     }
 }
 
+// "Strip inventories" — the chain the dump gives us:
+//   Player+0x7C0 -> AACOHFNEAJJ
+//     +0x170/0x178/0x180 -> DEHNGIAKIJK slot -> +0x68 LLKBKJNHFAO
+//     +0x88 item array, +0xA0/+0xA8 item on hand
+//   Player+0x680 active weapon, +0x678 UI sighting copy
+// Everything here is a client-side view of a server-owned inventory: zeroing it
+// makes the enemy render empty-handed for us, it does not take the weapon away
+// from the server, and it cannot make the game call its own drop routine.
+static void StripEnemyInventories(ESPFrameSnapshot *snapshot) {
+    static NSUInteger sTick = 0;
+    static uint64_t sLogMs = 0;
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"renew.stripInv"]) return;
+    if (++sTick % 30 != 0) return;   // twice a second at 60 fps
+
+    uint64_t local = snapshot.localPlayer;
+    NSUInteger playersHit = 0, slotsHit = 0;
+    bool probed = false;
+    for (ESPPlayerData *p in snapshot.players) {
+        if (!isValidPtr(p.pawn) || p.pawn == local) continue;
+        uint64_t mgr = ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerInventoryManager);
+        if (!isValidPtr(mgr)) continue;
+
+        if (!probed) {
+            probed = true;
+            uint64_t s1 = ReadAddr<uint64_t>(mgr + GameOffsets::InventorySlot1);
+            uint64_t s2 = ReadAddr<uint64_t>(mgr + GameOffsets::InventorySlot2);
+            uint64_t s3 = ReadAddr<uint64_t>(mgr + GameOffsets::InventorySlot3);
+            uint64_t w1 = isValidPtr(s1)
+                ? ReadAddr<uint64_t>(s1 + GameOffsets::InventorySlotWeapon) : 0;
+            uint64_t arr = ReadAddr<uint64_t>(mgr + GameOffsets::InventoryItemArray);
+            uint32_t len = isValidPtr(arr) ? ReadAddr<uint32_t>(arr + GameOffsets::ArrayLength) : 0;
+            log_user("[STRIP] probe pawn=0x%llx inv=0x%llx slots=(0x%llx,0x%llx,0x%llx) "
+                     "w1=0x%llx arr=0x%llx len=%u onHand=0x%llx active=0x%llx\n",
+                     (unsigned long long)p.pawn, (unsigned long long)mgr,
+                     (unsigned long long)s1, (unsigned long long)s2,
+                     (unsigned long long)s3, (unsigned long long)w1,
+                     (unsigned long long)arr, len,
+                     (unsigned long long)ReadAddr<uint64_t>(mgr + GameOffsets::InventoryItemOnHand),
+                     (unsigned long long)ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerActiveWeapon));
+        }
+
+        const uint64_t slots[3] = {
+            GameOffsets::InventorySlot1, GameOffsets::InventorySlot2,
+            GameOffsets::InventorySlot3
+        };
+        bool hit = false;
+        for (uint64_t off : slots) {
+            if (ReadAddr<uint64_t>(mgr + off) == 0) continue;
+            WriteAddr<uint64_t>(RemoteWriteDomain::Feature, mgr + off, 0ULL);
+            slotsHit++;
+            hit = true;
+        }
+        for (uint64_t off : {GameOffsets::InventoryItemOnHand,
+                             GameOffsets::InventoryItemOnHandHolder}) {
+            if (ReadAddr<uint64_t>(mgr + off) == 0) continue;
+            WriteAddr<uint64_t>(RemoteWriteDomain::Feature, mgr + off, 0ULL);
+            hit = true;
+        }
+        if (hit) playersHit++;
+    }
+    uint64_t now = (uint64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
+    if (now - sLogMs >= 5000) {
+        sLogMs = now;
+        log_user("[STRIP] players=%lu slots=%lu\n",
+                 (unsigned long)playersHit, (unsigned long)slotsHit);
+    }
+}
+
 
 - (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
              screenWidth:(float)screenWidth
@@ -362,6 +430,7 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
     gEspLastRosterEnemies = snapshot.enemyCount;
     gEspCurrentMatch = snapshot.match;
     WipeEnemyInventories(snapshot);
+    StripEnemyInventories(snapshot);
     if (snapshot.enemyCount == 0 || snapshot.players.count == 0) {
         // Keep the FOV circle visible while in match even with no tracked
         // enemies — the aim pass needs a projection, but the circle itself
