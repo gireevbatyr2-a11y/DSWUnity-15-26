@@ -20,6 +20,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom);
 void SilentAimDonorReset(void);
+bool SilentAimDonorWindowOpen(void);
 
 namespace donor_silent {
 
@@ -547,7 +548,7 @@ static void Worker() {
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
             // Under CPU pressure stretch the cadence instead of adding heat.
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                FeatureCpuThrottled() ? 8 : 4));
+                FeatureCpuThrottled() ? 12 : 6));
         } else if (g_preArm.load(std::memory_order_acquire)) {
             // Armed but not firing: refresh the ray at 30 Hz so the first
             // bullet of a tap already sees it.
@@ -564,6 +565,10 @@ static void Worker() {
 }
 
 } // namespace donor_silent
+
+bool SilentAimDonorWindowOpen(void) {
+    return NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+}
 
 void SilentAimDonorReset(void) {
     using namespace donor_silent;
