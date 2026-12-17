@@ -3757,3 +3757,27 @@ never older than 4 ms at the game's sampling tick.
 
 **Lesson.** Coverage of a frame comes from the *spacing* of writes across time,
 not from the number of writes in one burst.
+
+## BUG-218 — pacing killed the redirect: 1-2 bullets per mag
+
+**Manifest (20:08 log).** After fix216 the writer only redirected the first one
+or two bullets of a magazine. `[SILENT] donor … writes=2412` over ~40 s (~60/s,
+exactly the app tick rate) and `[SILENT] trigger … fire=0` on most samples.
+
+**Root cause.** fix216 replaced the level with a shot-edge verdict. On 1.135.1
+`LastSmartFireTime` / `LastFireBtnDownTime` do not advance per shot, so
+`shotRecent` stayed false, `PlayerUGCStartFiring` was the only 1 and its edge
+fires once, so `g_firingUntilMs` was almost never extended: the worker idled and
+only the two seed writes per tick reached the game. The heat had come from the
+64-write burst, not from the window being open.
+
+**Fix (fix217).** The latched level opens the window again (it is the only
+reliable fire-mode signal on this build) while the pacing stays: 6 ms per write
+(12 ms when `FeatureCpuThrottled()`). `[SILENT] trigger` now logs `win=` so the
+window state is visible in the next log.
+
+**Status.** FIXED-UNVERIFIED (run 50118351173, IPA
+`releases/BlackSword-2026-12-17-fix217.ipa`).
+
+**Lesson.** Cut heat by pacing, never by narrowing the condition that decides
+whether the writer runs — that trades a cosmetic problem for a functional one.
