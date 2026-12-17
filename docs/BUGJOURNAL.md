@@ -3869,3 +3869,36 @@ rotation is saved on first write and restored when the writer disarms.
 **Lesson.** Dump first, then code. One look at `UpdateAiming` would have saved
 fix215-fix219: the field we wrote was a cache, and the source was one offset
 away (`Player+0x68C`).
+
+## BUG-222 — why every silent-aim writer lost, and the real hook point
+
+**Manifest.** fix216-fix219 wrote HitInfo `0x34`/`0x40` at 6-8 ms; the player
+saw "a couple of bullets" and then nothing. fix220 wrote `Player+0x68C` and
+turned the feature into a visible aimbot.
+
+**Evidence (dump, `UnityFramework.bin` + `dump56.sqlite`).**
+- `OJEPLDGCFEF.GLCEGCPGICB` (`0x69800e0`) is the per-shot function:
+  `0x6980208 bl 0x695d350` (`JNHPMNJDKEN.LBACAFGIFJF`, pooled aim-info),
+  `0x698021c bl 0x5b09a1c` (`Player.GetAimRotation`, the camera quaternion),
+  `0x69802f0 bl 0x6961a10` (`NCDPPPKFHHO.MOPLNHJHDOH`, the raycast).
+- `NCDPPPKFHHO.MOPLNHJHDOH` itself writes `stp s0,s1,[x20,#0x34]` /
+  `stp s11,s12,[x20,#0x40]` (`0x695ff7c`, `0x696052c`, `0x6961fb8`), i.e. the
+  direction is produced *inside* the shot, from a freshly pooled info.
+
+**Root cause.** `0x34`/`0x40` are outputs of the shot, not inputs. No external
+write can win that race, and `0x68C` is the camera (writing it = aimbot).
+
+**Fix (fix222).** `Cofi/Core/SilentAimHook.mm` redirects the single
+`bl Player.GetAimRotation` at `0x698021c` into a stub placed in 52 zero bytes
+at `0x3A4C8C` (`__text`), which returns the quaternion kept at `0x3A4CA0`.
+The camera keeps calling the real function, so the view never moves; the shot
+gets our direction once per shot. Install is verified by read-back (a COW
+shadow would show the old word) and uninstall restores the original BL.
+
+**Status.** FIXED-UNVERIFIED (run 50151339842,
+`releases/BlackSword-2026-12-17-fix222.ipa`, arm64 `7D1119C7-6902-3A6C-BA86-B9AF1DDD786B`,
+arm64e `5F69A826-4216-35AD-B25D-86198C35FDD0`).
+
+**Lesson.** Derived fields (outputs) can never be written from outside. Find the
+one call the shot makes to the camera and substitute the return value; that is
+the whole definition of silent aim.
