@@ -891,22 +891,22 @@ static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
 // Zero the shot cone. Three copies of the same data exist, all weapon config
 // (never input):
 //   1. weapon+0x608 (UGCWeaponRepItem): ScatterNum +0x224, ScatterMax +0x228
-//   2. weapon+0x10c / +0x110: the int/float cache MJCGJDCDLOF copies from (1)
-//      at weapon setup — this is what the fire code reads
+//   2. weapon+0x110: the scatter multiplier cache MJCGJDCDLOF writes from (1);
+//      this is what the fire code reads. weapon+0x10c sits next to it but holds
+//      a different value (log: 4) — zeroing it made every hit deal no damage.
 //   3. weapon+0x758 -> +0xE0 (MFOFICFPHPG): base shot config, 0x3c / 0x48
 // 0x228 and 0x48 both gate work when zero, so they get 1e-4 instead of 0.
 static void ApplyZeroSpread(uint64_t weapon) {
-    struct Backup { uint64_t weapon, rep, cfg; int32_t num; float maxv, f3c, f48, f4c, f5c; bool valid; };
+    struct Backup { uint64_t weapon, rep, cfg; float maxv, repnum, f3c, f48, f4c, f5c; bool valid; };
     static Backup sB = {};
 
     if (!gPrefs.zeroSpread) {
         if (sB.valid) {
             if (isValidPtr(sB.weapon)) {
-                FeatureWrite<int32_t>(sB.weapon + 0x10c, sB.num);
                 FeatureWrite<float>(sB.weapon + 0x110, sB.maxv);
             }
             if (isValidPtr(sB.rep)) {
-                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterNum, (float)sB.num);
+                FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterNum, sB.repnum);
                 FeatureWrite<float>(sB.rep + GameOffsets::WeaponRepScatterMax, sB.maxv);
             }
             if (isValidPtr(sB.cfg)) {
@@ -931,8 +931,8 @@ static void ApplyZeroSpread(uint64_t weapon) {
         sB.weapon = weapon;
         sB.rep = isValidPtr(rep) ? rep : 0;
         sB.cfg = isValidPtr(cfg) ? cfg : 0;
-        sB.num = ReadAddr<int32_t>(weapon + 0x10c);
         sB.maxv = ReadAddr<float>(weapon + 0x110);
+        sB.repnum = sB.rep ? ReadAddr<float>(sB.rep + GameOffsets::WeaponRepScatterNum) : 0.0f;
         if (sB.cfg) {
             sB.f3c = ReadAddr<float>(sB.cfg + 0x3c);
             sB.f48 = ReadAddr<float>(sB.cfg + 0x48);
@@ -940,13 +940,12 @@ static void ApplyZeroSpread(uint64_t weapon) {
             sB.f5c = ReadAddr<float>(sB.cfg + 0x5c);
         }
         sB.valid = true;
-        log_user("[SPREAD] weapon=0x%llx rep=0x%llx cfg=0x%llx num=%d max=%.4f cfg3c=%.4f cfg48=%.4f\n",
+        log_user("[SPREAD] weapon=0x%llx rep=0x%llx cfg=0x%llx max=%.4f cfg3c=%.4f cfg48=%.4f\n",
                  (unsigned long long)weapon, (unsigned long long)sB.rep,
-                 (unsigned long long)sB.cfg, sB.num, (double)sB.maxv,
+                 (unsigned long long)sB.cfg, (double)sB.maxv,
                  (double)sB.f3c, (double)sB.f48);
     }
 
-    FeatureWrite<int32_t>(weapon + 0x10c, 0);
     FeatureWrite<float>(weapon + 0x110, 1e-4f);
     if (isValidPtr(rep)) {
         FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterNum, 0.0f);
