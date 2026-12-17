@@ -3698,3 +3698,38 @@ arm64e `F39021EF-ABE3-3168-B1A3-C3EBFFF25380`).
 **Lesson.** Anything written into shared game config must be re-synced at process
 start from its authoritative copy, not merely restored when the toggle flips.
 A killed process never runs its restore path.
+
+## BUG-216 — one weapon permanently fake-damaged; silent burst ran at frame rate
+
+**Manifest (device logs 18:45-18:49).** After a respring + relaunch inside the
+same match, the UMP in hand dealt fake damage while MP5 and Deagle were fine.
+Toggling the external off/on did not help; only later weapons worked.
+Separately the app was hot and the ESP lagged: `[CPUGUARD] cpu=67% throttle=ON`
+and `[SILENT] writes=9216` in ~15 s.
+
+**Root cause.**
+1. The UMP's `UGCWeaponRepItem` row (ScatterMax +0x228 / ScatterNum +0x224) was
+   zeroed by the fix205/206 builds and that object is per weapon instance, so
+   only that UMP stayed broken. `[HEAL]` never fired because the weapon's cache
+   (+0x110) matched the (also zeroed) rep — a consistent corruption.
+2. `PlayerUGCStartFiring` latches at 1 for a whole weapon session, and
+   `TickSilentAim` used the level as the firing verdict, so the 64-write burst
+   never stopped: ~3800 kernel writes/s plus the ESP pass = heat and stutter.
+
+**Fix (fix215).**
+- Firing verdict = shot clock (LastSmartFireTime / LastFireBtnDownTime) or the
+  **rising edge** of the level. The latched level can no longer hold the window
+  open.
+- `HealWeaponState` archives fire/repeat/scatter per weapon id in NSUserDefaults
+  the first time a sane value is seen, and restores rep + WeaponData + the
+  weapon's scatter cache from the archive. Rate-limited to 2 Hz.
+- A zeroed rep cannot be reconstructed; it logs one warning per weapon id
+  (`scatter=… id=… was zeroed by an older build; restart Free Fire once`).
+
+**Status.** FIXED-UNVERIFIED (run 50094204414, IPA
+`releases/BlackSword-2026-12-17-fix215.ipa`, arm64 `2A0BCBA9-1052-3E47-9D31-8FE54541F3EB`,
+arm64e `EBEAA6CB-90F6-3153-9C04-DA4B2E899BD5`).
+
+**Lesson.** A per-instance object can be corrupted in a way that is *internally
+consistent* — comparing it against its own copy proves nothing. Only an external
+archive of the original value can repair it.
