@@ -146,7 +146,7 @@ struct AimQuat { float x, y, z, w; };
 static AimQuat g_origQuat = {0, 0, 0, 1};
 static uint64_t g_origQuatPawn = 0;
 static bool g_origQuatValid = false;
-static inline void RestoreAimRotation(void) {
+__attribute__((unused)) static inline void RestoreAimRotation(void) {
     if (g_origQuatValid && validPtr(g_origQuatPawn)) {
         WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
                            g_origQuatPawn + GameOffsets::PlayerAimRotation, g_origQuat);
@@ -156,7 +156,7 @@ static inline void RestoreAimRotation(void) {
 }
 
 // Unity Quaternion.LookRotation(dir, up=(0,1,0)) without the Unity types.
-static inline AimQuat QuatLookRotation(const Vector3& dir) {
+__attribute__((unused)) static inline AimQuat QuatLookRotation(const Vector3& dir) {
     AimQuat q = {0.0f, 0.0f, 0.0f, 1.0f};
     float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
     if (!(len > 1e-5f)) return q;
@@ -443,19 +443,6 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
             return true;
         }
     }
-    // The aim rotation is what Player.UpdateAiming reads to build the ray, so
-    // writing it makes the engine produce the shot itself instead of racing
-    // its per-frame recompute of 0x34/0x40.
-    if (validPtr(localPawn)) {
-        if (!g_origQuatValid || g_origQuatPawn != localPawn) {
-            g_origQuat = ReadAddr<AimQuat>(localPawn + GameOffsets::PlayerAimRotation);
-            g_origQuatPawn = localPawn;
-            g_origQuatValid = true;
-        }
-        AimQuat q = QuatLookRotation(dir);
-        WriteAddr<AimQuat>(RemoteWriteDomain::Feature,
-                           localPawn + GameOffsets::PlayerAimRotation, q);
-    }
     // Write the dir the engine rebuilds the ray from AND the ray itself. With
     // only 0x40 written, the engine's per-frame recompute of 0x40 from 0x34
     // overwrites our value before the shot samples it - that is the race this
@@ -651,7 +638,6 @@ static void Worker() {
                 FeatureCpuThrottled() ? 14 : (fireWindow ? 6 : 8)));
         } else {
             // Disarmed: no writes at all (divergence-at-rest).
-            RestoreAimRotation();
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
