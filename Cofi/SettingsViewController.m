@@ -43,16 +43,11 @@ NSString * const kSettingsSpeedLiteLevel     = @"renew.speedLiteLevel";
 NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
-NSString * const kSettingsNoRecoil          = @"renew.noRecoil";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
-NSString * const kSettingsNoRecoilSpread    = @"renew.noRecoilSpread";
-NSString * const kSettingsRecoilControl     = @"renew.recoilControl";
-NSString * const kSettingsZeroSpread        = @"renew.zeroSpread";
 NSString * const kSettingsWipeInv           = @"renew.wipeInv";
-NSString * const kSettingsZeroSpreadPct     = @"renew.zeroSpreadPct";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
@@ -95,8 +90,6 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
-        kSettingsZeroSpread:        @NO,
-        kSettingsZeroSpreadPct:     @100,
         kSettingsWipeInv:           @NO,
     }];
 }
@@ -375,12 +368,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *exploitSection = @[
-        ToggleRow(@"No Recoil", kSettingsNoRecoil),
-        SliderRow(@"Recoil", @"0% = stock, 100% = no recoil", kSettingsRecoilControl,
-                  0.0f, 100.0f, @"%"),
-        ToggleRow(@"Zero Spread", kSettingsZeroSpread),
-        SliderRow(@"Spread Scale", @"100% = stock; lower scales the cone", kSettingsZeroSpreadPct,
-                  0.0f, 100.0f, @"%"),
         ToggleRow(@"Wipe Inventories", kSettingsWipeInv),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Silent Legit", kSettingsSilentLegit),
@@ -409,7 +396,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         @"Select features to display on the passthrough overlay.",
         @"Refresh rate per second (1 - 60 Hz).",
         @"Kernel-steered aim assist. FOV circle draws at screen centre; selection window is 3x the circle radius. Trigger F+S also auto-fires while firing.",
-        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; No Recoil scales the weapon gun-feel profile (recoil = 0, spread = slider) and restores it when switched off; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
+        @"Kernel R/W writes only. Silent Aim rewrites the hit-info ray; Speed/Timer/TelaParada/BackJump/Camera use the same provider.",
         @"Direct writes into PlayerAttributes (Player + 0x768). Every value is restored when its toggle goes off. Damage/Skill values are server-checked on some modes — if nothing changes in-game, the server owns that field."
     ];
 }

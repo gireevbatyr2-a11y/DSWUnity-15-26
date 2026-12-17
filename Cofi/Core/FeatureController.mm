@@ -44,9 +44,6 @@ struct FeatureState {
     bool speedLite = false;
     bool speedTimer = false;
     bool highCamera = false;
-    bool noRecoil = false;
-    bool zeroSpread = false;
-    int zeroSpreadPct = 100;
     bool fireSpeed = false;
     bool attrNoReload = false;
     bool attrBigMag = false;
@@ -55,7 +52,6 @@ struct FeatureState {
     int  aimPos = 0;
     int  aimTrigger = 0;
     float highCameraLevel = 1.0f;
-    float recoilControl = 100.0f;
     bool  silentLegit = false;
     bool  boneRandom = false;
     int   headshotPercent = 100;
@@ -89,52 +85,6 @@ uint64_t sLastFollowCamera = 0;
 // the first time a profile is seen and write scaled copies while the toggle is
 // on; turning it off writes the originals back.
 // ---------------------------------------------------------------------------
-constexpr int kGunFeelSlots = 6;
-constexpr int kGunFeelSpreadCount = 12;
-constexpr int kGunFeelRecoilCount = 8;
-constexpr uint64_t kGunFeelReapplyMs = 400;
-
-struct GunFeelOrigin {
-    uint64_t profile = 0;
-    float spread[kGunFeelSpreadCount] = {};
-    float recoil[kGunFeelRecoilCount] = {};
-    bool enableRecoil = true;
-    bool enableVisualRecoil = true;
-    bool used = false;
-};
-
-GunFeelOrigin gGunFeel[kGunFeelSlots];
-int gGunFeelCursor = 0;
-uint64_t gGunFeelLastProfile = 0;
-uint64_t gGunFeelLastApplyMs = 0;
-float gGunFeelLastScale = -1.0f;
-
-const uint64_t kGunFeelSpreadOffsets[kGunFeelSpreadCount] = {
-    GameOffsets::GunFeelHipSpreadStart,
-    GameOffsets::GunFeelHipSpreadLimit,
-    GameOffsets::GunFeelHipSpreadStepPerShot,
-    GameOffsets::GunFeelHipSpreadStepPerSecond,
-    GameOffsets::GunFeelHipSpreadClampMax,
-    GameOffsets::GunFeelHipSpreadClampMin,
-    GameOffsets::GunFeelAdsSpreadStart,
-    GameOffsets::GunFeelAdsSpreadLimit,
-    GameOffsets::GunFeelAdsSpreadStepPerShot,
-    GameOffsets::GunFeelAdsSpreadStepPerSecond,
-    GameOffsets::GunFeelAdsSpreadClampMax,
-    GameOffsets::GunFeelAdsSpreadClampMin,
-};
-
-const uint64_t kGunFeelRecoilOffsets[kGunFeelRecoilCount] = {
-    GameOffsets::GunFeelHipRecoilPitchScale,
-    GameOffsets::GunFeelHipRecoilYawScale,
-    GameOffsets::GunFeelAdsRecoilPitchScale,
-    GameOffsets::GunFeelAdsRecoilYawScale,
-    GameOffsets::GunFeelHipRecoilPitchMax,
-    GameOffsets::GunFeelHipRecoilYawMax,
-    GameOffsets::GunFeelAdsRecoilPitchMax,
-    GameOffsets::GunFeelAdsRecoilYawMax,
-};
-
 // ---------------------------------------------------------------------------
 // Silent aim
 //
@@ -386,7 +336,7 @@ inline bool FeatureWrite(uint64_t address, const T &value) {
 bool AnyWriteFeatureEnabled(void) {
     return gPrefs.silentAim || gPrefs.backJump || gPrefs.telaParada ||
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
-           gPrefs.highCamera || gPrefs.noRecoil || gPrefs.zeroSpread ||
+           gPrefs.highCamera ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
            gPrefs.attrBigMag || gPrefs.attrRadar;
 }
@@ -528,444 +478,6 @@ void TickHighCamera(uint64_t localPawn) {
                         gPrefs.highCameraLevel);
 }
 
-GunFeelOrigin *GunFeelSlotFor(uint64_t profile) {
-    for (int i = 0; i < kGunFeelSlots; i++) {
-        if (gGunFeel[i].used && gGunFeel[i].profile == profile) return &gGunFeel[i];
-    }
-    GunFeelOrigin *slot = &gGunFeel[gGunFeelCursor];
-    gGunFeelCursor = (gGunFeelCursor + 1) % kGunFeelSlots;
-
-    slot->profile = profile;
-    slot->used = true;
-    for (int i = 0; i < kGunFeelSpreadCount; i++) {
-        slot->spread[i] = ReadAddr<float>(profile + kGunFeelSpreadOffsets[i]);
-    }
-    for (int i = 0; i < kGunFeelRecoilCount; i++) {
-        slot->recoil[i] = ReadAddr<float>(profile + kGunFeelRecoilOffsets[i]);
-    }
-    slot->enableRecoil = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil) != 0;
-    slot->enableVisualRecoil =
-        ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil) != 0;
-    return slot;
-}
-
-void GunFeelRestoreAll(void) {
-    for (int s = 0; s < kGunFeelSlots; s++) {
-        GunFeelOrigin &slot = gGunFeel[s];
-        if (!slot.used) continue;
-        if (isValidPtr(slot.profile)) {
-            for (int i = 0; i < kGunFeelSpreadCount; i++) {
-                FeatureWrite<float>(slot.profile + kGunFeelSpreadOffsets[i], slot.spread[i]);
-            }
-            for (int i = 0; i < kGunFeelRecoilCount; i++) {
-                FeatureWrite<float>(slot.profile + kGunFeelRecoilOffsets[i], slot.recoil[i]);
-            }
-            FeatureWrite<uint8_t>(slot.profile + GameOffsets::GunFeelEnableRecoil,
-                                  slot.enableRecoil ? 1 : 0);
-            FeatureWrite<uint8_t>(slot.profile + GameOffsets::GunFeelEnableVisualRecoil,
-                                  slot.enableVisualRecoil ? 1 : 0);
-        }
-        slot = GunFeelOrigin();
-    }
-    gGunFeelCursor = 0;
-    gGunFeelLastProfile = 0;
-    gGunFeelLastScale = -1.0f;
-}
-
-// Gun-feel profile: WeaponGunFeelProfileData.enableRecoil (0x214) is the byte
-// ABMDCDGBDGO checks before it applies any kick (0x5C724D4 bails unless it is
-// exactly 1), and enableVisualRecoil (0x215) drives the gun model kick.
-// enableLegacyCameraShake (0x217) is the camera shake. This is the iOS form of
-// OpenBrMods' weapon-recoil write: one flag on the weapon's data object.
-struct RecoilProfileBackup {
-    uint64_t profile;
-    uint8_t recoil;
-    uint8_t visual;
-    uint8_t shake;
-    uint8_t spread;
-};
-constexpr int kRecoilProfileBackups = 6;
-RecoilProfileBackup gRecoilBackups[kRecoilProfileBackups];
-int gRecoilBackupCount = 0;
-
-static void RestoreModeRecoil(void);
-
-void RestoreRecoilProfiles(void) {
-    RestoreModeRecoil();
-    for (int i = 0; i < gRecoilBackupCount; i++) {
-        const RecoilProfileBackup &backup = gRecoilBackups[i];
-        if (!isValidPtr(backup.profile)) continue;
-        FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableRecoil, backup.recoil);
-        FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableVisualRecoil,
-                              backup.visual);
-        FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableLegacyCameraShake,
-                              backup.shake);
-        FeatureWrite<uint8_t>(backup.profile + GameOffsets::GunFeelEnableSpread,
-                              backup.spread);
-    }
-    gRecoilBackupCount = 0;
-}
-
-static bool DisableRecoilProfile(uint64_t profile) {
-    if (!isValidPtr(profile)) return false;
-    uint8_t enable = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil);
-    uint8_t visual = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil);
-    if (enable > 1 || visual > 1) return false;
-
-    bool known = false;
-    for (int i = 0; i < gRecoilBackupCount; i++) {
-        if (gRecoilBackups[i].profile == profile) {
-            known = true;
-            break;
-        }
-    }
-    if (!known && gRecoilBackupCount < kRecoilProfileBackups) {
-        RecoilProfileBackup &backup = gRecoilBackups[gRecoilBackupCount++];
-        backup.profile = profile;
-        backup.recoil = enable;
-        backup.visual = visual;
-        backup.shake = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableLegacyCameraShake);
-        backup.spread = ReadAddr<uint8_t>(profile + GameOffsets::GunFeelEnableSpread);
-    }
-
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableRecoil, 0);
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableVisualRecoil, 0);
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableLegacyCameraShake, 0);
-    // enableSpread (0x21A) is the cone gate: with recoil off but spread on the
-    // shot still walks away from the crosshair. This is the flag fix197 missed.
-    FeatureWrite<uint8_t>(profile + GameOffsets::GunFeelEnableSpread, 0);
-    return true;
-}
-
-// The engine reads every recoil/spread number from the gun-feel profile on
-// each shot; the three enable bytes are only gates. Scaling the numbers by
-// recoilControl/100 (0 = no recoil) is the lever that works whenever a profile
-// exists - the calculator (+0x320) may be absent in modes that disable the
-// gun-feel system, in which case there is nothing to scale.
-static void ApplyGunFeelTuning(uint64_t profile) {
-    if (!isValidPtr(profile)) return;
-    GunFeelOrigin *slot = GunFeelSlotFor(profile);
-    if (!slot) return;
-    float scale = gPrefs.recoilControl / 100.0f;
-    if (!(scale >= 0.0f)) scale = 0.0f;
-    if (scale > 1.0f) scale = 1.0f;
-    for (int i = 0; i < kGunFeelRecoilCount; i++) {
-        FeatureWrite<float>(profile + kGunFeelRecoilOffsets[i],
-                            slot->recoil[i] * scale);
-    }
-    // Spread is a cone, not a kick: "no recoil" has to zero it outright.
-    // Scaling it by recoilControl left the default 100% shot exactly as wide
-    // as vanilla (device log 2026-12-17: spread survived fix197).
-    for (int i = 0; i < kGunFeelSpreadCount; i++) {
-        FeatureWrite<float>(profile + kGunFeelSpreadOffsets[i], 0.0f);
-    }
-}
-
-// Spread is the weapon's own scatter config, not a per-shot value: the dump
-// puts <ScatterNum> @0x224, <ScatterMax> @0x228, <ScatterSpeed> @0x270,
-// <ScatterRecoverSpeed> @0x274 and <ScatterMove> @0x27c on UGCWeaponRepItem.
-// Zeroing them at the source survives the game's per-shot recompute, which is
-// what the HitInfo ray write alone cannot do.
-struct ScatterBackup {
-    uint64_t rep = 0;
-    float num = 0, maxv = 0, speed = 0, rec = 0, move = 0;
-    bool valid = false;
-};
-static ScatterBackup gScatter;
-
-static void ApplyWeaponScatter(uint64_t weapon) {
-    uint64_t rep = GameWeaponRepItem(weapon);
-    if (!isValidPtr(rep)) return;
-    float num = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterNum);
-    float maxv = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMax);
-    float speed = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterSpeed);
-    float rec = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterRecoverSpeed);
-    float move = ReadAddr<float>(rep + GameOffsets::WeaponRepScatterMove);
-    if (!std::isfinite(num) || !std::isfinite(maxv)) return;
-
-    if (!gScatter.valid || gScatter.rep != rep) {
-        gScatter = ScatterBackup{rep, num, maxv, speed, rec, move, true};
-    }
-    static uint64_t sLogMs = 0;
-    uint64_t now = SilentNowMs();
-    if (now - sLogMs >= 5000) {
-        sLogMs = now;
-        log_user("[RECOIL] scatter rep=0x%llx num=%.3f max=%.3f speed=%.3f rec=%.3f move=%.3f\n",
-                 (unsigned long long)rep, (double)num, (double)maxv,
-                 (double)speed, (double)rec, (double)move);
-    }
-    if (num != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterNum, 0.0f);
-    if (maxv != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMax, 0.0f);
-    if (speed != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterSpeed, 0.0f);
-    if (rec != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterRecoverSpeed, 0.0f);
-    if (move != 0.0f) FeatureWrite<float>(rep + GameOffsets::WeaponRepScatterMove, 0.0f);
-}
-
-static void RestoreWeaponScatter(void) {
-    if (!gScatter.valid) return;
-    if (isValidPtr(gScatter.rep)) {
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterNum, gScatter.num);
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMax, gScatter.maxv);
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterSpeed, gScatter.speed);
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterRecoverSpeed, gScatter.rec);
-        FeatureWrite<float>(gScatter.rep + GameOffsets::WeaponRepScatterMove, gScatter.move);
-    }
-    gScatter = ScatterBackup{};
-}
-
-// Camera kick: CameraControllerBase.StartGunFeelSpringRecoil accumulates the
-// shot kick into spring+0x38 (the value the camera applies), and
-// ResetGunFeelSpringRecoil zeroes +0x58/+0x60 and clears +0x55. Doing that
-// reset every tick while No Recoil is on removes the visible kick without
-// touching aim or the shot ray. FollowCamera (Player+0x710) derives from
-// CameraControllerBase, so the same offsets apply.
-// NNBIBGIFEJP (camera+0x48) is the spring the gun-feel kick is accumulated in:
-// the live offset is the Vector2 at +0x34, the target at +0x3C, the velocity
-// accumulators at +0x58/+0x60/+0x68 and the timers at +0x44..+0x50. Zeroing the
-// whole live block every tick keeps the camera rotation at the aim rotation,
-// which is what the shot actually reads (Transform.forward of TargetCamera).
-static void ApplyCameraSpringRecoil(uint64_t pawn) {
-    if (!isValidPtr(pawn)) return;
-    uint64_t cam = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerFollowCamera);
-    if (!isValidPtr(cam)) return;
-    uint64_t spring = ReadAddr<uint64_t>(cam + GameOffsets::CameraControllerSpring);
-    if (!isValidPtr(spring)) return;
-
-    float offX = ReadAddr<float>(spring + GameOffsets::CameraSpringOffset);
-    float offY = ReadAddr<float>(spring + GameOffsets::CameraSpringOffset + 4);
-    float tgtX = ReadAddr<float>(spring + GameOffsets::CameraSpringTarget);
-    float tgtY = ReadAddr<float>(spring + GameOffsets::CameraSpringTarget + 4);
-    static uint64_t sLogMs = 0;
-    uint64_t now = SilentNowMs();
-    bool finite = std::isfinite(offX) && std::isfinite(offY) &&
-                  std::isfinite(tgtX) && std::isfinite(tgtY);
-    bool live = finite &&
-                (fabsf(offX) > 0.0005f || fabsf(offY) > 0.0005f ||
-                 fabsf(tgtX) > 0.0005f || fabsf(tgtY) > 0.0005f);
-    if (now - sLogMs >= 2000) {
-        sLogMs = now;
-        log_user("[RECOIL] camspring=0x%llx off=(%.3f,%.3f) tgt=(%.3f,%.3f) live=%d\n",
-                 (unsigned long long)spring, (double)offX, (double)offY,
-                 (double)tgtX, (double)tgtY, live ? 1 : 0);
-    }
-    if (!finite) return;
-
-    FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringOffset, 0);
-    FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringTarget, 0);
-    FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringVel, 0);
-    FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringVel2, 0);
-    FeatureWrite<uint64_t>(spring + GameOffsets::CameraSpringVel3, 0);
-    FeatureWrite<uint8_t>(spring + GameOffsets::CameraSpringActive, 0);
-    FeatureWrite<uint8_t>(spring + GameOffsets::CameraSpringActive2, 0);
-}
-
-// Anti-recoil at the source: GameModeSetting carries the mode's own recoil
-// knobs (FPPRecoil*), and unlike the gun-feel profile that object exists in
-// every mode. MatchGame+0x98 points at it, and MatchGame comes from
-// GameFacade, which the collector already resolves. The original values are
-// saved once per setting object and restored when the module is switched off.
-struct ModeRecoilBackup {
-    uint64_t gms;
-    uint8_t enabled;
-    float yCycle, zCycle, yFactor, zFactor, backX, backZ, backSpeed;
-};
-static ModeRecoilBackup gModeRecoil = {0};
-
-static uint64_t ResolveModeSetting(void) {
-    if (!isValidPtr(ModuleBase)) return 0;
-    uint64_t matchGame = getMatchGame(ModuleBase);
-    if (!isValidPtr(matchGame)) return 0;
-    uint64_t gms = ReadAddr<uint64_t>(matchGame + GameOffsets::MatchGameModeSetting);
-    return isValidPtr(gms) ? gms : 0;
-}
-
-static void ApplyModeRecoil(void) {
-    uint64_t gms = ResolveModeSetting();
-    if (!gms) return;
-
-    if (gModeRecoil.gms != gms) {
-        gModeRecoil.gms = gms;
-        gModeRecoil.enabled = ReadAddr<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil);
-        gModeRecoil.yCycle = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilYCycle);
-        gModeRecoil.zCycle = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilZCycle);
-        gModeRecoil.yFactor = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilYFactor);
-        gModeRecoil.zFactor = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilZFactor);
-        gModeRecoil.backX = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackX);
-        gModeRecoil.backZ = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackZ);
-        gModeRecoil.backSpeed = ReadAddr<float>(gms + GameOffsets::ModeSettingFPPRecoilBackSpeed);
-        log_user("[RECOIL] mode gms=0x%llx fpp=%u yC=%.3f zC=%.3f yF=%.3f zF=%.3f bX=%.3f bZ=%.3f bS=%.3f\n",
-                 (unsigned long long)gms, (unsigned)gModeRecoil.enabled,
-                 (double)gModeRecoil.yCycle, (double)gModeRecoil.zCycle,
-                 (double)gModeRecoil.yFactor, (double)gModeRecoil.zFactor,
-                 (double)gModeRecoil.backX, (double)gModeRecoil.backZ,
-                 (double)gModeRecoil.backSpeed);
-    }
-
-    if (gModeRecoil.enabled != 0) {
-        FeatureWrite<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil, 0);
-    }
-    const uint64_t kFloats[] = {
-        GameOffsets::ModeSettingFPPRecoilYFactor,
-        GameOffsets::ModeSettingFPPRecoilZFactor,
-        GameOffsets::ModeSettingFPPRecoilBackX,
-        GameOffsets::ModeSettingFPPRecoilBackZ,
-        GameOffsets::ModeSettingFPPRecoilBackSpeed,
-    };
-    for (uint64_t off : kFloats) {
-        if (ReadAddr<float>(gms + off) != 0.0f) FeatureWrite<float>(gms + off, 0.0f);
-    }
-}
-
-static void RestoreModeRecoil(void) {
-    uint64_t gms = gModeRecoil.gms;
-    if (!isValidPtr(gms)) {
-        gModeRecoil.gms = 0;
-        return;
-    }
-    FeatureWrite<uint8_t>(gms + GameOffsets::ModeSettingFPPRecoil, gModeRecoil.enabled);
-    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilYFactor, gModeRecoil.yFactor);
-    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilZFactor, gModeRecoil.zFactor);
-    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackX, gModeRecoil.backX);
-    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackZ, gModeRecoil.backZ);
-    FeatureWrite<float>(gms + GameOffsets::ModeSettingFPPRecoilBackSpeed, gModeRecoil.backSpeed);
-    gModeRecoil.gms = 0;
-}
-
-static void QuatForward(const float *q, float *out) {
-    float x = q[0], y = q[1], z = q[2], w = q[3];
-    out[0] = 2.0f * (x * z + w * y);
-    out[1] = 2.0f * (y * z - w * x);
-    out[2] = 1.0f - 2.0f * (x * x + y * y);
-    float l = sqrtf(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
-    if (l > 1e-6f) {
-        out[0] /= l;
-        out[1] /= l;
-        out[2] /= l;
-    }
-}
-
-// Probe: prints the aim candidates once per 200 ms while firing so the log
-// names the field the kick actually moves.
-// Read-only spread probe. Samples the aim quaternion, the ray the game wrote
-// into LastAimInfo and the weapon stat block at ~60 Hz for the first ~0.4 s of a
-// burst, so the next log shows the cone angle and which stat carries it. Writes
-// nothing: the camera/aim path is off limits (device bans).
-static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
-    static uint64_t sBurstMs = 0;
-    static uint64_t sLastMs = 0;
-    static int sLines = 0;
-    uint64_t now = SilentNowMs();
-    if (now - sBurstMs > 800) { sBurstMs = now; sLines = 0; }
-    if (sLines >= 24) return;
-    if (now - sLastMs < 15) return;
-    sLastMs = now;
-    sLines++;
-
-    float aq[4] = {0, 0, 0, 1}, fwd[3] = {0, 0, 0}, ray[3] = {0, 0, 0};
-    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
-    QuatForward(aq, fwd);
-    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
-    if (isValidPtr(ai)) _read(ai + GameOffsets::HitInfoRayDirection, ray, sizeof(ray));
-    float dot = fwd[0] * ray[0] + fwd[1] * ray[1] + fwd[2] * ray[2];
-    if (dot > 1.0f) dot = 1.0f;
-    if (dot < -1.0f) dot = -1.0f;
-    float deg = acosf(dot) * 57.2957795f;
-
-    char st[128];
-    int n = 0;
-    uint64_t wd = GameWeaponData(weapon);
-    st[0] = 0;
-    if (isValidPtr(wd)) {
-        float v[10];
-        if (_read(wd + 0x18, v, sizeof(v))) {
-            for (int i = 0; i < 10 && n < (int)sizeof(st) - 10; i++)
-                n += snprintf(st + n, sizeof(st) - n, " %.3f", (double)v[i]);
-        }
-    }
-    log_user("[SPREAD] deg=%.3f fwd=(%.3f,%.3f,%.3f) ray=(%.3f,%.3f,%.3f) wd=0x%llx st=%s\n",
-             (double)deg,
-             (double)fwd[0], (double)fwd[1], (double)fwd[2],
-             (double)ray[0], (double)ray[1], (double)ray[2],
-             (unsigned long long)wd, st);
-}
-
-// Scale the shot cone. weapon+0x110 holds the scatter multiplier the fire path
-// reads (device log: 1.872). Setting it to ~0 removed the spread but every hit
-// dealt no damage, so the value is not free to zero — either the cone feeds the
-// hit test or the server validates it. Hence a percentage: 100 = untouched.
-static void ApplyZeroSpread(uint64_t weapon) {
-    struct Backup { uint64_t weapon; float orig; bool valid; };
-    static Backup sB = {};
-    static int sLastPct = -1;
-
-    int pct = gPrefs.zeroSpread ? gPrefs.zeroSpreadPct : 100;
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
-
-    if (pct >= 100) {
-        if (sB.valid && isValidPtr(sB.weapon)) {
-            FeatureWrite<float>(sB.weapon + 0x110, sB.orig);
-            log_user("[SPREAD] restored weapon=0x%llx max=%.4f\n",
-                     (unsigned long long)sB.weapon, (double)sB.orig);
-        }
-        sB.valid = false;
-        sLastPct = pct;
-        return;
-    }
-    if (!isValidPtr(weapon)) return;
-
-    if (!sB.valid || sB.weapon != weapon) {
-        sB = Backup{};
-        sB.weapon = weapon;
-        sB.orig = ReadAddr<float>(weapon + 0x110);
-        if (!std::isfinite(sB.orig) || sB.orig <= 0.0f || sB.orig > 1000.0f) return;
-        sB.valid = true;
-        sLastPct = -1;
-        log_user("[SPREAD] weapon=0x%llx max=%.4f pct=%d\n",
-                 (unsigned long long)weapon, (double)sB.orig, pct);
-    }
-    if (pct != sLastPct) {
-        sLastPct = pct;
-        log_user("[SPREAD] pct=%d -> %.5f\n", pct, (double)(sB.orig * pct / 100.0f));
-    }
-    FeatureWrite<float>(weapon + 0x110, sB.orig * (float)pct / 100.0f);
-}
-
-static void LogRecoilProbe(uint64_t pawn) {
-    static uint64_t sMs = 0;
-    uint64_t now = SilentNowMs();
-    if (now - sMs < 1000) return;
-    sMs = now;
-
-    uint64_t cam = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerFollowCamera);
-    uint64_t ai = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerLastAimInfo);
-    float aq[4] = {0, 0, 0, 1}, cq[4] = {0, 0, 0, 1}, mq[4] = {0, 0, 0, 1};
-    _read(pawn + GameOffsets::PlayerAimRotation, aq, sizeof(aq));
-    _read(pawn + GameOffsets::PlayerRecoilOffset, cq, sizeof(cq));
-    _read(pawn + GameOffsets::PlayerCurrentAimRotation, mq, sizeof(mq));
-    float fwd[3] = {0, 0, 0};
-    QuatForward(aq, fwd);
-    float camq[4] = {0, 0, 0, 1};
-    if (isValidPtr(cam)) _read(cam + 0x150, camq, sizeof(camq));
-    float ray[3] = {0, 0, 0};
-    if (isValidPtr(ai)) {
-        _read(ai + GameOffsets::HitInfoRayDirection, ray, sizeof(ray));
-    }
-    log_user("[RECOILP] cam=0x%llx ai=0x%llx fwd=(%.2f,%.2f,%.2f) ray=(%.2f,%.2f,%.2f) cur=(%.2f,%.2f,%.2f,%.2f) mc=(%.2f,%.2f,%.2f,%.2f) camq=(%.2f,%.2f,%.2f,%.2f) ang=%.1f ac=%.0f\n",
-             (unsigned long long)cam, (unsigned long long)ai,
-             (double)fwd[0], (double)fwd[1], (double)fwd[2],
-             (double)ray[0], (double)ray[1], (double)ray[2],
-             (double)cq[0], (double)cq[1], (double)cq[2], (double)cq[3],
-             (double)mq[0], (double)mq[1], (double)mq[2], (double)mq[3],
-             (double)camq[0], (double)camq[1], (double)camq[2], (double)camq[3],
-             (double)ReadAddr<float>(pawn + GameOffsets::PlayerRecoilAngle),
-             (double)ReadAddr<float>(pawn + GameOffsets::PlayerAimCount));
-}
-
-
-// Temporary chain dump: the resolver returned 0 on 1.135.1 even though the
-// offsets are dump- and binary-verified, so print every raw hop. Rate-limited
-// to one line per 5 s; remove once the live chain is confirmed.
 static void LogWeaponChain(uint64_t localPawn) {
     static uint64_t sMs = 0;
     uint64_t now = SilentNowMs();
@@ -1030,109 +542,14 @@ static uint64_t ResolveWeapon(uint64_t localPawn) {
 // (LLKBKJNHFAO+0x320 -> calculator with two live profiles, plus the weapon's
 // own +0x328). The OB55 weapon-level bool at 0x548 does not exist here -
 // 0x548 is the weapon Animator pointer, so writing a bool there corrupts it.
-void TickNoRecoil(uint64_t localPawn) {
-    static float sLastSmartFire = 0.0f;
-    static float sLastFireBtn = 0.0f;
-    static uint64_t sLastSpreadMs = 0;
-    uint64_t now = SilentNowMs();
-
-    // Shot detection and the spread path run for both features: Zero Spread is
-    // independent of No Recoil, and the probe must be able to read the game's
-    // own ray while the recoil writer is off.
-    bool shotThisTick = false;
-    {
-        float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
-        float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
-        bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
-                    (fireBtn != sLastFireBtn && fireBtn > 0.0f);
-        sLastSmartFire = smartFire;
-        sLastFireBtn = fireBtn;
-        if (shot) {
-            gShotCounter.fetch_add(1, std::memory_order_relaxed);
-            shotThisTick = true;
-        }
-    }
-    uint64_t weapon = isValidPtr(localPawn) ? ResolveWeapon(localPawn) : 0;
-    ApplyZeroSpread(weapon);
-    if (shotThisTick) sLastSpreadMs = now;
-    if (sLastSpreadMs && now - sLastSpreadMs < 400 && isValidPtr(localPawn))
-        LogSpreadProbe(localPawn, weapon);
-
-    if (!gPrefs.noRecoil) {
-        RestoreRecoilProfiles();
-        RestoreWeaponScatter();
-        return;
-    }
-    if (!isValidPtr(localPawn)) return;
-
-    LogWeaponChain(localPawn);
-    uint64_t feel = 0, profileA = 0, profileB = 0;
-
-    // The held inventory weapon is the one the fire code uses, but on 1.135.1
-    // its +0x320/+0x328 are null in normal modes (device log 2026-12-17:
-    // feel=0x0 profile=0x0). The sighting weapon (Player+0x678) is the other
-    // live LLKBKJNHFAO instance, so fall back to it before giving up.
-    if (isValidPtr(weapon)) {
-        feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
-        if (!isValidPtr(feel)) {
-            uint64_t sighting = ReadAddr<uint64_t>(
-                localPawn + GameOffsets::PlayerActiveSightingWeapon);
-            if (isValidPtr(sighting)) {
-                uint64_t sFeel = ReadAddr<uint64_t>(
-                    sighting + GameOffsets::WeaponGunFeelRecoilState);
-                uint64_t sProfile = ReadAddr<uint64_t>(
-                    sighting + GameOffsets::WeaponGunFeelProfile);
-                if (isValidPtr(sFeel) || isValidPtr(sProfile)) {
-                    weapon = sighting;
-                    feel = sFeel;
-                }
-            }
-        }
-        if (isValidPtr(feel)) {
-            profileA = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfilePrimary);
-            profileB = ReadAddr<uint64_t>(feel + GameOffsets::GunFeelProfileSecondary);
-            DisableRecoilProfile(profileA);
-            DisableRecoilProfile(profileB);
-        }
-        uint64_t weaponProfile =
-            ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile);
-        DisableRecoilProfile(weaponProfile);
-        ApplyGunFeelTuning(profileA);
-        ApplyGunFeelTuning(profileB);
-        ApplyGunFeelTuning(weaponProfile);
-        ApplyWeaponScatter(weapon);
-
-        static uint64_t sRecoilLogMs = 0;
-        if (now - sRecoilLogMs >= 5000) {
-            sRecoilLogMs = now;
-            int src = 0;
-            (void)GameResolveWeapon(localPawn, &src);
-            log_user("[RECOIL] src=%d weapon=0x%llx wd=0x%llx id=%d feel=0x%llx profile=0x%llx pA=0x%llx pB=0x%llx control=%.0f\n",
-                     src,
-                     (unsigned long long)weapon,
-                     (unsigned long long)GameWeaponData(weapon),
-                     GameWeaponItemId(weapon),
-                     (unsigned long long)feel,
-                     (unsigned long long)ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelProfile),
-                     (unsigned long long)profileA, (unsigned long long)profileB,
-                     (double)gPrefs.recoilControl);
-        }
-    }
-
-    ApplyCameraSpringRecoil(localPawn);
-    ApplyModeRecoil();
-    if (shotThisTick) LogRecoilProbe(localPawn);
-}
-
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     const bool silentOwnsRay = gPrefs.silentAim || gPrefs.silentLegit;
-    if (!silentOwnsRay && !gPrefs.noRecoil) {
+    if (!silentOwnsRay) {
         SilentAimDonorReset();
         return;
     }
     if (!isValidPtr(localPawn)) return;
-    // Shot clock for the burst lock. TickNoRecoil counts shots too but returns
-    // early when No Recoil is off, and the lock has to work either way.
+    // Shot clock for the burst lock.
     {
         static uint64_t sPollMs = 0;
         static float sLastSmart = 0.0f, sLastBtn = 0.0f;
@@ -1457,13 +874,6 @@ void FeatureSyncPreferences(void) {
     if (cam > 100.0f) cam = 100.0f;
     gPrefs.highCameraLevel = cam;
 
-    bool wasNoRecoil = gPrefs.noRecoil;
-    gPrefs.noRecoil = [d boolForKey:@"renew.noRecoil"];
-    gPrefs.zeroSpread = [d boolForKey:@"renew.zeroSpread"];
-    gPrefs.zeroSpreadPct = [d integerForKey:@"renew.zeroSpreadPct"];
-    if (wasNoRecoil != gPrefs.noRecoil) {
-        log_user("[NORECOIL] preference %s\n", gPrefs.noRecoil ? "ON" : "OFF");
-    }
     gPrefs.silentLegit = [d boolForKey:@"renew.silentLegit"];
     gPrefs.boneRandom = [d boolForKey:@"renew.boneRandom"];
     int headPct = 100;
@@ -1473,36 +883,17 @@ void FeatureSyncPreferences(void) {
     if (headPct < 0) headPct = 0;
     if (headPct > 100) headPct = 100;
     gPrefs.headshotPercent = headPct;
-    float recoilControl = 100.0f;
-    if ([d objectForKey:@"renew.recoilControl"] != nil) {
-        recoilControl = [d floatForKey:@"renew.recoilControl"];
-    }
-    if (!(recoilControl >= 0.0f)) recoilControl = 0.0f;
-    if (recoilControl > 100.0f) recoilControl = 100.0f;
-    gPrefs.recoilControl = recoilControl;
-
-    static float sLoggedCtl = -1.0f;
     static int sLoggedHead = -1;
     static int sLoggedAimPos = -1;
-    if (fabsf(recoilControl - sLoggedCtl) > 0.01f || headPct != sLoggedHead ||
-        gPrefs.aimPos != sLoggedAimPos) {
-        sLoggedCtl = recoilControl;
+    if (headPct != sLoggedHead || gPrefs.aimPos != sLoggedAimPos) {
         sLoggedHead = headPct;
         sLoggedAimPos = gPrefs.aimPos;
-        log_user("[SLIDER] recoil=%.0f headshot=%d%% legit=%d aimPos=%d\n",
-                 recoilControl, headPct, gPrefs.silentLegit ? 1 : 0, gPrefs.aimPos);
+        log_user("[SLIDER] headshot=%d%% legit=%d aimPos=%d\n",
+                 headPct, gPrefs.silentLegit ? 1 : 0, gPrefs.aimPos);
     }
 
     bool anyFeature = AnyWriteFeatureEnabled();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);
-    if (!gPrefs.noRecoil && gGunFeelLastProfile) {
-        // The last feature may have just been switched off, which disarms the
-        // write domain before FeatureTick's early return: arm it for the
-        // restore so the weapon keeps its original recoil values.
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-        GunFeelRestoreAll();
-        SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, anyFeature);
-    }
 }
 
 // The build ships IFix hot patches: every Player method starts with a
@@ -1611,7 +1002,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickTelaParada(localPawn);
     TickBackJump();
     TickHighCamera(localPawn);
-    TickNoRecoil(localPawn);
     TickAttributes(localPawn);
     TickFireSpeed(localPawn);
     TickSilentAim(localPawn, targetPawn);
@@ -1624,16 +1014,11 @@ void FeatureReset(void) {
     gPrefs.telaParada = false;
     gPrefs.backJump = false;
     gPrefs.highCamera = false;
-    gPrefs.noRecoil = false;
-    gPrefs.zeroSpread = false;
-    gPrefs.zeroSpreadPct = 100;
     gPrefs.attrRadar = false;
     gPrefs.fireSpeed = false;
     gPrefs.attrNoReload = false;
     gPrefs.attrBigMag = false;
     gPrefs.silentAim = false;
-    GunFeelRestoreAll();
-    RestoreRecoilProfiles();
     RestoreFireSpeed();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
@@ -1643,8 +1028,6 @@ void FeatureReset(void) {
     TickTelaParada(0);
     TickBackJump();
     TickHighCamera(0);
-    TickNoRecoil(0);
     TickAttributes(0);
-    GunFeelRestoreAll();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
 }
