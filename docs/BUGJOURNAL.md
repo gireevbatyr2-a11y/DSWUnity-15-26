@@ -3781,3 +3781,26 @@ window state is visible in the next log.
 
 **Lesson.** Cut heat by pacing, never by narrowing the condition that decides
 whether the writer runs — that trades a cosmetic problem for a functional one.
+
+## BUG-219 — redirect not observable: writer idle on a flag-driven window
+
+**Manifest (21:27 log).** `[SILENT] trigger … fire=1 win=0` on most samples,
+`[SILENT] donor … writes=1390` over ~30 s (~46/s) — the seed writes only. The
+player could not tell whether silent aim was redirecting at all.
+
+**Root cause.** `PlayerUGCStartFiring` and the shot clock toggle per frame on
+1.135.1, so a window derived from them opens and closes at random. Whenever it
+was closed at the moment a bullet was sampled, the writer was asleep.
+
+**Fix (fix218).** The window no longer decides whether the writer runs. While a
+target is held the ray is refreshed on a steady clock: 6 ms inside the fire
+window, 8 ms armed, 14 ms under `FeatureCpuThrottled()`. Armed = target held
+and (trigger satisfied or fire mode active). Cost ~125-165 writes/s, one write
+per slot, no burst. No target = no writes.
+
+**Status.** FIXED-UNVERIFIED (run 50126326894, IPA
+`releases/BlackSword-2026-12-17-fix218.ipa`).
+
+**Lesson.** A writer whose duty cycle is driven by a flag that flickers at frame
+rate has no duty cycle. Pace it on the clock and gate it on the stable
+condition (target held).
