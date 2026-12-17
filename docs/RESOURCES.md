@@ -158,3 +158,19 @@ layout), start here — each entry says **what it was used for**.
   below the position captured when the target was picked, restores on release.
   Modern transform resolver (`index * 0x30 + list`), two offset generations.
 - `tchungctee/AotForms` — `AotForms/pull360.cs`. C# il2cpp variant of the same.
+
+## 2026-12-17 silent-aim donors (surveyed for the OB56 shot path)
+
+| repo / branch | what it is | silent-aim mechanism |
+|---|---|---|
+| `LegiteriumZ/OpenBrMods` (main, PC) | external ESP for Free Fire PC | `EspLines/BrutalSilent/BrutalSilent.cpp`: gate on local fire flag `sAim1 0x58C`, read bullet track `sAim2 0x9D0`, write direction at `+0x2C` while firing. Data-only, same class as our ray writes. |
+| `okphong582-png/33e` — `codex/ffvn-kernel-tipa` (`dylib source no key/esp/Core/SilentAim.mm`) | **injected dylib** into FF | swaps the IL2CPP class vtable slot (`0x138 + slot*16`; handler slot 17, modifier slot 11) with `__atomic_compare_exchange_n`, then `RedirectModifier` calls the original and rewrites the `ref Vector3 direction` before the raycast. True silent aim, camera untouched — but requires code inside FF. |
+| `33e` `codex/mizze-kernel-mk211`, `codex/ffvn-kernel-tipa`, `codex/mizze-trollfools-toggle`, `codex/menu-bytes`, `codex/fc-mobile`, `codex/ff-dylib-no-key`, `codex/android-viet`, `codex/hoangha-*`, `build/*` | same engine family (Mizze), dylib/TrollFools builds | same vtable-slot approach; `VirtualHookRegistry` + `SilentAimDirection` helpers. |
+| `Tranduc1124/Minhduchehe` (main + `safe`, `fix/stamp`, `build/aimbot-maintenance`) | external kernel-rw app | writes `Player+0xDC8` "HitObjectInfo" (`+0x28` point, `+0x4C` origin, `+0x40` dir). **0xDC8 is a uint in OB56** — the offset is from an older build and does not apply to 1.135.1. |
+| `hoang-nam-dev12/askldn-jlasnd`, `hoang-nam-dev12/asdhkbahkbsdasgjkbd` | same app shell as Minhduchehe | "silent" there means a silent-audio keepalive; no silent aim. |
+
+OB56 equivalents for an in-process route (dump-verified): the per-shot direction
+modifier is `HFCAFDGAPDF.MJGFIIOFACL(ref Vector3 dir, float spread, float range)`
+at `0x616309c`, vtable **slot 11**, overridden by `OIMHMHBKIHL.MJGFIIOFACL`
+(`0x616d288`, same slot). The handler object holds the aim-info at `+0x28`, with
+direction `+0x40` and origin `+0x4C`.
