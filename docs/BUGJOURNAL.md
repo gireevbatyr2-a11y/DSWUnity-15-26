@@ -3315,3 +3315,30 @@ remote player once a second while `renew.wipeInv` is on, with `isValidPtr`
 guards on every hop and a 64-entry cap. It never writes a pointer, so a
 mis-identified slot degrades to a stale count instead of a null deref. Logs
 `[WIPE] players=N items=M`.
+
+## BUG-202 — aim-quaternion writes are a ban signal; spread must be found read-only
+
+**Manifest.** `BlackSword-log-20261217-091050.txt` (fix199):
+`[RECOIL] aimlock q=(0.001,0.803,0.002,-0.596)` at 09:10:07, `aimlock released`
+at 09:10:07.741, `ray writes=31168 fails=0 fire=1`, and spread unchanged.
+The user reports account bans from touching the camera/aim quaternion.
+
+**Root cause of the ban.** `Player+0x68C` is the aim the server correlates with
+the input stream. Pinning it makes the client's aim not match its own touch
+history — a detectable mismatch, and it buys nothing: `fwd == ray == cur` in
+every sample even while the pin was live.
+
+**Fix (fix200).** `TickAimLock` deleted — no writes to `0x68C`, `0x5C8`, the
+camera spring, or the camera quaternion. Nothing on the aim path may be written
+from now on. `LogSpreadProbe` replaces it: read-only sampling of the aim
+quaternion, the game-written `LastAimInfo` ray and the weapon stat block
+(`JLKLCBKGBAO+0x18`, ten floats) at ~60 Hz for 400 ms after each shot, logging
+`[SPREAD] deg=... fwd=(...) ray=(...) wd=0x... st=...`.
+
+**Status.** FIXED-UNVERIFIED (build 49990058192, IPA
+`releases/BlackSword-2026-12-17-fix200.ipa`).
+
+**Lesson.** Never write a value the server can cross-check against input. The
+aim quaternion, the camera and the spring are all input-derived. The cone is a
+*derived* quantity — find it by reading, then write only the derived value
+(the ray), which is what silent aim already does safely.
