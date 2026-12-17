@@ -1034,6 +1034,28 @@ void TickNoRecoil(uint64_t localPawn) {
     static uint64_t sLastSpreadMs = 0;
     uint64_t now = SilentNowMs();
 
+    // Shot detection and the spread path run for both features: Zero Spread is
+    // independent of No Recoil, and the probe must be able to read the game's
+    // own ray while the recoil writer is off.
+    bool shotThisTick = false;
+    {
+        float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
+        float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
+        bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
+                    (fireBtn != sLastFireBtn && fireBtn > 0.0f);
+        sLastSmartFire = smartFire;
+        sLastFireBtn = fireBtn;
+        if (shot) {
+            gShotCounter.fetch_add(1, std::memory_order_relaxed);
+            shotThisTick = true;
+        }
+    }
+    uint64_t weapon = isValidPtr(localPawn) ? ResolveWeapon(localPawn) : 0;
+    ApplyZeroSpread(weapon);
+    if (shotThisTick) sLastSpreadMs = now;
+    if (sLastSpreadMs && now - sLastSpreadMs < 400 && isValidPtr(localPawn))
+        LogSpreadProbe(localPawn, weapon);
+
     if (!gPrefs.noRecoil) {
         RestoreRecoilProfiles();
         RestoreWeaponScatter();
@@ -1042,7 +1064,6 @@ void TickNoRecoil(uint64_t localPawn) {
     if (!isValidPtr(localPawn)) return;
 
     LogWeaponChain(localPawn);
-    uint64_t weapon = ResolveWeapon(localPawn);
     uint64_t feel = 0, profileA = 0, profileB = 0;
 
     // The held inventory weapon is the one the fire code uses, but on 1.135.1
@@ -1096,28 +1117,9 @@ void TickNoRecoil(uint64_t localPawn) {
         }
     }
 
-    // Polled on every tick, not on a timer: the rollback is only useful when
-    // it lands in the same frame as the kick.
-    bool shotThisTick = false;
-    {
-        float smartFire = ReadAddr<float>(localPawn + GameOffsets::PlayerLastSmartFireTime);
-        float fireBtn = ReadAddr<float>(localPawn + GameOffsets::PlayerLastFireBtnDownTime);
-        bool shot = (smartFire != sLastSmartFire && smartFire > 0.0f) ||
-                    (fireBtn != sLastFireBtn && fireBtn > 0.0f);
-        sLastSmartFire = smartFire;
-        sLastFireBtn = fireBtn;
-        if (shot) {
-            gShotCounter.fetch_add(1, std::memory_order_relaxed);
-            shotThisTick = true;
-        }
-    }
     ApplyCameraSpringRecoil(localPawn);
     ApplyModeRecoil();
-    ApplyZeroSpread(weapon);
     if (shotThisTick) LogRecoilProbe(localPawn);
-    if (shotThisTick) sLastSpreadMs = now;
-    if (sLastSpreadMs && now - sLastSpreadMs < 400)
-        LogSpreadProbe(localPawn, weapon);
 }
 
 void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {

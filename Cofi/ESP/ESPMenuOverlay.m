@@ -320,6 +320,7 @@ static void esp_menu_build_rows(void) {
         { "renew.aimIgnoreKnock",        "toggle", 0,    0,     0 },
         { "renew.aimCheckVisible",       "toggle", 0,    0,     0 },
         { "renew.noRecoil",              "toggle", 0,    0,     0 },
+        { "renew.zeroSpread",            "toggle", 0,    0,     0 },
         { "renew.recoilControl",         "slider", 0,    0,     100 },
         { "renew.silentAim",             "toggle", 0,    0,     0 },
         { "renew.silentLegit",           "toggle", 0,    0,     0 },
