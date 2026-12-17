@@ -3949,3 +3949,26 @@ visible aimbot (device log 2026-12-17 23:23, `q == qw`).
 `releases/BlackSword-2026-12-17-fix225.ipa`, arm64
 `04F00B87-1BD6-3B75-85B6-864390CAB153`, arm64e
 `530677B0-EC1E-3B0A-9B46-A2E07D46EBE0`).
+
+## BUG-225 — the reference build is fix215; restore it exactly (fix227)
+
+**Manifest.** Player named the good build: run 50094204414, commit `8863154`
+(fix215). The fix225 log (2026-12-18 01:08) shows why it felt weaker: the ray
+did hold (`34 == 40`) but only ~1000 writes in 10 s and 182 cone-gate rejections
+— the 6 ms cadence left gaps where the engine's per-frame recompute survived.
+
+**Change.** `Cofi/Core/SilentAimDonor.mm` is now commit `8863154` verbatim plus
+three CPU guards: `#import "CpuGuard.h"`, `break` on `FeatureCpuThrottled()` in
+the 64-round fire loop and in the caller's burst loop, and a 1 ms rest between
+fire passes (14 ms when throttled). Everything added after fix215 is gone: the
+`0x34` write, the live-value dedupe recheck, the 6/8 ms pacing, the rotation
+writes and the hook.
+
+**Status.** FIXED-UNVERIFIED (run 50171068351,
+`releases/BlackSword-2026-12-18-fix227.ipa`, arm64
+`69EBE7BB-E3ED-3714-83C8-BF6B2753C0C5`, arm64e
+`995CE440-63D4-3AF2-A006-576BB21793B4`).
+
+**Lesson.** When the player names a good build, diff the writer against it
+before inventing anything. The redirect strength lives in the tight rewrite
+loop, and the heat only needs a guard, not a redesign.
