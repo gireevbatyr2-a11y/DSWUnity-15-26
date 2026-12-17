@@ -7,6 +7,7 @@
 #import "UnityMath.h"
 #import "../LogTextView.h"
 #import "CpuGuard.h"
+#import "SilentAimHook.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -416,6 +417,23 @@ static inline bool WriteSilentDir(uint64_t localPawn, uint64_t aimingInfo,
         }
     }
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
+
+    // Shot-path hook: the engine samples Player.GetAimRotation once per shot
+    // inside OJEPLDGCFEF.GLCEGCPGICB, and that call now returns our
+    // quaternion. Nothing else needs writing, and the camera never moves.
+    if (SilentAimHookActive()) {
+        AimQuat q = QuatLookRotation(dir);
+        static thread_local AimQuat sLastQ = {0, 0, 0, 1};
+        if (fabsf(q.x - sLastQ.x) > 1e-6f || fabsf(q.y - sLastQ.y) > 1e-6f ||
+            fabsf(q.z - sLastQ.z) > 1e-6f || fabsf(q.w - sLastQ.w) > 1e-6f) {
+            if (!SilentAimHookSetQuaternion(q.x, q.y, q.z, q.w)) return false;
+            sLastQ = q;
+            g_lastOkWriteMs = NowMs();
+            log_user("[SILENT] hook q=(%.3f,%.3f,%.3f,%.3f)\n",
+                     (double)q.x, (double)q.y, (double)q.z, (double)q.w);
+        }
+        return true;
+    }
     // Same ray as the last write: skip it. A stationary target inside the fire
     // window used to produce 64 identical writes per tick; the value is what
     // the game reads, not the number of writes.
@@ -618,6 +636,13 @@ static void Worker() {
         // ~125-165 writes/s, one shot per write, no burst.
         const bool armed = g_preArm.load(std::memory_order_acquire);
         static uint64_t sBoneMs = 0;
+        if ((fireWindow || armed) && !SilentAimHookActive()) {
+            static uint64_t sHookTryMs = 0;
+            if (NowMs() - sHookTryMs > 3000) {
+                sHookTryMs = NowMs();
+                SilentAimHookEnsureInstalled();
+            }
+        }
         if (fireWindow || armed) {
             refresh();
             if (snap.headPct < 100 && validPtr(snap.enemy) && NowMs() - sBoneMs >= 50) {
