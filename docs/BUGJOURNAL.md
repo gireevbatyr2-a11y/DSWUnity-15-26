@@ -3902,3 +3902,30 @@ arm64e `5F69A826-4216-35AD-B25D-86198C35FDD0`).
 **Lesson.** Derived fields (outputs) can never be written from outside. Find the
 one call the shot makes to the camera and substitute the return value; that is
 the whole definition of silent aim.
+
+## BUG-223 — the code hook killed the game (SIGBUS on the signed text page)
+
+**Manifest.** fix222 installed the shot-path hook, the game crashed ~7 s into a
+match (FreeFire.ips, 2026-12-17 23:51, iPhone 12 / 16.6).
+
+**Evidence.** `EXC_BAD_ACCESS/SIGBUS`, `UNKNOWN_0x32`, at `0x115980a54` with
+`UnityFramework` at `0x10f000000` → RVA `0x6980A54`, i.e. the *same 16 KB page*
+as the patched word `0x698021c`. The app log shows
+`[SILENT-HOOK] installed ... read-back ok`, so the patch did land.
+
+**Root cause.** A modified page of a code-signed executable is rejected by iOS
+the next time it is executed (code-signing fault → SIGBUS). Writing through the
+shared-object transport cannot be made safe by ordering or by flushing.
+
+**Fix.** Hook disabled (fix223), replaced by a one-frame rotation snap (fix224):
+`Player+0x68C` is written only inside the fire window (~18 ms) and restored
+right after, so the shot samples our direction and the view stays still between
+shots.
+
+**Status.** Crash fixed (hook off). Snap: FIXED-UNVERIFIED
+(`releases/BlackSword-2026-12-17-fix224.ipa`).
+
+**Lesson.** On iOS 15+ you cannot execute from a page you modified: code hooks
+need codesigning enforcement off (a kernel data write), not just a writable
+mapping. Prefer data levers; when only a call site can be substituted, price in
+the codesigning bypass first.
