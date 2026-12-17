@@ -3733,3 +3733,27 @@ arm64e `EBEAA6CB-90F6-3153-9C04-DA4B2E899BD5`).
 **Lesson.** A per-instance object can be corrupted in a way that is *internally
 consistent* — comparing it against its own copy proves nothing. Only an external
 archive of the original value can repair it.
+
+## BUG-217 — heat and render lag while holding fire (silent + no reload)
+
+**Manifest (17:41 log).** Player holds the fire button for long stretches.
+`[CPUGUARD] cpu=67% throttle=ON`, `[SILENT] writes=9216` in ~15 s, ESP render
+stutter.
+
+**Root cause.** Three write sources stacked while the button was held:
+the worker's 64-write burst per iteration, the caller's 32-write seed per app
+tick, and the burst still not covering the frame — all of it landed inside one
+millisecond and then went quiet for the rest of the frame. High cost, and the
+ray was stale for ~15 ms of every frame.
+
+**Fix (fix216).** Wall-clock pacing: one write every 4 ms while the fire window
+is open (250/s), one every 33 ms while armed, none at rest; head bone re-resolve
+at 20 Hz; caller seed reduced to two writes; cadence stretched to 8 ms when
+`FeatureCpuThrottled()` is set. Total silent writes drop ~15x and the ray is
+never older than 4 ms at the game's sampling tick.
+
+**Status.** FIXED-UNVERIFIED (run 50104158576, IPA
+`releases/BlackSword-2026-12-17-fix216.ipa`).
+
+**Lesson.** Coverage of a frame comes from the *spacing* of writes across time,
+not from the number of writes in one burst.
