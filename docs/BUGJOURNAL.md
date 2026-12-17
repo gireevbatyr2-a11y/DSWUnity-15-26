@@ -3834,3 +3834,38 @@ arm64e `5C555DA0-0CBF-34FA-95C2-9A7CF8B494D3`).
 **Lesson.** Write the field the engine *derives from*, not only the field it
 consumes. A derived field is recomputed every frame by design; racing it is
 guaranteed loss.
+
+## BUG-221 — silent aim never had a stable source: the dump shows it
+
+**Manifest.** fix219 wrote both HitInfo `0x34` and `0x40`; the player still saw
+"a couple of bullets" redirected.
+
+**Evidence (dump branch `dump/ob56-20261216`, `dump56.sqlite` + `UnityFramework.bin`).**
+- `Player` fields: `0xF18 AHIECPJOJOL` and `0xF20 BDIDJEBPDHD` are the aim-info
+  slots; `0xF28 LastAimingInfoFromWeaponAdjusted`; `0xEB0 LastSmartFireTime`.
+- `Player.UpdateAiming` (`0x5b8fb34`) reads `[x19,#0xF18]` (5b8fe70), reads the
+  aim rotation `[x19,#0x68C]` (5b90034), writes the ray into the info
+  (`stp s9,s10,[x8,#0x40]` at 5b907f8, again at 5b91614), copies `0x28`/`0x34`
+  between two info objects (5b90dfc/5b90e14) and **swaps 0xF18 and 0xF20**
+  (5b915a8-5b915d0).
+- `Player.MJAMFLMPOMH(float,float)` writes the quaternion at `0x68C`
+  (5b0c990-5b0c998) from yaw/pitch deltas; `Player.GetAimRotation` returns
+  `[x19,#0x68C]` (5b09a60). `Player` field `0x68C` is
+  `Quaternion <FABFBCAOJLP>k__BackingField`.
+
+**Root cause.** `0x34`/`0x40` are *derived*: the engine recomputes them from
+`Player+0x68C` every frame, and it even swaps which info object is primary. Any
+write to the derived fields is overwritten at frame rate, so the feature was a
+write race with a random winner - which is exactly the "1-2 bullets per mag".
+
+**Fix (fix220).** The writer also writes `Quaternion.LookRotation(muzzle →
+target)` to `Player+0x68C`, so `UpdateAiming` builds the ray itself. The original
+rotation is saved on first write and restored when the writer disarms.
+`[SILENT] vec` logs `q=` (live) and `qw=` (ours) for device verification.
+
+**Status.** FIXED-UNVERIFIED (run 50144857823, IPA
+`releases/BlackSword-2026-12-17-fix220.ipa`).
+
+**Lesson.** Dump first, then code. One look at `UpdateAiming` would have saved
+fix215-fix219: the field we wrote was a cache, and the source was one offset
+away (`Player+0x68C`).
