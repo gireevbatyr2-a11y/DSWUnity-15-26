@@ -3929,3 +3929,23 @@ shots.
 need codesigning enforcement off (a kernel data write), not just a writable
 mapping. Prefer data levers; when only a call site can be substituted, price in
 the codesigning bypass first.
+
+## BUG-224 — back to the plain ray writer (fix225)
+
+**Manifest.** After fix220 (rotation write) and fix224 (one-frame snap) the
+player asked for the earlier behaviour back: the plain silent writer that
+redirected best, without the heat/lag that fix25 fixed.
+
+**Change.** Every `Player+0x68C` write is gone (fix220, fix224). The writer only
+touches the aim-info direction again (`0x34` + `0x40`), at the same cadence that
+was in place before the regression: 6 ms inside the fire window, 8 ms while
+armed, 14 ms when `FeatureCpuThrottled()`, with the value dedupe and the 45°
+cone gate.
+
+**Why not the rotation.** It is the camera: writing it turns the module into a
+visible aimbot (device log 2026-12-17 23:23, `q == qw`).
+
+**Status.** FIXED-UNVERIFIED (run 50163847053,
+`releases/BlackSword-2026-12-17-fix225.ipa`, arm64
+`04F00B87-1BD6-3B75-85B6-864390CAB153`, arm64e
+`530677B0-EC1E-3B0A-9B46-A2E07D46EBE0`).
