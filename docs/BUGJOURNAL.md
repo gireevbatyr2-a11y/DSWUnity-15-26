@@ -3972,3 +3972,34 @@ writes and the hook.
 **Lesson.** When the player names a good build, diff the writer against it
 before inventing anything. The redirect strength lives in the tight rewrite
 loop, and the heat only needs a guard, not a redesign.
+
+## 2026-12-18 inventory chain found (fix228)
+
+**Chain (1.135.1 dump, code-verified).**
+- `Player.GetInventoryManager` `0x5b16618` = `ldr x0,[x19,#0x7C0]` →
+  `AACOHFNEAJJ` (the in-match inventory/equipment manager; `get_HasVest`,
+  `get_HasHelmet`, `get_NeedRepairArmor`, `GetWeaponOnHand` all read it).
+- `AACOHFNEAJJ` fields: `+0x170/+0x178/+0x180` = three `DEHNGIAKIJK` weapon
+  slots (`+0x68` = `LLKBKJNHFAO` weapon, plus attachment fields), `+0x88` =
+  `LGDPEFPFOBK[]` item array, `+0xA0`/`+0xA8` = item on hand, `+0x38/+0x40/
+  +0x48/+0x50/+0x58/+0x60` = id→item dictionaries/sets.
+- `Player+0x680` = `GetActiveWeapon` (the firing instance), `+0x678` = UI
+  sighting copy, `+0x1970` = execution/skill weapon.
+- Drop/remove routines live inside `AACOHFNEAJJ`: `JMHAOBFOIHI(LGDPEFPFOBK)`,
+  `JOJIJLJFKBN(LGDPEFPFOBK)`, `BBDCNJNKCIM(LGDPEFPFOBK)`,
+  `KIJJNCCJANM(LLKBKJNHFAO)`. An external app has no way to call them.
+
+**What was shipped.** `Settings → Strip Enemy Weapons` (`renew.stripInv`):
+zeroes the three slot pointers and the on-hand pointers for every remote player
+twice a second, and logs one `[STRIP] probe` line (inv, slots, w1, array length,
+onHand, active) so the chain can be confirmed on device before any deeper write.
+
+**Limitation, stated up front.** These fields are the client's view of a
+server-owned inventory. Zeroing them makes the enemy render empty-handed for
+us; it does not remove the weapon on the server, and it cannot trigger the
+game's own drop-to-ground routine.
+
+**Status.** FIXED-UNVERIFIED (run 50175060361,
+`releases/BlackSword-2026-12-18-fix228.ipa`, arm64
+`7757E868-000B-3446-B160-175EDF0DE181`, arm64e
+`8FB090C7-54CE-34E8-98AD-6BC7637C303A`).
