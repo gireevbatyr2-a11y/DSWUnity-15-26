@@ -3370,3 +3370,29 @@ line per weapon. Toggle `renew.zeroSpread` ("Zero Spread").
 **Lesson.** Aim-path writes are banned and useless; the cone is a config value
 of the weapon shot data. Read the config block before writing — the block log
 names every candidate in one shot.
+
+## BUG-204 — the deg=0.000 reading was our own ray writer, not the game
+
+**Manifest.** `BlackSword-log-20261217-094829.txt` (fix200 build): 24+ `[SPREAD]`
+lines per burst, every one `deg=0.000 fwd=(…) ray=(…)` with identical vectors,
+`st= 0.000 0.000 0.710 0.700 0.000 0.650 1.000 1.000 0.000 0.000` unchanged over
+two 42-round magazines. No `[SPREAD] cfg=` line and no "Zero Spread" row.
+
+**Two findings.**
+1. No `cfg=` line and no menu row → the installed build was fix200, which has
+   the probe but not `ApplyZeroSpread` or the row. fix201 added both.
+2. `deg=0.000` is not evidence of a straight shot: No Recoil was ON, so our own
+   writer rewrote `LastAimInfo.RayDirection` from the aim every tick before the
+   probe read it. The probe was measuring our write, not the game's cone.
+
+**Fix (fix202).** Shot detection, `ApplyZeroSpread` and `LogSpreadProbe` moved
+above the `noRecoil` guard in `TickNoRecoil`, so Zero Spread works alone and the
+probe can read the game's untouched ray with the recoil writer off. The toggle
+also got a row in the 17+ overlay menu (`ESPMenuOverlay.m`).
+
+**Status.** FIXED-UNVERIFIED (run 49995417166, IPA
+`releases/BlackSword-2026-12-17-fix202.ipa`).
+
+**Lesson.** A probe that shares the tick with a writer measures the writer.
+Whenever a measurement reads exactly the value we write, disable the writer
+first.
