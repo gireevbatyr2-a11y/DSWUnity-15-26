@@ -888,17 +888,21 @@ static void LogSpreadProbe(uint64_t pawn, uint64_t weapon) {
              (unsigned long long)wd, st);
 }
 
-// Zero the shot cone. The fire path (LLKDKHNLKLC.CKHLCMCJIEM) reads the weapon
-// data at weapon+0x758 -> +0xE0 (MFOFICFPHPG) and passes +0x4c and +0x5c into
-// the spread applier. Those two are config data, not input, so writing them
-// cannot desync the aim from the touch stream. +0x48 is left alone: it gates the
-// spread pass (0 = skip), and zeroing it would skip the shot itself.
+// Zero the shot cone. The fire path (LLKDKHNLKLC.CKHLCMCJIEM) resolves
+// weapon+0x758 -> +0xE0 (MFOFICFPHPG) and reads the cone from it. The block
+// logged on 2026-12-17 (cfg=0x13346a200) is, in order:
+//   0x3c 0.030  scatter start    0x48 0.090  scatter max
+//   0x4c 0.800  recovery speed   0x5c 2.300  recover speed
+//   0x54 80.0   range            0x60 1.875  move factor
+// 0x48 gates the multi-pellet pass (0 = skip the shot), so it gets 1e-4, not 0.
 static void ApplyZeroSpread(uint64_t weapon) {
-    struct Backup { uint64_t cfg; float f4c, f5c; bool valid; };
-    static Backup sB = {0, 0, 0, false};
+    struct Backup { uint64_t cfg; float f3c, f48, f4c, f5c; bool valid; };
+    static Backup sB = {0, 0, 0, 0, 0, false};
 
     if (!gPrefs.zeroSpread) {
         if (sB.valid) {
+            FeatureWrite<float>(sB.cfg + 0x3c, sB.f3c);
+            FeatureWrite<float>(sB.cfg + 0x48, sB.f48);
             FeatureWrite<float>(sB.cfg + 0x4c, sB.f4c);
             FeatureWrite<float>(sB.cfg + 0x5c, sB.f5c);
             log_user("[SPREAD] restored cfg=0x%llx\n", (unsigned long long)sB.cfg);
@@ -917,14 +921,17 @@ static void ApplyZeroSpread(uint64_t weapon) {
         float block[18];
         if (!_read(cfg + 0x28, block, sizeof(block))) return;
         sB.cfg = cfg;
+        sB.f3c = block[(0x3c - 0x28) / 4];
+        sB.f48 = block[(0x48 - 0x28) / 4];
         sB.f4c = block[(0x4c - 0x28) / 4];
         sB.f5c = block[(0x5c - 0x28) / 4];
         sB.valid = true;
-        log_user("[SPREAD] cfg=0x%llx 4c=%.4f 5c=%.4f blk=", (unsigned long long)cfg,
+        log_user("[SPREAD] cfg=0x%llx num=%.4f max=%.4f spd=%.4f rec=%.4f\n",
+                 (unsigned long long)cfg, (double)sB.f3c, (double)sB.f48,
                  (double)sB.f4c, (double)sB.f5c);
-        for (int i = 0; i < 18; i++) log_user("%.3f ", (double)block[i]);
-        log_user("\n");
     }
+    FeatureWrite<float>(cfg + 0x3c, 0.0f);
+    FeatureWrite<float>(cfg + 0x48, 1e-4f);
     FeatureWrite<float>(cfg + 0x4c, 0.0f);
     FeatureWrite<float>(cfg + 0x5c, 0.0f);
 }
