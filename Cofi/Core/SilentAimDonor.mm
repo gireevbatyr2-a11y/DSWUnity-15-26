@@ -567,7 +567,8 @@ static void Worker() {
 } // namespace donor_silent
 
 bool SilentAimDonorWindowOpen(void) {
-    return NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+    return donor_silent::NowMs() <
+           donor_silent::g_firingUntilMs.load(std::memory_order_acquire);
 }
 
 void SilentAimDonorReset(void) {
