@@ -421,22 +421,13 @@ static void DSAttachPulse(UIView *view) {
 
     log_user("[ESP] Kernel r/w established, slide=0x%llx\n", g_kernel_slide);
 
-    // iOS 15/16: escape the sandbox BEFORE XPF. The socket-cred bootstrap
-    // needs neither proc_self nor allproc, and afterwards the kernelcache
-    // can be copied with plain file I/O (no vnode->v_data swap, no fragile
-    // fd->vnode walk). XPF then resolves allproc for the attach path.
-    if (gBlackSwordIOSBelow17 && check_sandbox_var_rw() != 0) {
-        log_user("[ESP] 15/16 path: patching sandbox extensions before XPF...\n");
-        int sret = patch_sandbox_ext();
-        if (sret != 0) {
-            log_user("[ESP] patch_sandbox_ext failed (%d), trying borrow from SpringBoard\n", sret);
-            sret = borrow_sandbox_ext("SpringBoard");
-        }
-        if (sret != 0) {
-            log_user("[ESP] sandbox escape failed pre-XPF (%d), continuing (XPF may still work)\n", sret);
-        } else {
-            log_user("[ESP] sandbox escaped (pre-XPF)\n");
-        }
+    // iOS 15/16: no sandbox surgery. The kernel-rw transport, the provider and
+    // the ESP all work off proc->task->vm_map; only the kernelcache copy needs
+    // file access, and XPF is optional (allproc is resolved from proc_self).
+    // fix244: the ext_set surgery used guessed sandbox.kext layouts and panicked
+    // 20G75 in zfree, so it is disabled outright.
+    if (gBlackSwordIOSBelow17) {
+        log_user("[ESP] 15/16 path: sandbox surgery skipped (kernel-rw only)\n");
     }
 
     ret = init_xpf();
@@ -450,6 +441,12 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Step 2: Sandbox Escape
 
 - (BOOL)ensureSandboxEscape {
+    if (gBlackSwordIOSBelow17) {
+        // No file access is needed on the kernel-rw path; report success so the
+        // chain does not stop on a cosmetic check.
+        log_user("[ESP] sandbox not required on 15/16 (kernel-rw transport)\n");
+        return YES;
+    }
     if (check_sandbox_var_rw() == 0) {
         log_user("[ESP] Sandbox already escaped\n");
         return YES;

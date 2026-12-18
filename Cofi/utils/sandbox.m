@@ -605,9 +605,22 @@ static bool sandbox_unsandboxed_fastpath(void) {
     return false;
 }
 
+// fix244: every write this module used to make (ext_set surgery, container meta
+// transplant, hash-bucket fill, path rewrite) targets sandbox.kext structures
+// whose layout we only guessed. On 20G75 a wrong guess corrupted a kalloc.32
+// bucket with a proc pointer and the kernel panicked in zfree (proc_task[23]).
+// The kernel-rw transport, the ESP and the provider never need file access, so
+// the surgery is off: only the entitlement fast-path is still honoured.
+static const bool kSandboxSurgeryEnabled = false;
+
 int patch_sandbox_ext(void) {
     if (sandbox_unsandboxed_fastpath())
         return 0;
+    if (!kSandboxSurgeryEnabled) {
+        printf("[sandbox] surgery disabled (fix244): no kernel writes, "
+               "continuing without file access\n");
+        return -1;
+    }
 
     uint64_t proc = proc_self();
     uint64_t label = proc ? proc_get_cred_label(proc) : 0;
@@ -661,6 +674,10 @@ int patch_sandbox_ext(void) {
 // the allproc victim search takes over (SpringBoard is unsandboxed on iOS and
 // is never a usable donor).
 int borrow_sandbox_ext(const char* process) {
+    if (!kSandboxSurgeryEnabled) {
+        printf("[sandbox] borrow disabled (fix244): %s\n", process ? process : "?");
+        return -1;
+    }
     uint64_t label = sandbox_self_label();
     if (!label || !is_kaddr_valid(label)) {
         printf("borrow_sandbox_ext: no usable self label\n");

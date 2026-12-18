@@ -47,6 +47,15 @@ struct proc_ro *G14;
 #endif
 """
 
+# Apple's iOS kernel build enables these; the defaults in the public tree are
+# the macOS ones, so a bare compile yields a proc that is 0x18 short (personas)
+# and missing the memorystatus/freeze tail.
+IOS_CONFIG = [
+    "-DMACH_KERNEL_PRIVATE=1",
+    "-DCONFIG_PERSONAS=1", "-DCONFIG_MEMORYSTATUS=1", "-DCONFIG_FREEZE=1",
+    "-DCONFIG_PROC_UDATA_STORAGE=1",
+]
+
 DEFINES = [
     "-DXNU_KERNEL_PRIVATE=1", "-DKERNEL_PRIVATE=1", "-DKERNEL",
     "-DARM64=1", "-D__ARM64__=1", "-D__arm64__=1", "-DVMAPPLE=1",
@@ -115,10 +124,13 @@ def run(dirpath):
                     "int strcmp(const char *, const char *);\n"
                     "char *strcpy(char *, const char *);\n"
                     "char *strncpy(char *, const char *, size_t);\n")
-        cmd = (["clang", "-target", "arm64-apple-ios16.0", "-std=gnu11",
+        cc = os.environ.get("CC", "clang").split()
+        cmd = (cc + ["-target", os.environ.get("XNU_TARGET", "arm64-apple-ios16.0"), "-std=gnu11",
                 "-c", "-o", os.devnull,
                 "-Xclang", "-fdump-record-layouts-complete",
-                "-I" + stub] + DEFINES + INCLUDES + [src])
+                "-I" + stub] + DEFINES + (
+                    IOS_CONFIG if os.environ.get("XNU_IOS_CONFIG", "1") == "1" else []
+                ) + INCLUDES + [src])
         p = subprocess.run(cmd, cwd=dirpath, capture_output=True, text=True)
         if p.returncode != 0:
             sys.stderr.write(p.stderr[-4000:])
