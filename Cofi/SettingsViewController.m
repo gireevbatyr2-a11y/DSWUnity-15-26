@@ -44,6 +44,7 @@ NSString * const kSettingsSpeedTimer         = @"renew.speedTimer";
 NSString * const kSettingsHighCamera         = @"renew.highCamera";
 NSString * const kSettingsHighCameraLevel    = @"renew.highCameraLevel";
 NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
+NSString * const kSettingsFireScale         = @"renew.fireScale";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
@@ -393,7 +394,8 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSArray *attrSection = @[
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Fire Speed x2.2 (dump-verified)", kSettingsFireSpeed),
+        ToggleRow(@"Fire Speed (dump-verified)", kSettingsFireSpeed),
+        SliderRow(@"Fire Interval Scale", @"0.25 fastest .. 1.0 stock (PlayerAttributes+0x260)", kSettingsFireScale, 0.25f, 1.0f, @""),
     ];
 
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",

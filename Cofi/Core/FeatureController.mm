@@ -44,6 +44,7 @@ struct FeatureState {
     bool speedTimer = false;
     bool highCamera = false;
     bool fireSpeed = false;
+    float fireScale = 0.45f;
     bool attrNoReload = false;
     bool attrBigMag = false;
     bool attrRadar = false;
@@ -813,7 +814,7 @@ void TickAttributes(uint64_t localPawn) {
 // the game's rapid-fire buffs write. The WeaponData config row (0x134/0x140)
 // is shared and server-paced, which is why the OB55 write only produced fake
 // damage.
-constexpr float kFireIntervalScale = 0.45f;   // 0.45 ≈ 2.2x the stock rate
+// Slider range 0.25..1.0; the game's own rapid-fire buffs use the same field.
 
 static uint64_t sFireAttrs = 0;
 static float sFireScaleOrig = 1.0f;
@@ -851,12 +852,13 @@ void TickFireSpeed(uint64_t localPawn) {
         log_user("[FIRESPEED] attrs=%#llx scale=%.3f scaleTwo=%.3f -> %.3f\n",
                  (unsigned long long)attrs, (double)s,
                  (std::isfinite(two) ? (double)two : -1.0),
-                 (double)kFireIntervalScale);
+                 (double)gPrefs.fireScale);
     }
 
+    float want = gPrefs.fireScale;
+    if (!(want >= 0.25f) || want > 1.0f) want = 0.45f;
     FeatureWriteIfChanged<float>(
-        attrs + GameOffsets::PlayerAttributesFireIntervalScale,
-        kFireIntervalScale, 0.001f);
+        attrs + GameOffsets::PlayerAttributesFireIntervalScale, want, 0.001f);
 }
 
 } // namespace
@@ -904,6 +906,11 @@ void FeatureSyncPreferences(void) {
     if (cam > 100.0f) cam = 100.0f;
     gPrefs.highCameraLevel = cam;
 
+    {
+        float fs = [d objectForKey:@"renew.fireScale"] ? [d floatForKey:@"renew.fireScale"] : 0.45f;
+        if (!(fs >= 0.25f) || fs > 1.0f) fs = 0.45f;
+        gPrefs.fireScale = fs;
+    }
     gPrefs.silentLegit = [d boolForKey:@"renew.silentLegit"];
     gPrefs.boneRandom = [d boolForKey:@"renew.boneRandom"];
     int headPct = 100;
