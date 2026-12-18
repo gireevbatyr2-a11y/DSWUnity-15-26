@@ -3758,6 +3758,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 
 | 2026-12-19 fix244 | `releases/BlackSword-2026-12-19-fix244.ipa` | run 50331024065 | arm64 `2383A65F-5727-32A7-9BD9-F75D95422A38` / arm64e `1BFC1404-A187-395B-B270-5129C1EBD391` | sandbox surgery off (no kernel writes), firmware-derived proc/filedesc offsets (p_fd embedded 0xd0, fd_ofiles 0xf8, p_name 0x579), allproc from proc_self, itk_space candidate probe |
 | 2026-12-20 fix245a | `releases/BlackSword-2026-12-20-fix245a.ipa` (run 50389917673) | arm64 `5A145F86-AC27-35B1-AFDB-E9B2A4C70EA5` | arm64e `CF30EF87-9F59-31E4-8C43-291ECE70F37E` | rollback base fix245 + sandbox state log, escape non-fatal |
+| 2026-12-20 fix245b | `releases/BlackSword-2026-12-20-fix245b.ipa` (run 50391672161) | arm64 `2E244E00-CBCA-316D-A81A-02B907573428` | arm64e `F6B4FE56-07A1-3D04-B970-BED3384AE0E1` | snapshot failure names the failing hop |
 
 ## 2026-12-20 fix245a — откат на базу fix245 и разделение по способу установки
 
