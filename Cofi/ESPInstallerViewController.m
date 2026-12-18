@@ -735,6 +735,18 @@ static void DSAttachPulse(UIView *view) {
         _providerOwner = nil;
     }
 
+    // The exploit leaves the rw socket's icmp6_filter pointing at the control
+    // socket's filter buffer. While that corruption is live, the kernel frees a
+    // foreign pointer when the sockets close, and that is a zfree data abort
+    // (bug_type 210, 2026-12-19 00:43 — app killed 20 min after the session
+    // stopped). Park both filters and close the four fds here, at the end of
+    // the session, instead of relying on app exit: a suspended app that gets
+    // swiped away never runs applicationWillTerminate.
+    if (kexploit_krw_ready()) {
+        bool parked = kexploit_terminal_cleanup();
+        log_user("[ESP] exploit sockets parked and closed parked=%d\n", parked);
+    }
+
     _espActive = NO;
     _currentStep = ESPStepIdle;
     _moduleRetryCount = 0;

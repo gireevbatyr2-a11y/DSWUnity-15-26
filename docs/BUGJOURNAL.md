@@ -4473,3 +4473,58 @@ both the field and the decode.
 
 **Lesson.** A FAIL row must not gate anything it cannot prove — `itk_space` is
 not on the 15/16 kernel-rw path, so it is reported, not required.
+
+## BUG-096 — data abort on app exit: sockets stay corrupted after the session stops
+
+**Manifest.** `panic-full-2026-12-19-004331.000.ips` (16.6 / 20G75, iPhone13,2),
+`bug_type 210`:
+
+```
+panic(cpu 5 caller 0xfffffff018f6084c): Kernel data abort.
+at pc 0xfffffff0188f6260 ... far: 0xffffffdd26ddc190
+x1: 0xffffffe498162b89   x26: 0xffffffe960131f28
+Panicked task 0xffffffe960131f28: pid 462: BlackSword
+notes: Process 462 is in transition type 1
+```
+
+**Evidence.** Text-exec base `0xfffffff018844000` → faulting pc offset `0xB2260`
+→ unslid `0xfffffff007e26260`:
+
+```
+sub_fffffff007e26218(x0 = zone-ish view, x1 = addr):
+  cbz  x1, out
+  ldr  x20, [x0]                 ; view pointer
+  sub  x8, x20, #zone_array      ; 0xC0-byte entries, 0x40b max
+  ...
+  ubfx x10, x1, #0xe, #0x20      ; page index of the freed address
+  ldr  x11, [x11, #0x768]        ; page→zone table
+  ldrh w10, [x11, x10]           ; ← fault
+```
+
+That is the free path (`zfree`-style: zone validation + page→zone lookup). The
+freed pointer `0xffffffe498162b89` is odd and lies below the zone map
+(`0xffffffe65d0fc000`), so it is not a kalloc allocation. `transition type 1`
+means the process was exiting: the panic is the teardown free of a corrupted
+pointer.
+
+**Root cause.** The chain log `BlackSword-log-20261219-002234.txt` ends with a
+clean stop at 00:22:32 (`[ESP] ESP session stopped`,
+`[DarkSwordMemoryProvider] shutdown complete`) — and no `terminal cleanup`
+line. `stopESP` shut the provider and the overlay but left the exploit sockets
+open with the rw pcb's `icmp6filt` still pointing at the control socket's
+filter buffer. `kexploit_terminal_cleanup` was only reachable from Settings →
+Safe Shutdown and from `applicationWillTerminate`, and a suspended app that is
+swiped away never runs the latter. Twenty minutes later the process exited,
+`close(rwSocket)` freed that foreign pointer and the kernel took a data abort.
+
+**Fix.** `stopESP` now parks both filters and closes the four fds as soon as
+the session ends (`kexploit_krw_ready()` → `kexploit_terminal_cleanup()`), so a
+later kill has nothing left to free. Re-activation re-runs the chain from
+scratch (the cleanup clears the restore snapshot).
+
+**Status.** FIXED-UNVERIFIED — needs a device run: stop the session, then kill
+the app, then check that no panic is produced.
+
+**Lesson.** Teardown safety cannot depend on `applicationWillTerminate`.
+Anything that leaves a kernel object in a corrupted state must restore it at
+the moment the feature stops, not at process exit.
