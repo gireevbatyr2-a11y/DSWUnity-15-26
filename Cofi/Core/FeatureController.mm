@@ -30,8 +30,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom, bool triggerOk);
 void SilentAimDonorReset(void);
-bool SilentAimDonorWindowOpen(void);
-void SilentAimDonorSetCamSnap(bool on);
 uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -627,12 +625,13 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         sShotSeenMs = trigNowMs;
     }
     bool shotRecent = sShotSeenMs != 0 && (trigNowMs - sShotSeenMs) < 350;
-    // The level is the only reliable "fire mode" signal on 1.135.1: the shot
-    // clock (LastSmartFireTime / LastFireBtnDownTime) does not advance per shot
-    // on every build. It latches at 1 while the trigger is held, which is
-    // exactly what we want here — the heat came from the burst size, not from
-    // the window being open. Pacing (4-6 ms) is what keeps the CPU cool.
-    bool firing = fireLevel || shotRecent;
+    // The level latches at 1 for a whole weapon session on 1.135.1, so it can
+    // only open the window on its rising edge. Using the level itself kept the
+    // 64-write burst running for minutes at 60 Hz: heat, lag, no benefit.
+    static bool sFireLevelPrev = false;
+    bool fireEdge = fireLevel && !sFireLevelPrev;
+    sFireLevelPrev = fireLevel;
+    bool firing = shotRecent || fireEdge;
     // renew.aimTrigger: 0 always · 1 firing · 2 scoping · 3 fire|scope.
     // The setting used to live only in AimAssistEngine, whose steering was
     // removed — so selecting a condition changed nothing. Silent aim owns the
@@ -660,16 +659,14 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
         if (gPrefs.aimTrigger != sTrigLast || nowMs - sTrigLogMs >= 5000) {
             sTrigLogMs = nowMs;
             sTrigLast = gPrefs.aimTrigger;
-            log_user("[SILENT] trigger=%d fire=%d scope=%d ok=%d win=%d\n",
+            log_user("[SILENT] trigger=%d fire=%d scope=%d ok=%d\n",
                      gPrefs.aimTrigger, firing ? 1 : 0, scoping ? 1 : 0,
-                     triggerOk ? 1 : 0, SilentAimDonorWindowOpen() ? 1 : 0);
+                     triggerOk ? 1 : 0);
         }
     }
     if (!silentOwnsRay) {
         return;
     }
-    SilentAimDonorSetCamSnap([[NSUserDefaults standardUserDefaults]
-        boolForKey:@"renew.camSnap"]);
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
                       gPrefs.boneRandom, triggerOk);
