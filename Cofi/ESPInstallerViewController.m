@@ -441,35 +441,36 @@ static void DSAttachPulse(UIView *view) {
 #pragma mark - Step 2: Sandbox Escape
 
 - (BOOL)ensureSandboxEscape {
+    // The install path decides the whole track: a TrollStore install keeps the
+    // entitlements from Cofi/TrollStore.entitlements (no-sandbox, platform-
+    // application), so the process is not confined and nothing has to be
+    // patched. Report the state explicitly — every later decision (over-game
+    // overlay vs foreground-only) hangs off this one line.
+    if (check_sandbox_var_rw() == 0) {
+        log_user("[sandbox] state: UNSANDBOXED (entitlements applied) — no escape needed\n");
+        return YES;
+    }
+    log_user("[sandbox] state: SANDBOXED\n");
+
     if (gBlackSwordIOSBelow17) {
         // No file access is needed on the kernel-rw path; report success so the
         // chain does not stop on a cosmetic check.
         log_user("[ESP] sandbox not required on 15/16 (kernel-rw transport)\n");
         return YES;
     }
-    if (check_sandbox_var_rw() == 0) {
-        log_user("[ESP] Sandbox already escaped\n");
-        return YES;
-    }
 
     log_user("[ESP] Step 2: Patching sandbox extensions...\n");
 
-    int ret = patch_sandbox_ext();
-    if (ret != 0) {
-        log_user("[ESP] patch_sandbox_ext failed, trying borrow from SpringBoard\n");
-        ret = borrow_sandbox_ext("SpringBoard");
-        if (ret != 0) {
-            log_user("[ESP] borrow_sandbox_ext also failed: %d\n", ret);
-            return NO;
-        }
+    if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
+        log_user("[ESP] Sandbox escaped successfully\n");
+        return YES;
     }
 
-    if (check_sandbox_var_rw() != 0) {
-        log_user("[ESP] Sandbox escape verification failed\n");
-        return NO;
-    }
-
-    log_user("[ESP] Sandbox escaped successfully\n");
+    // Non-fatal: the kernel-rw transport, the ESP and the provider never need
+    // file access. Only the over-game overlay does, and that needs an
+    // unsandboxed install. Stopping here would kill a working ESP for a
+    // cosmetic check.
+    log_user("[ESP] sandbox escape unavailable — continuing without file access\n");
     return YES;
 }
 
