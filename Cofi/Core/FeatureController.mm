@@ -803,165 +803,60 @@ void TickAttributes(uint64_t localPawn) {
 // ---------------------------------------------------------------------------
 // Fire speed — per-player runtime interval + pacing probe
 // ---------------------------------------------------------------------------
-constexpr float kFireSpeedScale = 0.5f;   // interval multiplier; 0.5 = twice the stock rate
+// Fire speed — PlayerAttributes.FireIntervalScale (+0x260).
+//
+// Dump-verified (OB56, 1.135.1): LLKBKJNHFAO::GNDGFBCEPLB (weapon effective
+// fire interval) is
+//     interval = base * Attributes.FireIntervalScale(0x260) * ScaleTwo(0x278)
+//                * BuffECA(0x270) * skill(0x264/0x268)
+// so the scale fields are the client's own fire-interval channel — the same one
+// the game's rapid-fire buffs write. The WeaponData config row (0x134/0x140)
+// is shared and server-paced, which is why the OB55 write only produced fake
+// damage.
+constexpr float kFireIntervalScale = 0.45f;   // 0.45 ≈ 2.2x the stock rate
 
-// The shot loop reads the per-player runtime copy (UGCWeaponRepItem.FireInterval
-// @0x208 / RepeatFireInterval @0x230), not the shared WeaponData config row.
-// Writing the config row (0x134/0x140) only changed the displayed stat and the
-// server kept its own pacing — that is the OB55 "fake damage" fire speed.
-static uint64_t sFireRep = 0;
-static float sFireOrig = 0.0f;
-static float sFireOrigRepeat = 0.0f;
+static uint64_t sFireAttrs = 0;
+static float sFireScaleOrig = 1.0f;
 static bool sFireActive = false;
 
 static void RestoreFireSpeed(void) {
-    if (sFireActive && isValidPtr(sFireRep)) {
-        FeatureWrite<float>(sFireRep + GameOffsets::WeaponFireInterval, sFireOrig);
-        if (sFireOrigRepeat > 0.0f) {
-            FeatureWrite<float>(sFireRep + GameOffsets::WeaponRepeatFireInterval,
-                                sFireOrigRepeat);
-        }
+    if (sFireActive && isValidPtr(sFireAttrs)) {
+        FeatureWrite<float>(sFireAttrs + GameOffsets::PlayerAttributesFireIntervalScale,
+                            sFireScaleOrig);
     }
-    sFireRep = 0;
-    sFireOrig = 0.0f;
-    sFireOrigRepeat = 0.0f;
+    sFireAttrs = 0;
+    sFireScaleOrig = 1.0f;
     sFireActive = false;
-}
-
-// --- fast-fire reverse-engineering probe -------------------------------
-// Nothing above 0x208 is confirmed to be the pacing field. The probe diffs the
-// weapon object and its gun-feel state across a shot so the real field shows up
-// in a device log instead of being guessed.
-constexpr uint64_t kProbeWeaponWindow = 0x800;
-constexpr uint64_t kProbeFeelWindow = 0x200;
-constexpr int kProbeMaxReport = 24;
-constexpr uint64_t kProbeCooldownMs = 1200;
-
-static uint8_t gProbeA[kProbeWeaponWindow + kProbeFeelWindow];
-static uint8_t gProbeB[kProbeWeaponWindow + kProbeFeelWindow];
-static uint64_t gProbeWeapon = 0, gProbeFeel = 0;
-static uint64_t gProbeT0 = 0, gProbeSeenShot = 0, gProbeReadyAt = 0;
-static int gProbeState = 0;
-
-static bool ProbeLooksLikeKernelPtr(uint64_t v) {
-    return (v >> 40) == 0xffffffULL;
-}
-
-static void FireProbeDiff(const char *tag, uint64_t base, const uint8_t *a,
-                          const uint8_t *b, uint64_t len) {
-    char buf[768];
-    int n = snprintf(buf, sizeof(buf), "[FPROBE] %s base=%#llx", tag,
-                     (unsigned long long)base);
-    int shown = 0;
-    for (uint64_t off = 0; off + 4 <= len && shown < kProbeMaxReport; off += 4) {
-        uint32_t ua = 0, ub = 0;
-        memcpy(&ua, a + off, 4);
-        memcpy(&ub, b + off, 4);
-        if (ua == ub) continue;
-        uint64_t qa = 0, qb = 0;
-        if (off + 8 <= len) {
-            memcpy(&qa, a + off, 8);
-            memcpy(&qb, b + off, 8);
-        }
-        if (ProbeLooksLikeKernelPtr(qa) && ProbeLooksLikeKernelPtr(qb)) continue;
-        float fa = 0.0f, fb = 0.0f;
-        memcpy(&fa, &ua, 4);
-        memcpy(&fb, &ub, 4);
-        if (n < (int)sizeof(buf) - 80) {
-            n += snprintf(buf + n, sizeof(buf) - n, " +%#llx f:%g>%g i:%d>%d",
-                          (unsigned long long)off, (double)fa, (double)fb,
-                          (int32_t)ua, (int32_t)ub);
-        }
-        shown++;
-    }
-    if (shown) log_user("%s\n", buf);
-}
-
-static void TickFireProbe(uint64_t weapon, uint64_t wd) {
-    (void)wd;
-    if (!isValidPtr(weapon)) return;
-    uint64_t now = SilentNowMs();
-    uint64_t shot = gShotCounter.load(std::memory_order_relaxed);
-    if (gProbeState == 0) {
-        if (shot == gProbeSeenShot || now < gProbeReadyAt) return;
-        gProbeSeenShot = shot;
-        gProbeWeapon = weapon;
-        uint64_t feel = ReadAddr<uint64_t>(weapon + GameOffsets::WeaponGunFeelRecoilState);
-        gProbeFeel = isValidPtr(feel) ? feel : 0;
-        kreadbuf(weapon, gProbeA, kProbeWeaponWindow);
-        if (gProbeFeel) kreadbuf(gProbeFeel, gProbeA + kProbeWeaponWindow, kProbeFeelWindow);
-        gProbeT0 = now;
-        gProbeState = 1;
-        return;
-    }
-    if (gProbeState == 1 && now - gProbeT0 >= 120) {
-        if (gProbeWeapon != weapon) {
-            gProbeState = 0;
-            return;
-        }
-        kreadbuf(weapon, gProbeB, kProbeWeaponWindow);
-        FireProbeDiff("weapon", weapon, gProbeA, gProbeB, kProbeWeaponWindow);
-        if (gProbeFeel) {
-            kreadbuf(gProbeFeel, gProbeB + kProbeWeaponWindow, kProbeFeelWindow);
-            FireProbeDiff("feel", gProbeFeel, gProbeA + kProbeWeaponWindow,
-                          gProbeB + kProbeWeaponWindow, kProbeFeelWindow);
-        }
-        gProbeState = 2;
-        gProbeReadyAt = now + kProbeCooldownMs;
-    }
-    if (gProbeState == 2 && now - gProbeT0 > 600) gProbeState = 0;
 }
 
 void TickFireSpeed(uint64_t localPawn) {
     if (!FeatureOn(gPrefs.fireSpeed)) {
         RestoreFireSpeed();
-        gProbeState = 0;
         return;
     }
     if (!isValidPtr(localPawn)) return;
 
-    uint64_t weapon = ResolveWeapon(localPawn);
-    uint64_t wd = GameWeaponData(weapon);
-    uint64_t rep = GameWeaponRepItem(weapon);
-    if (!isValidPtr(rep)) {
-        static uint64_t sNoRepLogMs = 0;
-        uint64_t now = SilentNowMs();
-        if (now - sNoRepLogMs >= 5000) {
-            sNoRepLogMs = now;
-            log_user("[FIRESPEED] no runtime rep item (weapon=%#llx wd=%#llx) — probing\n",
-                     (unsigned long long)weapon, (unsigned long long)wd);
-        }
-        TickFireProbe(weapon, wd);
-        return;
-    }
-    if (rep != sFireRep) {
+    uint64_t attrs = ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerAttributes);
+    if (!isValidPtr(attrs)) return;
+
+    if (attrs != sFireAttrs) {
         RestoreFireSpeed();
-        float f = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
-        float r = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
-        if (!std::isfinite(f) || f <= 0.0f || f > 5.0f) return;
-        sFireRep = rep;
-        sFireOrig = f;
-        sFireOrigRepeat = (std::isfinite(r) && r > 0.0f && r <= 5.0f) ? r : 0.0f;
+        float s = ReadAddr<float>(attrs + GameOffsets::PlayerAttributesFireIntervalScale);
+        if (!std::isfinite(s) || s <= 0.01f || s > 4.0f) return;
+        sFireAttrs = attrs;
+        sFireScaleOrig = s;
         sFireActive = true;
-        log_user("[FIRESPEED] rep=%#llx id=%d interval=%.4f repeat=%.4f -> %.4f/%.4f\n",
-                 (unsigned long long)rep, GameWeaponItemId(weapon), (double)f,
-                 (double)r, (double)(f * kFireSpeedScale),
-                 (double)(r * kFireSpeedScale));
+        float two = ReadAddr<float>(
+            attrs + GameOffsets::PlayerAttributesFireIntervalScaleTwo);
+        log_user("[FIRESPEED] attrs=%#llx scale=%.3f scaleTwo=%.3f -> %.3f\n",
+                 (unsigned long long)attrs, (double)s,
+                 (std::isfinite(two) ? (double)two : -1.0),
+                 (double)kFireIntervalScale);
     }
 
-    float want = sFireOrig * kFireSpeedScale;
-    float cur = ReadAddr<float>(rep + GameOffsets::WeaponFireInterval);
-    if (!std::isfinite(cur) || fabsf(cur - want) > 1e-6f) {
-        FeatureWrite<float>(rep + GameOffsets::WeaponFireInterval, want);
-    }
-    if (sFireOrigRepeat > 0.0f) {
-        float wantR = sFireOrigRepeat * kFireSpeedScale;
-        float curR = ReadAddr<float>(rep + GameOffsets::WeaponRepeatFireInterval);
-        if (!std::isfinite(curR) || fabsf(curR - wantR) > 1e-6f) {
-            FeatureWrite<float>(rep + GameOffsets::WeaponRepeatFireInterval, wantR);
-        }
-    }
-    TickFireProbe(weapon, wd);
+    FeatureWriteIfChanged<float>(
+        attrs + GameOffsets::PlayerAttributesFireIntervalScale,
+        kFireIntervalScale, 0.001f);
 }
 
 } // namespace

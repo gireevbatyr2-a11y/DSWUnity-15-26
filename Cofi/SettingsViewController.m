@@ -393,7 +393,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSArray *attrSection = @[
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Fire Speed x2 (runtime)", kSettingsFireSpeed),
+        ToggleRow(@"Fire Speed x2.2 (dump-verified)", kSettingsFireSpeed),
     ];
 
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",

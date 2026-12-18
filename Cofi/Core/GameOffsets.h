@@ -124,6 +124,15 @@ inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
 
 // ─── Exploit offsets (OB56 dump) ───
 inline constexpr uint64_t PlayerAttributes = 0x7E8ULL;
+// Dump-verified fire-interval multipliers (PlayerAttributes):
+//   get_FireIntervalScale        -> ldr s0,[x19,#0x260]
+//   get_FireIntervalScaleSkill   -> ldr s0,[x19,#0x264]
+//   get_FireIntervalScale...Skill-> ldr s0,[x19,#0x268]
+//   get_FireIntervalScaleTwo     -> ldr s0,[x19,#0x278]
+// LLKBKJNHFAO::GNDGFBCEPLB multiplies base interval by all of them.
+inline constexpr uint64_t PlayerAttributesFireIntervalScale = 0x260ULL;    // float
+inline constexpr uint64_t PlayerAttributesFireIntervalScaleSkill = 0x264ULL; // float
+inline constexpr uint64_t PlayerAttributesFireIntervalScaleTwo = 0x278ULL;  // float
 inline constexpr uint64_t PlayerAttributesFallingSpeedUpScale = 0x2C4ULL;
 inline constexpr uint64_t PlayerAttributesRunSpeedUpScale = 0x2C8ULL;
 
