@@ -4528,3 +4528,11 @@ the app, then check that no panic is produced.
 **Lesson.** Teardown safety cannot depend on `applicationWillTerminate`.
 Anything that leaves a kernel object in a corrupted state must restore it at
 the moment the feature stops, not at process exit.
+
+**BUG-096 follow-up (2026-12-20, fix245e).** The panic repeated on
+`panic-full-2026-12-19-012412.000.ips` (pid 500, again `transition type 1`,
+same pc offset `0xB2260`, freed pointer `0xfffffff42c7cfd7b`) — the app was
+killed without `stopESP`, so the park did not run. `atexit` +
+`SIGTERM`/`SIGINT` handlers now park as well; both skip when a kread holds
+`krwLock` (a park inside a signal that interrupted a read would deadlock).
+A swipe-kill is `SIGKILL` and stays uncatchable — stop the session first.
