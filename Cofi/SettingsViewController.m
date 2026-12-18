@@ -100,11 +100,21 @@ void settings_best_effort_termination_cleanup(const char *reason) {
 }
 
 void settings_safe_shutdown_now(void) {
-    log_user("[SHUTDOWN] safe shutdown requested — parking PCB restore snapshot\n");
-    bool parked = kexploit_terminal_cleanup();
-    log_user("[SHUTDOWN] teardown parked=%d — exiting now\n", parked);
-    sleep(1);
-    exit(0);
+    log_user("[SHUTDOWN] safe shutdown requested\n");
+    // Run the normal session stop first: it unregisters the SpringBoard overlay,
+    // destroys the remote-call threads and parks the exploit sockets. Exiting
+    // straight from here would leave the hosting context and the hijacked
+    // thread behind.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"ESPStopRequested"
+                                                            object:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            bool parked = kexploit_terminal_cleanup();
+            log_user("[SHUTDOWN] teardown parked=%d — exiting now\n", parked);
+            exit(0);
+        });
+    });
 }
 
 void settings_application_did_become_active(void) {}
@@ -295,7 +305,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SettingsRow(@"xmark.circle.fill", UIColor.systemRedColor, @"Reset Settings",
                     nil, nil, SettingsRowKindAction, UIColor.systemRedColor),
         SettingsRow(@"power.circle", UIColor.systemOrangeColor, @"Safe Shutdown",
-                    @"Restores kernel state, then exits. Do this BEFORE deleting the app.",
+                    @"Stops the session, restores kernel state, then exits. Stop alone is enough; use this to quit in one tap.",
                     nil, SettingsRowKindAction, UIColor.systemOrangeColor),
     ];
 
