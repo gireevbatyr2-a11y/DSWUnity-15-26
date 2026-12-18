@@ -286,50 +286,6 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
     return best;
 }
 
-// "Wipe inventories" — zero the quantity words of every item entity owned by a
-// remote player (Player+0x7C0 -> AACOHFNEAJJ, item array at +0x88). Only the
-// two trailing uint words of each item are touched, never a pointer, so a
-// mis-identified slot degrades to a stale count instead of a null deref.
-static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
-    static NSUInteger sTick = 0;
-    static uint64_t sLogMs = 0;
-    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"renew.wipeInv"]) return;
-    if (++sTick % 60 != 0) return;  // once a second at 60 fps
-
-    uint64_t local = snapshot.localPlayer;
-    NSUInteger playersHit = 0, itemsHit = 0;
-    for (ESPPlayerData *p in snapshot.players) {
-        if (!isValidPtr(p.pawn) || p.pawn == local) continue;
-        uint64_t mgr = ReadAddr<uint64_t>(p.pawn + GameOffsets::PlayerInventoryManager);
-        if (!isValidPtr(mgr)) continue;
-        uint64_t arr = ReadAddr<uint64_t>(mgr + GameOffsets::InventoryItemArray);
-        if (!isValidPtr(arr)) continue;
-        uint32_t len = ReadAddr<uint32_t>(arr + GameOffsets::ArrayLength);
-        if (len == 0 || len > 64) continue;
-        uint64_t base = ReadAddr<uint64_t>(arr + GameOffsets::ArrayItems);
-        if (!isValidPtr(base)) continue;
-        bool hit = false;
-        for (uint32_t i = 0; i < len; i++) {
-            uint64_t item = ReadAddr<uint64_t>(base + (uint64_t)i * 8);
-            if (!isValidPtr(item)) continue;
-            WriteAddr<uint32_t>(RemoteWriteDomain::Feature,
-                                item + GameOffsets::ItemQuantity, 0u);
-            WriteAddr<uint32_t>(RemoteWriteDomain::Feature,
-                                item + GameOffsets::ItemQuantityAlt, 0u);
-            itemsHit++;
-            hit = true;
-        }
-        if (hit) playersHit++;
-    }
-    uint64_t now = (uint64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
-    if (now - sLogMs >= 5000) {
-        sLogMs = now;
-        log_user("[WIPE] players=%lu items=%lu\n",
-                 (unsigned long)playersHit, (unsigned long)itemsHit);
-    }
-}
-
-
 - (BOOL)buildDrawPacket:(ESPDrawPacket *)packet
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight {
@@ -372,7 +328,6 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
     // match; the lobby does not need ESP.
     gEspLastRosterEnemies = snapshot.enemyCount;
     gEspCurrentMatch = snapshot.match;
-    WipeEnemyInventories(snapshot);
     if (snapshot.enemyCount == 0 || snapshot.players.count == 0) {
         // Keep the FOV circle visible while in match even with no tracked
         // enemies — the aim pass needs a projection, but the circle itself

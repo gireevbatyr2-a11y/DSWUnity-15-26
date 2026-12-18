@@ -47,7 +47,6 @@ NSString * const kSettingsFireSpeed         = @"renew.fireSpeed";
 NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
-NSString * const kSettingsWipeInv           = @"renew.wipeInv";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
@@ -90,7 +89,6 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
-        kSettingsWipeInv:           @NO,
     }];
 }
 
@@ -378,7 +376,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     ];
 
     NSArray *exploitSection = @[
-        ToggleRow(@"Wipe Inventories", kSettingsWipeInv),
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Silent Legit", kSettingsSilentLegit),
         SliderRow(@"Headshot", @"Head split when Aim Position = Head", kSettingsHeadshotPercent,
@@ -396,7 +393,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSArray *attrSection = @[
         ToggleRow(@"No Reload", kSettingsAttrNoReload),
         ToggleRow(@"Big Magazine", kSettingsAttrBigMag),
-        ToggleRow(@"Fire Speed x2.8", kSettingsFireSpeed),
+        ToggleRow(@"Fire Speed x2 (runtime)", kSettingsFireSpeed),
     ];
 
     _sectionHeaders = @[@"ESP Display Toggles", @"Performance", @"Aim Engine (VIP)", @"Exploits",
