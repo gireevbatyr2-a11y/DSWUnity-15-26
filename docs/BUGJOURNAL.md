@@ -4536,3 +4536,32 @@ killed without `stopESP`, so the park did not run. `atexit` +
 `SIGTERM`/`SIGINT` handlers now park as well; both skip when a kread holds
 `krwLock` (a park inside a signal that interrupted a read would deadlock).
 A swipe-kill is `SIGKILL` and stays uncatchable — stop the session first.
+
+## BUG-097 — probe bulk-read crashed the app and respringed SpringBoard
+
+**Manifest.** `BlackSword-2026-12-19-015902.ips` + `SpringBoard-...015903.ips`,
+both bug_type 309, right after the Fire Speed toggle was enabled.
+
+**Evidence.**
+```
+BlackSword faulting thread 4: early_kread -> early_kread64 -> kreadbuf
+  -> TickFireProbe -> FeatureTick -> buildDrawPacket
+termination: EXC_BAD_ACCESS SIGSEGV KERN_INVALID_ADDRESS at 0x1
+SpringBoard thread 11: ? 0x401 -> thread_start (EXC_BAD_ACCESS at 0x401)
+```
+`early_kread`'s own invalid-address path is `*(int *)1 = 0`.
+
+**Root cause.** The probe called `kreadbuf(weapon, …, 0x800)` on a zone object.
+`isValidPtr` only proves the object start; the read walked past the allocation
+into an unmapped page, `early_kread` saw an address failing `is_kaddr_valid`
+and took its intentional crash. The dying process left the EXC_GUARD hijack
+thread in SpringBoard, which then faulted at 0x401 and respringed.
+
+**Fix.** Probe deleted (fix245h). Any bulk kernel read must validate each chunk
+against `is_kaddr_valid` and stop at the first bad one — a single
+`isValidPtr` on the base is not enough.
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** Never `kreadbuf` a whole object by size. Objects are not
+page-padded; read field by field or chunk-by-chunk with a per-chunk guard.
