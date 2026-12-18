@@ -4415,10 +4415,61 @@ form; only the self-test used the pointer form.
 5. `itk_space` failure now prints `task+0x2e8..0x308` so the next log pins the
    real field (0x2f8 vs 0x300 unresolved for Apple's build).
 
-**Status.** FIXED-UNVERIFIED (fix244, run 50331024065; arm64
+**Status.** FIXED (fix244, run 50331024065; arm64
 `2383A65F-5727-32A7-9BD9-F75D95422A38`, arm64e
-`1BFC1404-A187-395B-B270-5129C1EBD391`).
+`1BFC1404-A187-395B-B270-5129C1EBD391`) — confirmed by the 2026-12-18 19:48
+device log: no panic, activation complete, ESP reaching 7 entities.
 
 **Lesson.** Never write into a kernel structure whose layout is guessed. If a
 kernel object layout is not in the public source, either reverse it from the
 kernelcache or do not touch it — a wrong guess does not fail, it panics.
+
+### BUG-094 follow-up — fix244 confirmed on device (2026-12-18 19:48 log)
+
+`BlackSword-log-20261218-194938.txt` (fix244, same iPhone 13,2 / 20G75):
+
+```
+[STABLE] p_fd           ok   0xd0 0xffffffe0d4b22a00
+[STABLE] fd chain ofiles=0xffffffdf090f8400 vnode=0xffffffe0d4b22a00 use=1 hits=4
+[ESP] 15/16 path: sandbox surgery skipped (kernel-rw only)
+[kc] direct copy succeeded (sandbox-free)
+[ESP] Activation complete
+[ESP] tick=300 packet=OK count=0 ... tick=2880 count=7 (lobby empty -> match)
+```
+
+No panic, activation completes, the ESP reaches 7 entities, the provider runs
+on `proc->task->vm_map`. The firmware-derived offsets are therefore
+**device-proven**: `p_fd` 0xd0 embedded, `fd_ofiles` 0xf8, `p_name` 0x579,
+`task.map` 0x28. The `sandbox-free` copy also proves the app is installed
+unsandboxed (TrollStore entitlements), so the escape was never needed on this
+device — the surgery was pure risk.
+
+`packet fail reason=snapshot` at the end is the fix242 label working: the
+snapshot read fails once the match/session ends.
+
+## BUG-095 — self-test marks the band unverified: `itk_space` table decode
+
+**Manifest.** Same log:
+
+```
+[STABLE] itk_space FAIL 0xffffffe0d5b49738 0xffffffaf91d0c020
+[STABLE] task itk candidates: 0x2f0=0 0x2f8=0 0x300=0xffffffe0d5b49738* 0x308=... 0x310=...
+```
+
+**Evidence.** `task+0x300` is a kernel pointer, so either the field is right
+and the `is_table` read is wrong, or 0x300 is a neighbouring object
+(`ledger`). From xnu-8796 `osfmk/ipc/ipc_space.h` +
+`osfmk/kern/ticket_lock.h`, `lck_ticket_t` is 20 bytes in the kernel build
+(4+4+8+4), so `is_bits` 0x8, `is_table_hashed` 0xc, `is_table_free` 0x10 and
+**`is_table` 0x20** — the band's 0x20 is right, which points at the pointer
+encoding (`is_table` is an `SMR_POINTER` and, on arm64e, PAC-signed).
+
+**Status.** OPEN, cosmetic only: nothing gates on it (the SpringBoard
+RemoteCall path verified `ok=1` in the same log, the provider and ESP run).
+fix245 replaces the 5-value dump with a scan of `task+0x2a0..0x340` that
+identifies an `ipc_space` by its own counters (`is_bits`/`is_table_hashed`/
+`is_table_free`) and prints raw/paci/smr for `is_table`, so one log line picks
+both the field and the decode.
+
+**Lesson.** A FAIL row must not gate anything it cannot prove — `itk_space` is
+not on the 15/16 kernel-rw path, so it is reported, not required.
