@@ -3762,6 +3762,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245c | `releases/BlackSword-2026-12-20-fix245c.ipa` (run 50395470718) | arm64 `8DE6C127-DDE4-351F-A104-88DBB3D9AE4C` | arm64e `3F74B5FA-F0F9-3371-A93B-76B2856AFC04` | stopESP parks exploit sockets (exit panic fix) |
 | 2026-12-20 fix245d | `releases/BlackSword-2026-12-20-fix245d.ipa` (run 50398729684) | arm64 `36F2EB0A-BD75-3E10-850F-C137183B0D75` | arm64e `B71FABDC-021E-36E5-94F8-AF1623650859` | local-player diagnostic + single-entry fallback |
 | 2026-12-20 fix245e | `releases/BlackSword-2026-12-20-fix245e.ipa` (run 50401906330) | arm64 `4EE441C2-822D-34E4-877A-8B7BEB9F563D` | arm64e `D0F3F95A-ECAE-32DC-AAE1-9303C9D70DFA` | atexit/SIGTERM park nets |
+| 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 
 ## 2026-12-20 fix245a — откат на базу fix245 и разделение по способу установки
 
