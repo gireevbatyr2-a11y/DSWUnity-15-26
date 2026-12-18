@@ -304,8 +304,8 @@ static inline int PickAimMode(int posMode, int headPct) {
 // cone rejects it (gate), or the kernel write itself fails (write).
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
 static std::atomic<int> g_failVis{0};
-// renew.visFilter: aim only at enemies the game is actually rendering.
-static std::atomic<bool> g_visFilter{false};
+static std::atomic<int> g_failOcc{0};
+static std::atomic<int> g_occState{-1};
 
 static std::atomic<bool> g_silentFiring{false};
 
@@ -566,10 +566,6 @@ static void Worker() {
 
 } // namespace donor_silent
 
-void SilentAimDonorSetVisFilter(bool on) {
-    donor_silent::g_visFilter.store(on, std::memory_order_relaxed);
-}
-
 void SilentAimDonorReset(void) {
     using namespace donor_silent;
     g_hasData.store(false, std::memory_order_release);
@@ -621,14 +617,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     // node, so that clause disabled the gate entirely.
     bool visible = IsTargetVisible(target);
     if (!visible) visible = IsPlayerAvatarRendered(target);
-    if (g_visFilter.load(std::memory_order_relaxed) && !visible) {
-        // Filter mode: a target the game is not rendering is not aimed at,
-        // not even for the grace window the plain path allows.
-        g_failVis.fetch_add(1, std::memory_order_relaxed);
-        g_firingUntilMs.store(0, std::memory_order_release);
-        g_hasData.store(false, std::memory_order_release);
-        return;
-    }
     if (targetOk && visible) {
         s_lastVisibleMs.store(nowForLos, std::memory_order_release);
     } else if (targetOk &&
@@ -638,6 +626,41 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     if (!targetOk) {
         if (NowMs() - g_lastActivityMs.load(std::memory_order_acquire) > kGraceMs)
             g_hasData.store(false, std::memory_order_release);
+        return;
+    }
+    // Occlusion probe. The shot raycast (0x6961a10) leaves the hit point in
+    // aimInfo+0x74; when the camera is pointed at the target that point is
+    // either the target itself (clear line) or something nearer (a wall).
+    // Anything that does not look like a hit point (unit normal, zero) is
+    // treated as unknown and never blocks, so the gate fails open.
+    int occ = -1;
+    float occD = 0.f, occT = 0.f, occCos = 0.f;
+    {
+        uint64_t info = g_aimPtr.load(std::memory_order_relaxed);
+        if (validPtr(info)) {
+            Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+            Vector3 hit = ReadAddr<Vector3>(info + 0x74);
+            if (validVec(start) && validVec(hit)) {
+                Vector3 vT{rawBone.x - start.x, rawBone.y - start.y, rawBone.z - start.z};
+                Vector3 vH{hit.x - start.x, hit.y - start.y, hit.z - start.z};
+                occT = sqrtf(vT.x*vT.x + vT.y*vT.y + vT.z*vT.z);
+                occD = sqrtf(vH.x*vH.x + vH.y*vH.y + vH.z*vH.z);
+                if (occT > 2.f && occD > 1.5f && occD < 500.f) {
+                    occCos = (vT.x*vH.x + vT.y*vH.y + vT.z*vH.z) / (occT * occD);
+                    if (occCos > 0.99f) occ = (occD >= occT - 2.0f) ? 1 : 0;
+                }
+            }
+        }
+    }
+    g_occState.store(occ, std::memory_order_relaxed);
+    // Two consecutive blocked samples before the gate closes: one stale hit
+    // point must never silence the burst.
+    static int sOccBlockedRun = 0;
+    sOccBlockedRun = (occ == 0) ? sOccBlockedRun + 1 : 0;
+    if (sOccBlockedRun >= 2) {
+        g_failOcc.fetch_add(1, std::memory_order_relaxed);
+        g_firingUntilMs.store(0, std::memory_order_release);
+        g_hasData.store(false, std::memory_order_release);
         return;
     }
     Vector3 physVel{};
@@ -732,7 +755,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
-                 "trig=%d vis=%d why(start=%d gate=%d write=%d hvis=%d)\n",
+                 "trig=%d occ=%d dH=%.2f dT=%.2f cos=%.3f why(start=%d gate=%d write=%d hocc=%d)\n",
                  (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -742,10 +765,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
                  firingNow ? 1 : 0,
                  triggerOk ? 1 : 0,
-                 (g_visFilter.load(std::memory_order_relaxed) ? (visible ? 1 : 0) : -1),
+                 g_occState.load(std::memory_order_relaxed), occD, occT, occCos,
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
                  g_failWrite.load(std::memory_order_relaxed),
-                 g_failVis.load(std::memory_order_relaxed));
+                 g_failOcc.load(std::memory_order_relaxed));
     }
 }

@@ -52,10 +52,6 @@ static bool   gAimLine = false;
 static bool   gAimIgnoreBot = false;
 static bool   gAimIgnoreKnock = false;
 static bool   gAimCheckVisible = true;
-// renew.visFilter: only targets the game is rendering may be selected. The
-// per-target check is IsPlayerAvatarRendered (AvatarManager -> IUmaAvatar ->
-// IsVisible), the same chain the ESP trusts.
-static bool   gAimVisFilter = false;
 static int    gAimPosition = 0;   // 0 head · 1 neck · 2 chest · 3 upper head
 static int    gTriggerMode = 0;   // 0 always · 1 firing · 2 scoping · 3 fire|scope
 static float  gAimFov = 250.0f;
@@ -479,7 +475,6 @@ static bool AimWriteSteering(uint64_t myPawn,
     gAimIgnoreBot    = [d boolForKey:@"renew.aimIgnoreBot"];
     gAimIgnoreKnock  = [d boolForKey:@"renew.aimIgnoreKnock"];
     gAimCheckVisible = [d objectForKey:@"renew.aimCheckVisible"] ? [d boolForKey:@"renew.aimCheckVisible"] : YES;
-    gAimVisFilter = [d boolForKey:@"renew.visFilter"];
 
     // The aimbot IS the HID snap now: always steer a synthetic finger. If the
     // virtual digitizer can't be created on this device the aim path falls back
@@ -604,8 +599,9 @@ static bool AimWriteSteering(uint64_t myPawn,
         // visible-only filter is skipped entirely; turning it OFF restricts
         // aim to avatars the game is actually rendering. The check uses the
         // proven AvatarManager -> IUmaAvatar -> IsVisible chain.
-        if (gAimVisFilter && !IsPlayerAvatarRendered(p.pawn)) continue;
-        if (!gAimCheckVisible && !IsPlayerAvatarRendered(p.pawn)) continue;
+        // A pawn the game is not rendering has no loaded avatar; aiming at it
+        // is pointless on every build, so this is unconditional.
+        if (!IsPlayerAvatarRendered(p.pawn)) continue;
 
         // Reference scoring: screen distance dominates, locked target and
         // close-range enemies get multiplicative priority.
