@@ -48,7 +48,6 @@ NSString * const kSettingsAttrNoReload      = @"renew.attrNoReload";
 NSString * const kSettingsAttrBigMag        = @"renew.attrBigMag";
 NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsWipeInv           = @"renew.wipeInv";
-NSString * const kSettingsWallFilter        = @"renew.wallFilter";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
@@ -92,7 +91,6 @@ void settings_register_defaults(void) {
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
         kSettingsWipeInv:           @NO,
-        kSettingsWallFilter:        @NO,
     }];
 }
 
@@ -367,7 +365,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Ignore Bots", kSettingsAimIgnoreBot),
         ToggleRow(@"Ignore Knocked", kSettingsAimIgnoreKnock),
         ToggleRow(@"Aim Through Walls", kSettingsAimCheckVisible),
-        ToggleRow(@"Wall Filter (skip unhittable enemies)", kSettingsWallFilter),
     ];
 
     NSArray *exploitSection = @[
