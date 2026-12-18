@@ -4325,4 +4325,5 @@ ESP loop stops the session after three failed polls when the target is gone.
 
 **Status.** FIXED-UNVERIFIED (run 50303601288,
 `releases/BlackSword-2026-12-18-fix241.ipa`, arm64
-`B7D7E1B7-…`/arm64e — see release table).
+`472FBD41-43AF-3A87-A2A6-DB3FE666444D`, arm64e
+`4E42882B-D414-31B8-9D1F-204723011777`).
