@@ -4204,3 +4204,22 @@ and a walled one costs one probe bullet instead of a burst.
 (`Physics.Linecast` lives in UnityFramework but can only be called from inside
 the game), i.e. the TaskRop remote-call channel has to be ported to FreeFire.
 Not attempted yet.
+
+## 2026-12-18 wall filter removed (fix237)
+
+Player's call: the wall filter is a dead end, delete it. Removed
+`renew.wallFilter`, the `Player+0xF30` crosshair probe (`CrosshairLineState`,
+`QuatForward`), the HP probe state machine, `SilentAimDonorIsBlocked`,
+`SilentAimDonorSetWallFilter` and `GameOffsets::PlayerLastAimTarget`. Silent aim
+is back to the fix232 shape: the avatar-rendered check runs unconditionally in
+the selector and the writer, nothing else gates the target.
+
+Reason recorded for the next attempt: every candidate was camera-bound
+(`0xF30`, the aim info, the crosshair controller) or logical
+(`UmaAvatarSimple.IsVisible` at 0x109). A camera-free LOS needs an in-process
+raycast, i.e. the TaskRop remote-call channel pointed at FreeFire.
+
+**Status.** FIXED-UNVERIFIED (run 50257189247 re-run after a macOS runner
+capacity failure; `releases/BlackSword-2026-12-18-fix237.ipa`, arm64
+`1AD54A1F-E62A-3479-8703-B91A2A484DC3`, arm64e
+`D04B2047-2981-3955-A655-39B2DE2DE703`).
