@@ -355,7 +355,11 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
     if (!snapshot.isValid) {
-        _lastFailureReason = @"snapshot";
+        // Name the hop that failed: "snapshot" alone says nothing about
+        // whether we are stuck on matchGame, camera, match or localPlayer.
+        _lastFailureReason = snapshot.statusMessage.length
+            ? [@"snapshot: " stringByAppendingString:snapshot.statusMessage]
+            : @"snapshot";
         return NO;
     }
     // 20G75 reports the model/PVS field as 0xFFFFFFFB for every actor, so the
