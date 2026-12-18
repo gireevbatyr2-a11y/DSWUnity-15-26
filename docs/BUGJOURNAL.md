@@ -4073,3 +4073,28 @@ present, executable 1,825,760 bytes.
 
 **Lesson.** The silent-aim line produced eleven builds after fix215 and none of
 them beat it. Keep the reference tree buildable and diff against it first.
+
+## 2026-12-18 visible-enemies-only filter (fix232)
+
+**Feature.** `Settings → Visible Enemies Only` (`renew.visFilter`, default off).
+With it on, silent aim only engages pawns the game is actually rendering:
+- target selection (`AimAssistEngine`) drops invisible candidates before
+  scoring/locking, so the lock never lands behind a wall;
+- `SilentAimDonorRun` hard-stops instead of using the 60-250 ms LOS grace, and
+  closes the fire window so no burst leaks into a hidden target.
+
+**Chain used for visibility.** `IsPlayerAvatarRendered`: `Player.AvatarManager`
+(0x770) -> `IUmaAvatar` (0x138) -> `IsVisible` (0x101). `IsTargetVisible`
+(AvatarManager + PVS BitArray) is still tried first.
+
+**Log.** The donor line now carries `vis=<1|0|-1>` (-1 = filter off) and
+`hvis=<skips>`, so a device run can confirm the flag tracks the screen.
+
+**Note.** fix232 first failed to build (`SilentAimDonorSetVisFilter` declared
+after use); fix232b moved the declaration next to `SilentAimDonorReset`.
+
+**Status.** FIXED-UNVERIFIED (run 50242417301,
+`releases/BlackSword-2026-12-18-fix232.ipa`, arm64
+`42B4FF7A-626B-3803-AF4F-EAE898CE29A6`, arm64e
+`3B205ED4-E385-35D1-B078-3138F1796177`). Base tree is still 8863154 plus this
+single feature.
