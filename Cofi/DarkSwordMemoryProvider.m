@@ -34,7 +34,10 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     return (uint32_t)((pageAddr >> DS_PAGE_SHIFT) & (DS_PAGE_LOOKUP_COUNT - 1));
 }
 
-@implementation DarkSwordMemoryProvider
+@implementation DarkSwordMemoryProvider {
+    pid_t _targetPid;
+    BOOL _targetGoneLogged;
+}
 
 - (instancetype)initWithTargetProcessName:(NSString *)name {
     self = [super init];
@@ -70,6 +73,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
         return self;
     }
 
+    _targetPid = (pid_t)kread32(_procAddress + off_proc_p_pid);
     _taskAddress = proc_task(_procAddress);
     log_user("[provider] proc_task -> %#llx\n", _taskAddress);
     if (!_taskAddress || !is_kaddr_valid(_taskAddress)) {
@@ -108,6 +112,23 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     return _ready && !_shutDown;
 }
 
+- (pid_t)targetPid {
+    return _targetPid;
+}
+
+- (BOOL)targetStillAlive {
+    if (!_ready || _shutDown || !_procAddress) return NO;
+    pid_t pid = (pid_t)kread32(_procAddress + off_proc_p_pid);
+    if (pid == _targetPid && pid > 0) return YES;
+    if (!_targetGoneLogged) {
+        _targetGoneLogged = YES;
+        log_user("[provider] target gone (pid %d -> %d) — refusing further access\n",
+                 _targetPid, pid);
+    }
+    _degraded = YES;
+    return NO;
+}
+
 #pragma mark - Transaction
 
 - (BOOL)beginReadTransaction {
@@ -119,6 +140,10 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
     if (_readTransactionDepth == 0) {
         _transactionNewMapCount = 0;
         _readTransactionFailed = NO;
+        if (![self targetStillAlive]) {
+            [_stateLock unlock];
+            return NO;
+        }
     }
     _readTransactionDepth++;
     [_stateLock unlock];
@@ -419,6 +444,7 @@ static inline uint32_t ds_page_hash(uint64_t pageAddr) {
 
 - (BOOL)writeMemory:(uint64_t)address from:(const void *)buffer size:(size_t)size {
     if (!_ready || _shutDown || !buffer || size == 0) return NO;
+    if (![self targetStillAlive]) return NO;
     if (address < 0x100000000 || address >= 0x1600000000) return NO;
     if ((uint64_t)size > 0x100000ULL || address > UINT64_MAX - (uint64_t)size ||
         address + (uint64_t)size > 0x1600000000ULL) return NO;

@@ -656,6 +656,16 @@ static void DSAttachPulse(UIView *view) {
         hud_shared_publish(&packet);
     } else {
         _consecutivePacketFailures++;
+        // fix241: a dead game leaves the cached task/proc dangling. Every write
+        // through it is kernel corruption, so stop the session instead of
+        // retrying (the provider refuses access from this point on).
+        if (_consecutivePacketFailures >= 3 && ![provider targetStillAlive]) {
+            log_user("[ESP] target process gone (pid %d) — stopping session\n",
+                     [provider targetPid]);
+            __weak typeof(self) ws = self;
+            dispatch_async(dispatch_get_main_queue(), ^{ [ws stopESP]; });
+            return;
+        }
         // Keep the last good snapshot through transient read failures. Clear only
         // after several confirmed empty polls (roughly 2.5 seconds).
         if (_consecutivePacketFailures >= 5) {

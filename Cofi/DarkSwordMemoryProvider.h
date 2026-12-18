@@ -65,6 +65,10 @@ struct DSFailedPageSlot {
 
 - (instancetype)initWithTargetProcessName:(NSString *)name;
 - (BOOL)isReady;
+// fix241: the cached proc is only valid while the game is alive. Reading its
+// p_pid is cheap and turns a stale task pointer into a clean refusal.
+- (BOOL)targetStillAlive;
+- (pid_t)targetPid;
 - (BOOL)beginReadTransaction;
 - (void)endReadTransaction;
 - (void)shutdown;
