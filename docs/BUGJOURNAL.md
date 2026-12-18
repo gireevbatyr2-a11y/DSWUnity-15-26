@@ -4150,3 +4150,29 @@ enemies)"), default on. The avatar-rendered check stays unconditional.
 `4985322C-C92C-30A9-B4BA-C292429EE51B`, arm64e
 `E11EB123-2EDC-3949-AE6B-FDC3265FE246`). fix234 itself failed to build
 (malformed `?:` in the pref read); fix234b fixed it.
+
+## 2026-12-18 crosshair trace = the game's own LOS (fix235)
+
+**The red crosshair is readable data.** `Player+0xF30`
+(`get_LastAimingTargetFromWeapon`, `0x5b8eefc ldr x0,[x0,#0xf30]`) holds the
+`IAttackable` the weapon's aim trace currently reaches. It is written by the
+same aiming tick that fills `Player+0xF18` (the aim info we already use), so it
+is live every frame and needs no HUD lookup.
+
+**Rule.** `0xF30 == target` -> the trace got through, the crosshair is red on
+that enemy. Camera (0x68C quat) within cos 0.985 of the target while `0xF30` is
+something else -> the ray stopped at geometry. Camera elsewhere -> unknown.
+Two blocked samples park the target for 800 ms; a positive sample unparks it
+immediately. HP feedback remains the slow path.
+
+**Default.** `renew.wallFilter` is OFF by default (fix234 shipped it ON, which
+was wrong); the avatar-rendered check stays unconditional and has no toggle.
+
+**Donor check.** LegiteriumZ/OpenBrMods "visible safe aimbot" only reads
+`Avatar_IsVisible` (`Offsets::Avatar_IsVisible = 0x95`), the same load flag we
+already use; the repo has no occlusion test, so nothing was ported.
+
+**Status.** FIXED-UNVERIFIED (run 50252699172,
+`releases/BlackSword-2026-12-18-fix235.ipa`, arm64
+`3635BD09-E7C5-3E6D-9D9B-E49937C555B3`, arm64e
+`92266D82-0AF7-3634-A242-3163B11FB18E`). Log carries `wall= ch= wblk=`.
