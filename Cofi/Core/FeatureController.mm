@@ -667,6 +667,8 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!silentOwnsRay) {
         return;
     }
+    SilentAimDonorSetVisFilter([[NSUserDefaults standardUserDefaults]
+        boolForKey:@"renew.visFilter"]);
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
                       gPrefs.boneRandom, triggerOk);
