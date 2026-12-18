@@ -4023,3 +4023,32 @@ so the engine's per-frame recompute lands on our value. Tight fix215 loop and
 CpuGuard unchanged. The inventory-strip experiment (fix228) was reverted.
 
 **Status.** FIXED-UNVERIFIED (`releases/BlackSword-2026-12-18-fix229.ipa`).
+
+## BUG-227 — the shot rebuilds its ray from player+0x68C (fix230)
+
+**Evidence (disassembly, 1.135.1).**
+`OJEPLDGCFEF.GLCEGCPGICB` at `0x69801f0` calls `0x5b09a1c`, which is
+`Player.GetAimRotation` and returns the four floats at `player+0x68C..0x698`.
+It then calls the raycast `0x6961a10`, which stores
+`aimInfo+0x28` (start), `+0x34` (dir), `+0x40`/`+0x4C` (two vectors) itself,
+inside the same call that spawns the bullet. `JNHPMNJDKEN` field layout
+confirms `0x28/0x34/0x40/0x4C` are `Vector3`s written by that function.
+
+**Root cause.** `aimInfo+0x34/0x40` are outputs of the shot, not inputs. Any
+external write there is overwritten before the bullet exists, which is why
+redirects were always partial regardless of cadence, dedupe or gates.
+
+**Fix.** `Settings → Bullet Bend (camera snap)` (`renew.camSnap`, default off):
+while the fire window is open the worker holds `player+0x68C` on a
+look-rotation quaternion toward the target and restores the captured value when
+the window closes. Deterministic, bends every bullet, visible camera movement
+during fire. The soft info writes stay (they feed the systems that read the
+info later) but are no longer expected to carry the feature.
+
+**Status.** FIXED-UNVERIFIED (run 50239848020,
+`releases/BlackSword-2026-12-18-fix230.ipa`, arm64
+`34D0064C-5D28-3695-A3DD-5B924EEB0708`, arm64e
+`3DACB362-276F-3470-9917-D934B4CCE003`).
+
+**Lesson.** Before tuning a writer, disassemble the consumer: check whether the
+field is an input or an output of the function that matters.
