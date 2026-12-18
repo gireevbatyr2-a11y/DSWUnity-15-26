@@ -16,6 +16,9 @@
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight;
 
+/// Why the last buildDrawPacket: returned NO ("snapshot", "projection", …).
+@property (readonly, nonatomic) NSString *lastFailureReason;
+
 /// Drops any transient state (projection lock, coalesced pose smoothing).
 - (void)reset;
 

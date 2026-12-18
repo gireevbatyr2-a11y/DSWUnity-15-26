@@ -659,6 +659,10 @@ static void DSAttachPulse(UIView *view) {
         // fix241: a dead game leaves the cached task/proc dangling. Every write
         // through it is kernel corruption, so stop the session instead of
         // retrying (the provider refuses access from this point on).
+        if (_consecutivePacketFailures == 3) {
+            log_user("[ESP] packet fail reason=%s\n",
+                     [[_frameBuilder lastFailureReason] UTF8String] ?: "unknown");
+        }
         if (_consecutivePacketFailures >= 3 && ![provider targetStillAlive]) {
             log_user("[ESP] target process gone (pid %d) — stopping session\n",
                      [provider targetPid]);

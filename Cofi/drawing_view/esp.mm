@@ -334,6 +334,7 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
              screenWidth:(float)screenWidth
             screenHeight:(float)screenHeight {
     if (!packet) return NO;
+    _lastFailureReason = nil;
     memset(packet, 0, sizeof(*packet));
     packet->magic = ESP_DRAW_MAGIC;
     packet->sequence = ++_sequence;
@@ -345,12 +346,18 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
     packet->showDistance = [espDefaults boolForKey:@"renew.drawDistance"];
     packet->showPlayerCount = [espDefaults boolForKey:@"renew.drawPlayerCount"];
 
-    if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) return NO;
+    if (!(screenWidth > 1.0f) || !(screenHeight > 1.0f)) {
+        _lastFailureReason = @"screen";
+        return NO;
+    }
 
     _collector.collectUMA = [[NSUserDefaults standardUserDefaults] boolForKey:@"renew.showBones"];
     CGSize overlaySize = CGSizeMake(screenWidth, screenHeight);
     ESPFrameSnapshot *snapshot = [_collector collectFrame:overlaySize];
-    if (!snapshot.isValid) return NO;
+    if (!snapshot.isValid) {
+        _lastFailureReason = @"snapshot";
+        return NO;
+    }
     // 20G75 reports the model/PVS field as 0xFFFFFFFB for every actor, so the
     // strict gate can reject the whole roster even in a live match. Fall back
     // to the visibility-bypassed pass so ESP/aim keep a roster; the silent
@@ -411,6 +418,8 @@ static void WipeEnemyInventories(ESPFrameSnapshot *snapshot) {
         } else {
             uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
             FeatureTick(snapshot.localPlayer, raw);
+            _lastFailureReason = projFail ? [NSString stringWithUTF8String:projFail]
+                                          : @"projection";
             return NO;
         }
     } else {
