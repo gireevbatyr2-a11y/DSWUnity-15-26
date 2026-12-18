@@ -746,9 +746,25 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         std::thread(Worker).detach();
 
     if (g_wallFilter.load(std::memory_order_relaxed)) {
-        uint64_t bt = g_wallBlockedTarget.load(std::memory_order_relaxed);
-        // Fast path: the crosshair trace answers directly while the camera is
-        // on the target, which is the situation the player already sees.
+        // Three states per target. The crosshair trace is a free, exact answer
+        // whenever the camera happens to be on the target. When it is not, the
+        // only camera-independent evidence left is whether the target's HP
+        // moved, so a new target gets one short probe window (~1-2 bullets)
+        // before it is either confirmed for 6 s or parked for 2.5 s.
+        enum : int { kWallProbe = 0, kWallParked = 1, kWallConfirmed = 2 };
+        static uint64_t sTarget = 0;
+        static int sState = kWallProbe;
+        static uint16_t sHp0 = 0;
+        static uint64_t sDeadline = 0;
+        uint64_t now = NowMs();
+        if (sTarget != target) {
+            sTarget = target;
+            sState = kWallProbe;
+            sHp0 = 0;
+            sDeadline = now + 350;
+            uint16_t hp = 0;
+            if (TryGetDataUInt16(target, 0, &hp)) sHp0 = hp;
+        }
         Vector3 lineStart{};
         {
             uint64_t info = g_aimPtr.load(std::memory_order_relaxed);
@@ -761,62 +777,52 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
         static int sChBlockRun = 0;
         if (ch == 1) {
             sChBlockRun = 0;
-            if (bt == target) {
-                g_wallBlockedTarget.store(0, std::memory_order_relaxed);
-                bt = 0;
-            }
+            sState = kWallConfirmed;
+            sDeadline = now + 6000;
         } else if (ch == 0) {
             if (++sChBlockRun >= 2) {
+                sChBlockRun = 0;
+                sState = kWallParked;
+                sDeadline = now + 800;
                 g_wallBlockedTarget.store(target, std::memory_order_relaxed);
-                g_wallBlockedUntil.store(NowMs() + 800, std::memory_order_relaxed);
+                g_wallBlockedUntil.store(sDeadline, std::memory_order_relaxed);
                 g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
                 log_user("[SILENT] wall crosshair target=0x%llx cos=%.3f\n",
                          (unsigned long long)target, chCos);
             }
         } else {
             sChBlockRun = 0;
+            if (sState == kWallProbe && now >= sDeadline) {
+                uint16_t hp = 0;
+                bool ok = TryGetDataUInt16(target, 0, &hp);
+                if (ok && sHp0 != 0 && hp < sHp0) {
+                    sState = kWallConfirmed;
+                    sDeadline = now + 6000;
+                } else if (ok) {
+                    sState = kWallParked;
+                    sDeadline = now + 2500;
+                    g_wallBlockedTarget.store(target, std::memory_order_relaxed);
+                    g_wallBlockedUntil.store(sDeadline, std::memory_order_relaxed);
+                    g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
+                    log_user("[SILENT] wall probe target=0x%llx hp=%u/%u\n",
+                             (unsigned long long)target, (unsigned)hp, (unsigned)sHp0);
+                } else {
+                    sDeadline = now + 350;   // HP unreadable, keep probing
+                }
+            }
         }
-        uint64_t bu = g_wallBlockedUntil.load(std::memory_order_relaxed);
-        if (bt != 0 && bt == target && NowMs() < bu) {
-            g_wallState.store(1, std::memory_order_relaxed);
+        if (sState != kWallProbe && now >= sDeadline) {
+            sState = kWallProbe;
+            g_wallBlockedTarget.store(0, std::memory_order_relaxed);
+            sDeadline = now + 350;
+            uint16_t hp = 0;
+            sHp0 = TryGetDataUInt16(target, 0, &hp) ? hp : 0;
+        }
+        g_wallState.store(sState == kWallParked ? 1 : (sState == kWallConfirmed ? 2 : 0),
+                          std::memory_order_relaxed);
+        if (sState == kWallParked) {
             g_firingUntilMs.store(0, std::memory_order_release);
             return;
-        }
-        if (bt != 0 && NowMs() >= bu) {
-            g_wallBlockedTarget.store(0, std::memory_order_relaxed);
-            g_wallState.store(0, std::memory_order_relaxed);
-        }
-        // Slow path for when the camera is elsewhere: HP feedback.
-        static uint64_t sBt = 0;
-        static uint16_t sHp0 = 0;
-        static uint64_t sStart = 0;
-        static uint64_t sWrites0 = 0;
-        auto finalizeBurst = [](uint64_t tgt, uint16_t hp0, uint64_t startMs, uint64_t w0) {
-            if (!validPtr(tgt)) return;
-            uint64_t w = g_writes.load(std::memory_order_relaxed) - w0;
-            if (w < 120 || NowMs() - startMs < 200) return;
-            uint16_t hp1 = 0;
-            if (!TryGetDataUInt16(tgt, 0, &hp1)) return;
-            if (hp1 < hp0) return;
-            g_wallBlockedTarget.store(tgt, std::memory_order_relaxed);
-            g_wallBlockedUntil.store(NowMs() + 2500, std::memory_order_relaxed);
-            g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
-            log_user("[SILENT] wall block target=0x%llx writes=%llu hp=%u\n",
-                     (unsigned long long)tgt, (unsigned long long)w, (unsigned)hp1);
-        };
-        uint16_t hpNow = 0;
-        bool hpOk = TryGetDataUInt16(target, 0, &hpNow);
-        if (firingNow && hpOk) {
-            if (sBt != target) {
-                finalizeBurst(sBt, sHp0, sStart, sWrites0);
-                sBt = target;
-                sHp0 = hpNow;
-                sStart = NowMs();
-                sWrites0 = g_writes.load(std::memory_order_relaxed);
-            }
-        } else if (!firingNow && sBt != 0) {
-            finalizeBurst(sBt, sHp0, sStart, sWrites0);
-            sBt = 0;
         }
     }
 
