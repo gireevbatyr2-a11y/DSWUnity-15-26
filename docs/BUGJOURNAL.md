@@ -4251,3 +4251,36 @@ a working build.
 `releases/BlackSword-2026-12-18-fix238.ipa`, arm64
 `A1861A9D-D1FF-3194-A7A1-DEC4EF8279E6`, arm64e
 `DE355B5B-41FF-387D-AFB3-005C85072787`).
+
+## 2026-12-18 xnu source layout audit (fix239)
+
+`tools/kcverify/xnu_offsets.py` dumps the real arm64 AST record layouts for a
+given xnu tree (`clang -Xclang -fdump-record-layouts-complete`, no kernelcache,
+no macOS SDK). Trees used: 8019.41.5 (15.0/15.1), 8020.140.41 (15.4-15.8),
+8792.81.2 (16.0-16.3), 8796.141.3 (16.4-16.7).
+
+What the audit proved:
+
+1. `struct socket` carries no Apple-only build delta: the computed
+   `so_usecount` matches the table **exactly** in both bands (0x228 / 0x22C).
+   So the neighbouring fields are exact too, and two table values were wrong:
+   - `so_cred` was 0x1D0, real value 0x1E0 (all <17 bands). The cred scan hid
+     it (pass 0/1 always missed, pass 2 found it), so it only cost time.
+   - 15.x `so_background_thread` was 0x284, real value 0x298. That is why the
+     socket->thread->proc anchor never worked on 15.x and `proc_self` always
+     fell through to the allproc walk.
+2. `struct proc` does carry a constant Apple build delta of **+0x18** on every
+   15/16 tree (p_fd, p_flag, p_textvp, p_ucred all shifted by the same 0x18
+   while `p_proc_ro` and `p_pid` match exactly). The band table already has
+   that delta, so those values are consistent.
+3. The 16.4 proc shift is real: 8792 -> 8796 moves `p_flag`, `p_textvp` and
+   `p_comm` by **+0x1F8**, exactly the split the table implements.
+4. `fd_ofiles` = 0x20 on 15.x and 0x28 on 16.x — the fix3 band split is
+   source-confirmed. `cr_uid` 0x18 / `cr_label` 0x78 / `v_usecount` 0x60 are
+   identical in all four trees.
+5. `thread_ro` in 8792/8796 is `tro_owner` 0x0 / `tro_task` 0x8; there is no
+   `tro_proc`. The table's 16.x `tro_proc` 0x10 / `tro_task` 0x20 are therefore
+   not source-backed — they are only used by the socket-thread anchor, which
+   validates `p_pid` afterwards, so a wrong value degrades to the allproc walk.
+
+**Status.** FIXED-UNVERIFIED (device run pending).

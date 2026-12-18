@@ -817,3 +817,23 @@ Durable rules from this:
   different Vector2s (Y of one, X of the next) and could never read as a kick.
 - **Log the pointer, not the write count.** `writes=5504 fails=0` was true and
   meaningless while the profile pointer was null.
+
+## 2026-12-18 offset truth: xnu source layouts + on-device self-test (fix238/239)
+
+- `tools/kcverify/xnu_offsets.py <xnu-src>` prints the real arm64 struct
+  layouts for proc/proc_ro/task/thread/filedesc/ucred/label/vnode/socket/inpcb
+  from an xnu tree, with clang only (no kernelcache, no macOS SDK, no `ipsw`).
+  Trees: `xnu-8019.41.5` (15.0/15.1), `xnu-8020.140.41` (15.4-15.8),
+  `xnu-8792.81.2` (16.0-16.3), `xnu-8796.141.3` (16.4-16.7).
+- **Struct socket has no Apple-only delta**: computed `so_usecount` matches the
+  table exactly (0x228 on 15.x, 0x22C on 16.x), so every other socket field
+  from the source is exact. `so_cred` = 0x1E0 and 15.x
+  `so_background_thread` = 0x298 (both were wrong: 0x1D0 / 0x284).
+- **Struct proc does**: a constant +0x18 vs the public tree on all 15/16
+  builds. Never take a proc field straight from the source; apply +0x18 or
+  keep the donor anchor. 8792 -> 8796 shifts `p_flag`/`p_textvp`/`p_comm` by
+  +0x1F8 (the 16.4 split).
+- `kutils_offsets_selftest()` (fix238) runs right after "[OK] Kernel memory
+  r/w acquired" and prints `[STABLE] <row> ok|FAIL <addr> <extra>` for p_pid,
+  p_task, p_fd, p_ucred, cr_label, task_map, itk_space. Any wrong band entry is
+  named in the device log instead of showing up as a panic.
