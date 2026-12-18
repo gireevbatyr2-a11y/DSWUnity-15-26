@@ -63,7 +63,50 @@ static inline bool looksLikeWorldPos(const Vector3 &p) {
     if (fabsf(p.x) > 20000.f || fabsf(p.y) > 20000.f || fabsf(p.z) > 20000.f) return false;
     return true;
 }
-static inline float Length3(const Vector3& v) {
+
+
+// Unity look-rotation: forward = +Z, up = +Y.
+static inline void QuatFromForward(const Vector3& dir, float out[4]) {
+    Vector3 f = dir;
+    float len = sqrtf(f.x*f.x + f.y*f.y + f.z*f.z);
+    if (len < 1e-6f) { out[0]=0; out[1]=0; out[2]=0; out[3]=1; return; }
+    f.x/=len; f.y/=len; f.z/=len;
+    Vector3 up{0.f, 1.f, 0.f};
+    Vector3 r{up.y*f.z - up.z*f.y, up.z*f.x - up.x*f.z, up.x*f.y - up.y*f.x};
+    float rl = sqrtf(r.x*r.x + r.y*r.y + r.z*r.z);
+    if (rl < 1e-5f) { r = Vector3{1.f, 0.f, 0.f}; rl = 1.f; }
+    r.x/=rl; r.y/=rl; r.z/=rl;
+    Vector3 u{r.y*f.z - r.z*f.y, r.z*f.x - r.x*f.z, r.x*f.y - r.y*f.x};
+    float m00=r.x, m01=u.x, m02=f.x;
+    float m10=r.y, m11=u.y, m12=f.y;
+    float m20=r.z, m21=u.z, m22=f.z;
+    float tr = m00 + m11 + m22;
+    if (tr > 0.f) {
+        float S = sqrtf(tr + 1.f) * 2.f;
+        out[3] = 0.25f * S;
+        out[0] = (m21 - m12) / S;
+        out[1] = (m02 - m20) / S;
+        out[2] = (m10 - m01) / S;
+    } else if (m00 > m11 && m00 > m22) {
+        float S = sqrtf(1.f + m00 - m11 - m22) * 2.f;
+        out[3] = (m21 - m12) / S;
+        out[0] = 0.25f * S;
+        out[1] = (m01 + m10) / S;
+        out[2] = (m02 + m20) / S;
+    } else if (m11 > m22) {
+        float S = sqrtf(1.f + m11 - m00 - m22) * 2.f;
+        out[3] = (m02 - m20) / S;
+        out[0] = (m01 + m10) / S;
+        out[1] = 0.25f * S;
+        out[2] = (m12 + m21) / S;
+    } else {
+        float S = sqrtf(1.f + m22 - m00 - m11) * 2.f;
+        out[3] = (m10 - m01) / S;
+        out[0] = (m02 + m20) / S;
+        out[1] = (m12 + m21) / S;
+        out[2] = 0.25f * S;
+    }
+}static inline float Length3(const Vector3& v) {
     return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
@@ -304,6 +347,15 @@ static inline int PickAimMode(int posMode, int headPct) {
 // write tells us whether the mode/offset pair is wrong (start), the anti-flag
 // cone rejects it (gate), or the kernel write itself fails (write).
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
+// The shot path (OJEPLDGCFEF.GLCEGCPGICB -> 0x6961a10) rebuilds the ray from
+// Player.GetAimRotation (0x5b09a1c = the quaternion at player+0x68C) inside the
+// same call that writes aimInfo+0x34/0x40, so a data write to the info is
+// overwritten before the bullet exists. The only lever that survives is 0x68C
+// itself, held for the length of the fire window and restored afterwards.
+static std::atomic<bool> g_camSnap{false};
+static bool     sSnapSaved = false;
+static uint64_t sSnapPawn  = 0;
+static float    sSnapOrig[4] = {};
 
 static std::atomic<bool> g_silentFiring{false};
 
@@ -528,6 +580,14 @@ static void Worker() {
             out.z = snap.rawPos.z + snap.vel.z * dt;
         };
         const bool fireWindow = NowMs() < g_firingUntilMs.load(std::memory_order_acquire);
+        if (!fireWindow && sSnapSaved) {
+            // Burst over: hand the camera rotation back to the player.
+            for (int k = 0; k < 4; k++)
+                WriteAddr<float>(RemoteWriteDomain::Feature,
+                                 sSnapPawn + GameOffsets::PlayerAimRotation + k * 4,
+                                 sSnapOrig[k]);
+            sSnapSaved = false;
+        }
         if (fireWindow) {
             // One target per group of eight writes. Re-extrapolating every
             // iteration made every write carry a slightly different value,
@@ -550,6 +610,21 @@ static void Worker() {
                 }
                 if (!validPtr(snap.localPawn) || !validVec(cur)) break;
                 ForceWrite(snap.localPawn, cur, snap.vel, snap.localVel, snap.bulletSpeed);
+                if (g_camSnap.load(std::memory_order_relaxed)) {
+                    if (!sSnapSaved) {
+                        for (int k = 0; k < 4; k++)
+                            sSnapOrig[k] = ReadAddr<float>(
+                                snap.localPawn + GameOffsets::PlayerAimRotation + k * 4);
+                        sSnapPawn = snap.localPawn;
+                        sSnapSaved = true;
+                    }
+                    float q[4];
+                    QuatFromForward(cur, q);
+                    for (int k = 0; k < 4; k++)
+                        WriteAddr<float>(RemoteWriteDomain::Feature,
+                                         snap.localPawn + GameOffsets::PlayerAimRotation + k * 4,
+                                         q[k]);
+                }
                 if (FeatureCpuThrottled()) break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(
@@ -574,6 +649,10 @@ static void Worker() {
 bool SilentAimDonorWindowOpen(void) {
     return donor_silent::NowMs() <
            donor_silent::g_firingUntilMs.load(std::memory_order_acquire);
+}
+
+void SilentAimDonorSetCamSnap(bool on) {
+    donor_silent::g_camSnap.store(on, std::memory_order_relaxed);
 }
 
 void SilentAimDonorReset(void) {

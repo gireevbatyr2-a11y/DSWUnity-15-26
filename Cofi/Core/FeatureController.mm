@@ -31,6 +31,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool boneRandom, bool triggerOk);
 void SilentAimDonorReset(void);
 bool SilentAimDonorWindowOpen(void);
+void SilentAimDonorSetCamSnap(bool on);
 uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -667,6 +668,8 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!silentOwnsRay) {
         return;
     }
+    SilentAimDonorSetCamSnap([[NSUserDefaults standardUserDefaults]
+        boolForKey:@"renew.camSnap"]);
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
                       gPrefs.boneRandom, triggerOk);
