@@ -4098,3 +4098,28 @@ after use); fix232b moved the declaration next to `SilentAimDonorReset`.
 `42B4FF7A-626B-3803-AF4F-EAE898CE29A6`, arm64e
 `3B205ED4-E385-35D1-B078-3138F1796177`). Base tree is still 8863154 plus this
 single feature.
+
+## 2026-12-18 wall filter probe (fix233)
+
+**Correction to fix232.** The 0x770/0x138/0x101 chain (and Player+0xA50
+`CNELANECFHO`, Player+0xB78 `PIFFEEMFDCA`) are avatar render/load state, not
+occlusion. Device log 09:53 showed `vis=1` on every sample with `hvis=1`, so
+fix232 only filtered unloaded models. Player asked for that check to stay on
+permanently and the toggle to go, which is what fix233 does.
+
+**Wall test.** The shot raycast `0x6961a10` stores a Vector3 at `aimInfo+0x74`
+(`JNHPMNJDKEN.IDLCMKAOCBK`). With the camera on the target, the ray either
+reaches it or stops short at geometry:
+- `dH >= dT - 2.0` -> clear,
+- `dH <  dT - 2.0` with `cos > 0.99` on two consecutive samples -> blocked,
+  the fire window is closed and nothing is written.
+- zero/unit-normal/out-of-range values stay "unknown" and never block, so a
+  wrong field cannot silence silent aim.
+
+**Log.** `occ=<1|0|-1> dH=.. dT=.. cos=.. hocc=..`. A run with an enemy behind
+a wall and one in the open decides whether 0x74 is really the hit point.
+
+**Status.** FIXED-UNVERIFIED (run 50244243940,
+`releases/BlackSword-2026-12-18-fix233.ipa`, arm64
+`BDE8D442-1E96-3B1E-BC7E-0CC93DB52CED`, arm64e
+`4262BA8C-42C6-3C41-A2CA-2CCDE132337E`).
