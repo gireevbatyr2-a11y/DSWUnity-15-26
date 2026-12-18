@@ -4003,3 +4003,23 @@ game's own drop-to-ground routine.
 `releases/BlackSword-2026-12-18-fix228.ipa`, arm64
 `7757E868-000B-3446-B160-175EDF0DE181`, arm64e
 `8FB090C7-54CE-34E8-98AD-6BC7637C303A`).
+
+## BUG-226 — silent aim corrected only some shots (fix229)
+
+**Manifest.** Player: "пули не все перенаправляет". Device log 2026-12-18 01:41.
+
+**Evidence.** `writes=21824 fails=6080 why(gate=151252)`. The writer was
+rejected 151k times by the 45° cone gate; the successful writes only happened
+while the target stayed inside the cone.
+
+**Root causes.** (1) The cone gate refused every correction beyond 45° off the
+camera ray. (2) The identical-direction dedupe returned early for a stationary
+target while the engine kept rebuilding `0x40` from the camera each frame, so
+after the first write nothing was re-applied.
+
+**Fix.** Gate removed (counter kept for the log), dedupe now compares the live
+`0x40` and re-writes when it drifted, and `0x34` is written together with `0x40`
+so the engine's per-frame recompute lands on our value. Tight fix215 loop and
+CpuGuard unchanged. The inventory-strip experiment (fix228) was reverted.
+
+**Status.** FIXED-UNVERIFIED (`releases/BlackSword-2026-12-18-fix229.ipa`).
