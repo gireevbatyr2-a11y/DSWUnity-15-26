@@ -671,7 +671,7 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     {
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         SilentAimDonorSetWallFilter([d objectForKey:@"renew.wallFilter"]
-                                    ? [d boolForKey:@"renew.wallFilter"] : YES);
+                                    ? [d boolForKey:@"renew.wallFilter"] : NO);
     }
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,

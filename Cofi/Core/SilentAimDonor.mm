@@ -303,17 +303,55 @@ static inline int PickAimMode(int posMode, int headPct) {
 // write tells us whether the mode/offset pair is wrong (start), the anti-flag
 // cone rejects it (gate), or the kernel write itself fails (write).
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
+
+// The game's own aim trace: localPlayer+0xF30 is the object the weapon's aim
+// ray currently reaches. It is the same value that turns the crosshair red, so
+// it already answers "is this enemy actually visible". Equal to the target
+// means the trace got through; a different object while the camera points at
+// the target means the ray stopped at geometry.
+static Vector3 QuatForward(const Quaternion &q) {
+    Vector3 v;
+    v.x = 2.f * (q.x * q.z + q.w * q.y);
+    v.y = 2.f * (q.y * q.z - q.w * q.x);
+    v.z = 1.f - 2.f * (q.x * q.x + q.y * q.y);
+    return v;
+}
+
+static int CrosshairLineState(uint64_t localPawn, uint64_t target,
+                              const Vector3 &start, const Vector3 &aimPt,
+                              float *outCos) {
+    if (outCos) *outCos = 0.f;
+    if (!validPtr(localPawn) || !validVec(start) || !validVec(aimPt)) return -1;
+    uint64_t crossTgt =
+        ReadAddr<uint64_t>(localPawn + GameOffsets::PlayerLastAimTarget);
+    if (crossTgt != 0 && crossTgt == target) return 1;
+    Quaternion q = ReadAddr<Quaternion>(localPawn + GameOffsets::PlayerAimRotation);
+    if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z) ||
+        !std::isfinite(q.w)) return -1;
+    float qn = sqrtf(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w);
+    if (qn < 0.5f) return -1;
+    Vector3 fwd = QuatForward(q);
+    Vector3 d{aimPt.x - start.x, aimPt.y - start.y, aimPt.z - start.z};
+    float len = sqrtf(d.x*d.x + d.y*d.y + d.z*d.z);
+    if (len < 2.f) return -1;
+    float cosv = (fwd.x*d.x + fwd.y*d.y + fwd.z*d.z) / len;
+    if (outCos) *outCos = cosv;
+    if (cosv < 0.985f) return -1;   // camera is not on this target
+    return 0;
+}
+
 static std::atomic<int> g_failVis{0};
 // renew.wallFilter: a target whose HP does not move after a full burst is
 // shooting into geometry, so it is parked for a few seconds and the selector
 // moves on. This is the only wall evidence the game gives an external reader:
 // there is no occlusion bool anywhere in Player (0xA50 / 0xB78 are avatar
 // render/load bits), and Physics is only reachable in-process.
-static std::atomic<bool>     g_wallFilter{true};
+static std::atomic<bool>     g_wallFilter{false};
 static std::atomic<uint64_t> g_wallBlockedTarget{0};
 static std::atomic<uint64_t> g_wallBlockedUntil{0};
 static std::atomic<int>      g_wallBlocks{0};
 static std::atomic<int>      g_wallState{0};
+static std::atomic<int>      g_chState{-1};
 
 static std::atomic<bool> g_silentFiring{false};
 
@@ -709,9 +747,37 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
 
     if (g_wallFilter.load(std::memory_order_relaxed)) {
         uint64_t bt = g_wallBlockedTarget.load(std::memory_order_relaxed);
+        // Fast path: the crosshair trace answers directly while the camera is
+        // on the target, which is the situation the player already sees.
+        Vector3 lineStart{};
+        {
+            uint64_t info = g_aimPtr.load(std::memory_order_relaxed);
+            if (validPtr(info))
+                lineStart = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
+        }
+        float chCos = 0.f;
+        int ch = CrosshairLineState(localPawn, target, lineStart, rawBone, &chCos);
+        g_chState.store(ch, std::memory_order_relaxed);
+        static int sChBlockRun = 0;
+        if (ch == 1) {
+            sChBlockRun = 0;
+            if (bt == target) {
+                g_wallBlockedTarget.store(0, std::memory_order_relaxed);
+                bt = 0;
+            }
+        } else if (ch == 0) {
+            if (++sChBlockRun >= 2) {
+                g_wallBlockedTarget.store(target, std::memory_order_relaxed);
+                g_wallBlockedUntil.store(NowMs() + 800, std::memory_order_relaxed);
+                g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
+                log_user("[SILENT] wall crosshair target=0x%llx cos=%.3f\n",
+                         (unsigned long long)target, chCos);
+            }
+        } else {
+            sChBlockRun = 0;
+        }
         uint64_t bu = g_wallBlockedUntil.load(std::memory_order_relaxed);
         if (bt != 0 && bt == target && NowMs() < bu) {
-            g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
             g_wallState.store(1, std::memory_order_relaxed);
             g_firingUntilMs.store(0, std::memory_order_release);
             return;
@@ -720,7 +786,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
             g_wallBlockedTarget.store(0, std::memory_order_relaxed);
             g_wallState.store(0, std::memory_order_relaxed);
         }
-        // One burst of evidence per target: writes went out, HP never moved.
+        // Slow path for when the camera is elsewhere: HP feedback.
         static uint64_t sBt = 0;
         static uint16_t sHp0 = 0;
         static uint64_t sStart = 0;
@@ -731,7 +797,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
             if (w < 120 || NowMs() - startMs < 200) return;
             uint16_t hp1 = 0;
             if (!TryGetDataUInt16(tgt, 0, &hp1)) return;
-            if (hp1 < hp0) return;   // damage landed: the line is open
+            if (hp1 < hp0) return;
             g_wallBlockedTarget.store(tgt, std::memory_order_relaxed);
             g_wallBlockedUntil.store(NowMs() + 2500, std::memory_order_relaxed);
             g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
@@ -753,6 +819,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
             sBt = 0;
         }
     }
+
     const int bursts = firingNow ? 32 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
@@ -787,7 +854,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
-                 "trig=%d wall=%d wblk=%d why(start=%d gate=%d write=%d)\n",
+                 "trig=%d wall=%d ch=%d wblk=%d why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -798,6 +865,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  firingNow ? 1 : 0,
                  triggerOk ? 1 : 0,
                  g_wallState.load(std::memory_order_relaxed),
+                 g_chState.load(std::memory_order_relaxed),
                  g_wallBlocks.load(std::memory_order_relaxed),
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),

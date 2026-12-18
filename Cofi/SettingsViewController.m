@@ -92,7 +92,7 @@ void settings_register_defaults(void) {
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
         kSettingsWipeInv:           @NO,
-        kSettingsWallFilter:        @YES,
+        kSettingsWallFilter:        @NO,
     }];
 }
 

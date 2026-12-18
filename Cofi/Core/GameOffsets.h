@@ -45,6 +45,9 @@ inline constexpr uint64_t PlayerIsClientBot = 0x518ULL;
 inline constexpr uint64_t PlayerAvatarInitialized = 0x538ULL;
 inline constexpr uint64_t PlayerIsInVehicle = 0x570ULL;
 inline constexpr uint64_t PlayerAimRotation = 0x68CULL;
+// The object the weapon's own aim trace currently reaches (IAttackable).
+// Player.get_LastAimingTargetFromWeapon, 0x5b8eefc `ldr x0,[x0,#0xf30]`.
+inline constexpr uint64_t PlayerLastAimTarget = 0xF30ULL;
 inline constexpr uint64_t PlayerLastSmartFireTime = 0xEB0ULL;   // float
 inline constexpr uint64_t PlayerLastFireBtnDownTime = 0x19ECULL; // float
 // OB56 / 1.135.1 (dump-verified): the OB55 donor recoil knobs are dead on
