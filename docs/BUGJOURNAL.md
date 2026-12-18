@@ -4354,3 +4354,71 @@ prints `[ESP] packet fail reason=…` on the third consecutive failure.
 **Status.** FIXED-UNVERIFIED (fix243 run 50313445135, retried after a
 "runner not acquired" cancellation; arm64 `4101AE91-05A5-30C8-820F-3CADC0382AFC`,
 arm64e `578B7D3F-3601-3E2A-A4D0-BF2221DA327F`).
+
+## BUG-094 — 20G75 kernel panic after activation: `proc+0xd0` freed as kalloc.32
+
+**Manifest.** `panic-full-2026-12-18-183151.000.ips` (iPhone 13,2, 20G75,
+xnu-8796.142.1, kernel UUID `E17BA5B2-08C1-3FC4-A505-2BCD0C909DB2`):
+
+```
+panic(cpu 4 caller 0xfffffff01cb9b950): 0xffffffdf05809610 not in the expected
+zone data.kalloc.32[33], but found in proc_task[23] @zalloc.c:790
+Panicked task 0xffffffdf05809c70: 1072 pages, 14 threads: pid 7912: BlackSword
+```
+
+**Evidence.** The freed address is `proc + 0xd0` of the panicked (our own)
+process: task `…9c70` minus `proc_struct_size` `0x730` = proc `…9540`, and
+`…9610 - …9540 = 0xd0`. A pointer *into* our proc was handed to `kfree()` as a
+32-byte buffer, i.e. a kalloc.32 object held `&proc->p_fd`.
+
+**Root cause.** Only the 15/16 sandbox module wrote kernel pointers: `fix6`
+ext_set surgery, `fix7` container-meta transplant, hash-bucket fill and the
+path rewrite all used offsets guessed for `sandbox.kext` private structs
+(`ext+0x40/0x48/0x50/0x54/0x58`, `node+0x8/0x10`, 18 buckets). With a wrong
+`ext_set` base those reads yield proc fields (`p_list` links), so a proc
+pointer lands in an extension bucket; when the kernel later releases the
+extension it calls `kfree()` on it and the zone check fires. The
+`ensureKernelExploit` flow ran exactly this on a fresh install (the persisted
+"already escaped" state of earlier boots hid it).
+
+**Firmware findings (xnu-8796.141.3, arm64-ios, Apple config).** Compiled the
+real layouts with `tools/kcverify/xnu_offsets.py` (now `CC=python3 -m ziglang
+cc`, `XNU_TARGET=aarch64-ios`, `IOS_CONFIG` = `MACH_KERNEL_PRIVATE`,
+`CONFIG_PERSONAS`, `CONFIG_MEMORYSTATUS`, `CONFIG_FREEZE`,
+`CONFIG_PROC_UDATA_STORAGE`, no `VM_PRESSURE_EVENTS`):
+
+| field | value | note |
+|---|---|---|
+| `p_pid` | 0x60 | matches device |
+| `p_proc_ro` | 0x18 | matches device |
+| `p_fd` | **0xd0, EMBEDDED** | `struct filedesc` is inline, not a pointer |
+| `fd_ofiles` | **0xf8 absolute** (0xd0+0x28) | = kfd `proc__p_fd__fd_ofiles` |
+| `p_flag` / `p_textvp` | 0x454 / 0x548 | band already correct |
+| `p_comm` | 0x568 (17 B) | band's 0x579 is the next field |
+| `p_name` | **0x579** (32 B) | the rename's 32-byte target |
+| `sizeof(proc)` | 0x728 → `proc_struct_size` 0x730 | matches task-proc on device |
+| `task.map` / `threads` / `itk_space` | 0x28 / 0x50 / 0x2f8 | band had 0x58 / 0x300 |
+
+So `proc+0xd0` was never a pointer: the `0x6b22000000` in the previous log is
+`fd_lock`'s word. The fd chain code in `vnode.m` already used the absolute
+form; only the self-test used the pointer form.
+
+**Fix (fix244).**
+1. `kSandboxSurgeryEnabled = false` — `patch_sandbox_ext`/`borrow_sandbox_ext`
+   keep only the entitlement fast-path; zero kernel writes.
+2. `ensureKernelExploit`/`ensureSandboxEscape` no longer run the escape on
+   15/16 — the kernel-rw transport, provider and ESP never need file access.
+3. Self-test walks the embedded `filedesc` (absolute 0xf8) with the SMR
+   fallback and dumps `nfiles/ofiles/cdir` on failure.
+4. `kutils_allproc_head()` resolves allproc from `proc_self` with a
+   `p_list.le_prev` walk, so XPF/kernelcache is optional on 15/16.
+5. `itk_space` failure now prints `task+0x2e8..0x308` so the next log pins the
+   real field (0x2f8 vs 0x300 unresolved for Apple's build).
+
+**Status.** FIXED-UNVERIFIED (fix244, run 50331024065; arm64
+`2383A65F-5727-32A7-9BD9-F75D95422A38`, arm64e
+`1BFC1404-A187-395B-B270-5129C1EBD391`).
+
+**Lesson.** Never write into a kernel structure whose layout is guessed. If a
+kernel object layout is not in the public source, either reverse it from the
+kernelcache or do not touch it — a wrong guess does not fail, it panics.

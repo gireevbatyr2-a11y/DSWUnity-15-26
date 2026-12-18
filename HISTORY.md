@@ -3730,3 +3730,30 @@ uint words (`+0x58`/`+0x5C`) of every item — pointers untouched, every hop
 guarded, 64-entry cap, `[WIPE] players=N items=M` every 5 s.
 
 | 2026-12-16 fix199 | `releases/BlackSword-2026-12-16-fix199.ipa` (run 49923822813) | arm64 `197C25E2-A04D-354D-AB5A-87BC18AF49F4` | arm64e `EE7116C5-1AA3-3049-9D23-572112CCF3BF` | [RECOIL] aimlock q= |
+
+## fix244 — firmware-derived offsets and the end of the 20G75 panic
+
+The 2026-12-18 18:31 panic (`0xffffffdf05809610 not in the expected zone
+data.kalloc.32[33], but found in proc_task[23]`) is `kfree(&proc->p_fd)`:
+task − `proc_struct_size` (0x730) = proc, and the freed address is proc+0xd0.
+Only the sandbox surgery wrote such pointers; its `sandbox.kext` offsets were
+guesses, so a proc link ended up in an extension bucket and the release path
+freed it.
+
+The offsets were settled from the firmware, not from donors: xnu-8796.141.3
+compiled for `aarch64-ios` with Apple's config (`tools/kcverify/xnu_offsets.py`
+now runs through `python3 -m ziglang cc`, no system clang needed) gives
+`p_fd` **embedded at 0xd0**, `fd_ofiles` 0xf8, `p_comm` 0x568, `p_name` 0x579,
+`sizeof(proc)` 0x728 (= `proc_struct_size` 0x730, matching task−proc on the
+device), `task.map` 0x28, `task.threads` 0x50, `task.itk_space` 0x2f8.
+`proc+0xd0 = 0x6b22000000` from the earlier log is the `fd_lock` word, so the
+"wrong p_fd" diagnosis in fix243 was itself wrong — the band's fd offsets were
+right, the self-test read them as a pointer.
+
+Sandbox surgery is now disabled outright; the 15/16 chain runs on kernel r/w
+alone (allproc comes from `proc_self` via `p_list.le_prev`), so neither the
+escape nor XPF is on the critical path. fix244: run 50331024065, arm64
+`2383A65F-5727-32A7-9BD9-F75D95422A38`, arm64e
+`1BFC1404-A187-395B-B270-5129C1EBD391`.
+
+| 2026-12-19 fix244 | `releases/BlackSword-2026-12-19-fix244.ipa` | run 50331024065 | arm64 `2383A65F-5727-32A7-9BD9-F75D95422A38` / arm64e `1BFC1404-A187-395B-B270-5129C1EBD391` | sandbox surgery off (no kernel writes), firmware-derived proc/filedesc offsets (p_fd embedded 0xd0, fd_ofiles 0xf8, p_name 0x579), allproc from proc_self, itk_space candidate probe |

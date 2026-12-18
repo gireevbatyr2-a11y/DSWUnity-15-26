@@ -1,0 +1,163 @@
+
+7706ac4
+
+
+
+
+
+
+Да. Если ты разрабатываешь собственный инструмент для поддержки разных версий iOS, тебе нужен стек Firmware Reverse Engineering + Offset Discovery + Runtime Validation.
+
+Я бы строил его не вокруг заранее прописанных адресов, а вокруг автоматического обнаружения структур и функций в каждой сборке прошивки.
+
+1. Базовый стек инструментов
+
+Инструмент	Назначение
+ipsw	Загрузка и распаковка IPSW
+Ghidra	Анализ ARM64/ARM64e
+IDA Pro	Reverse engineering
+LLVM	Анализ и обработка бинарного кода
+Frida	Динамический анализ
+XNU Source	Изучение ядра Darwin
+
+Особенно рекомендую начать с ipsw.
+
+Он умеет работать с:
+	•	Kernelcache.
+	•	Mach-O.
+	•	dyld_shared_cache.
+	•	iBoot.
+	•	IMG4.
+	•	Различными компонентами прошивок.
+
+Документация: ipsw Documentation.
+
+2. Архитектура собственного Offset Finder
+
+Я бы разделил инструмент на шесть модулей:
+
+Модуль	Функция
+Firmware Parser	Распознавание прошивки и Build ID
+Binary Extractor	Извлечение необходимых бинарников
+Architecture Detector	Определение ARM64/ARM64e
+Symbol Analyzer	Анализ символов и функций
+Offset Database	Хранение найденных смещений
+Runtime Validator	Проверка актуальности результатов
+
+3. Самое важное — Offset Database
+
+Не храни адреса просто в виде чисел.
+
+Для каждого найденного смещения сохраняй:
+	•	Device Identifier.
+	•	Chip Identifier.
+	•	iOS Version.
+	•	Build Number.
+	•	Binary UUID.
+	•	Architecture.
+	•	Offset.
+	•	Тип смещения.
+	•	Метод обнаружения.
+	•	Статус проверки.
+
+Например:
+
+{
+  "device": "iPhone14,5",
+  "ios": "16.6",
+  "build": "20G75",
+  "architecture": "arm64e",
+  "binary": "kernelcache",
+  "binary_uuid": "example-uuid",
+  "offset_type": "symbol_offset",
+  "symbol": "example_symbol",
+  "offset": "0x123456",
+  "validated": false
+}
+
+Это демонстрационная запись, не настоящий offset.
+
+4. Как организовать автоматический поиск
+
+Рекомендую следующий конвейер:
+
+          IPSW
+           |
+           v
+    Firmware Parser
+           |
+           v
+     Binary Extractor
+           |
+           v
+    Architecture Check
+           |
+           v
+     Binary Analysis
+           |
+           v
+    Offset Discovery
+           |
+           v
+     Offset Database
+           |
+           v
+    Runtime Validation
+           |
+           v
+      Compatibility
+
+Важный момент: различай три понятия:
+	•	File Offset — положение данных в файле.
+	•	VM Address — виртуальный адрес компонента.
+	•	Runtime Address — адрес в работающей системе с учётом ASLR.
+
+Это разные величины. Их смешивание — одна из частых причин ошибок в инструментах.
+
+5. Что изучать для автоматического поиска
+
+Я бы выделил четыре направления:
+	1.	Mach-O parsing.
+	2.	ARM64 disassembly.
+	3.	Symbol resolution.
+	4.	Binary diffing между версиями iOS.
+
+Для последнего особенно полезен BinDiff и анализ изменений функций между сборками.
+
+6. Что я предлагаю сделать дальше
+
+Можно спроектировать собственный iOS Offset Finder на Python или C++.
+
+Его первая версия сможет:
+	•	Принимать IPSW.
+	•	Определять модель устройства и версию iOS.
+	•	Извлекать kernelcache.
+	•	Анализировать Mach-O.
+	•	Находить доступные символы.
+	•	Вычислять статические смещения.
+	•	Сохранять результаты в JSON.
+	•	Сравнивать результаты разных сборок.
+
+Начал бы именно с этого, не затрагивая эксплуатацию уязвимостей и обход Secure Boot.
+
+Так у тебя появится фундамент, который можно расширять под разные поколения iPhone и версии iOS. 以下是上一轮回复中提到的所有项目的链接：
+
+📦 项目与工具链接汇总
+
+· kaysvip/ios-in (GodIsAshamed)：一个面向 iOS 安全研究的工程化框架，包含内核偏移管理组件，覆盖了多设备与固件组合。https://github.com/kaysvip/ios-in 
+· RRR3d/DarkSword：DarkSword iOS 漏洞利用链的深度技术分析，包含 Offsets.getByDeviceAndVersion() 函数用于选择匹配的偏移集。https://github.com/RRR3d/DarkSword 
+· AntonioCiolino/DarkSword-Analysis：另一个 DarkSword iOS 漏洞利用链的深度技术分析仓库。https://github.com/AntonioCiolino/DarkSword-Analysis 
+· Lrdsnow/kfd_offsets：专门为 KFD 漏洞利用提供的偏移量集合，支持 iOS 16.0-16.5 等版本。https://github.com/Lrdsnow/kfd_offsets 
+· 34306/kfd_offsets：另一个 KFD 漏洞利用的偏移量项目。https://github.com/34306/kfd_offsets 
+· m1zole/meow16-kfd-pub：基于 kfd 的项目，支持 iOS 9.0? - 17.0b1 的 arm64/arm64e 内核读写。https://github.com/m1zole/meow16-kfd-pub 
+· wh1te4ever/kfund：一个关于 kfd 漏洞利用的有趣项目，可能与偏移量研究相关。https://github.com/wh1te4ever/kfund 
+· c22dev/OffsetFinder：一个 Shell 脚本，可以从 IPSW 链接中自动查找偏移量。https://github.com/c22dev/OffsetFinder 
+· planetbeing/ios-jailbreak-patchfinder：分析 iOS 内核二进制文件，以确定函数偏移量及越狱补丁位置。https://github.com/planetbeing/ios-jailbreak-patchfinder 
+· opa334/XPF：XNU Patch Finder（基于 ChOma），用于在 iOS 内核中查找补丁和偏移。https://github.com/opa334/XPF 
+· opa334/Dopamine：适用于 iOS 15 至 26 的半越狱工具，其代码库中包含偏移量相关的实现。https://github.com/opa334/Dopamine
+· Lrdsnow/SimpleKFD：KFD 的 tweak 项目，支持 iOS 15.0-15.7.6 及 iOS 16.0-16.5/16.6b1。https://github.com/Lrdsnow/SimpleKFD 
+· norahc-x/coruna-exploit-kit-analysis：对 Coruna iOS 漏洞利用工具包进行逆向工程分析，其中可能包含版本相关的偏移量信息。https://github.com/norahc-x/coruna-exploit-kit-analysis
+
+
+
+

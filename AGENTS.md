@@ -837,3 +837,30 @@ Durable rules from this:
   r/w acquired" and prints `[STABLE] <row> ok|FAIL <addr> <extra>` for p_pid,
   p_task, p_fd, p_ucred, cr_label, task_map, itk_space. Any wrong band entry is
   named in the device log instead of showing up as a panic.
+
+## 2026-12-19 fix244 — struct offsets come from the firmware, never from a guess
+
+- **`struct filedesc` is EMBEDDED in `struct proc` on iOS 16+** (`p_fd` at 0xd0
+  once `CONFIG_PERSONAS` adds its 0x18). `fd_ofiles` is an *absolute* 0xd0+0x28
+  = **0xf8** (kfd's `proc__p_fd__fd_ofiles`). Reading `proc+0xd0` as a pointer
+  returns `fd_lock`'s word (`0x6b22000000` in the 16.6 log) — that was the
+  "wrong p_fd" red herring in fix242/243. `0x579` is `p_name`, not `p_comm`
+  (0x568, 17 bytes); a 32-byte rename must target `p_name`.
+- **The sandbox module no longer writes kernel memory.** `kSandboxSurgeryEnabled
+  = false`: ext_set surgery, container-meta transplant and hash-bucket fill all
+  used guessed `sandbox.kext` offsets and on 20G75 put a proc pointer into a
+  kalloc.32 bucket, which panicked in `zfree` (`proc_task[23]`). The 15/16 chain
+  (kernel-rw transport, provider, ESP) needs no file access, so neither the
+  escape nor XPF is on the critical path. Do not re-enable those writes without
+  a kernelcache-verified layout of the extension structures.
+- **`tools/kcverify/xnu_offsets.py` works without a system clang**: install the
+  `ziglang` PyPI package and run `CC="python3 -m ziglang cc"
+  XNU_TARGET="aarch64-ios"`. `IOS_CONFIG` there is the Apple kernel config
+  (`MACH_KERNEL_PRIVATE`, `CONFIG_PERSONAS`, `CONFIG_MEMORYSTATUS`,
+  `CONFIG_FREEZE`, `CONFIG_PROC_UDATA_STORAGE`, no `VM_PRESSURE_EVENTS`) and it
+  reproduces the device exactly: `sizeof(proc)` 0x728 → `proc_struct_size`
+  0x730 = task−proc, `p_pid` 0x60, `p_flag` 0x454, `p_textvp` 0x548,
+  `task.map` 0x28. Use it before inventing any offset.
+- **allproc without the kernelcache**: `kutils_allproc_head()` walks
+  `p_list.le_prev` from `proc_self` back to the list head. Keep it as the
+  primary fallback — XPF must stay optional on 15/16.

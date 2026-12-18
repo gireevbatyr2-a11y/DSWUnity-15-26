@@ -1,0 +1,564 @@
+[14:40:50.728] [APP] Keep Alive armed (silent audio looping; app stays alive in background).
+[14:40:50.844] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:40:51.720] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:40:51.720] [ESP] Step 1: Running kernel exploit...
+[14:40:51.722] [offsets] applied 20G75 T8101 KC-verified profile
+[14:40:51.723] [ENV] iOS 16.6 (build 20G75, xnu 22.6.0) device=iPhone13,2 model=D53gAP
+[14:40:51.723] [ENV] engine: PAC=yes below17=yes A18+=no exploit=DarkSword (data-only, no PPL/PSC)
+[14:40:51.723] [ENV] offset band: iOS 16.0-16.7 + 20G75 T8101 profile
+[14:40:51.723] [ENV] proc: p_ucred=0x0 p_task=0x0 p_fd=0xd0 fd_ofiles=0x28 fd_cdir=0x48 task_map=0x28
+[14:40:51.723] [ENV] thread: t_tro=0x370 tro_proc=0x10 tro_task=0x20 ctid=0x418 kstackptr=0xf0 threads_next=0x360
+[14:40:51.723] [ENV] thread2: upcb=0xb0 ctxdata=0xa8 mutex=0x3a0 ast=0x340 guard=0x318 mach_exc=0x0
+[14:40:51.723] [ENV] label: cr_label=0x78 l_perpolicy_amfi=0x8 kalloc_view=0x10
+[14:40:51.723] [KRW] No cached state ‚Äî running fresh exploit chain.
+[14:40:51.723] [+] Running on non-A18/M4 device
+[14:40:51.723] [KRW] Racing TCP socket zone allocator...
+[14:40:51.731] [+] readFd: 4
+[14:40:51.731] [+] writeFd: 5
+[14:40:51.731] [i] process marker guest='BlackSword' host='BlackSword' kernel='BlackSword'
+[14:40:51.731] [i] process_marker[0]=BlackSword
+[14:40:51.732] [i] totalSearchMappingPagesNum: 0x10000
+[14:40:51.732] [i] searchMappingSize: 0x8000000
+[14:40:51.732] [i] totalSearchMappingSize: 0x40000000
+[14:40:51.732] [i] searchMappingNum: 0x8
+[14:40:51.734] [+] physicalMappingAddress: 0x1197d0000
+[14:40:51.734] [+] pcObject: 17927
+[14:40:51.734] [+] pcAddress: 0x7b3140000
+[14:40:51.740] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:40:51.770] [KRW] not ready: missing sockets control=-1 rw=-1
+[14:40:52.440] [i] socketPortsCount: 22528
+[14:40:52.440] [i] startPcbId: 181416
+[14:40:52.440] [i] endPcbId: 226470
+[14:40:52.440] [i] looking in search mapping: 0
+[14:40:55.883] [+] matched PCB via process marker: BlackSword
+[14:40:55.883] [+] pcbStartOffset: 0
+[14:40:55.883] [+] targetInpGencnt: 0x3407c
+[14:40:55.883] [+] inpListNextPointer: 0xffffffe9feac0400
+[14:40:55.883] [+] icmp6Filter: 0xffffffede9fce5e0
+[14:40:55.883] [KRW] restore snapshot saved controlFilter=0xffffffede9fce5e0 rwFilter=0xffffffede9fce5a0
+[14:40:55.883] [+] Corrupting icmp6filter pointer...
+[14:40:55.904] [+] target corrupted: 0xffffffe9feac0550
+[14:40:55.904] [+] Found control_socket at idx: 15850
+[14:40:55.989] [+] pe_v1: post-acquire cleanup complete
+[14:40:55.989] [+] highestSuccessIdx: 499
+[14:40:55.989] [+] successReadCount: 272
+[14:40:56.001] [OK] Kernel memory r/w acquired.
+[14:40:56.001] [stealth] p_comm BlackSword -> nsftr (proc=0xffffffeaeb04fd48 off=0x579)
+[14:40:56.001] [stealth] early p_comm rename at krw-ready (fix24a)
+[14:40:56.001] [+] controlSocketPcb: 0xffffffe9feac0000
+[14:40:56.001] [+] proto walk[0]: socket=0xffffffe91f57a628 proto=0xfffffff01a5a7cc0
+[14:40:56.001] [+] searching for kernel Mach-O header from 0xfffffff018214000...
+[14:40:56.003] [+] candidate Mach-O at 0xfffffff0171d4000: filetype=11 cpuinfo=0xbc0000002 iter=1040
+[14:40:56.003] [+] candidate Mach-O at 0xfffffff017118000: filetype=2 cpuinfo=0x2c0000002 iter=1087
+[14:40:56.003] [+] candidate Mach-O at 0xfffffff017110000: filetype=12 cpuinfo=0xc00000002 iter=1089
+[14:40:56.003] [+] found MH_FILESET header at 0xfffffff017110000
+[14:40:56.003] [+] kernel_base:  0xfffffff017110000
+[14:40:56.003] [+] kernel_slide: 0x1010c000
+[14:40:56.003] [OK] Kernel mapped at 0xfffffff017110000 (slide +0x1010c000).
+[14:40:56.003] early_kread64(0xfffffff017110000) -> 0x100000cfeedfacf
+[14:40:56.003] win??
+[14:40:57.009] [ESP] Kernel r/w established, slide=0x1010c000
+[14:40:57.112] [kc] direct copy succeeded (sandbox-free)
+[14:40:57.174] Starting XPF with /var/mobile/Documents/kc (Darwin Kernel Version 22.6.0: Wed Jun 28 20:50:15 PDT 2023; root:xnu-8796.142.1~1/RELEASE_ARM64_T8101)
+[14:40:57.174] Kernel base: 0xfffffff007004000
+[14:40:57.174] Kernel entry: 0xfffffff007d7c540
+[14:40:57.203] [xpf] allproc offset from base: 0x34ff670
+[14:40:57.212] [xpf] t1sz_boot: 0x19
+[14:40:57.212] XPF finished in 0.037906 seconds
+[14:40:57.212] [ESP] Sandbox already escaped
+[14:40:57.212] [ESP] Step 3: Opening SpringBoard channel...
+[14:40:57.214] [RemoteCall] Found SpringBoard in kernel (pid=33) ‚Äî preparing EXC_GUARD thread hijack.
+[14:40:57.214] [rc16] helper staged target=0xffffffeaea9a10f8 dummy mutex fake=0x10000000 original=0
+[14:40:57.424] [rc16] iter 0 stack tro replace count=1 base=0xffffffef84544000
+[14:40:57.529] [rc16] verify exc-actions after-stack-swap: thread=0xffffffeaea9a10f8 tro=0xffffffe8d0d7ab00 actions=0xffffffebd075ae00 port=0x2cff05ebcf57e980 expected=0xffffffebcf57e980 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[14:40:57.529] [rc16] helper cleanup kstack=0 success=1
+[14:40:57.529] [rc16] helper staged target=0xffffffeaeb7a0710 dummy mutex fake=0x10000000 original=0
+[14:40:57.738] [rc16] iter 0 stack tro replace count=1 base=0xffffffef84718000
+[14:40:57.843] [rc16] verify exc-actions after-stack-swap: thread=0xffffffeaeb7a0710 tro=0xffffffe8d0dee620 actions=0xffffffebd0759800 port=0xf986286bcf57e980 expected=0xffffffebcf57e980 dummy=0 behavior=0x80000002 flavor=0x6 ok=1
+[14:40:57.843] [rc16] helper cleanup kstack=0 success=1
+[14:40:57.843] [RemoteCall] EXC_GUARD injected on 2 thread(s) ‚Äî waiting for trap.
+[14:40:57.959] [RemoteCall] Thread trapped ‚Äî hijacking execution inside SpringBoard.
+[14:40:59.464] [diag] slice cpusubtype=0x80000002 (2=arm64e,0=arm64) debuggable=0 csflags=0x22007301 (CS_DEBUGGED=0x10000000) pac=1
+[14:40:59.476] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02deca4 mod=0x7481
+[14:40:59.477] [pac] exc=0x1 code=[0x101 0x401] x16=0x835dd801d02deca4 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.477] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02deca4 mod=0x7481000059000000
+[14:40:59.477] [pac] exc=0x1 code=[0x101 0x401] x16=0xcb72c701d02deca4 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.477] [rc16] PAC calibrate thread=0xffffffeaea9a10f8 pc=0x1d02deca4 kernel=0x835dd801d02deca4 plain=0x835dd801d02deca4 blend=0xcb72c701d02deca4 inlPlain=0xba33a681d02deca4 inlBlend=0xc83cf201d02deca4 match=1 flags=0x5900000c
+[14:40:59.477] [rc16] PAC signer=remote_pac disc=plain ‚Äî proceeding
+[14:40:59.477] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x101 mod=0x7481000059000000
+[14:40:59.477] [pac] exc=0x1 code=[0x101 0x401] x16=0xb32e638000000101 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.477] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000059000000
+[14:40:59.477] [pac] exc=0x1 code=[0x101 0x401] x16=0x3948bf8000000201 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.478] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x301 mod=0x0
+[14:40:59.478] [pac] exc=0x1 code=[0x101 0x401] x16=0x4e01be8000000301 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.478] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02df228 mod=0x748100001b000000
+[14:40:59.478] [pac] exc=0x1 code=[0x101 0x401] x16=0xf61f1d01d02df228 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.478] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d300001b000000
+[14:40:59.478] [pac] exc=0x1 code=[0x101 0x401] x16=0xec1a850000000201 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.478] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1f1163eb0 mod=0x7481000027000000
+[14:40:59.478] [pac] exc=0x1 code=[0x101 0x401] x16=0x2a2fb801f1163eb0 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.478] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000027000000
+[14:40:59.479] [pac] exc=0x1 code=[0x101 0x401] x16=0x884a268000000201 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.483] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1f1161760 mod=0x7481000053000000
+[14:40:59.483] [pac] exc=0x1 code=[0x101 0x401] x16=0x1270be81f1161760 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.483] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d3000053000000
+[14:40:59.483] [pac] exc=0x1 code=[0x101 0x401] x16=0x8a78e60000000201 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.692] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02e6244 mod=0x748100004a000000
+[14:40:59.692] [pac] exc=0x1 code=[0x101 0x401] x16=0x6247c301d02e6244 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.693] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x201 mod=0x77d300004a000000
+[14:40:59.693] [pac] exc=0x1 code=[0x101 0x401] x16=0x658368000000201 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.693] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02deca4 mod=0x74810000ca000000
+[14:40:59.693] [pac] exc=0x1 code=[0x101 0x401] x16=0xfb4be681d02deca4 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.693] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02f1b74 mod=0x77d30000ca000000
+[14:40:59.694] [pac] exc=0x1 code=[0x101 0x401] x16=0xad269a01d02f1b74 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.694] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02df228 mod=0x748100002a000000
+[14:40:59.694] [pac] exc=0x1 code=[0x101 0x401] x16=0xd9758301d02df228 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.694] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300002a000000
+[14:40:59.695] [pac] exc=0x1 code=[0x101 0x401] x16=0xd53ccf8000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.695] [RemoteCall] Synthetic call thread live inside SpringBoard (pid=33).
+[14:40:59.695] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1d02e0d80 mod=0x74810000d7000000
+[14:40:59.695] [pac] exc=0x1 code=[0x101 0x401] x16=0x84103001d02e0d80 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.695] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d7000000
+[14:40:59.695] [pac] exc=0x1 code=[0x101 0x401] x16=0xb275310000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.696] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x1f10c7380 mod=0x7481000017000000
+[14:40:59.696] [pac] exc=0x1 code=[0x101 0x401] x16=0x3f66fb01f10c7380 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.696] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000017000000
+[14:40:59.696] [pac] exc=0x1 code=[0x101 0x401] x16=0xe87ae28000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.696] [extmod] resolve state=0 haveStats=0 stats=[0,0,0,0,0,0]
+[14:40:59.696] [extmod] band fallback off=0x438 bound=0x548 haveStats=0
+[14:40:59.696] [extmod] using band offset task+0x438 (self counters zero)
+[14:40:59.697] [ESP] SpringBoard channel open (pid=33)
+[14:40:59.697] [ESP] Step 3 (pre-17): SpringBoard channel open
+[14:40:59.697] [ESP] Step 4: Initializing DarkSword memory provider...
+[14:40:59.697] [provider] kernel name walk -> proc=0xffffffeaebf497f8
+[14:40:59.697] [provider] proc_task -> 0xffffffeaebf49f28
+[14:40:59.697] [DarkSwordMemoryProvider] initialized: proc=0xffffffeaebf497f8 task=0xffffffeaebf49f28 vmMap=0xffffffe7ea8e5a80
+[14:40:59.697] [stealth] self proc=0xffffffeaeb04fd48 pid=642 name=nsftr p_flag=0x4004004 task=0xffffffeaeb050478
+[14:40:59.697] [stealth] target proc=0xffffffeaebf497f8 pid=637 name=FreeFire p_flag=0x4004004 task=0xffffffeaebf49f28
+[14:40:59.697] [stealth] p_comm nsftr -> nsftr (proc=0xffffffeaeb04fd48 off=0x579)
+[14:40:59.697] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:40:59.697] [extmod] FreeFire counters watched before first read
+[14:40:59.697] [provider] transport=kernel-rw (proc->task->vm_map; no task_for_pid/vm_read/vm_write)
+[14:40:59.826] [ESP] Found moduleBase: 0x10ed38000 (unity=0x10ed38000, main=0x102608000)
+[14:40:59.827] [ESPOverlay] window via initWithFrame (fallback)
+[14:40:59.831] [ESPOverlay] setup interface=1 device=3 angle=1.571 screen=(390x844) window=(390x844) canvas=(844x390) uiview=1
+[14:40:59.832] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3bb268 mod=0x7481000049000000
+[14:40:59.832] [pac] exc=0x1 code=[0x101 0x401] x16=0xd733e9818a3bb268 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.832] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000049000000
+[14:40:59.832] [pac] exc=0x1 code=[0x101 0x401] x16=0x3a6a7b8000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x7481000095000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x532323018a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000095000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x6b23078000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x7481000020000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x2a60c4018a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000020000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x8e3c768000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x7481000012000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x1a30b0018a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000012000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0xa8432c0000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x74810000bc000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x3f7681818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.833] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000bc000000
+[14:40:59.833] [pac] exc=0x1 code=[0x101 0x401] x16=0x6c79200000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.834] [ESPOverlay] contextId=1117670773 hostCls=0x1e7d894d8 hostInst=0x28148d5a0
+[14:40:59.834] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x748100008e000000
+[14:40:59.834] [pac] exc=0x1 code=[0x101 0x401] x16=0x44219f018a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.834] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300008e000000
+[14:40:59.834] [pac] exc=0x1 code=[0x101 0x401] x16=0xa938ed0000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.835] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x748100009f000000
+[14:40:59.835] [pac] exc=0x1 code=[0x101 0x401] x16=0x2b5afa818a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.835] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300009f000000
+[14:40:59.835] [pac] exc=0x1 code=[0x101 0x401] x16=0xc1fa90000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.835] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x7481000043000000
+[14:40:59.835] [pac] exc=0x1 code=[0x101 0x401] x16=0x2e780c818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.835] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000043000000
+[14:40:59.836] [pac] exc=0x1 code=[0x101 0x401] x16=0x150bc68000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.839] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3bb268 mod=0x748100002e000000
+[14:40:59.839] [pac] exc=0x1 code=[0x101 0x401] x16=0x8b422a018a3bb268 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.839] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300002e000000
+[14:40:59.839] [pac] exc=0x1 code=[0x101 0x401] x16=0x1d54620000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.839] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x748100001e000000
+[14:40:59.839] [pac] exc=0x1 code=[0x101 0x401] x16=0x7939e6818a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.839] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300001e000000
+[14:40:59.839] [pac] exc=0x1 code=[0x101 0x401] x16=0x5950a60000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.839] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x74810000d7000000
+[14:40:59.839] [pac] exc=0x1 code=[0x101 0x401] x16=0xcc0c39018a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d7000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0xb275310000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x7481000007000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0x393888818a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000007000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0xe46ec38000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x748100001d000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0x2836d7818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300001d000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0x164bb40000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x74810000d4000000
+[14:40:59.840] [pac] exc=0x1 code=[0x101 0x401] x16=0x344836018a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.840] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d4000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0xa557440000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x748100001e000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0x9a1dad818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300001e000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0x5950a60000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x7481000081000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0xef5f19818a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d3000081000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0x8854610000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x74810000ec000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0x272e46818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.841] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000ec000000
+[14:40:59.841] [pac] exc=0x1 code=[0x101 0x401] x16=0xa5184a8000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x748100007d000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0x87392b818a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d300007d000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0x6476a98000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3afc2c mod=0x74810000d3000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0x491003818a3afc2c pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000d3000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0xfb31b08000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x18a3aa800 mod=0x74810000a1000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0xd16d02018a3aa800 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.842] [pac] gadget=0x18b332f8c keyA=0x5678b825012019a9 keyB=0xfeedfacefeedfad5 addr=0x401 mod=0x77d30000a1000000
+[14:40:59.842] [pac] exc=0x1 code=[0x101 0x401] x16=0x69760b0000000401 pc=0x65a290000000401 lr=0x9940598000000401
+[14:40:59.844] [ESPOverlay] Registered context 1117670773 in SpringBoard via NSInvocation
+[14:40:59.844] [ESP] overlay via in-process SB-hosted path (all versions)
+[14:40:59.844] [ESP] Memory provider initialized (overlay ready, game data ready)
+[14:40:59.845] [ESP] Activation complete
+[14:40:59.911] [ESP] tick=1 packet=OK count=0 failures=0
+[14:41:00.010] [ESP] tick=2 packet=OK count=0 failures=0
+[14:41:00.075] [ESP] tick=3 packet=OK count=0 failures=0
+[14:41:00.139] [IFIX] wrappers=140925 get_CurHP=0x0 get_MaxHP=0x0
+[14:41:00.139] [IFIX] patched methods disabled (array=0x12484c000)
+[14:41:00.180] [SILENT] preference ON
+[14:41:00.180] [NORECOIL] preference ON
+[14:41:00.180] [SLIDER] recoil=100 headshot=100% legit=0 aimPos=0
+[14:41:00.225] [BUILD] game=1.135.1 but the offset table is derived from 1.133.0 ‚Äî pointer-chain writers disarmed (fire speed, no recoil, gun feel, attributes, backjump, speed timer). Re-derive the table from this build before enabling them.
+[14:41:00.228] [SILENT] roster=0 raw=0 locked=0
+[14:41:00.331] [BYPASS] p_comm resolved off=0x568 sentinel=PASS comm=BlackSword
+[14:41:00.331] [BYPASS] p_comm BlackSword -> com.apple.WebKit (off=0x568 verified=1)
+[14:41:00.331] [stealth] p_comm nsftr -> com.apple.WebKit (proc=0xffffffeaeb04fd48 off=0x579)
+[14:41:00.331] [BYPASS] proc flags 0x4004004 -> 0x4004 (platform_binary=0 traced=0)
+[14:41:00.331] [BYPASS] game sees pid=642 comm=com.apple.WebKit flag=0x4004 pcomm=PASS
+[14:41:00.331] [BYPASS] game sees pid=642 comm=com.apple.WebKit flag=0x4004
+[14:41:00.331] [BYPASS] device spoof armed: 9e749e56-624b-4309-887c-86da0c295d3b (logOnly=1)
+[14:41:00.429] [BYPASS] vm_map walk: pid=637 map=0xffffffe7ea8e5a80 entries=16381 stored=16381 span=56735MB layout=prev/next/start/end verified=0 truncated=0
+[14:41:00.429] [BYPASS] prefs: cannot list /var/mobile/Containers/Data/Application
+[14:41:00.429] [BYPASS] prefs device_id not readable yet, scanning by '|Apple'
+[14:41:00.439] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=128 found=0 rew=0
+[14:41:00.647] [ESP] tick=30 packet=OK count=0 failures=0
+[14:41:01.220] [SILENT] info off=0xf18 ptr=0x131527960 slot=0
+[14:41:01.224] [DarkSwordMemoryProvider] extmod counters checked for task 0xffffffeaebf49f28
+[14:41:01.275] [SILENT] donor target=0x131a5d000 pos=0 start=(302.08,10.38,764.18) aim=(378.77,11.21,717.71) vel=(0.00,0.00,0.00) hpct=100 writes=4 fails=2 fire=1 why(start=0 gate=28571 write=0)
+[14:41:01.294] [ESPOverlay] suspended (secure-mode guard)
+[14:41:01.492] [ESP] tick=60 packet=OK count=1 failures=0
+[14:41:01.700] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:02.251] [SILENT] roster=3 raw=0x131b51000 locked=0x131b51000
+[14:41:03.052] [ESP] tick=90 packet=OK count=0 failures=0
+[14:41:03.253] [SILENT] donor target=0x131a5d000 pos=0 start=(313.87,10.63,761.52) aim=(369.35,12.64,717.40) vel=(-2.22,0.89,0.21) hpct=100 writes=181 fails=47 fire=1 why(start=0 gate=867387 write=0)
+[14:41:03.700] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:04.267] [SILENT] roster=3 raw=0x131b51000 locked=0x131b51000
+[14:41:04.567] [ESP] tick=120 packet=OK count=3 failures=0
+[14:41:05.298] [SILENT] donor target=0x131b51000 pos=0 start=(324.04,11.06,758.22) aim=(375.27,11.90,719.07) vel=(-1.82,0.11,1.27) hpct=100 writes=405 fails=63 fire=1 why(start=0 gate=1127741 write=0)
+[14:41:05.456] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=1632 found=0 rew=0
+[14:41:05.527] [CPUGUARD] cpu=91% throttle=ON
+[14:41:05.700] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:06.098] [ESP] tick=150 packet=OK count=0 failures=0
+[14:41:06.296] [SILENT] roster=3 raw=0x131a5d000 locked=0x131b51000
+[14:41:07.093] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:07.344] [SILENT] donor target=0x131b51000 pos=0 start=(334.38,11.05,755.40) aim=(369.57,11.07,723.83) vel=(-0.40,0.64,2.48) hpct=100 writes=545 fails=169 fire=1 why(start=0 gate=3084493 write=0)
+[14:41:07.590] [ESP] tick=180 packet=OK count=2 failures=0
+[14:41:07.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:08.331] [SILENT] roster=4 raw=0x131c43000 locked=0x131c43000
+[14:41:09.088] [ESP] tick=210 packet=OK count=2 failures=0
+[14:41:09.386] [SILENT] donor target=0x131c43000 pos=0 start=(336.28,10.51,754.66) aim=(405.24,10.47,700.95) vel=(-2.41,-0.12,0.34) hpct=100 writes=733 fails=227 fire=1 why(start=0 gate=4154480 write=0)
+[14:41:09.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:10.186] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:10.337] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:41:10.487] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=1632 found=0 rew=0
+[14:41:10.543] [CPUGUARD] cpu=8% throttle=OFF
+[14:41:10.587] [ESP] tick=240 packet=OK count=4 failures=0
+[14:41:11.395] [SILENT] donor target=0x131a5d000 pos=0 start=(344.13,10.52,755.04) aim=(350.84,10.39,733.57) vel=(-2.06,-0.18,2.10) hpct=100 writes=973 fails=227 fire=1 why(start=0 gate=4154480 write=0)
+[14:41:11.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:12.102] [ESP] tick=270 packet=OK count=4 failures=0
+[14:41:12.353] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:41:13.261] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:13.430] [SILENT] donor target=0x131bd3000 pos=0 start=(349.57,10.85,750.20) aim=(360.44,10.31,717.95) vel=(-0.25,0.07,2.31) hpct=100 writes=1213 fails=227 fire=1 why(start=0 gate=4154480 write=0)
+[14:41:13.631] [ESP] tick=300 packet=OK count=4 failures=0
+[14:41:13.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:14.401] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:41:15.167] [ESP] tick=330 packet=OK count=3 failures=0
+[14:41:15.419] [SILENT] donor target=0x131b51000 pos=0 start=(353.95,10.52,751.72) aim=(381.01,10.14,713.57) vel=(0.83,-0.03,-0.44) hpct=100 writes=1384 fails=290 fire=1 why(start=0 gate=5272014 write=0)
+[14:41:15.617] [CPUGUARD] cpu=100% throttle=ON
+[14:41:15.621] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:15.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:16.286] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:16.413] [SILENT] roster=4 raw=0x131bd3000 locked=0x131bd3000
+[14:41:16.665] [ESP] tick=360 packet=OK count=3 failures=0
+[14:41:17.462] [SILENT] donor target=0x131bd3000 pos=0 start=(360.30,10.52,749.62) aim=(375.78,11.10,728.95) vel=(2.55,0.13,0.30) hpct=100 writes=1630 fails=290 fire=1 why(start=0 gate=5272014 write=0)
+[14:41:17.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:18.165] [ESP] tick=390 packet=OK count=3 failures=0
+[14:41:18.414] [SILENT] roster=4 raw=0x131bd3000 locked=0x131bd3000
+[14:41:19.330] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:19.460] [SILENT] donor target=0x131a5d000 pos=0 start=(364.26,10.74,747.17) aim=(347.61,10.49,761.43) vel=(0.00,0.00,0.00) hpct=100 writes=1864 fails=296 fire=1 why(start=0 gate=5370075 write=0)
+[14:41:19.663] [ESP] tick=420 packet=OK count=1 failures=0
+[14:41:19.961] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:20.457] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:41:20.708] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:21.156] [ESP] tick=450 packet=OK count=1 failures=0
+[14:41:21.504] [SILENT] donor target=0x131a5d000 pos=0 start=(362.69,10.52,742.47) aim=(348.20,10.32,755.96) vel=(-1.04,0.10,-0.98) hpct=100 writes=2109 fails=297 fire=1 why(start=0 gate=5370897 write=0)
+[14:41:22.286] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:22.437] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:22.499] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:41:22.648] [ESP] tick=480 packet=OK count=1 failures=0
+[14:41:23.524] [SILENT] donor target=0x131c43000 pos=0 start=(362.96,10.52,742.52) aim=(363.80,10.29,742.28) vel=(-1.06,-0.25,2.26) hpct=100 writes=2250 fails=402 fire=1 why(start=0 gate=7126358 write=0)
+[14:41:24.119] [ESP] tick=510 packet=OK count=1 failures=0
+[14:41:24.494] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:24.541] [SILENT] roster=3 raw=0x131a5d000 locked=0x131a5d000
+[14:41:25.424] [ESP] tick=540 packet=OK count=0 failures=0
+[14:41:25.562] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:25.574] [SILENT] donor target=0x131b51000 pos=0 start=(366.40,10.52,737.23) aim=(378.68,10.64,744.29) vel=(-1.04,-0.77,2.09) hpct=100 writes=2287 fails=575 fire=1 why(start=0 gate=9604466 write=0)
+[14:41:25.821] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:26.498] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:26.563] [SILENT] roster=3 raw=0x131a5d000 locked=0x131a5d000
+[14:41:26.908] [ESP] tick=570 packet=OK count=3 failures=0
+[14:41:27.607] [SILENT] donor target=0x131b51000 pos=0 start=(369.13,10.84,742.40) aim=(369.08,10.30,745.02) vel=(-2.17,-0.28,0.22) hpct=100 writes=2470 fails=638 fire=1 why(start=0 gate=10627162 write=0)
+[14:41:28.225] [ESP] tick=600 packet=OK count=2 failures=0
+[14:41:28.588] [SILENT] roster=2 raw=0x131a5d000 locked=0
+[14:41:28.664] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:28.771] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:29.558] [ESP] tick=630 packet=OK count=1 failures=0
+[14:41:29.608] [SILENT] donor target=0x131a5d000 pos=0 start=(365.06,10.52,744.28) aim=(351.27,10.41,777.28) vel=(0.75,0.13,-1.09) hpct=100 writes=2638 fails=638 fire=1 why(start=0 gate=10627162 write=0)
+[14:41:30.591] [SILENT] roster=2 raw=0x131a5d000 locked=0x131a5d000
+[14:41:30.642] [BYPASS] prefs: cannot list /var/mobile/Containers/Data/Application
+[14:41:30.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:30.845] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:31.039] [ESP] tick=660 packet=OK count=1 failures=0
+[14:41:31.641] [SILENT] donor target=0x131bd3000 pos=0 start=(366.68,10.52,738.27) aim=(383.85,16.32,768.61) vel=(-1.30,0.62,-0.03) hpct=100 writes=2745 fails=777 fire=1 why(start=0 gate=12900330 write=0)
+[14:41:31.931] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:41:32.529] [ESP] tick=690 packet=OK count=2 failures=0
+[14:41:32.626] [SILENT] roster=2 raw=0x131a5d000 locked=0x131a5d000
+[14:41:32.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:33.653] [SILENT] donor target=0x131a5d000 pos=0 start=(366.48,10.23,738.59) aim=(360.35,10.30,760.72) vel=(1.40,-0.05,-0.27) hpct=100 writes=2957 fails=811 fire=1 why(start=0 gate=13417102 write=0)
+[14:41:33.996] [ESP] tick=720 packet=OK count=2 failures=0
+[14:41:34.628] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:34.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:35.474] [ESP] tick=750 packet=OK count=0 failures=0
+[14:41:35.672] [SILENT] donor target=0x131bd3000 pos=0 start=(366.48,10.23,738.59) aim=(383.29,16.43,770.95) vel=(-0.12,-0.03,0.20) hpct=100 writes=3203 fails=811 fire=1 why(start=0 gate=13417102 write=0)
+[14:41:36.025] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:36.657] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:36.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:36.955] [ESP] tick=780 packet=OK count=1 failures=0
+[14:41:37.701] [SILENT] donor target=0x131bd3000 pos=0 start=(375.30,10.76,738.03) aim=(378.97,16.28,777.19) vel=(-1.34,-0.51,2.54) hpct=100 writes=3449 fails=811 fire=1 why(start=0 gate=13417102 write=0)
+[14:41:38.436] [ESP] tick=810 packet=OK count=2 failures=0
+[14:41:38.685] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:38.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:39.718] [SILENT] donor target=0x131bd3000 pos=0 start=(377.83,10.23,738.27) aim=(377.20,16.32,785.13) vel=(-0.26,0.16,1.28) hpct=100 writes=3695 fails=811 fire=1 why(start=0 gate=13417102 write=0)
+[14:41:39.914] [ESP] tick=840 packet=OK count=2 failures=0
+[14:41:40.705] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:40.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:41.154] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:41.403] [ESP] tick=870 packet=OK count=1 failures=0
+[14:41:41.752] [SILENT] donor target=0x131a5d000 pos=0 start=(378.03,10.23,738.29) aim=(360.60,10.50,760.58) vel=(0.00,0.00,0.00) hpct=100 writes=3936 fails=816 fire=1 why(start=0 gate=13511802 write=0)
+[14:41:42.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:42.745] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:42.893] [ESP] tick=900 packet=OK count=2 failures=0
+[14:41:43.786] [SILENT] donor target=0x131a5d000 pos=0 start=(378.03,10.23,738.29) aim=(359.43,10.38,755.34) vel=(0.20,-0.23,-3.49) hpct=100 writes=4157 fails=841 fire=1 why(start=0 gate=13909524 write=0)
+[14:41:44.379] [ESP] tick=930 packet=OK count=2 failures=0
+[14:41:44.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:44.775] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:45.808] [SILENT] donor target=0x131bd3000 pos=0 start=(378.12,10.23,738.30) aim=(377.15,16.28,784.93) vel=(-0.74,0.03,-2.33) hpct=100 writes=4372 fails=872 fire=1 why(start=0 gate=14412440 write=0)
+[14:41:45.858] [ESP] tick=960 packet=OK count=2 failures=0
+[14:41:46.349] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:46.745] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:46.799] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:47.341] [ESP] tick=990 packet=OK count=1 failures=0
+[14:41:47.843] [SILENT] donor target=0x131a5d000 pos=0 start=(378.73,10.23,738.25) aim=(366.51,10.50,746.07) vel=(-0.01,0.00,-0.22) hpct=100 writes=4587 fails=903 fire=1 why(start=0 gate=14903635 write=0)
+[14:41:48.794] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:48.839] [ESP] tick=1020 packet=OK count=2 failures=0
+[14:41:48.840] [SILENT] roster=2 raw=0x131bd3000 locked=0x131bd3000
+[14:41:49.881] [SILENT] donor target=0x131bd3000 pos=0 start=(378.73,10.23,738.25) aim=(379.19,16.28,770.37) vel=(1.19,-0.03,-0.63) hpct=100 writes=4772 fails=964 fire=1 why(start=0 gate=15881632 write=0)
+[14:41:50.331] [ESP] tick=1050 packet=OK count=2 failures=0
+[14:41:50.794] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:50.886] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:41:51.437] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:51.836] [ESP] tick=1080 packet=OK count=3 failures=0
+[14:41:51.884] [SILENT] donor target=0x131bd3000 pos=0 start=(378.73,10.23,738.25) aim=(381.42,16.45,770.41) vel=(-0.27,-0.01,0.27) hpct=100 writes=5012 fails=964 fire=1 why(start=0 gate=15881632 write=0)
+[14:41:51.935] [SILENT] info off=0xbb8 ptr=0x131527320 slot=2
+[14:41:52.794] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:52.930] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:41:53.323] [ESP] tick=1110 packet=OK count=0 failures=0
+[14:41:53.921] [SILENT] donor target=0x131b51000 pos=0 start=(377.62,10.23,738.28) aim=(368.92,11.67,737.58) vel=(1.10,-2.17,-2.96) hpct=100 writes=5202 fails=1020 fire=1 why(start=0 gate=16749843 write=0)
+[14:41:54.794] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:54.818] [ESP] tick=1140 packet=OK count=3 failures=0
+[14:41:54.969] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:41:55.920] [SILENT] donor target=0x131b51000 pos=0 start=(376.27,10.30,738.41) aim=(375.06,11.14,733.85) vel=(2.64,0.45,-1.27) hpct=100 writes=5369 fails=1093 fire=1 why(start=0 gate=17923842 write=0)
+[14:41:56.268] [ESP] tick=1170 packet=OK count=0 failures=0
+[14:41:56.529] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:41:56.939] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:41:56.984] [SILENT] roster=3 raw=0x131a5d000 locked=0x131a5d000
+[14:41:57.558] [ESP] tick=1200 packet=FAIL count=0 failures=1
+[14:41:58.557] [ESP] tick=1230 packet=FAIL count=0 failures=1
+[14:41:59.560] [ESP] tick=1260 packet=FAIL count=0 failures=1
+[14:42:00.555] [ESP] tick=1290 packet=FAIL count=0 failures=1
+[14:42:01.557] [ESP] tick=1320 packet=FAIL count=0 failures=1
+[14:42:02.558] [ESP] tick=1350 packet=FAIL count=0 failures=1
+[14:42:03.558] [ESP] tick=1380 packet=FAIL count=0 failures=1
+[14:42:04.555] [ESP] tick=1410 packet=FAIL count=0 failures=1
+[14:42:05.555] [ESP] tick=1440 packet=FAIL count=0 failures=1
+[14:42:05.623] [BYPASS] prefs: cannot list /var/mobile/Containers/Data/Application
+[14:42:05.623] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=3068 found=0 rew=0
+[14:42:05.627] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:05.675] [SILENT] donor target=0x131bd3000 pos=0 start=(376.27,10.30,738.41) aim=(31.45,3.99,120.03) vel=(-0.27,-0.06,-0.04) hpct=100 writes=5457 fails=1161 fire=1 why(start=0 gate=18944709 write=0)
+[14:42:05.750] [SILENT] info off=0xf18 ptr=0x131527960 slot=0 (switched)
+[14:42:05.755] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:06.036] [CPUGUARD] cpu=10% throttle=OFF
+[14:42:07.082] [ESP] tick=1470 packet=OK count=4 failures=0
+[14:42:07.634] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:07.683] [SILENT] donor target=0x131a5d000 pos=0 start=(-13.76,0.92,40.19) aim=(36.34,0.85,116.66) vel=(0.00,0.00,0.00) hpct=100 writes=5688 fails=1170 fire=1 why(start=0 gate=18944709 write=0)
+[14:42:07.755] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:08.587] [ESP] tick=1500 packet=OK count=4 failures=0
+[14:42:08.792] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:42:09.684] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:09.732] [SILENT] donor target=0x131a5d000 pos=0 start=(-13.76,0.92,40.19) aim=(36.43,0.86,116.68) vel=(0.00,0.00,0.00) hpct=100 writes=5934 fails=1170 fire=1 why(start=0 gate=18944709 write=0)
+[14:42:09.755] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:10.087] [ESP] tick=1530 packet=OK count=4 failures=0
+[14:42:10.699] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4384 found=0 rew=0
+[14:42:11.053] [CPUGUARD] cpu=99% throttle=ON
+[14:42:11.588] [ESP] tick=1560 packet=OK count=0 failures=0
+[14:42:11.697] [SILENT] roster=4 raw=0x131c43000 locked=0x131c43000
+[14:42:11.746] [SILENT] donor target=0x131c43000 pos=0 start=(-13.75,0.92,40.66) aim=(28.91,0.93,121.70) vel=(0.00,0.00,0.00) hpct=100 writes=6133 fails=1211 fire=1 why(start=0 gate=19631293 write=0)
+[14:42:11.787] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:11.817] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:42:13.069] [ESP] tick=1590 packet=OK count=4 failures=0
+[14:42:13.712] [SILENT] roster=4 raw=0x131c43000 locked=0x131c43000
+[14:42:13.762] [SILENT] donor target=0x131c43000 pos=0 start=(-13.72,0.92,40.59) aim=(29.17,0.94,120.08) vel=(0.91,-0.29,-0.61) hpct=100 writes=6250 fails=1340 fire=1 why(start=0 gate=21713970 write=0)
+[14:42:13.947] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:14.540] [ESP] tick=1620 packet=OK count=4 failures=0
+[14:42:14.826] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:42:15.738] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:15.738] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:15.787] [SILENT] donor target=0x131a5d000 pos=0 start=(-13.79,0.92,40.18) aim=(31.01,0.64,118.58) vel=(-0.17,-0.08,0.22) hpct=100 writes=6474 fails=1362 fire=1 why(start=0 gate=22073437 write=0)
+[14:42:15.947] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:16.037] [ESP] tick=1650 packet=OK count=4 failures=0
+[14:42:17.514] [ESP] tick=1680 packet=OK count=4 failures=0
+[14:42:17.760] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:42:17.807] [SILENT] donor target=0x131b51000 pos=0 start=(-13.71,0.92,40.52) aim=(29.80,0.86,119.82) vel=(0.00,0.00,0.00) hpct=100 writes=6710 fails=1372 fire=1 why(start=0 gate=22232902 write=0)
+[14:42:17.854] [SILENT] info off=0xf20 ptr=0x1315278c0 slot=1 (switched)
+[14:42:18.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:18.984] [ESP] tick=1710 packet=OK count=4 failures=0
+[14:42:19.776] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:42:19.825] [SILENT] donor target=0x131b51000 pos=0 start=(-13.53,1.60,39.02) aim=(29.62,0.67,119.58) vel=(0.90,-0.12,-0.24) hpct=100 writes=6851 fails=1477 fire=1 why(start=0 gate=23908333 write=0)
+[14:42:20.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:20.465] [ESP] tick=1740 packet=OK count=4 failures=0
+[14:42:20.960] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:21.788] [SILENT] roster=4 raw=0x131c43000 locked=0x131c43000
+[14:42:21.838] [SILENT] donor target=0x131c43000 pos=0 start=(-13.53,1.60,39.02) aim=(30.78,0.87,119.75) vel=(0.00,0.00,0.00) hpct=100 writes=7097 fails=1477 fire=1 why(start=0 gate=23908333 write=0)
+[14:42:21.937] [ESP] tick=1770 packet=OK count=4 failures=0
+[14:42:22.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:23.406] [ESP] tick=1800 packet=OK count=4 failures=0
+[14:42:23.803] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:42:23.851] [SILENT] donor target=0x131b51000 pos=0 start=(-13.53,1.60,39.02) aim=(31.41,0.63,119.28) vel=(-1.10,0.01,-0.12) hpct=100 writes=7343 fails=1477 fire=1 why(start=0 gate=23908333 write=0)
+[14:42:24.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:24.678] [SILENT] info off=0xf18 ptr=0x131527960 slot=0 (switched)
+[14:42:24.872] [ESP] tick=1830 packet=OK count=0 failures=0
+[14:42:25.848] [SILENT] roster=4 raw=0x131bd3000 locked=0x131bd3000
+[14:42:25.895] [SILENT] donor target=0x131bd3000 pos=0 start=(-18.45,0.62,44.51) aim=(31.45,0.86,120.01) vel=(0.00,0.00,0.00) hpct=100 writes=7480 fails=1592 fire=1 why(start=0 gate=25643956 write=0)
+[14:42:26.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:26.092] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:26.339] [ESP] tick=1860 packet=OK count=4 failures=0
+[14:42:27.814] [ESP] tick=1890 packet=OK count=4 failures=0
+[14:42:27.865] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:27.914] [SILENT] donor target=0x131a5d000 pos=0 start=(-18.45,0.62,44.51) aim=(26.31,0.84,121.83) vel=(0.00,0.00,0.00) hpct=100 writes=7666 fails=1652 fire=1 why(start=0 gate=26580869 write=0)
+[14:42:28.025] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:29.282] [ESP] tick=1920 packet=OK count=4 failures=0
+[14:42:29.870] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:29.920] [SILENT] donor target=0x131a5d000 pos=0 start=(-18.00,0.62,44.44) aim=(26.30,0.84,121.89) vel=(0.07,0.14,0.21) hpct=100 writes=7867 fails=1697 fire=1 why(start=0 gate=27272154 write=0)
+[14:42:30.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:30.766] [ESP] tick=1950 packet=OK count=4 failures=0
+[14:42:31.208] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:31.901] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:31.950] [SILENT] donor target=0x131a5d000 pos=0 start=(-18.09,0.63,43.26) aim=(26.27,0.79,121.84) vel=(-0.14,-0.23,0.14) hpct=100 writes=8097 fails=1713 fire=1 why(start=0 gate=27527695 write=0)
+[14:42:32.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:32.246] [ESP] tick=1980 packet=OK count=4 failures=0
+[14:42:33.720] [ESP] tick=2010 packet=OK count=4 failures=0
+[14:42:33.919] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:33.965] [SILENT] donor target=0x131a5d000 pos=0 start=(-18.09,0.63,43.26) aim=(21.39,0.79,120.56) vel=(-3.06,0.01,-0.76) hpct=100 writes=8343 fails=1713 fire=1 why(start=0 gate=27527695 write=0)
+[14:42:34.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:35.215] [ESP] tick=2040 packet=OK count=4 failures=0
+[14:42:35.812] [BYPASS] prefs: cannot list /var/mobile/Containers/Data/Application
+[14:42:35.964] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:36.012] [SILENT] donor target=0x131a5d000 pos=0 start=(-18.09,0.63,43.26) aim=(9.95,0.88,116.77) vel=(-1.92,0.75,-1.25) hpct=100 writes=8589 fails=1713 fire=1 why(start=0 gate=27527695 write=0)
+[14:42:36.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:36.216] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:36.728] [ESP] tick=2070 packet=OK count=2 failures=0
+[14:42:37.022] [SILENT] info off=0xf18 ptr=0x131527960 slot=0 (switched)
+[14:42:38.012] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:38.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:38.061] [SILENT] donor target=0x131a5d000 pos=0 start=(-19.64,1.39,49.43) aim=(-1.45,0.78,110.95) vel=(-2.88,0.13,-1.37) hpct=100 writes=8834 fails=1714 fire=1 why(start=0 gate=27527695 write=0)
+[14:42:38.212] [ESP] tick=2100 packet=OK count=4 failures=0
+[14:42:39.702] [ESP] tick=2130 packet=OK count=4 failures=0
+[14:42:40.050] [SILENT] roster=4 raw=0x131bd3000 locked=0x131bd3000
+[14:42:40.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:40.104] [SILENT] donor target=0x131bd3000 pos=0 start=(-23.59,0.60,59.16) aim=(35.31,0.54,103.58) vel=(0.64,0.15,0.34) hpct=100 writes=9049 fails=1745 fire=1 why(start=0 gate=27922365 write=0)
+[14:42:41.188] [ESP] tick=2160 packet=OK count=4 failures=0
+[14:42:41.291] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:42.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:42.083] [SILENT] roster=4 raw=0x131bd3000 locked=0x131bd3000
+[14:42:42.135] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.30,0.75,61.48) aim=(35.26,0.82,100.11) vel=(-0.33,0.08,-2.97) hpct=100 writes=9233 fails=1807 fire=1 why(start=0 gate=28666482 write=0)
+[14:42:42.689] [ESP] tick=2190 packet=OK count=4 failures=0
+[14:42:44.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:44.097] [SILENT] roster=4 raw=0x131b51000 locked=0x131b51000
+[14:42:44.148] [SILENT] donor target=0x131b51000 pos=0 start=(-24.30,0.75,61.48) aim=(-16.21,0.54,98.27) vel=(-1.30,0.05,-2.41) hpct=100 writes=9443 fails=1837 fire=1 why(start=0 gate=29029859 write=0)
+[14:42:44.197] [ESP] tick=2220 packet=OK count=3 failures=0
+[14:42:45.713] [ESP] tick=2250 packet=OK count=3 failures=0
+[14:42:46.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:46.115] [SILENT] roster=4 raw=0x131a5d000 locked=0x131a5d000
+[14:42:46.168] [SILENT] donor target=0x131a5d000 pos=0 start=(-24.30,0.75,61.48) aim=(-23.61,0.86,83.98) vel=(0.77,-0.05,0.65) hpct=100 writes=9683 fails=1837 fire=1 why(start=0 gate=29029859 write=0)
+[14:42:46.510] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:47.206] [ESP] tick=2280 packet=OK count=2 failures=0
+[14:42:48.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:48.153] [SILENT] roster=3 raw=0x131b51000 locked=0x131b51000
+[14:42:48.203] [SILENT] donor target=0x131b51000 pos=0 start=(-24.22,0.65,60.89) aim=(-22.49,0.57,83.98) vel=(-0.99,-0.10,-0.29) hpct=100 writes=9929 fails=1837 fire=1 why(start=0 gate=29029859 write=0)
+[14:42:48.704] [ESP] tick=2310 packet=OK count=2 failures=0
+[14:42:49.706] [ESPOverlay] resumed (secure-mode guard)
+[14:42:50.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:50.164] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:50.215] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=10140 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:42:50.215] [ESP] tick=2340 packet=OK count=3 failures=0
+[14:42:51.608] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:51.862] [ESP] tick=2370 packet=OK count=3 failures=0
+[14:42:52.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:52.174] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:52.224] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=10362 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:42:53.383] [ESP] tick=2400 packet=OK count=3 failures=0
+[14:42:54.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:54.183] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:54.231] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=10602 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:42:54.881] [ESP] tick=2430 packet=OK count=3 failures=0
+[14:42:56.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:56.222] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:56.271] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=10848 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:42:56.372] [ESP] tick=2460 packet=OK count=3 failures=0
+[14:42:56.776] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:42:57.026] [SILENT] info off=0xbb8 ptr=0x131527320 slot=2
+[14:42:57.879] [ESP] tick=2490 packet=OK count=3 failures=0
+[14:42:58.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:42:58.231] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:42:58.280] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=11088 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:42:59.384] [ESP] tick=2520 packet=OK count=3 failures=0
+[14:43:00.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:43:00.244] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:43:00.296] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=11316 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:43:01.058] [ESP] tick=2550 packet=OK count=3 failures=0
+[14:43:01.914] [BYPASS] mask=1 comm=com.apple.WebKit devSpoof=1 logOnly=1 uuid=9e749e56-624b-4309-887c-86da0c295d3b scan=0% regions=16381 span=56735MB pages=4444 found=0 rew=0
+[14:43:02.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:43:02.269] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:43:02.318] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=11550 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
+[14:43:02.569] [ESP] tick=2580 packet=OK count=3 failures=0
+[14:43:04.060] [extmod] FreeFire counters=[0,0,0,0,0,0]
+[14:43:04.080] [ESP] tick=2610 packet=OK count=3 failures=0
+[14:43:04.288] [SILENT] roster=3 raw=0x131bd3000 locked=0x131bd3000
+[14:43:04.337] [SILENT] donor target=0x131bd3000 pos=0 start=(-24.22,0.65,60.89) aim=(21.52,6.08,96.98) vel=(0.00,0.00,0.00) hpct=100 writes=11790 fails=1866 fire=1 why(start=0 gate=29351956 write=0)
