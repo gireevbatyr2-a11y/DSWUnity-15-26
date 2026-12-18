@@ -4123,3 +4123,30 @@ a wall and one in the open decides whether 0x74 is really the hit point.
 `releases/BlackSword-2026-12-18-fix233.ipa`, arm64
 `BDE8D442-1E96-3B1E-BC7E-0CC93DB52CED`, arm64e
 `4262BA8C-42C6-3C41-A2CA-2CCDE132337E`).
+
+## 2026-12-18 aimInfo+0x74 is not a hit point (fix234)
+
+**Evidence.** fix233 log 10:20 shows `dH=0.00` on all eight samples, `dT` up
+to 61.76 — so `aimInfo+0x74` (`JNHPMNJDKEN.IDLCMKAOCBK`) is never filled by the
+shot raycast. Re-reading `0x6961a10` shows `+0x74` receives the caller's input
+vector (`s10,s9,s8`), not the trace result. Probe removed.
+
+**Occlusion inventory.** `Player+0xA50` (`CNELANECFHO`) and `Player+0xB78`
+(`PIFFEEMFDCA`) are `BitArrayBoolean` render/load aggregates;
+`Player.IsVisible`, `IsVisibleByFlag`, `IsPartialVisible`, `CheckVisibleByDis`
+all read those bits. `MatchGame.GetPoteniallyVisibleSetManager` (AAHEHMCDAOP)
+tracks level objects only, not pawns. Unity's `Physics` class is inside
+UnityFramework, but calling it needs in-process execution. So there is no
+data-only occlusion bool.
+
+**Wall filter (fix234).** Burst feedback: HP at burst start vs HP after
+>=120 writes over >=200 ms; unchanged HP parks the target for 2.5 s, the
+selector skips parked pawns (`SilentAimDonorIsBlocked`), and the park expires
+on its own. Toggle `renew.wallFilter` ("Wall Filter (skip unhittable
+enemies)"), default on. The avatar-rendered check stays unconditional.
+
+**Status.** FIXED-UNVERIFIED (run 50247993621,
+`releases/BlackSword-2026-12-18-fix234.ipa`, arm64
+`4985322C-C92C-30A9-B4BA-C292429EE51B`, arm64e
+`E11EB123-2EDC-3949-AE6B-FDC3265FE246`). fix234 itself failed to build
+(malformed `?:` in the pref read); fix234b fixed it.
