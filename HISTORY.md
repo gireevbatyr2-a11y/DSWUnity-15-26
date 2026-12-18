@@ -3757,3 +3757,28 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 `1BFC1404-A187-395B-B270-5129C1EBD391`.
 
 | 2026-12-19 fix244 | `releases/BlackSword-2026-12-19-fix244.ipa` | run 50331024065 | arm64 `2383A65F-5727-32A7-9BD9-F75D95422A38` / arm64e `1BFC1404-A187-395B-B270-5129C1EBD391` | sandbox surgery off (no kernel writes), firmware-derived proc/filedesc offsets (p_fd embedded 0xd0, fd_ofiles 0xf8, p_name 0x579), allproc from proc_self, itk_space candidate probe |
+| 2026-12-20 fix245a | `releases/BlackSword-2026-12-20-fix245a.ipa` (run 50389917673) | arm64 `5A145F86-AC27-35B1-AFDB-E9B2A4C70EA5` | arm64e `CF30EF87-9F59-31E4-8C43-291ECE70F37E` | rollback base fix245 + sandbox state log, escape non-fatal |
+
+## 2026-12-20 fix245a — откат на базу fix245 и разделение по способу установки
+
+Откат: ветка `ob56-rebuild` принудительно возвращена на `c3f7f95` (fix245,
+run 50342739992). Копия прежнего состояния сохранена в ветке `backup/post-fix253`.
+
+Базовая IPA сохранена как `releases/BlackSword-2026-12-18-fix245-baseline.ipa`
+(arm64 `FC41F332-8489-3A40-9F55-8D36F40F74DA`, arm64e `8FCDB72D-EF48-38FB-A884-EF287EDAC13A`).
+
+Причина отката: fix246 добавил запись указателя `extension_set` в слот
+`l_perpolicy[]` метки (`struct sandbox_label *`), это type confusion и паника
+`zalloc.c:1282` в зоне `MAC Labels`. На fix245 `kSandboxSurgeryEnabled = false`,
+то есть в ядро ради песочницы не пишется ничего.
+
+fix245a: шаг песочницы теперь сообщает своё состояние
+(`[sandbox] state: UNSANDBOXED (entitlements applied)` / `SANDBOXED`) и больше
+не останавливает цепочку: kernel-rw транспорту, ESP и провайдеру файловый
+доступ не нужен, он нужен только оверлею поверх игры.
+
+Сборка: run 50389917673 →
+`releases/BlackSword-2026-12-20-fix245a.ipa`
+(arm64 `5A145F86-AC27-35B1-AFDB-E9B2A4C70EA5`, arm64e `CF30EF87-9F59-31E4-8C43-291ECE70F37E`),
+22 записи, `Info.plist` на месте, `libxpf.dylib` в бандле, бинарь 1 808 000 Б,
+строки `state: UNSANDBOXED` / `sandbox escape unavailable` присутствуют.
