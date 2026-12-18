@@ -52,6 +52,10 @@ static bool   gAimLine = false;
 static bool   gAimIgnoreBot = false;
 static bool   gAimIgnoreKnock = false;
 static bool   gAimCheckVisible = true;
+
+// Set by the silent writer: a target whose burst never moved its HP is behind
+// geometry, so the selector must not keep locking it.
+bool SilentAimDonorIsBlocked(uint64_t pawn);
 static int    gAimPosition = 0;   // 0 head · 1 neck · 2 chest · 3 upper head
 static int    gTriggerMode = 0;   // 0 always · 1 firing · 2 scoping · 3 fire|scope
 static float  gAimFov = 250.0f;
@@ -602,6 +606,7 @@ static bool AimWriteSteering(uint64_t myPawn,
         // A pawn the game is not rendering has no loaded avatar; aiming at it
         // is pointless on every build, so this is unconditional.
         if (!IsPlayerAvatarRendered(p.pawn)) continue;
+        if (SilentAimDonorIsBlocked(p.pawn)) continue;
 
         // Reference scoring: screen distance dominates, locked target and
         // close-range enemies get multiplicative priority.

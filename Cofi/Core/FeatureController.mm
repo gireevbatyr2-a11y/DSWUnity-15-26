@@ -30,6 +30,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                        bool firing, uint64_t match, int headshotPercent,
                        bool boneRandom, bool triggerOk);
 void SilentAimDonorReset(void);
+void SilentAimDonorSetWallFilter(bool on);
 uint64_t SilentAimDonorAimInfo(void);
 extern uint64_t gEspCurrentMatch;
 
@@ -667,6 +668,9 @@ void TickSilentAim(uint64_t localPawn, uint64_t targetPawn) {
     if (!silentOwnsRay) {
         return;
     }
+    SilentAimDonorSetWallFilter([[NSUserDefaults standardUserDefaults]
+        objectForKey:@"renew.wallFilter"] ? [[NSUserDefaults standardUserDefaults]
+        boolForKey:@"renew.wallFilter"] : YES]);
     SilentAimDonorRun(targetPawn, localPawn, gPrefs.aimPos, firing,
                       gEspCurrentMatch, gPrefs.headshotPercent,
                       gPrefs.boneRandom, triggerOk);

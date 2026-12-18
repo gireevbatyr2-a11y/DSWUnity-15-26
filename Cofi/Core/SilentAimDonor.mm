@@ -304,8 +304,16 @@ static inline int PickAimMode(int posMode, int headPct) {
 // cone rejects it (gate), or the kernel write itself fails (write).
 static std::atomic<int> g_failStart{0}, g_failGate{0}, g_failWrite{0};
 static std::atomic<int> g_failVis{0};
-static std::atomic<int> g_failOcc{0};
-static std::atomic<int> g_occState{-1};
+// renew.wallFilter: a target whose HP does not move after a full burst is
+// shooting into geometry, so it is parked for a few seconds and the selector
+// moves on. This is the only wall evidence the game gives an external reader:
+// there is no occlusion bool anywhere in Player (0xA50 / 0xB78 are avatar
+// render/load bits), and Physics is only reachable in-process.
+static std::atomic<bool>     g_wallFilter{true};
+static std::atomic<uint64_t> g_wallBlockedTarget{0};
+static std::atomic<uint64_t> g_wallBlockedUntil{0};
+static std::atomic<int>      g_wallBlocks{0};
+static std::atomic<int>      g_wallState{0};
 
 static std::atomic<bool> g_silentFiring{false};
 
@@ -566,6 +574,18 @@ static void Worker() {
 
 } // namespace donor_silent
 
+bool SilentAimDonorIsBlocked(uint64_t pawn) {
+    using namespace donor_silent;
+    if (!g_wallFilter.load(std::memory_order_relaxed)) return false;
+    return pawn != 0 &&
+           g_wallBlockedTarget.load(std::memory_order_relaxed) == pawn &&
+           NowMs() < g_wallBlockedUntil.load(std::memory_order_relaxed);
+}
+
+void SilentAimDonorSetWallFilter(bool on) {
+    donor_silent::g_wallFilter.store(on, std::memory_order_relaxed);
+}
+
 void SilentAimDonorReset(void) {
     using namespace donor_silent;
     g_hasData.store(false, std::memory_order_release);
@@ -628,41 +648,6 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
             g_hasData.store(false, std::memory_order_release);
         return;
     }
-    // Occlusion probe. The shot raycast (0x6961a10) leaves the hit point in
-    // aimInfo+0x74; when the camera is pointed at the target that point is
-    // either the target itself (clear line) or something nearer (a wall).
-    // Anything that does not look like a hit point (unit normal, zero) is
-    // treated as unknown and never blocks, so the gate fails open.
-    int occ = -1;
-    float occD = 0.f, occT = 0.f, occCos = 0.f;
-    {
-        uint64_t info = g_aimPtr.load(std::memory_order_relaxed);
-        if (validPtr(info)) {
-            Vector3 start = ReadAddr<Vector3>(info + GameOffsets::HitInfoStartPosition);
-            Vector3 hit = ReadAddr<Vector3>(info + 0x74);
-            if (validVec(start) && validVec(hit)) {
-                Vector3 vT{rawBone.x - start.x, rawBone.y - start.y, rawBone.z - start.z};
-                Vector3 vH{hit.x - start.x, hit.y - start.y, hit.z - start.z};
-                occT = sqrtf(vT.x*vT.x + vT.y*vT.y + vT.z*vT.z);
-                occD = sqrtf(vH.x*vH.x + vH.y*vH.y + vH.z*vH.z);
-                if (occT > 2.f && occD > 1.5f && occD < 500.f) {
-                    occCos = (vT.x*vH.x + vT.y*vH.y + vT.z*vH.z) / (occT * occD);
-                    if (occCos > 0.99f) occ = (occD >= occT - 2.0f) ? 1 : 0;
-                }
-            }
-        }
-    }
-    g_occState.store(occ, std::memory_order_relaxed);
-    // Two consecutive blocked samples before the gate closes: one stale hit
-    // point must never silence the burst.
-    static int sOccBlockedRun = 0;
-    sOccBlockedRun = (occ == 0) ? sOccBlockedRun + 1 : 0;
-    if (sOccBlockedRun >= 2) {
-        g_failOcc.fetch_add(1, std::memory_order_relaxed);
-        g_firingUntilMs.store(0, std::memory_order_release);
-        g_hasData.store(false, std::memory_order_release);
-        return;
-    }
     Vector3 physVel{};
     if (!GetWorldVelocity(target, physVel)) {
         physVel = {};
@@ -721,6 +706,53 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
     }
     if (!g_started.exchange(true, std::memory_order_acq_rel))
         std::thread(Worker).detach();
+
+    if (g_wallFilter.load(std::memory_order_relaxed)) {
+        uint64_t bt = g_wallBlockedTarget.load(std::memory_order_relaxed);
+        uint64_t bu = g_wallBlockedUntil.load(std::memory_order_relaxed);
+        if (bt != 0 && bt == target && NowMs() < bu) {
+            g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
+            g_wallState.store(1, std::memory_order_relaxed);
+            g_firingUntilMs.store(0, std::memory_order_release);
+            return;
+        }
+        if (bt != 0 && NowMs() >= bu) {
+            g_wallBlockedTarget.store(0, std::memory_order_relaxed);
+            g_wallState.store(0, std::memory_order_relaxed);
+        }
+        // One burst of evidence per target: writes went out, HP never moved.
+        static uint64_t sBt = 0;
+        static uint16_t sHp0 = 0;
+        static uint64_t sStart = 0;
+        static uint64_t sWrites0 = 0;
+        auto finalizeBurst = [](uint64_t tgt, uint16_t hp0, uint64_t startMs, uint64_t w0) {
+            if (!validPtr(tgt)) return;
+            uint64_t w = g_writes.load(std::memory_order_relaxed) - w0;
+            if (w < 120 || NowMs() - startMs < 200) return;
+            uint16_t hp1 = 0;
+            if (!TryGetDataUInt16(tgt, 0, &hp1)) return;
+            if (hp1 < hp0) return;   // damage landed: the line is open
+            g_wallBlockedTarget.store(tgt, std::memory_order_relaxed);
+            g_wallBlockedUntil.store(NowMs() + 2500, std::memory_order_relaxed);
+            g_wallBlocks.fetch_add(1, std::memory_order_relaxed);
+            log_user("[SILENT] wall block target=0x%llx writes=%llu hp=%u\n",
+                     (unsigned long long)tgt, (unsigned long long)w, (unsigned)hp1);
+        };
+        uint16_t hpNow = 0;
+        bool hpOk = TryGetDataUInt16(target, 0, &hpNow);
+        if (firingNow && hpOk) {
+            if (sBt != target) {
+                finalizeBurst(sBt, sHp0, sStart, sWrites0);
+                sBt = target;
+                sHp0 = hpNow;
+                sStart = NowMs();
+                sWrites0 = g_writes.load(std::memory_order_relaxed);
+            }
+        } else if (!firingNow && sBt != 0) {
+            finalizeBurst(sBt, sHp0, sStart, sWrites0);
+            sBt = 0;
+        }
+    }
     const int bursts = firingNow ? 32 : 0;
     for (int burst = 0; burst < bursts; burst++) {
         if ((burst & 3) == 0) {
@@ -755,7 +787,7 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                                           GameOffsets::HitInfoStartPosition);
         log_user("[SILENT] donor target=0x%llx pos=%d start=(%.2f,%.2f,%.2f) "
                  "aim=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) hpct=%d writes=%llu fails=%llu fire=%d "
-                 "trig=%d occ=%d dH=%.2f dT=%.2f cos=%.3f why(start=%d gate=%d write=%d hocc=%d)\n",
+                 "trig=%d wall=%d wblk=%d why(start=%d gate=%d write=%d)\n",
                  (unsigned long long)target, boneMode,
                  start.x, start.y, start.z,
                  rawBone.x, rawBone.y, rawBone.z,
@@ -765,10 +797,10 @@ void SilentAimDonorRun(uint64_t target, uint64_t localPawn, int posMode,
                  (unsigned long long)g_fails.load(std::memory_order_relaxed),
                  firingNow ? 1 : 0,
                  triggerOk ? 1 : 0,
-                 g_occState.load(std::memory_order_relaxed), occD, occT, occCos,
+                 g_wallState.load(std::memory_order_relaxed),
+                 g_wallBlocks.load(std::memory_order_relaxed),
                  g_failStart.load(std::memory_order_relaxed),
                  g_failGate.load(std::memory_order_relaxed),
-                 g_failWrite.load(std::memory_order_relaxed),
-                 g_failOcc.load(std::memory_order_relaxed));
+                 g_failWrite.load(std::memory_order_relaxed));
     }
 }
