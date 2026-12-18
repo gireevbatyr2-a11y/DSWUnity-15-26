@@ -4327,3 +4327,30 @@ ESP loop stops the session after three failed polls when the target is gone.
 `releases/BlackSword-2026-12-18-fix241.ipa`, arm64
 `472FBD41-43AF-3A87-A2A6-DB3FE666444D`, arm64e
 `4E42882B-D414-31B8-9D1F-204723011777`).
+
+## 2026-12-18 second 16.6 log (fix242/243)
+
+`BlackSword-log-20261218-171116.txt`, same device, game and app left running:
+
+```
+[STABLE] fd chain fd=0x6b22000000 ofiles=0 vnode=0 use=0 hits=0 smr=2
+[STABLE] p_fd FAIL 0xd0 0x0
+[STABLE] itk_space FAIL ... 0xffffffaf8337c020
+```
+
+`proc+0xd0` holds `0x6b22000000` — not a kernel pointer, so `p_fd = 0xd0` is
+wrong for this build (the donor value came from kfd's `p_fd+fd_ofiles` pair,
+not from this kernel). The narrow scan found no filedesc, which also means the
+`fileproc`/`fileglob` chain offsets are unverified here. fix243 searches proc
+0x40..0x300 for a filedesc and every ofiles/fp_glob/fg_data combination that
+reaches two live vnodes, prints the layout it found, adopts it, and dumps
+proc+0x80..0x180 when nothing matches.
+
+`packet=FAIL` is transient, not a dead game: 12 FAIL / 88 OK, bursts of 3-4
+ticks that recover, and no `[provider] target gone` (fix241 held). The reason
+was invisible; `ESPFrameBuilder.lastFailureReason` now labels it and the loop
+prints `[ESP] packet fail reason=…` on the third consecutive failure.
+
+**Status.** FIXED-UNVERIFIED (fix243 run 50313445135, retried after a
+"runner not acquired" cancellation; arm64 `4101AE91-05A5-30C8-820F-3CADC0382AFC`,
+arm64e `578B7D3F-3601-3E2A-A4D0-BF2221DA327F`).
