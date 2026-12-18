@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-20 fix245i | `releases/BlackSword-2026-12-20-fix245i.ipa` (run 50411454875) | arm64 `FF52910D-34EF-3BAF-B7B5-5E4D992EDAD5` | arm64e `F5BCA762-992E-3375-82B4-B15119CEB851` | fire interval scale slider 0.25..1.0 (PlayerAttributes+0x260) |
 
 ## 2026-12-20 fix245a — откат на базу fix245 и разделение по способу установки
 
