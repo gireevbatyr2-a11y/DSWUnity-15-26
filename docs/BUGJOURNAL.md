@@ -4284,3 +4284,45 @@ What the audit proved:
    validates `p_pid` afterwards, so a wrong value degrades to the allproc walk.
 
 **Status.** FIXED-UNVERIFIED (device run pending).
+
+## 2026-12-18 device log 16.6/20G75 (fix240/241)
+
+Log `BlackSword-log-20261218-160640.txt` (iPhone 12-class, 16.6, pid 1992 self /
+1725 FreeFire, band "iOS 16.0-16.7 + 20G75 T8101 profile"):
+
+```
+[STABLE] p_pid      ok   0xffffffdf05804aa0 0x7c8
+[STABLE] p_task     ok
+[STABLE] p_fd       FAIL 0xd0 0x0
+[STABLE] p_ucred    ok
+[STABLE] cr_label   ok
+[STABLE] task_map   ok
+[STABLE] itk_space  FAIL 0xffffffde20d96728 0xffffffaf838e4026
+```
+
+Two FAILs, both self-test bugs, not table bugs:
+
+1. **p_fd** — `fd_ofiles` is an `__smr` pointer on 16.x (xnu-8796
+   `filedesc.h`), so the plain `kread_ptr` lost the SMR base bits and the
+   whole chain read zero. fix240 reads it through `kread_smrptr` when
+   `smr_base != 0`, and if the table's `p_fd` is still wrong it scans proc
+   for a filedesc with two live descriptors and reports the offset found.
+2. **itk_space** — the raw `is_table` was `0xffffffaf838e4026`, the
+   kalloc-array encoding the ipc lookup already decodes. Comparing it against
+   the plain kernel window was wrong. fix240 accepts the decoded forms.
+
+Rest of the run: the chain completed, provider came up on
+`transport=kernel-rw`, ESP ran ~40 s. Then, within one second:
+`[SILENT] ... fails=192 ... gate=700068` and `[ESP] packet=FAIL
+failures=3`, i.e. game reads and writes died together. That is the signature
+of the game process going away while the provider still held its cached
+proc/task: every later read/write walks a dangling `task->vm_map`, which is
+kernel corruption, not a game bug.
+
+fix241 closes it: the provider keeps the target pid, checks `p_pid` at the
+cached proc on every transaction and every write, logs once and refuses; the
+ESP loop stops the session after three failed polls when the target is gone.
+
+**Status.** FIXED-UNVERIFIED (run 50303601288,
+`releases/BlackSword-2026-12-18-fix241.ipa`, arm64
+`B7D7E1B7-…`/arm64e — see release table).
