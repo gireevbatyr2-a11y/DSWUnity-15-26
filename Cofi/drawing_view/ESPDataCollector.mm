@@ -1,5 +1,6 @@
 #import "ESPDataCollector.h"
 #import "../Core/UMASkeleton.h"
+#import "../LogTextView.h"
 
 #include <climits>
 #include <cstdio>
@@ -158,6 +159,64 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
                           ignoreVisibility:(BOOL)ignoreVisibility;
 @end
 
+// Match.m_LocalPlayer (0xD8) is the documented field, but a shifted build
+// leaves it empty while the match object itself is valid. Dump what the match
+// really holds (the raw field and the player dictionary keys) and use the only
+// dictionary entry when there is exactly one — a test lobby with no bots.
+static uint64_t ESPLocalPlayerFallback(uint64_t match) {
+    static uint64_t sLastScanMs = 0;
+    static uint64_t sLastDiagMs = 0;
+    static uint64_t sCachedPawn = 0;
+    uint64_t nowMs = (uint64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
+    if (nowMs - sLastScanMs < 1000) return sCachedPawn;
+    sLastScanMs = nowMs;
+    sCachedPawn = 0;
+
+    uint64_t dict = 0, entries = 0;
+    int count = 0;
+    TryReadAddr(match + GameOffsets::MatchShortIdToPlayers, &dict);
+    if (isValidPtr(dict)) {
+        TryReadAddr(dict + GameOffsets::DictionaryEntries, &entries);
+        TryReadAddr(dict + GameOffsets::DictionaryCount, &count);
+    }
+
+    uint64_t firstValid = 0;
+    int validCount = 0;
+    char keys[192] = {0};
+    int written = 0;
+    if (isValidPtr(entries) && count > 0 && count <= 128) {
+        for (int i = 0; i < count && i < 8 && written < (int)sizeof(keys) - 32; i++) {
+            BytePlayerDictionaryEntry e = {};
+            if (!TryReadAddr(entries + GameOffsets::ArrayItems +
+                                 GameOffsets::BytePlayerEntrySize * (uint64_t)i,
+                             &e)) {
+                break;
+            }
+            written += snprintf(keys + written, sizeof(keys) - (size_t)written,
+                                "%s%d:%#llx", i ? " " : "", e.key,
+                                (unsigned long long)e.value);
+            if (e.hashCode >= 0 && isValidPtr(e.value)) {
+                validCount++;
+                if (!firstValid) firstValid = e.value;
+            }
+        }
+    }
+
+    if (nowMs - sLastDiagMs >= 5000) {
+        sLastDiagMs = nowMs;
+        log_user("[local] match=%#llx +0xD8=%#llx dict=%#llx count=%d "
+                 "entries=%#llx first=%s\n",
+                 (unsigned long long)match,
+                 (unsigned long long)ReadAddr<uint64_t>(
+                     match + GameOffsets::MatchLocalPlayer),
+                 (unsigned long long)dict, count,
+                 (unsigned long long)entries, keys);
+    }
+
+    if (validCount == 1) sCachedPawn = firstValid;
+    return sCachedPawn;
+}
+
 @implementation ESPDataCollector {
     int _invalidMatchFrames;
     uint64_t _frameIndex;
@@ -254,6 +313,9 @@ static inline void InvalidateTrackBones(ESPEntityTrack *track) {
         }
 
         uint64_t localPlayer = getLocalPlayer(match);
+        if (!isValidPtr(localPlayer)) {
+            localPlayer = ESPLocalPlayerFallback(match);
+        }
         if (!isValidPtr(localPlayer)) {
             snapshot.statusMessage = GX_SECURE_NS("Waiting for local player");
             return snapshot;
