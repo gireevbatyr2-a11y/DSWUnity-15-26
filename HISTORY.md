@@ -3760,6 +3760,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245a | `releases/BlackSword-2026-12-20-fix245a.ipa` (run 50389917673) | arm64 `5A145F86-AC27-35B1-AFDB-E9B2A4C70EA5` | arm64e `CF30EF87-9F59-31E4-8C43-291ECE70F37E` | rollback base fix245 + sandbox state log, escape non-fatal |
 | 2026-12-20 fix245b | `releases/BlackSword-2026-12-20-fix245b.ipa` (run 50391672161) | arm64 `2E244E00-CBCA-316D-A81A-02B907573428` | arm64e `F6B4FE56-07A1-3D04-B970-BED3384AE0E1` | snapshot failure names the failing hop |
 | 2026-12-20 fix245c | `releases/BlackSword-2026-12-20-fix245c.ipa` (run 50395470718) | arm64 `8DE6C127-DDE4-351F-A104-88DBB3D9AE4C` | arm64e `3F74B5FA-F0F9-3371-A93B-76B2856AFC04` | stopESP parks exploit sockets (exit panic fix) |
+| 2026-12-20 fix245d | `releases/BlackSword-2026-12-20-fix245d.ipa` (run 50398729684) | arm64 `36F2EB0A-BD75-3E10-850F-C137183B0D75` | arm64e `B71FABDC-021E-36E5-94F8-AF1623650859` | local-player diagnostic + single-entry fallback |
 
 ## 2026-12-20 fix245a — откат на базу fix245 и разделение по способу установки
 
