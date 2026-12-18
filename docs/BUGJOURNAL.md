@@ -4176,3 +4176,31 @@ already use; the repo has no occlusion test, so nothing was ported.
 `releases/BlackSword-2026-12-18-fix235.ipa`, arm64
 `3635BD09-E7C5-3E6D-9D9B-E49937C555B3`, arm64e
 `92266D82-0AF7-3634-A242-3163B11FB18E`). Log carries `wall= ch= wblk=`.
+
+## 2026-12-18 the crosshair trace is camera-bound; probe path (fix236)
+
+**Device log 11:11.** `ch` was `-1` on almost every sample and `0` only when
+`cos` reached 0.988, i.e. `Player+0xF30` only answers while the camera is on
+the target. `0xF30` never equalled the target (`ch=1` absent), so the trace is
+camera-driven and the unknown case was still aiming through walls.
+
+**Avatar flag check.** `GameOffsets::UmaAvatarIsVisible` is already 0x109
+(`UmaAvatarSimple.IsVisible`, `SetVisible` at `0x1bd613c` reads/writes
+`[x19,#0x109]`); the 0x101 in the GameLogic comment is stale (0x101 is
+`CountAbRefs`). The flag is logical, not occlusion.
+
+**fix236.** Probe state machine per target: 350 ms probe window with the HP
+sampled at entry, HP drop -> confirmed 6 s (aim works with the crosshair off
+target), HP unchanged -> parked 2.5 s. Crosshair `ch=1` confirms at once,
+`ch=0` parks. So a visible enemy is still served when the camera is elsewhere,
+and a walled one costs one probe bullet instead of a burst.
+
+**Status.** FIXED-UNVERIFIED (run 50255188083,
+`releases/BlackSword-2026-12-18-fix236.ipa`, arm64
+`8A8035F7-FAA3-3940-8A99-5A6F1BFE6990`, arm64e
+`5B3CDBE4-0948-3182-A767-A8FF460B1C44`).
+
+**Open.** A camera-free, bullet-free LOS needs an in-process raycast
+(`Physics.Linecast` lives in UnityFramework but can only be called from inside
+the game), i.e. the TaskRop remote-call channel has to be ported to FreeFire.
+Not attempted yet.
