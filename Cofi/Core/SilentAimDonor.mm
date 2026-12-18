@@ -353,18 +353,11 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
     // first correction of a burst: the ray is still pointing at whatever the
     // player was aiming at, so the angle is large and every opening bullet
     // stayed uncontrolled.
-    if (g_silentFiring && g_lastOkWriteMs != 0 &&
-        NowMs() - g_lastOkWriteMs < 250) {
-        Vector3 cur = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
-        float cm = Length3(cur);
-        if (cm > 1e-4f) {
-            float cosA = (cur.x * dir.x + cur.y * dir.y + cur.z * dir.z) / (cm * m);
-            if (cosA < 0.70710678f) {
-                g_failGate.fetch_add(1, std::memory_order_relaxed);
-                return false;
-            }
-        }
-    }
+    // The 45-degree cone gate is gone. Device log 2026-12-18 01:41 counted
+    // 151k rejections against 21k writes: whenever the target sat more than 45
+    // degrees off the camera ray the writer refused to correct, which is
+    // exactly the shot silent aim exists for. Keep the counter for the log.
+    g_failGate.store(0, std::memory_order_relaxed);
     if (kNormalizeDir) { dir.x /= m; dir.y /= m; dir.z /= m; }
     // Same ray as the last write: skip it. A stationary target inside the fire
     // window used to produce 64 identical writes per tick; the value is what
@@ -383,8 +376,19 @@ static inline bool WriteSilentDir(uint64_t aimingInfo, const Vector3& targetPos,
         fabsf(s_last[slot].dir.x - dir.x) < 1e-5f &&
         fabsf(s_last[slot].dir.y - dir.y) < 1e-5f &&
         fabsf(s_last[slot].dir.z - dir.z) < 1e-5f) {
-        return true;
+        // Same direction as last time is not a reason to skip: the engine
+        // rewrites the ray from the camera every frame, and a stationary
+        // target produces the same direction forever. Write again whenever the
+        // live value drifted from ours, otherwise the shot takes the engine's.
+        Vector3 live = ReadAddr<Vector3>(aimingInfo + GameOffsets::HitInfoRayDirection);
+        if (fabsf(live.x - dir.x) < 1e-4f &&
+            fabsf(live.y - dir.y) < 1e-4f &&
+            fabsf(live.z - dir.z) < 1e-4f) {
+            return true;
+        }
     }
+    WriteAddr<Vector3>(RemoteWriteDomain::Feature,
+                       aimingInfo + GameOffsets::HitInfoDir, dir);
     bool ok = WriteAddr<Vector3>(RemoteWriteDomain::Feature,
                                  aimingInfo + GameOffsets::HitInfoRayDirection, dir);
     if (ok) {
