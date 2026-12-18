@@ -4052,3 +4052,24 @@ info later) but are no longer expected to carry the feature.
 
 **Lesson.** Before tuning a writer, disassemble the consumer: check whether the
 field is an input or an output of the function that matters.
+
+## 2026-12-18 full rollback to fix215 (fix231)
+
+Player asked for run 50094204414 / commit `8863154` back, either as "return the
+silent aim" or "roll everything back". Whole source tree restored to that
+commit: `SilentAimDonor.mm`, `FeatureController.mm`, `GameOffsets.h`,
+`SettingsViewController.m` byte-identical, and the `SilentAimHook` pair (added
+after fix215, never enabled, not in the pbxproj) deleted. `git diff 8863154 --
+.` now lists only `docs/`, which is append-only by rule.
+
+Gone from the app: fix216-230 (pacing, cone-gate edits, 0x34 write, dedupe
+recheck, camera snap, inventory strip). The build behaves exactly like the
+reference run.
+
+**Build.** run 50240653541, `releases/BlackSword-2026-12-18-fix231-fix215.ipa`,
+arm64 `2A0BCBA9-1052-3E47-9D31-8FE54541F3EB`, arm64e
+`EBEAA6CB-90F6-3153-9C04-DA4B2E899BD5`, `Payload/BlackSword.app/Info.plist`
+present, executable 1,825,760 bytes.
+
+**Lesson.** The silent-aim line produced eleven builds after fix215 and none of
+them beat it. Keep the reference tree buildable and diff against it first.
