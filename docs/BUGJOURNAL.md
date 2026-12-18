@@ -4223,3 +4223,31 @@ raycast, i.e. the TaskRop remote-call channel pointed at FreeFire.
 capacity failure; `releases/BlackSword-2026-12-18-fix237.ipa`, arm64
 `1AD54A1F-E62A-3479-8703-B91A2A484DC3`, arm64e
 `D04B2047-2981-3955-A655-39B2DE2DE703`).
+
+## 2026-12-18 offset self-test on device (fix238)
+
+Every previous panic on 15/16 came from a band entry that was wrong for the
+build and got used anyway (p_fd, task_map, t_tro, extmod). fix238 adds
+`kutils_offsets_selftest()`, called right after "[OK] Kernel memory r/w
+acquired" and before the first write. It is read-only and semantic:
+
+| row | check |
+|---|---|
+| p_pid | `proc_self` pid == getpid() |
+| p_task | task pointer valid |
+| p_fd | p_fd -> fd_ofiles -> fileproc[1] -> fp_glob -> fg_data vnode, v_usecount 1..0xFFFFF |
+| p_ucred | uid == getuid() |
+| cr_label | smr pointer valid (XPACI) |
+| task_map | vm_map pointer valid |
+| itk_space | space and is_table valid |
+
+Output: `[STABLE] <row> ok|FAIL <addr> <extra>` and
+`[STABLE] band=<name> verified=0|1`. A FAIL row names the exact offset that is
+wrong for that build, so the table is corrected from the log instead of from a
+crash. The run continues (the flag is advisory) so a false negative cannot brick
+a working build.
+
+**Status.** FIXED-UNVERIFIED (run 50261812680,
+`releases/BlackSword-2026-12-18-fix238.ipa`, arm64
+`A1861A9D-D1FF-3194-A7A1-DEC4EF8279E6`, arm64e
+`DE355B5B-41FF-387D-AFB3-005C85072787`).
