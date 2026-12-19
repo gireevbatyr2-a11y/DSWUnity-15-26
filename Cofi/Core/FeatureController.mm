@@ -57,7 +57,6 @@ struct FeatureState {
     int   headshotPercent = 100;
     bool  downPlayer = false;
     bool  downEnemy = false;
-    float downDepth = 0.9f;
 };
 
 FeatureState gPrefs;
@@ -879,10 +878,15 @@ constexpr int kDownMaxTargets = 24;
 constexpr float kDownWriteEps = 0.02f;
 constexpr uint64_t kDownEnemyTickMs = 50;
 constexpr uint64_t kDownFireWindowMs = 350;
+constexpr float kDownEnemyOffset = 0.45f;   // donor DownOffset
+constexpr float kDownSelfOffset = 1.0f;     // donor teleportDownDistance
+constexpr float kDownRecaptureDrift = 2.0f; // donor drift limit
+constexpr uint64_t kDownStaleMs = 5000;     // slot may be recycled after this
 
 struct DownTarget {
     uint64_t entry;
     float origY;
+    uint64_t lastMs;
     bool self;
 };
 
@@ -939,14 +943,23 @@ static bool DownResolveEntry(uint64_t pawn, uint64_t *outEntry, float *outY,
     return true;
 }
 
-static void DownRestore(bool selfOnly) {
+enum class DownRestoreWhich { All, SelfOnly, EnemiesOnly };
+
+static void DownRestore(DownRestoreWhich which) {
     int kept = 0;
     for (int i = 0; i < sDownCount; i++) {
-        if (selfOnly && !sDownTargets[i].self) {
+        const bool isSelf = sDownTargets[i].self;
+        if ((which == DownRestoreWhich::SelfOnly && !isSelf) ||
+            (which == DownRestoreWhich::EnemiesOnly && isSelf)) {
             sDownTargets[kept++] = sDownTargets[i];
             continue;
         }
-        if (isValidPtr(sDownTargets[i].entry)) {
+        // A slot we have not touched for seconds belongs to a pawn that left
+        // the match; its matrix may already be recycled, so drop it without
+        // writing rather than restoring into someone else's transform.
+        uint64_t now = SilentNowMs();
+        bool fresh = sDownTargets[i].lastMs != 0 && now - sDownTargets[i].lastMs < kDownStaleMs;
+        if (fresh && isValidPtr(sDownTargets[i].entry)) {
             FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
         }
     }
@@ -957,6 +970,10 @@ static void DownRestore(bool selfOnly) {
     if (sDownCount == 0) sDownLogged = false;
 }
 
+static float DownOffsetFor(bool self) {
+    return self ? kDownSelfOffset : kDownEnemyOffset;
+}
+
 static void DownApplyPawn(uint64_t pawn, bool self) {
     uint64_t entry = 0;
     float y = 0.0f;
@@ -964,24 +981,44 @@ static void DownApplyPawn(uint64_t pawn, bool self) {
     bool bone = false;
     if (!DownResolveEntry(pawn, &entry, &y, &trans, &bone)) return;
 
+    const float offset = DownOffsetFor(self);
     for (int i = 0; i < sDownCount; i++) {
         if (sDownTargets[i].entry != entry) continue;
-        float want = sDownTargets[i].origY - gPrefs.downDepth;
+        // The game rewrites its own root every frame, so a drifted slot is a
+        // new baseline, not a failed write: recapture instead of snapping the
+        // body back to a stale Y.
+        if (fabsf(y - sDownTargets[i].origY) > kDownRecaptureDrift) {
+            sDownTargets[i].origY = y;
+        }
+        sDownTargets[i].lastMs = SilentNowMs();
+        float want = sDownTargets[i].origY - offset;
         if (fabsf(y - want) <= kDownWriteEps) return;
         FeatureWrite<float>(entry + 4, want);
         return;
     }
     if (sDownCount >= kDownMaxTargets) return;
+    // A respawned self pawn gets a new root slot: release the old one first.
+    if (self) {
+        for (int i = 0; i < sDownCount; i++) {
+            if (!sDownTargets[i].self || sDownTargets[i].entry == entry) continue;
+            if (isValidPtr(sDownTargets[i].entry)) {
+                FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
+            }
+            sDownTargets[i] = sDownTargets[--sDownCount];
+            break;
+        }
+    }
     sDownTargets[sDownCount].entry = entry;
     sDownTargets[sDownCount].origY = y;
+    sDownTargets[sDownCount].lastMs = SilentNowMs();
     sDownTargets[sDownCount].self = self;
     sDownCount++;
     Vector3 world = getPositionExtUncached(trans);
-    FeatureWrite<float>(entry + 4, y - gPrefs.downDepth);
-    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s localY=%.3f worldY=%.3f depth=%.2f\n",
+    FeatureWrite<float>(entry + 4, y - offset);
+    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d localY=%.3f worldY=%.3f offset=%.2f\n",
              (unsigned long long)pawn, (unsigned long long)entry,
-             bone ? "bone" : "entity", (double)y, (double)world.y,
-             (double)gPrefs.downDepth);
+             bone ? "bone" : "entity", self ? 1 : 0, (double)y, (double)world.y,
+             (double)offset);
 }
 
 static bool DownLocalFiring(uint64_t localPawn) {
@@ -1033,24 +1070,20 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
             // toggle drops, but the captured Y values still have to go back.
             bool wasArmed = IsRemoteWriteDomainEnabled(RemoteWriteDomain::Feature);
             SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-            DownRestore(false);
+            DownRestore(DownRestoreWhich::All);
             if (!wasArmed) SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         }
         return;
     }
     if (!FeatureInMatch()) {
-        DownRestore(false);
+        DownRestore(DownRestoreWhich::All);
         return;
     }
-    float depth = gPrefs.downDepth;
-    if (!(depth >= 0.2f)) depth = 0.9f;
-    if (depth > 2.0f) depth = 2.0f;
-    gPrefs.downDepth = depth;
-
     // Self follows the render tick (the game rewrites its own root every
     // frame); the enemy drop is donor-gated to the local fire window and every
     // non-firing tick restores it.
-    if (self && isValidPtr(localPawn)) DownApplyPawn(localPawn, true);
+    if (!self) DownRestore(DownRestoreWhich::SelfOnly);
+    else if (isValidPtr(localPawn)) DownApplyPawn(localPawn, true);
     if (enemies) {
         if (DownLocalFiring(localPawn)) {
             uint64_t now = SilentNowMs();
@@ -1059,14 +1092,16 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
                 DownEnemies(localPawn);
             }
         } else {
-            DownRestore(true);
+            DownRestore(DownRestoreWhich::EnemiesOnly);
         }
+    } else {
+        DownRestore(DownRestoreWhich::EnemiesOnly);
     }
 
     if (!sDownLogged) {
         sDownLogged = true;
-        log_user("[DOWN] active depth=%.2f self=%d enemies=%d targets=%d\n",
-                 (double)depth, self ? 1 : 0, enemies ? 1 : 0, sDownCount);
+        log_user("[DOWN] active self=%d enemies=%d targets=%d\n",
+                 self ? 1 : 0, enemies ? 1 : 0, sDownCount);
     }
 }
 
@@ -1102,12 +1137,6 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
     gPrefs.downPlayer     = [d boolForKey:@"renew.downPlayer"];
     gPrefs.downEnemy      = [d boolForKey:@"renew.downEnemy"];
-    {
-        float dd = [d objectForKey:@"renew.downDepth"] ? [d floatForKey:@"renew.downDepth"] : 0.9f;
-        if (!(dd >= 0.2f)) dd = 0.9f;
-        if (dd > 2.0f) dd = 2.0f;
-        gPrefs.downDepth = dd;
-    }
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;

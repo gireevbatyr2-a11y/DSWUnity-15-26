@@ -4565,3 +4565,67 @@ against `is_kaddr_valid` and stop at the first bad one — a single
 
 **Lesson.** Never `kreadbuf` a whole object by size. Objects are not
 page-padded; read field by field or chunk-by-chunk with a per-chunk guard.
+
+## BUG-098 — down-player capture/restore loop: the restore polarity was inverted
+
+**Manifest.** `BlackSword-log-20261219-035059.txt`, 03:41:27 onward: the log
+repeats `[DOWN] capture … src=entity` → `[DOWN] restore targets=1` every
+~17 ms for the whole session, and the player is pushed up and falls on some
+maps.
+
+**Evidence.**
+```
+03:41:27.998 [DOWN] capture pawn=0x1361dd000 … src=entity localY=8.350 depth=2.00
+03:41:28.106 [DOWN] restore targets=1
+03:41:28.122 [DOWN] capture pawn=0x1361dd000 … src=entity localY=8.350 depth=2.00
+03:41:28.122 [DOWN] restore targets=1
+```
+
+**Root cause.** `DownRestore(true)` was written to mean "restore the enemy
+entries", but the keep-condition was `if (enemiesOnly && !self) keep`, i.e. it
+kept the enemies and threw away the **self** entry. With Down Enemy on and no
+fire, every tick dropped the self target, the next tick captured it again, and
+the two writes (origY, origY-2.0) fought the CharacterController at 60 Hz.
+
+**Fix.** `DownRestoreWhich { All, SelfOnly, EnemiesOnly }` with an explicit
+predicate, plus per-toggle restore (`!self` → SelfOnly, enemy off-window →
+EnemiesOnly) and a stale-slot guard (`lastMs` > 5 s → drop without writing,
+the matrix may be recycled).
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** A boolean parameter that selects "which half to keep" is a trap;
+name the mode. And any capture/restore pair must be checked for oscillation in
+the log — a capture immediately followed by a restore is a polarity bug, not a
+game behaviour.
+
+## BUG-099 — `PlayerRootTF = 0x6C8` is a bool on OB56, so every down write hit the entity transform
+
+**Manifest.** Same log: every `[DOWN] capture` line says `src=entity` — the
+root-bone path never resolved and the fallback wrote `EntityCachedTransform`,
+which is the node the CharacterController drives (BUG from fix160: push-out /
+fall-through).
+
+**Evidence.** OB56 dump (`dump56.sqlite`, 1.135.1):
+```
+Player +0x06c8  private bool <OOMHCFJHOOJ>k__BackingField
+```
+and the disassembly of the two accessors:
+```
+Player.RootTF()            @0x5b1a104: ldr x19, [x19, #0x748]
+Player.get_RootTransform() @0x5afd6a0: ldr x20, [x19, #0x748]
+```
+`0x748` is `protected ITransformNode AAPGFKBKNCI`; `TransformNode.transform`
+is at `+0x10`.
+
+**Root cause.** fix163's `0x6C8` came from 1.132.1; the whole ITransformNode
+block moved by +0x78 in 1.135.1 (root 0x6C8 → 0x748, head 0x6A8 → 0x720).
+
+**Fix.** `GameOffsets::PlayerRootTF = 0x748`, entity transform kept only as a
+logged fallback (`src=bone|entity`).
+
+**Status.** FIXED-UNVERIFIED.
+
+**Lesson.** Never carry a node-block offset across a game update; re-derive it
+from the accessor disassembly (`RootTF`, `get_RootTransform`) and check the
+dump field at that offset has the right type.

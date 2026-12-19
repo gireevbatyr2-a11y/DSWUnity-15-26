@@ -3836,3 +3836,39 @@ Entity transform оставлен только как fallback, и лог `[DOWN
 (`PlayerUGCStartFiring` или выстрел за последние 350 мс), каждый тик вне окна
 возвращает исходный Y (`DownRestore(true)` — восстанавливает только врагов,
 свои остаются опущенными, пока включён тумблер).
+
+## 2026-12-19 fix247 — down-player по донору: кость 0x748, без слайдера, восстановление по тумблерам
+
+Разбор лога `BlackSword-log-20261219-035059.txt` дал три вещи.
+
+1. **Цель не резолвилась.** Каждая строка `[DOWN] capture … src=entity`
+   означала, что `Player + 0x6C8` не узел: на OB56/1.135.1 там
+   `private bool <OOMHCFJHOOJ>k__BackingField`. Оба аксессора — `Player.RootTF()`
+   @0x5b1a104 и `Player.get_RootTransform()` @0x5afd6a0 — читают
+   `Player + 0x748` (`ldr x19,[x19,#0x748]`) и зовут `get_transform()`.
+   Блок ITransformNode уехал на +0x78 (root 0x6C8 → 0x748, head 0x6A8 → 0x720).
+   Отсюда выталкивание: писали entity transform, который ведёт
+   CharacterController. `PlayerRootTF` теперь 0x748.
+
+2. **Полярность восстановления.** `DownRestore(true)` задумывался как
+   «восстановить врагов», а условие оставляло врагов и выбрасывало **свою**
+   запись: `capture → restore → capture` каждые 17 мс, две записи (origY и
+   origY−2.0) дрались с контроллером. Теперь `DownRestoreWhich{All,SelfOnly,
+   EnemiesOnly}`, и каждый тумблер восстанавливает только свой набор.
+
+3. **Слайдер глубины убран — как в доноре.** У донора нет слайдера: DownPlayer
+   фиксирует `DownOffset = 0.45`, DownLocalPlayer — `teleportDownDistance = 1.0`,
+   плюс перезахват при дрейфе > 2 м. Ровно это и стоит константами
+   (`kDownEnemyOffset`, `kDownSelfOffset`, `kDownRecaptureDrift`). Строка
+   `renew.downDepth` удалена из Settings и из defaults.
+
+Попутно:
+- слот, который не трогали > 5 с, при восстановлении не пишется, а
+  выбрасывается (матрица могла быть переиспользована) — `lastMs` в цели;
+- при смене корневого слота своего pawn (респавн) старая запись сначала
+  восстанавливается;
+- слайдеры с дробным диапазоном (≤ 10) печатают `%.2f` вместо `%.0f` —
+  fire interval scale 0.25 больше не показывается как «0»;
+- `renew.fireScale` добавлен в registerDefaults (@0.45).
+
+Сборка: run 50418983731 не считался, ниже — новый прогон.

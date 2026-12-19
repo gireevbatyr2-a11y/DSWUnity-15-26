@@ -53,7 +53,6 @@ NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
 NSString * const kSettingsDownPlayer        = @"renew.downPlayer";
 NSString * const kSettingsDownEnemy         = @"renew.downEnemy";
-NSString * const kSettingsDownDepth         = @"renew.downDepth";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -95,7 +94,7 @@ void settings_register_defaults(void) {
         kSettingsHighCameraLevel:   @1.0,
         kSettingsDownPlayer:        @NO,
         kSettingsDownEnemy:         @NO,
-        kSettingsDownDepth:         @0.9,
+        kSettingsFireScale:         @0.45,
     }];
 }
 
@@ -397,7 +396,6 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
         ToggleRow(@"Down Player", kSettingsDownPlayer),
         ToggleRow(@"Down Enemy", kSettingsDownEnemy),
-        SliderRow(@"Down Depth", @"0.2 - 2.0 m below the captured Y", kSettingsDownDepth, 0.2f, 2.0f, @" m"),
     ];
 
     NSArray *attrSection = @[
@@ -479,7 +477,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
             if (current < slider.minimumValue || current > slider.maximumValue) current = slider.minimumValue;
             slider.value = current;
             NSString *unit = row[@"unit"] ?: @"";
-            label.text = [NSString stringWithFormat:@"%@ · %.0f %@", row[@"title"], current, unit];
+            BOOL fractional = (slider.maximumValue - slider.minimumValue) <= 10.0f;
+            label.text = [NSString stringWithFormat:fractional ? @"%@ · %.2f %@" : @"%@ · %.0f %@",
+                          row[@"title"], current, unit];
             [slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
             control = slider;
         } else {
