@@ -3790,3 +3790,27 @@ fix245a: шаг песочницы теперь сообщает своё сос
 (arm64 `5A145F86-AC27-35B1-AFDB-E9B2A4C70EA5`, arm64e `CF30EF87-9F59-31E4-8C43-291ECE70F37E`),
 22 записи, `Info.plist` на месте, `libxpf.dylib` в бандле, бинарь 1 808 000 Б,
 строки `state: UNSANDBOXED` / `sandbox escape unavailable` присутствуют.
+
+## 2026-12-13 — порт Down Player / Down Enemy из NoryxEngine (OB55)
+
+Разбор `NoryxEngine.dll` (release `fix2`) показал пару DP/DE: движок опускает
+Y трансформа пешки на 0.9 м, держит это значение в кэше `{entity, origY}` и
+пишет исходное обратно при выключении (`docs/REVERSE-noryx-engine-ob55.md`).
+
+Порт на OB56 — одна функция `TickDownPlayerEnemy()` в
+`Cofi/Core/FeatureController.mm`:
+
+- цель — корневой трансформ пешки `EntityCachedTransform` (0x58);
+  адрес записи = `TransformAccess(+0x38) -> TransformData(+0x18)
+  + sizeof(TMatrix) * index`, Y лежит в `entry + 4`;
+- два тумблера (`renew.downPlayer`, `renew.downEnemy`) и слайдер глубины
+  `renew.downDepth` (0.2–2.0 м, по умолчанию 0.9);
+- захват `origY` при первом попадании в список (до 24 целей), запись только при
+  расхождении > 0.02, восстановление при выключении/выходе из матча/`FeatureReset`;
+- self пишется каждый тик, враги — 20 Гц; фильтры: recycle, нокдаун, свои по
+  `PlayerIDIsTeamMate`;
+- лог `[DOWN] capture pawn=… entry=… localY=… worldY=… depth=…` и
+  `[DOWN] restore targets=N` — по ним видно, побеждает ли запись физику игры.
+
+Первый прогон — проверка на устройстве: если `worldY` не уезжает, значит движок
+перетирает локальный трансформ и целью должен стать PhysX/CCT-узел.

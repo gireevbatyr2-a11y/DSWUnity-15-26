@@ -51,6 +51,9 @@ NSString * const kSettingsAttrRadar         = @"renew.attrRadar";
 NSString * const kSettingsSilentLegit       = @"renew.silentLegit";
 NSString * const kSettingsHeadshotPercent   = @"renew.headshotPercent";
 NSString * const kSettingsBoneRandom        = @"renew.boneRandom";
+NSString * const kSettingsDownPlayer        = @"renew.downPlayer";
+NSString * const kSettingsDownEnemy         = @"renew.downEnemy";
+NSString * const kSettingsDownDepth         = @"renew.downDepth";
 
 void settings_register_defaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -90,6 +93,9 @@ void settings_register_defaults(void) {
         kSettingsSpeedTimer:        @NO,
         kSettingsHighCamera:        @NO,
         kSettingsHighCameraLevel:   @1.0,
+        kSettingsDownPlayer:        @NO,
+        kSettingsDownEnemy:         @NO,
+        kSettingsDownDepth:         @0.9,
     }];
 }
 
@@ -389,6 +395,9 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
         ToggleRow(@"Speed Timer", kSettingsSpeedTimer),
         ToggleRow(@"High Camera", kSettingsHighCamera),
         SliderRow(@"Camera Height", @"1.0 - 100.0", kSettingsHighCameraLevel, 1.0f, 100.0f, @""),
+        ToggleRow(@"Down Player", kSettingsDownPlayer),
+        ToggleRow(@"Down Enemy", kSettingsDownEnemy),
+        SliderRow(@"Down Depth", @"0.2 - 2.0 m below the captured Y", kSettingsDownDepth, 0.2f, 2.0f, @" m"),
     ];
 
     NSArray *attrSection = @[

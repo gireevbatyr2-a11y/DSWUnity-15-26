@@ -55,6 +55,9 @@ struct FeatureState {
     bool  silentLegit = false;
     bool  boneRandom = false;
     int   headshotPercent = 100;
+    bool  downPlayer = false;
+    bool  downEnemy = false;
+    float downDepth = 0.9f;
 };
 
 FeatureState gPrefs;
@@ -354,7 +357,8 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
-           gPrefs.attrBigMag || gPrefs.attrRadar;
+           gPrefs.attrBigMag || gPrefs.attrRadar ||
+           gPrefs.downPlayer || gPrefs.downEnemy;
 }
 
 static bool sForceRestore = false;
@@ -861,6 +865,155 @@ void TickFireSpeed(uint64_t localPawn) {
         attrs + GameOffsets::PlayerAttributesFireIntervalScale, want, 0.001f);
 }
 
+// ---------------------------------------------------------------------------
+// Down Player / Down Enemy
+//
+// Port of NoryxEngine's OB55 DP/DE pair (docs/REVERSE-noryx-engine-ob55.md).
+// Their engine lowers a pawn's transform Y by 0.9 m while the toggle is on and
+// writes the captured original back on release. On OB56 the pawn root is
+// EntityCachedTransform (0x58); the matrix entry is
+//   TransformAccess(+0x38) -> TransformData(+0x18) + sizeof(TMatrix) * index
+// and the entry starts with the position Vector4, so Y is entry+4.
+// ---------------------------------------------------------------------------
+constexpr int kDownMaxTargets = 24;
+constexpr float kDownWriteEps = 0.02f;
+constexpr uint64_t kDownEnemyTickMs = 50;
+
+struct DownTarget {
+    uint64_t entry;
+    float origY;
+};
+
+DownTarget sDownTargets[kDownMaxTargets];
+int sDownCount = 0;
+uint64_t sDownEnemyLastMs = 0;
+bool sDownLogged = false;
+
+static bool DownResolveEntry(uint64_t pawn, uint64_t *outEntry, float *outY,
+                             uint64_t *outTransform) {
+    if (!isValidPtr(pawn)) return false;
+    uint64_t trans = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
+    if (!isValidPtr(trans)) return false;
+    uint64_t transObj = ReadAddr<uint64_t>(trans + GameOffsets::UnityObjectCachedPtr);
+    if (!isValidPtr(transObj)) return false;
+    uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
+    int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
+    if (!isValidPtr(matrix) || index < 0 || index > 100000) return false;
+    uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
+    if (!isValidPtr(list)) return false;
+    uint64_t entry = list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
+    float y = ReadAddr<float>(entry + 4);
+    if (!std::isfinite(y) || fabsf(y) > 1.0e6f) return false;
+    *outEntry = entry;
+    *outY = y;
+    if (outTransform) *outTransform = trans;
+    return true;
+}
+
+static void DownRestoreAll(void) {
+    for (int i = 0; i < sDownCount; i++) {
+        if (isValidPtr(sDownTargets[i].entry)) {
+            FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
+        }
+    }
+    if (sDownCount > 0) log_user("[DOWN] restore targets=%d\n", sDownCount);
+    sDownCount = 0;
+    sDownLogged = false;
+}
+
+static void DownApplyPawn(uint64_t pawn) {
+    uint64_t entry = 0;
+    float y = 0.0f;
+    uint64_t trans = 0;
+    if (!DownResolveEntry(pawn, &entry, &y, &trans)) return;
+
+    for (int i = 0; i < sDownCount; i++) {
+        if (sDownTargets[i].entry != entry) continue;
+        float want = sDownTargets[i].origY - gPrefs.downDepth;
+        if (fabsf(y - want) <= kDownWriteEps) return;
+        FeatureWrite<float>(entry + 4, want);
+        return;
+    }
+    if (sDownCount >= kDownMaxTargets) return;
+    sDownTargets[sDownCount].entry = entry;
+    sDownTargets[sDownCount].origY = y;
+    sDownCount++;
+    Vector3 world = getPositionExtUncached(trans);
+    FeatureWrite<float>(entry + 4, y - gPrefs.downDepth);
+    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx localY=%.3f worldY=%.3f depth=%.2f\n",
+             (unsigned long long)pawn, (unsigned long long)entry,
+             (double)y, (double)world.y, (double)gPrefs.downDepth);
+}
+
+static void DownEnemies(uint64_t localPawn) {
+    uint64_t match = gEspCurrentMatch;
+    if (!isValidPtr(match)) return;
+    uint64_t dict = ReadAddr<uint64_t>(match + GameOffsets::MatchShortIdToPlayers);
+    if (!isValidPtr(dict)) return;
+    uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
+    int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
+    if (!isValidPtr(entries) || count <= 0 || count > 64) return;
+    uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
+    if (capacity == 0 || capacity > 256) return;
+
+    COW_GamePlay_PlayerID_o localID = ReadPlayerID(localPawn);
+    const bool haveLocalID = isValidPtr(localPawn);
+    for (uint64_t i = 0; i < capacity && sDownCount < kDownMaxTargets; i++) {
+        BytePlayerDictionaryEntry entry = {};
+        if (!_read(entries + GameOffsets::ArrayItems +
+                       GameOffsets::BytePlayerEntrySize * i,
+                   &entry, sizeof(entry))) continue;
+        if (entry.hashCode < 0 || !isValidPtr(entry.value)) continue;
+        uint64_t pawn = entry.value;
+        if (pawn == localPawn) continue;
+        if (ReadAddr<uint8_t>(pawn + GameOffsets::EntityIsRecycle) != 0) continue;
+        if (IsPlayerKnockedDown(pawn)) continue;
+        if (haveLocalID && PlayerIDIsTeamMate(localID, ReadPlayerID(pawn))) continue;
+        DownApplyPawn(pawn);
+    }
+}
+
+void TickDownPlayerEnemy(uint64_t localPawn) {
+    const bool self = FeatureOn(gPrefs.downPlayer);
+    const bool enemies = FeatureOn(gPrefs.downEnemy);
+    if (!self && !enemies) {
+        if (sDownCount > 0) {
+            // The sync pass disarms the Feature domain as soon as the last
+            // toggle drops, but the captured Y values still have to go back.
+            bool wasArmed = IsRemoteWriteDomainEnabled(RemoteWriteDomain::Feature);
+            SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
+            DownRestoreAll();
+            if (!wasArmed) SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
+        }
+        return;
+    }
+    if (!FeatureInMatch()) {
+        DownRestoreAll();
+        return;
+    }
+    float depth = gPrefs.downDepth;
+    if (!(depth >= 0.2f)) depth = 0.9f;
+    if (depth > 2.0f) depth = 2.0f;
+    gPrefs.downDepth = depth;
+
+    // Self follows the render tick (the game rewrites its own root every
+    // frame); the enemy sweep runs at 20 Hz to keep the write budget sane.
+    if (self && isValidPtr(localPawn)) DownApplyPawn(localPawn);
+    if (enemies) {
+        uint64_t now = SilentNowMs();
+        if (sDownEnemyLastMs == 0 || now - sDownEnemyLastMs >= kDownEnemyTickMs) {
+            sDownEnemyLastMs = now;
+            DownEnemies(localPawn);
+        }
+    }
+
+    if (!sDownLogged) {
+        sDownLogged = true;
+        log_user("[DOWN] active depth=%.2f self=%d enemies=%d targets=%d\n",
+                 (double)depth, self ? 1 : 0, enemies ? 1 : 0, sDownCount);
+    }
+}
+
 } // namespace
 
 uint64_t FeatureShotCounter(void) {
@@ -891,6 +1044,14 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
+    gPrefs.downPlayer     = [d boolForKey:@"renew.downPlayer"];
+    gPrefs.downEnemy      = [d boolForKey:@"renew.downEnemy"];
+    {
+        float dd = [d objectForKey:@"renew.downDepth"] ? [d floatForKey:@"renew.downDepth"] : 0.9f;
+        if (!(dd >= 0.2f)) dd = 0.9f;
+        if (dd > 2.0f) dd = 2.0f;
+        gPrefs.downDepth = dd;
+    }
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1138,6 +1299,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         SilentStop();
     }
     if (!AnyWriteFeatureEnabled()) {
+        TickDownPlayerEnemy(0);
         SilentStop();
         return;
     }
@@ -1161,6 +1323,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         TickHighCamera(localPawn);
         TickAttributes(localPawn);
             TickFireSpeed(localPawn);
+        TickDownPlayerEnemy(localPawn);
         SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         sForceRestore = false;
         return;
@@ -1196,6 +1359,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickAttributes(localPawn);
     TickFireSpeed(localPawn);
+    TickDownPlayerEnemy(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -1211,9 +1375,12 @@ void FeatureReset(void) {
     gPrefs.attrNoReload = false;
     gPrefs.attrBigMag = false;
     gPrefs.silentAim = false;
+    gPrefs.downPlayer = false;
+    gPrefs.downEnemy = false;
     RestoreFireSpeed();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
+    TickDownPlayerEnemy(0);
 
     TickSpeed(0);
     TickSpeedTimer();
