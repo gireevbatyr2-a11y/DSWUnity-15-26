@@ -55,8 +55,6 @@ struct FeatureState {
     bool  silentLegit = false;
     bool  boneRandom = false;
     int   headshotPercent = 100;
-    bool  downPlayer = false;
-    bool  downEnemy = false;
 };
 
 FeatureState gPrefs;
@@ -356,8 +354,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
-           gPrefs.attrBigMag || gPrefs.attrRadar ||
-           gPrefs.downPlayer || gPrefs.downEnemy;
+           gPrefs.attrBigMag || gPrefs.attrRadar;
 }
 
 static bool sForceRestore = false;
@@ -864,306 +861,6 @@ void TickFireSpeed(uint64_t localPawn) {
         attrs + GameOffsets::PlayerAttributesFireIntervalScale, want, 0.001f);
 }
 
-// ---------------------------------------------------------------------------
-// Down Player / Down Enemy — deep descent, position field auto-discovery
-//
-// Writing the entity transform alone holds in the matrix (log 171058:
-// entY=-111.444 want=-111.444 for the whole run) but the picture flickers back
-// to the surface, because the game re-syncs the pawn from its own movement
-// state. The Android build does it right: the fly/underground donor
-// (Sohibaidaoui/PROJECT4, "NX NO GRAVITY FLY.cs") writes the MOVEMENT component
-// position (Player+0x124C -> +0x20, vSpeed +0x2C, isGrounded +0x150), never the
-// transform.
-//
-// OB56 has no PhysicalCCT on the pawn (log 125943: cct=0x0); the movement state
-// lives in the physx block Player+0x2178 (Player.DLELIGPICPB: two Vector3 pairs
-// at +0x28/+0x34 and +0x48/+0x54/+0x60) plus three loose Vector3 on Player.
-// Which of them is the position is decided at capture time, not guessed: a
-// candidate is accepted only when its Y already equals the pawn's world Y.
-// Only accepted fields are written, so a wrong offset can never be touched.
-// ---------------------------------------------------------------------------
-constexpr int kDownMaxTargets = 24;
-constexpr int kDownMaxFields = 4;
-constexpr float kDownDepth = 25.0f;
-constexpr uint64_t kDownEnemyTickMs = 16;
-constexpr uint64_t kDownFireWindowMs = 350;
-
-struct DownTarget {
-    uint64_t entry;
-    uint64_t trans;
-    uint64_t pawn;
-    float origY;
-    uint64_t lastMs;
-    bool self;
-    int fieldCount;
-    uint64_t fields[kDownMaxFields];
-};
-
-DownTarget sDownTargets[kDownMaxTargets];
-int sDownCount = 0;
-uint64_t sDownEnemyLastMs = 0;
-bool sDownLogged = false;
-uint64_t sDownVerifyMs = 0;
-uint64_t sDownShotSeen = 0;
-uint64_t sDownShotMs = 0;
-
-static uint64_t DownTransformEntry(uint64_t trans, bool *ok) {
-    *ok = false;
-    uint64_t transObj = ReadAddr<uint64_t>(trans + GameOffsets::UnityObjectCachedPtr);
-    if (!isValidPtr(transObj)) return 0;
-    uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
-    int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
-    if (!isValidPtr(matrix) || index < 0 || index > 100000) return 0;
-    uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
-    if (!isValidPtr(list)) return 0;
-    *ok = true;
-    return list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
-}
-
-static bool DownResolveEntity(uint64_t pawn, uint64_t *outTrans, uint64_t *outEntry) {
-    uint64_t trans = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(trans)) return false;
-    bool ok = false;
-    uint64_t entry = DownTransformEntry(trans, &ok);
-    if (!ok) return false;
-    *outTrans = trans;
-    *outEntry = entry;
-    return true;
-}
-
-// Every place the movement state could keep the world Y of this pawn.
-static int DownCandidateAddresses(uint64_t pawn, uint64_t *out, int maxOut) {
-    int n = 0;
-    auto add = [&](uint64_t addr) {
-        if (n < maxOut) out[n++] = addr;
-    };
-    add(pawn + 0x2140 + 4);
-    add(pawn + 0x214C + 4);
-    add(pawn + 0x21B4 + 4);
-    uint64_t physx = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysXData);
-    if (isValidPtr(physx)) {
-        add(physx + 0x28 + 4);
-        add(physx + 0x34 + 4);
-        add(physx + 0x48 + 4);
-        add(physx + 0x54 + 4);
-        add(physx + 0x60 + 4);
-    }
-    add(pawn + 0x110 + 4);
-    add(pawn + 0x15C + 4);
-    add(pawn + 0x28C + 4);
-    add(pawn + 0x2B0 + 4);
-    add(pawn + 0x2E8 + 4);
-    add(pawn + 0x398 + 4);
-    add(pawn + 0x3BC + 4);
-    return n;
-}
-
-static void DownCollectFields(uint64_t pawn, float worldY, DownTarget *t) {
-    uint64_t cand[24];
-    int n = DownCandidateAddresses(pawn, cand, 24);
-    t->fieldCount = 0;
-    for (int i = 0; i < n && t->fieldCount < kDownMaxFields; i++) {
-        float y = ReadAddr<float>(cand[i]);
-        if (!std::isfinite(y) || fabsf(y) > 1.0e6f) continue;
-        // Only a field that already carries the pawn's world Y is the position.
-        if (fabsf(y - worldY) > 1.0f) continue;
-        t->fields[t->fieldCount++] = cand[i];
-    }
-}
-
-static void DownWriteTarget(DownTarget *t) {
-    float want = t->origY - kDownDepth;
-    FeatureWrite<float>(t->entry + 4, want);
-    for (int i = 0; i < t->fieldCount; i++) {
-        FeatureWrite<float>(t->fields[i], want);
-    }
-    uint64_t cct = ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT);
-    if (isValidPtr(cct)) {
-        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, want);
-        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTVelocity + 4, 0.0f);
-    }
-}
-
-static void DownRestoreTarget(DownTarget *t) {
-    float cur = ReadAddr<float>(t->entry + 4);
-    if (std::isfinite(cur) && cur < t->origY - 1.0f) {
-        FeatureWrite<float>(t->entry + 4, t->origY);
-    }
-    for (int i = 0; i < t->fieldCount; i++) {
-        float y = ReadAddr<float>(t->fields[i]);
-        if (std::isfinite(y) && y < t->origY - 1.0f) {
-            FeatureWrite<float>(t->fields[i], t->origY);
-        }
-    }
-    uint64_t cct = ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT);
-    if (isValidPtr(cct)) {
-        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, t->origY);
-    }
-}
-
-enum class DownRestoreWhich { All, SelfOnly, EnemiesOnly };
-
-static void DownRestore(DownRestoreWhich which) {
-    int kept = 0;
-    int restored = 0;
-    for (int i = 0; i < sDownCount; i++) {
-        const bool isSelf = sDownTargets[i].self;
-        if ((which == DownRestoreWhich::SelfOnly && !isSelf) ||
-            (which == DownRestoreWhich::EnemiesOnly && isSelf)) {
-            sDownTargets[kept++] = sDownTargets[i];
-            continue;
-        }
-        uint64_t trans = 0, entry = 0;
-        if (!DownResolveEntity(sDownTargets[i].pawn, &trans, &entry) ||
-            entry != sDownTargets[i].entry) {
-            continue;
-        }
-        DownRestoreTarget(&sDownTargets[i]);
-        restored++;
-    }
-    if (restored) log_user("[DOWN] restore targets=%d\n", restored);
-    sDownCount = kept;
-}
-
-static void DownApplyPawn(uint64_t pawn, bool self) {
-    uint64_t trans = 0, entry = 0;
-    if (!DownResolveEntity(pawn, &trans, &entry)) return;
-    float y = ReadAddr<float>(entry + 4);
-    if (!std::isfinite(y) || fabsf(y) > 1.0e6f) return;
-
-    for (int i = 0; i < sDownCount; i++) {
-        if (sDownTargets[i].entry != entry) continue;
-        sDownTargets[i].lastMs = SilentNowMs();
-        DownWriteTarget(&sDownTargets[i]);
-        return;
-    }
-    if (sDownCount >= kDownMaxTargets) return;
-
-    DownTarget *t = &sDownTargets[sDownCount];
-    t->entry = entry;
-    t->trans = trans;
-    t->pawn = pawn;
-    t->origY = y;
-    t->lastMs = SilentNowMs();
-    t->self = self;
-    DownCollectFields(pawn, y, t);
-    sDownCount++;
-
-    DownWriteTarget(t);
-    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d y=%.3f -> %.3f fields=%d%s\n",
-             (unsigned long long)pawn, (unsigned long long)entry,
-             self ? "self" : "enemy", self ? 1 : 0, (double)y,
-             (double)(y - kDownDepth), t->fieldCount,
-             t->fieldCount ? "" : " (transform only)");
-}
-
-static bool DownLocalFiring(uint64_t localPawn) {
-    if (!isValidPtr(localPawn)) return false;
-    if (ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0) return true;
-    uint64_t shot = gShotCounter.load(std::memory_order_relaxed);
-    uint64_t now = SilentNowMs();
-    if (shot != sDownShotSeen) {
-        sDownShotSeen = shot;
-        sDownShotMs = now;
-    }
-    return sDownShotMs != 0 && now - sDownShotMs < kDownFireWindowMs;
-}
-
-static void DownEnemies(uint64_t localPawn) {
-    uint64_t match = gEspCurrentMatch;
-    if (!isValidPtr(match)) return;
-    uint64_t dict = ReadAddr<uint64_t>(match + GameOffsets::MatchShortIdToPlayers);
-    if (!isValidPtr(dict)) return;
-    uint64_t entries = ReadAddr<uint64_t>(dict + GameOffsets::DictionaryEntries);
-    int32_t count = ReadAddr<int32_t>(dict + GameOffsets::DictionaryCount);
-    if (!isValidPtr(entries) || count <= 0 || count > 64) return;
-    uint64_t capacity = ReadAddr<uint64_t>(entries + GameOffsets::ArrayLength);
-    if (capacity == 0 || capacity > 256) return;
-
-    COW_GamePlay_PlayerID_o localID = ReadPlayerID(localPawn);
-    const bool haveLocalID = isValidPtr(localPawn);
-    for (uint64_t i = 0; i < capacity && sDownCount < kDownMaxTargets; i++) {
-        BytePlayerDictionaryEntry entry = {};
-        if (!_read(entries + GameOffsets::ArrayItems +
-                       GameOffsets::BytePlayerEntrySize * i,
-                   &entry, sizeof(entry))) continue;
-        if (entry.hashCode < 0 || !isValidPtr(entry.value)) continue;
-        uint64_t pawn = entry.value;
-        if (pawn == localPawn) continue;
-        if (ReadAddr<uint8_t>(pawn + GameOffsets::EntityIsRecycle) != 0) continue;
-        if (IsPlayerKnockedDown(pawn)) continue;
-        if (haveLocalID && PlayerIDIsTeamMate(localID, ReadPlayerID(pawn))) continue;
-        DownApplyPawn(pawn, false);
-    }
-}
-
-void TickDownPlayerEnemy(uint64_t localPawn) {
-    const bool self = FeatureOn(gPrefs.downPlayer);
-    const bool enemies = FeatureOn(gPrefs.downEnemy);
-    static bool sDownPrevSelf = false;
-    static bool sDownPrevEnemies = false;
-    if (self != sDownPrevSelf || enemies != sDownPrevEnemies) {
-        sDownPrevSelf = self;
-        sDownPrevEnemies = enemies;
-        sDownLogged = false;
-    }
-    if (!self && !enemies) {
-        if (sDownCount > 0) {
-            bool wasArmed = IsRemoteWriteDomainEnabled(RemoteWriteDomain::Feature);
-            SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-            DownRestore(DownRestoreWhich::All);
-            if (!wasArmed) SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
-        }
-        return;
-    }
-    if (!FeatureInMatch()) {
-        DownRestore(DownRestoreWhich::All);
-        return;
-    }
-    if (!self) {
-        DownRestore(DownRestoreWhich::SelfOnly);
-    } else if (isValidPtr(localPawn)) {
-        DownApplyPawn(localPawn, true);
-    }
-    if (enemies) {
-        uint64_t now = SilentNowMs();
-        if (DownLocalFiring(localPawn)) {
-            if (sDownEnemyLastMs == 0 || now - sDownEnemyLastMs >= kDownEnemyTickMs) {
-                sDownEnemyLastMs = now;
-                DownEnemies(localPawn);
-            }
-        } else {
-            DownRestore(DownRestoreWhich::EnemiesOnly);
-        }
-    } else {
-        DownRestore(DownRestoreWhich::EnemiesOnly);
-    }
-
-    if (!sDownLogged) {
-        sDownLogged = true;
-        log_user("[DOWN] active self=%d enemies=%d targets=%d depth=%.0f\n",
-                 self ? 1 : 0, enemies ? 1 : 0, sDownCount, (double)kDownDepth);
-    }
-    uint64_t nowMs = SilentNowMs();
-    if (nowMs - sDownVerifyMs >= 1000) {
-        sDownVerifyMs = nowMs;
-        for (int i = 0; i < sDownCount; i++) {
-            if (!sDownTargets[i].self) continue;
-            DownTarget *t = &sDownTargets[i];
-            float cur = ReadAddr<float>(t->entry + 4);
-            log_user("[DOWN] verify self entY=%.2f want=%.2f fields=%d "
-                     "f0=%.2f f1=%.2f f2=%.2f f3=%.2f cct=0x%llx\n",
-                     (double)cur, (double)(t->origY - kDownDepth), t->fieldCount,
-                     t->fieldCount > 0 ? (double)ReadAddr<float>(t->fields[0]) : 0.0,
-                     t->fieldCount > 1 ? (double)ReadAddr<float>(t->fields[1]) : 0.0,
-                     t->fieldCount > 2 ? (double)ReadAddr<float>(t->fields[2]) : 0.0,
-                     t->fieldCount > 3 ? (double)ReadAddr<float>(t->fields[3]) : 0.0,
-                     (unsigned long long)ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT));
-            break;
-        }
-    }
-}
-
 } // namespace
 
 uint64_t FeatureShotCounter(void) {
@@ -1194,8 +891,6 @@ void FeatureSyncPreferences(void) {
     gPrefs.attrNoReload   = [d boolForKey:@"renew.attrNoReload"];
     gPrefs.attrBigMag     = [d boolForKey:@"renew.attrBigMag"];
     gPrefs.attrRadar      = [d boolForKey:@"renew.attrRadar"];
-    gPrefs.downPlayer     = [d boolForKey:@"renew.downPlayer"];
-    gPrefs.downEnemy      = [d boolForKey:@"renew.downEnemy"];
 
     float level = [d floatForKey:@"renew.speedLiteLevel"];
     gPrefs.speedLiteLevel = (level >= 0.0f && level <= 10.0f) ? (int)level : 3;
@@ -1443,7 +1138,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         SilentStop();
     }
     if (!AnyWriteFeatureEnabled()) {
-        TickDownPlayerEnemy(0);
         SilentStop();
         return;
     }
@@ -1467,7 +1161,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
         TickHighCamera(localPawn);
         TickAttributes(localPawn);
             TickFireSpeed(localPawn);
-        TickDownPlayerEnemy(localPawn);
         SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         sForceRestore = false;
         return;
@@ -1503,7 +1196,6 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickAttributes(localPawn);
     TickFireSpeed(localPawn);
-    TickDownPlayerEnemy(localPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -1519,12 +1211,9 @@ void FeatureReset(void) {
     gPrefs.attrNoReload = false;
     gPrefs.attrBigMag = false;
     gPrefs.silentAim = false;
-    gPrefs.downPlayer = false;
-    gPrefs.downEnemy = false;
     RestoreFireSpeed();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-    TickDownPlayerEnemy(0);
 
     TickSpeed(0);
     TickSpeedTimer();

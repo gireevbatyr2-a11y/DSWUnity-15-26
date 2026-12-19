@@ -65,7 +65,6 @@ inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 // transform is what the CharacterController drives, so lowering it makes the
 // controller push the body back up or drop it through the floor.
 // (1.132.1 had it at 0x6C8; on OB56/1.135.1 that slot is a bool.)
-inline constexpr uint64_t PlayerRootTF = 0x748ULL;
 inline constexpr uint64_t PlayerHeadNode = 0x720ULL;
 inline constexpr uint64_t PlayerNeckNode = 0x728ULL;
 inline constexpr uint64_t PlayerChestNode = 0x730ULL;
@@ -133,10 +132,6 @@ inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
 // then calls transform.set_position on the CCT transform (+0x1C8). The CCT
 // integrates from this cached position, so a transform write alone is
 // overwritten on the next movement tick — the cache has to move with it.
-inline constexpr uint64_t PhysicalCCTPosition = 0x164ULL;
-inline constexpr uint64_t PhysicalCCTUseGravity = 0x48ULL;
-inline constexpr uint64_t PhysicalCCTSolveCollisions = 0x8DULL;
-inline constexpr uint64_t PhysicalCCTDetectGroundHit = 0x94ULL;
 
 // ─── Exploit offsets (OB56 dump) ───
 inline constexpr uint64_t PlayerAttributes = 0x7E8ULL;
