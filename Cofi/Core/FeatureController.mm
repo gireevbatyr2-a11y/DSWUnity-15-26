@@ -879,7 +879,7 @@ void TickFireSpeed(uint64_t localPawn) {
 // velocity (+0x17C) are pinned too when the CCT resolves.
 // ---------------------------------------------------------------------------
 constexpr int kDownMaxTargets = 24;
-constexpr float kDownDepth = 120.0f;        // deep enough to lose ground + buildings
+constexpr float kDownDepth = 25.0f;         // below the ground mesh, still on-map
 constexpr uint64_t kDownEnemyTickMs = 16;
 constexpr uint64_t kDownFireWindowMs = 350;
 
@@ -1088,13 +1088,22 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
         for (int i = 0; i < sDownCount; i++) {
             if (!sDownTargets[i].self) continue;
             float cur = ReadAddr<float>(sDownTargets[i].entry + 4);
-            uint64_t cct = ReadAddr<uint64_t>(sDownTargets[i].pawn + GameOffsets::PlayerPhysicalCCT);
-            log_user("[DOWN] verify self entY=%.3f want=%.3f cct=0x%llx pos=(%.2f %.2f %.2f)\n",
+            uint64_t pawn = sDownTargets[i].pawn;
+            uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
+            // Position census: the game re-syncs the pawn from one of these
+            // Vector3 fields. The one that still reports the surface Y while
+            // the transform sits at `want` is the sync source.
+            log_user("[DOWN] verify self entY=%.2f want=%.2f cct=0x%llx "
+                     "v110=%.2f v15c=%.2f v28c=%.2f v2b0=%.2f v2e8=%.2f v398=%.2f v3bc=%.2f\n",
                      (double)cur, (double)(sDownTargets[i].origY - kDownDepth),
                      (unsigned long long)cct,
-                     (double)ReadAddr<float>(sDownTargets[i].pawn + 0x110),
-                     (double)ReadAddr<float>(sDownTargets[i].pawn + 0x114),
-                     (double)ReadAddr<float>(sDownTargets[i].pawn + 0x118));
+                     (double)ReadAddr<float>(pawn + 0x110 + 4),
+                     (double)ReadAddr<float>(pawn + 0x15C + 4),
+                     (double)ReadAddr<float>(pawn + 0x28C + 4),
+                     (double)ReadAddr<float>(pawn + 0x2B0 + 4),
+                     (double)ReadAddr<float>(pawn + 0x2E8 + 4),
+                     (double)ReadAddr<float>(pawn + 0x398 + 4),
+                     (double)ReadAddr<float>(pawn + 0x3BC + 4));
             break;
         }
     }
