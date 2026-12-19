@@ -65,6 +65,7 @@ inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 // transform is what the CharacterController drives, so lowering it makes the
 // controller push the body back up or drop it through the floor.
 // (1.132.1 had it at 0x6C8; on OB56/1.135.1 that slot is a bool.)
+inline constexpr uint64_t PlayerRootNode = 0x748ULL;   // Player.RootTF()
 inline constexpr uint64_t PlayerHeadNode = 0x720ULL;
 inline constexpr uint64_t PlayerNeckNode = 0x728ULL;
 inline constexpr uint64_t PlayerChestNode = 0x730ULL;

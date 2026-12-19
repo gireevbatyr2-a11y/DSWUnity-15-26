@@ -35,6 +35,7 @@ NSString * const kSettingsAimLine            = @"renew.aimLine";
 
 NSString * const kSettingsShowBones          = @"renew.showBones";
 NSString * const kSettingsSilentAim          = @"renew.silentAim";
+NSString * const kSettingsAimMagnet          = @"renew.aimMagnet";
 NSString * const kSettingsBackJump           = @"renew.backJump";
 NSString * const kSettingsTelaParada         = @"renew.telaParada";
 NSString * const kSettingsSpeed              = @"renew.speed";
@@ -82,6 +83,7 @@ void settings_register_defaults(void) {
 
         kSettingsShowBones:         @NO,
         kSettingsSilentAim:         @NO,
+        kSettingsAimMagnet:         @NO,
         kSettingsBackJump:          @NO,
         kSettingsTelaParada:        @NO,
         kSettingsSpeed:             @NO,
@@ -380,6 +382,7 @@ static NSMutableDictionary *SliderRow(NSString *title, NSString *subtitle, NSStr
     NSArray *exploitSection = @[
         ToggleRow(@"Silent Aim", kSettingsSilentAim),
         ToggleRow(@"Silent Legit", kSettingsSilentLegit),
+        ToggleRow(@"Aim Magnet", kSettingsAimMagnet),
         SliderRow(@"Headshot", @"Head split when Aim Position = Head", kSettingsHeadshotPercent,
                   0.0f, 100.0f, @"%"),
         ToggleRow(@"Back Jump", kSettingsBackJump),

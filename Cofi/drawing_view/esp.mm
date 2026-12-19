@@ -334,7 +334,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         // only depends on the preference mirror.
         [_aimEngine syncPreferences];
         packet->count = 0;
-        uint64_t silentFallback = FeatureSilentAimEnabled()
+        uint64_t silentFallback = FeatureTargetSelectionEnabled()
             ? SelectSilentTargetRaw(snapshot) : 0;
         FeatureTick(snapshot.localPlayer, silentFallback);
         packet->showFov = [_aimEngine isFovVisible] ? 1 : 0;
@@ -375,7 +375,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
             nowProjMs - sLastProjectionMs < 3000) {
             projection = sLastProjection;
         } else {
-            uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
+            uint64_t raw = FeatureTargetSelectionEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
             FeatureTick(snapshot.localPlayer, raw);
             _lastFailureReason = projFail ? [NSString stringWithUTF8String:projFail]
                                           : @"projection";
@@ -387,7 +387,7 @@ static uint64_t SelectSilentTargetRaw(ESPFrameSnapshot *snapshot) {
         sLastProjectionMatch = snapshot.match;
     }
     if (!isfinite(projection.score) || projection.score < 0.0f) {
-        uint64_t raw = FeatureSilentAimEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
+        uint64_t raw = FeatureTargetSelectionEnabled() ? SelectSilentTargetRaw(snapshot) : 0;
         FeatureTick(snapshot.localPlayer, raw);
         return NO;
     }

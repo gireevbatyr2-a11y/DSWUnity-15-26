@@ -23,6 +23,8 @@ extern "C" {
 
 #include <pthread/qos.h>
 
+#include "AimMagnet.h"
+
 
 extern uint64_t ModuleBase;
 
@@ -55,6 +57,7 @@ struct FeatureState {
     bool  silentLegit = false;
     bool  boneRandom = false;
     int   headshotPercent = 100;
+    bool  aimMagnet = false;
 };
 
 FeatureState gPrefs;
@@ -354,7 +357,7 @@ bool AnyWriteFeatureEnabled(void) {
            gPrefs.speed || gPrefs.speedLite || gPrefs.speedTimer ||
            gPrefs.highCamera ||
            gPrefs.fireSpeed || gPrefs.attrNoReload ||
-           gPrefs.attrBigMag || gPrefs.attrRadar;
+           gPrefs.attrBigMag || gPrefs.attrRadar || gPrefs.aimMagnet;
 }
 
 static bool sForceRestore = false;
@@ -871,6 +874,10 @@ bool FeatureSilentAimEnabled(void) {
     return gPrefs.silentAim || gPrefs.silentLegit;
 }
 
+bool FeatureTargetSelectionEnabled(void) {
+    return gPrefs.silentAim || gPrefs.silentLegit || gPrefs.aimMagnet;
+}
+
 void FeatureSyncPreferences(void) {
     if (++gSyncTick < 8) return;
     gSyncTick = 0;
@@ -878,6 +885,7 @@ void FeatureSyncPreferences(void) {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     bool wasSilent = gPrefs.silentAim;
     gPrefs.silentAim   = [d boolForKey:@"renew.silentAim"];
+    gPrefs.aimMagnet   = [d boolForKey:@"renew.aimMagnet"];
     if (wasSilent != gPrefs.silentAim) {
         log_user("[SILENT] preference %s\n", gPrefs.silentAim ? "ON" : "OFF");
     }
@@ -1196,6 +1204,7 @@ void FeatureTick(uint64_t localPawn, uint64_t targetPawn) {
     TickHighCamera(localPawn);
     TickAttributes(localPawn);
     TickFireSpeed(localPawn);
+    AimMagnetTick(localPawn, targetPawn);
     TickSilentAim(localPawn, targetPawn);
 }
 
@@ -1211,6 +1220,7 @@ void FeatureReset(void) {
     gPrefs.attrNoReload = false;
     gPrefs.attrBigMag = false;
     gPrefs.silentAim = false;
+    gPrefs.aimMagnet = false;
     RestoreFireSpeed();
     SilentStop();
     SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);

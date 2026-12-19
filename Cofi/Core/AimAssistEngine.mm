@@ -47,6 +47,7 @@ static const float kVelocityMaxMagnitude = 100.0f;
 
 static bool   gAimbot = false;
 static bool   gSilentAim = false;
+static bool   gAimMagnet = false;
 static bool   gShowFov = true;
 static bool   gAimLine = false;
 static bool   gAimIgnoreBot = false;
@@ -471,6 +472,7 @@ static bool AimWriteSteering(uint64_t myPawn,
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     gAimbot          = [d boolForKey:@"renew.aimbot"];
     gSilentAim       = [d boolForKey:@"renew.silentAim"];
+    gAimMagnet       = [d boolForKey:@"renew.aimMagnet"];
     gShowFov         = [d objectForKey:@"renew.showFov"] ? [d boolForKey:@"renew.showFov"] : YES;
     gAimLine         = [d boolForKey:@"renew.aimLine"];
     gAimIgnoreBot    = [d boolForKey:@"renew.aimIgnoreBot"];
@@ -514,7 +516,9 @@ static bool AimWriteSteering(uint64_t myPawn,
 
     // Silent Aim needs the same target selection even when the rotating
     // aimbot is off; it only writes the hit-info ray.
-    if ((!gAimbot && !gSilentAim) || !snapshot.isValid || !projection ||
+    // Aim Magnet needs the same selection: it moves the target onto the
+    // camera ray, and the donor binds that to the same chosen enemy.
+    if ((!gAimbot && !gSilentAim && !gAimMagnet) || !snapshot.isValid || !projection ||
         !(screenWidth > 1.0f) || !(screenHeight > 1.0f)) {
         gAimLockTarget = 0;
         gAimLockLostFrames = 0;
