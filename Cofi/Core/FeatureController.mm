@@ -878,13 +878,14 @@ constexpr int kDownMaxTargets = 24;
 constexpr float kDownWriteEps = 0.02f;
 constexpr uint64_t kDownEnemyTickMs = 50;
 constexpr uint64_t kDownFireWindowMs = 350;
-constexpr float kDownEnemyOffset = 0.45f;   // donor DownOffset
-constexpr float kDownSelfOffset = 1.0f;     // donor teleportDownDistance
+constexpr float kDownOffset = 0.9f;         // Noryx downValue
 constexpr float kDownRecaptureDrift = 2.0f; // donor drift limit
 constexpr uint64_t kDownStaleMs = 5000;     // slot may be recycled after this
 
 struct DownTarget {
     uint64_t entry;
+    uint64_t trans;
+    uint64_t pawn;
     float origY;
     uint64_t lastMs;
     bool self;
@@ -895,27 +896,29 @@ int sDownCount = 0;
 uint64_t sDownEnemyLastMs = 0;
 bool sDownLogged = false;
 uint64_t sDownShotSeen = 0;
+uint64_t sDownVerifyMs = 0;
 uint64_t sDownShotMs = 0;
 
-// The donor writes the root bone, never the entity transform: the entity
-// transform is the node the CharacterController drives, so lowering it makes
-// the controller resolve the penetration by pushing the body back up (or drop
-// it through the floor). RootTF = Player + 0x6C8 -> ITransformNode -> +0x10.
+// Noryx writes the pawn's own transform world position (transform + 0x60).
+// Our equivalent node is the entity transform: sinking only the root bone
+// moves the visual model, the collider stays at ground level and the player
+// keeps taking damage. The bone stays as a fallback when the entity node is
+// unreadable.
 static bool DownResolveTransform(uint64_t pawn, uint64_t *outTransform, bool *outBone) {
-    uint64_t node = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerRootTF);
-    if (isValidPtr(node)) {
-        uint64_t t = ReadAddr<uint64_t>(node + GameOffsets::TransformNodeTransform);
-        if (isValidPtr(t)) {
-            *outTransform = t;
-            *outBone = true;
-            return true;
-        }
-    }
     uint64_t t = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
     if (isValidPtr(t)) {
         *outTransform = t;
         *outBone = false;
         return true;
+    }
+    uint64_t node = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerRootTF);
+    if (isValidPtr(node)) {
+        uint64_t bone = ReadAddr<uint64_t>(node + GameOffsets::TransformNodeTransform);
+        if (isValidPtr(bone)) {
+            *outTransform = bone;
+            *outBone = true;
+            return true;
+        }
     }
     return false;
 }
@@ -943,6 +946,8 @@ static bool DownResolveEntry(uint64_t pawn, uint64_t *outEntry, float *outY,
     return true;
 }
 
+static void DownWriteCCT(uint64_t pawn, float wantY);
+
 enum class DownRestoreWhich { All, SelfOnly, EnemiesOnly };
 
 static void DownRestore(DownRestoreWhich which) {
@@ -962,16 +967,23 @@ static void DownRestore(DownRestoreWhich which) {
         if (fresh && isValidPtr(sDownTargets[i].entry)) {
             FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
         }
+        if (fresh && isValidPtr(sDownTargets[i].pawn)) {
+            DownWriteCCT(sDownTargets[i].pawn, sDownTargets[i].origY);
+        }
     }
     if (kept != sDownCount) {
         log_user("[DOWN] restore targets=%d\n", sDownCount - kept);
     }
     sDownCount = kept;
-    if (sDownCount == 0) sDownLogged = false;
 }
 
-static float DownOffsetFor(bool self) {
-    return self ? kDownSelfOffset : kDownEnemyOffset;
+// The CCT integrates from its own cached position (+0x164) and rewrites the
+// transform from it, so both have to move or the movement tick undoes the
+// write. This mirrors PhysicalCCT.ForceSetPosition.
+static void DownWriteCCT(uint64_t pawn, float wantY) {
+    uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
+    if (!isValidPtr(cct)) return;
+    FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, wantY);
 }
 
 static void DownApplyPawn(uint64_t pawn, bool self) {
@@ -981,7 +993,7 @@ static void DownApplyPawn(uint64_t pawn, bool self) {
     bool bone = false;
     if (!DownResolveEntry(pawn, &entry, &y, &trans, &bone)) return;
 
-    const float offset = DownOffsetFor(self);
+    const float offset = kDownOffset;
     for (int i = 0; i < sDownCount; i++) {
         if (sDownTargets[i].entry != entry) continue;
         // The game rewrites its own root every frame, so a drifted slot is a
@@ -992,6 +1004,9 @@ static void DownApplyPawn(uint64_t pawn, bool self) {
         }
         sDownTargets[i].lastMs = SilentNowMs();
         float want = sDownTargets[i].origY - offset;
+        // The CCT cache is written every tick: it can drift back on its own
+        // even when the matrix still holds our value.
+        DownWriteCCT(pawn, want);
         if (fabsf(y - want) <= kDownWriteEps) return;
         FeatureWrite<float>(entry + 4, want);
         return;
@@ -1004,17 +1019,23 @@ static void DownApplyPawn(uint64_t pawn, bool self) {
             if (isValidPtr(sDownTargets[i].entry)) {
                 FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
             }
+            if (isValidPtr(sDownTargets[i].pawn)) {
+                DownWriteCCT(sDownTargets[i].pawn, sDownTargets[i].origY);
+            }
             sDownTargets[i] = sDownTargets[--sDownCount];
             break;
         }
     }
     sDownTargets[sDownCount].entry = entry;
+    sDownTargets[sDownCount].trans = trans;
+    sDownTargets[sDownCount].pawn = pawn;
     sDownTargets[sDownCount].origY = y;
     sDownTargets[sDownCount].lastMs = SilentNowMs();
     sDownTargets[sDownCount].self = self;
     sDownCount++;
     Vector3 world = getPositionExtUncached(trans);
     FeatureWrite<float>(entry + 4, y - offset);
+    DownWriteCCT(pawn, y - offset);
     log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d localY=%.3f worldY=%.3f offset=%.2f\n",
              (unsigned long long)pawn, (unsigned long long)entry,
              bone ? "bone" : "entity", self ? 1 : 0, (double)y, (double)world.y,
@@ -1064,6 +1085,13 @@ static void DownEnemies(uint64_t localPawn) {
 void TickDownPlayerEnemy(uint64_t localPawn) {
     const bool self = FeatureOn(gPrefs.downPlayer);
     const bool enemies = FeatureOn(gPrefs.downEnemy);
+    static bool sDownPrevSelf = false;
+    static bool sDownPrevEnemies = false;
+    if (self != sDownPrevSelf || enemies != sDownPrevEnemies) {
+        sDownPrevSelf = self;
+        sDownPrevEnemies = enemies;
+        sDownLogged = false;
+    }
     if (!self && !enemies) {
         if (sDownCount > 0) {
             // The sync pass disarms the Feature domain as soon as the last
@@ -1102,6 +1130,18 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
         sDownLogged = true;
         log_user("[DOWN] active self=%d enemies=%d targets=%d\n",
                  self ? 1 : 0, enemies ? 1 : 0, sDownCount);
+    }
+    uint64_t nowMs = SilentNowMs();
+    if (nowMs - sDownVerifyMs >= 1000) {
+        sDownVerifyMs = nowMs;
+        for (int i = 0; i < sDownCount; i++) {
+            if (!sDownTargets[i].self) continue;
+            Vector3 w = getPositionExtUncached(sDownTargets[i].trans);
+            log_user("[DOWN] verify self worldY=%.3f base=%.3f want=%.3f\n",
+                     (double)w.y, (double)sDownTargets[i].origY,
+                     (double)(sDownTargets[i].origY - kDownOffset));
+            break;
+        }
     }
 }
 

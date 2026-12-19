@@ -129,6 +129,11 @@ inline constexpr int32_t UmaBoneRightToeHash = 1179749304;
 // prediction. Chain: Player.PhysicalCCT -> EOGPGNIDOKF.Velocity.
 inline constexpr uint64_t PlayerPhysicalCCT = 0x2E0ULL;
 inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
+// PhysicalCCT.ForceSetPosition @0x69fc238 stores the new Vector3 at +0x164 and
+// then calls transform.set_position on the CCT transform (+0x1C8). The CCT
+// integrates from this cached position, so a transform write alone is
+// overwritten on the next movement tick — the cache has to move with it.
+inline constexpr uint64_t PhysicalCCTPosition = 0x164ULL;
 
 // ─── Exploit offsets (OB56 dump) ───
 inline constexpr uint64_t PlayerAttributes = 0x7E8ULL;
