@@ -865,21 +865,26 @@ void TickFireSpeed(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
-// Down Player / Down Enemy — deep descent on the ENTITY transform
+// Down Player / Down Enemy — deep descent, position field auto-discovery
 //
-// Donor "down" (root bone, 0.45 m) only sinks the model: bones carry no
-// collision, so the capsule, the colliders and the synced position stay on the
-// surface and damage still lands. What we want is the whole pawn — entity
-// transform + CharacterController capsule + CCT cache — far below the map,
-// where there is no geometry left to eject the body.
+// Writing the entity transform alone holds in the matrix (log 171058:
+// entY=-111.444 want=-111.444 for the whole run) but the picture flickers back
+// to the surface, because the game re-syncs the pawn from its own movement
+// state. The Android build does it right: the fly/underground donor
+// (Sohibaidaoui/PROJECT4, "NX NO GRAVITY FLY.cs") writes the MOVEMENT component
+// position (Player+0x124C -> +0x20, vSpeed +0x2C, isGrounded +0x150), never the
+// transform.
 //
-// Chain: Player + 0x58 (Entity.m_CachedTransform) -> TransformAccess(+0x38) ->
-// TransformData(+0x18) + sizeof(TMatrix) * index, Y at entry + 4. The CCT cache
-// (PhysicalCCT + 0x164, written by ForceSetPosition @0x69fc238) and the CCT
-// velocity (+0x17C) are pinned too when the CCT resolves.
+// OB56 has no PhysicalCCT on the pawn (log 125943: cct=0x0); the movement state
+// lives in the physx block Player+0x2178 (Player.DLELIGPICPB: two Vector3 pairs
+// at +0x28/+0x34 and +0x48/+0x54/+0x60) plus three loose Vector3 on Player.
+// Which of them is the position is decided at capture time, not guessed: a
+// candidate is accepted only when its Y already equals the pawn's world Y.
+// Only accepted fields are written, so a wrong offset can never be touched.
 // ---------------------------------------------------------------------------
 constexpr int kDownMaxTargets = 24;
-constexpr float kDownDepth = 25.0f;         // below the ground mesh, still on-map
+constexpr int kDownMaxFields = 4;
+constexpr float kDownDepth = 25.0f;
 constexpr uint64_t kDownEnemyTickMs = 16;
 constexpr uint64_t kDownFireWindowMs = 350;
 
@@ -890,6 +895,8 @@ struct DownTarget {
     float origY;
     uint64_t lastMs;
     bool self;
+    int fieldCount;
+    uint64_t fields[kDownMaxFields];
 };
 
 DownTarget sDownTargets[kDownMaxTargets];
@@ -924,11 +931,74 @@ static bool DownResolveEntity(uint64_t pawn, uint64_t *outTrans, uint64_t *outEn
     return true;
 }
 
-static void DownWriteCCT(uint64_t pawn, float wantY) {
-    uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
-    if (!isValidPtr(cct)) return;
-    FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, wantY);
-    FeatureWrite<float>(cct + GameOffsets::PhysicalCCTVelocity + 4, 0.0f);
+// Every place the movement state could keep the world Y of this pawn.
+static int DownCandidateAddresses(uint64_t pawn, uint64_t *out, int maxOut) {
+    int n = 0;
+    auto add = [&](uint64_t addr) {
+        if (n < maxOut) out[n++] = addr;
+    };
+    add(pawn + 0x2140 + 4);
+    add(pawn + 0x214C + 4);
+    add(pawn + 0x21B4 + 4);
+    uint64_t physx = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysXData);
+    if (isValidPtr(physx)) {
+        add(physx + 0x28 + 4);
+        add(physx + 0x34 + 4);
+        add(physx + 0x48 + 4);
+        add(physx + 0x54 + 4);
+        add(physx + 0x60 + 4);
+    }
+    add(pawn + 0x110 + 4);
+    add(pawn + 0x15C + 4);
+    add(pawn + 0x28C + 4);
+    add(pawn + 0x2B0 + 4);
+    add(pawn + 0x2E8 + 4);
+    add(pawn + 0x398 + 4);
+    add(pawn + 0x3BC + 4);
+    return n;
+}
+
+static void DownCollectFields(uint64_t pawn, float worldY, DownTarget *t) {
+    uint64_t cand[24];
+    int n = DownCandidateAddresses(pawn, cand, 24);
+    t->fieldCount = 0;
+    for (int i = 0; i < n && t->fieldCount < kDownMaxFields; i++) {
+        float y = ReadAddr<float>(cand[i]);
+        if (!std::isfinite(y) || fabsf(y) > 1.0e6f) continue;
+        // Only a field that already carries the pawn's world Y is the position.
+        if (fabsf(y - worldY) > 1.0f) continue;
+        t->fields[t->fieldCount++] = cand[i];
+    }
+}
+
+static void DownWriteTarget(DownTarget *t) {
+    float want = t->origY - kDownDepth;
+    FeatureWrite<float>(t->entry + 4, want);
+    for (int i = 0; i < t->fieldCount; i++) {
+        FeatureWrite<float>(t->fields[i], want);
+    }
+    uint64_t cct = ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT);
+    if (isValidPtr(cct)) {
+        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, want);
+        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTVelocity + 4, 0.0f);
+    }
+}
+
+static void DownRestoreTarget(DownTarget *t) {
+    float cur = ReadAddr<float>(t->entry + 4);
+    if (std::isfinite(cur) && cur < t->origY - 1.0f) {
+        FeatureWrite<float>(t->entry + 4, t->origY);
+    }
+    for (int i = 0; i < t->fieldCount; i++) {
+        float y = ReadAddr<float>(t->fields[i]);
+        if (std::isfinite(y) && y < t->origY - 1.0f) {
+            FeatureWrite<float>(t->fields[i], t->origY);
+        }
+    }
+    uint64_t cct = ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT);
+    if (isValidPtr(cct)) {
+        FeatureWrite<float>(cct + GameOffsets::PhysicalCCTPosition + 4, t->origY);
+    }
 }
 
 enum class DownRestoreWhich { All, SelfOnly, EnemiesOnly };
@@ -943,19 +1013,13 @@ static void DownRestore(DownRestoreWhich which) {
             sDownTargets[kept++] = sDownTargets[i];
             continue;
         }
-        // Ownership: the pawn must still resolve to this exact matrix entry.
-        // A slot that was recycled now belongs to another pawn and is skipped.
         uint64_t trans = 0, entry = 0;
         if (!DownResolveEntity(sDownTargets[i].pawn, &trans, &entry) ||
             entry != sDownTargets[i].entry) {
             continue;
         }
-        float cur = ReadAddr<float>(entry + 4);
-        if (std::isfinite(cur) && cur < sDownTargets[i].origY - 1.0f) {
-            FeatureWrite<float>(entry + 4, sDownTargets[i].origY);
-            DownWriteCCT(sDownTargets[i].pawn, sDownTargets[i].origY);
-            restored++;
-        }
+        DownRestoreTarget(&sDownTargets[i]);
+        restored++;
     }
     if (restored) log_user("[DOWN] restore targets=%d\n", restored);
     sDownCount = kept;
@@ -970,29 +1034,27 @@ static void DownApplyPawn(uint64_t pawn, bool self) {
     for (int i = 0; i < sDownCount; i++) {
         if (sDownTargets[i].entry != entry) continue;
         sDownTargets[i].lastMs = SilentNowMs();
-        float want = sDownTargets[i].origY - kDownDepth;
-        // No epsilon skip: the game re-syncs the pawn every tick, so the value
-        // is written on every pass to hold it.
-        FeatureWrite<float>(entry + 4, want);
-        DownWriteCCT(pawn, want);
+        DownWriteTarget(&sDownTargets[i]);
         return;
     }
     if (sDownCount >= kDownMaxTargets) return;
 
-    sDownTargets[sDownCount].entry = entry;
-    sDownTargets[sDownCount].trans = trans;
-    sDownTargets[sDownCount].pawn = pawn;
-    sDownTargets[sDownCount].origY = y;
-    sDownTargets[sDownCount].lastMs = SilentNowMs();
-    sDownTargets[sDownCount].self = self;
+    DownTarget *t = &sDownTargets[sDownCount];
+    t->entry = entry;
+    t->trans = trans;
+    t->pawn = pawn;
+    t->origY = y;
+    t->lastMs = SilentNowMs();
+    t->self = self;
+    DownCollectFields(pawn, y, t);
     sDownCount++;
 
-    FeatureWrite<float>(entry + 4, y - kDownDepth);
-    DownWriteCCT(pawn, y - kDownDepth);
-    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d y=%.3f -> %.3f\n",
+    DownWriteTarget(t);
+    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d y=%.3f -> %.3f fields=%d%s\n",
              (unsigned long long)pawn, (unsigned long long)entry,
              self ? "self" : "enemy", self ? 1 : 0, (double)y,
-             (double)(y - kDownDepth));
+             (double)(y - kDownDepth), t->fieldCount,
+             t->fieldCount ? "" : " (transform only)");
 }
 
 static bool DownLocalFiring(uint64_t localPawn) {
@@ -1087,23 +1149,16 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
         sDownVerifyMs = nowMs;
         for (int i = 0; i < sDownCount; i++) {
             if (!sDownTargets[i].self) continue;
-            float cur = ReadAddr<float>(sDownTargets[i].entry + 4);
-            uint64_t pawn = sDownTargets[i].pawn;
-            uint64_t cct = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysicalCCT);
-            // Position census: the game re-syncs the pawn from one of these
-            // Vector3 fields. The one that still reports the surface Y while
-            // the transform sits at `want` is the sync source.
-            log_user("[DOWN] verify self entY=%.2f want=%.2f cct=0x%llx "
-                     "v110=%.2f v15c=%.2f v28c=%.2f v2b0=%.2f v2e8=%.2f v398=%.2f v3bc=%.2f\n",
-                     (double)cur, (double)(sDownTargets[i].origY - kDownDepth),
-                     (unsigned long long)cct,
-                     (double)ReadAddr<float>(pawn + 0x110 + 4),
-                     (double)ReadAddr<float>(pawn + 0x15C + 4),
-                     (double)ReadAddr<float>(pawn + 0x28C + 4),
-                     (double)ReadAddr<float>(pawn + 0x2B0 + 4),
-                     (double)ReadAddr<float>(pawn + 0x2E8 + 4),
-                     (double)ReadAddr<float>(pawn + 0x398 + 4),
-                     (double)ReadAddr<float>(pawn + 0x3BC + 4));
+            DownTarget *t = &sDownTargets[i];
+            float cur = ReadAddr<float>(t->entry + 4);
+            log_user("[DOWN] verify self entY=%.2f want=%.2f fields=%d "
+                     "f0=%.2f f1=%.2f f2=%.2f f3=%.2f cct=0x%llx\n",
+                     (double)cur, (double)(t->origY - kDownDepth), t->fieldCount,
+                     t->fieldCount > 0 ? (double)ReadAddr<float>(t->fields[0]) : 0.0,
+                     t->fieldCount > 1 ? (double)ReadAddr<float>(t->fields[1]) : 0.0,
+                     t->fieldCount > 2 ? (double)ReadAddr<float>(t->fields[2]) : 0.0,
+                     t->fieldCount > 3 ? (double)ReadAddr<float>(t->fields[3]) : 0.0,
+                     (unsigned long long)ReadAddr<uint64_t>(t->pawn + GameOffsets::PlayerPhysicalCCT));
             break;
         }
     }

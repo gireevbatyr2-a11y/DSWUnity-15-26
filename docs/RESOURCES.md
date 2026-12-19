@@ -217,3 +217,18 @@ i.e. their down is driven by **No Gravity + altitude** (`Xiao Alt (m)`), not by 
 collision-aware teleport. That matches the OB55 engine dump
 (`docs/REVERSE-noryx-engine-ob55.md`): DP writes a plain `Vector3` world
 position on the player object (`lp + 0x60`), not the entity transform.
+
+## Android / PC (BlueStacks) FF donors — down / fly / underground (2026-12-19)
+
+| repo / path | what it does | offsets |
+|---|---|---|
+| `Sohibaidaoui/PROJECT4` `NX NO GRAVITY FLY.cs` | fly by writing the **movement component** position, never the transform | `Player+0x124C` moveComp, `+0x20` Vector3 position, `+0x2C` vSpeed, `Player+0x150` isGrounded |
+| `Sohibaidaoui/PROJECT4` `NxUnderGroundKill.cs` | underground: root bone matrix, `-0.9`, 50 writes then freeze | `Bones.Root` → `+8`→`+8`→`+0x20`, `+0x60` |
+| `Sohibaidaoui/PROJECT4` `DownPlayer.cs` | same, plus enemy lock at `-1.7` | same |
+| `Sohibaidaoui/PROJECT4` `Offsets.cs` | `MatrixPosition 0x60`, `TransformIndex 0x24`, `MatrixList 0x18`, `BoneRoot 0x4B0` | — |
+| `LegiteriumZ/OpenBrMods` `NoGravityFly.cpp` | same moveComp pattern, `isGrounded` cleared on Player | `Offsets::MovementComponent`, `Position`, `VSpeed`, `IsGrounded` |
+| `LegiteriumZ/OpenBrMods` `UnderCam.cpp`, `TeleportMark.cpp` | camera/teleport helpers | — |
+| `ac3ss0r/GG-Script-Collection` `saved/garena free fire/*.lua.txt` | GameGuardian scripts (Android), 20 files, 1.54–1.68 | search/write by pattern, no static offsets |
+| `Coreus-CHT-Free-Fire-Internal` (cristiancordova1207) | UI mockup only; menu lists `No Gravity Fly` + `Xiao Alt (m)` | — |
+
+The common thread: **down/fly writes the movement-state position, not the transform**.
