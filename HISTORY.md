@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix251 | `releases/BlackSword-2026-12-19-fix251.ipa` (run 50469720091) | arm64 `1E79E897-378A-35B9-989F-4C6FF5998358` | arm64e `D2225EFD-EDE6-3E28-9D99-1530CC4C2F7E` | down = donor bone-root (0.9), restore по совпадению значения |
 | 2026-12-19 fix250 | `releases/BlackSword-2026-12-19-fix250.ipa` (run 50467398062) | arm64 `438E81CA-B530-3715-89B6-35052AEDC4FB` | arm64e `74E04D85-00B7-30E3-9B00-60A36259261C` | down через PhysX pose (knockdown 8), карта в `docs/REVERSE-down-pose.md` |
 | 2026-12-19 fix249 | `releases/BlackSword-2026-12-19-fix249.ipa` (run 50465626715) | arm64 `9064A197-17A6-3FF7-8129-A955657EAA08` | arm64e `AD1B41E7-7775-33CD-A7D3-F28BA699EA6B` | CCT parked while Down Player on; enemies on the bone |
 | 2026-12-19 fix248 | `releases/BlackSword-2026-12-19-fix248.ipa` (run 50463055333) | arm64 `E0E9EE10-B307-3214-8C96-0FC8D85041A8` | arm64e `F930A8AB-B14C-3452-A595-F8889924D52B` | down = entity transform + PhysicalCCT cache (+0x164), 0.9, verify log |
@@ -3962,3 +3963,37 @@ Player + 0x2178  Player.DLELIGPICPB (PhysX data)
 Если геймплей позу видит, а анимация не играет (класс pose-объекта остаётся
 прежним), следующий шаг — подменить `physX+0x20` на экземпляр knockdown-
 поведения, одолженный у реально лежащего игрока.
+
+## 2026-12-19 fix251 — down по донорам: корневая кость, не поза и не трансформ
+
+Поза (fix250) давала knockdown — персонаж ложится, а не уходит вниз. Откатано.
+
+Обзор всех DownPlayer-доноров (таблица в `docs/RESOURCES.md`): **все** без
+исключения берут корневую кость pawn и опускают её мировую Y, а при
+выключении пишут захваченное значение обратно.
+
+| донор | цель | значение | темп |
+|---|---|---|---|
+| `minhhai1356tq-sudo/builld-dll` `Cheat/DownPlayer.cpp` | `Bones::Root` | 0.45 | 6 мс, окно огня |
+| `LibraOnTop/Free-Fire-External-Cheat-Source` | root, `+0x80` | 0.45 | окно огня |
+| `pedrivv/Na` `Exploits/DownPlayer.cpp` | root, `+0x80` | 0.06 | 1 мс |
+| `Sohibaidaoui/method-c-` `DownPlayer.cpp` | root `+0x60` | 0.9 | 1 мс, freeze |
+| NoryxEngine OB55 | `lp + 0x60` | 0.9 | 1 мс |
+
+Ни один не пишет трансформ сущности и не лезет в CharacterController —
+именно поэтому их «down» не выталкивает тело.
+
+Порт в OB56: `Player + 0x748` (`Player.RootTF()`) → `+0x10` (Transform) →
+`TransformAccess(+0x38)` → `TransformData(+0x18) + sizeof(TMatrix) * index`,
+Y в `entry + 4`. Значение 0.9 (как у Sohibaidaoui/Noryx), темп 16 мс для
+врагов и каждый тик для себя.
+
+Возврат из-под земли: старая логика пропускала восстановление, если слот
+«устарел» (>5 с) — из-за этого враги и сам игрок оставались под землёй.
+Теперь восстанавливаем **по совпадению значения**: пишем `origY` обратно,
+только если в слоте всё ещё наше `want` (±0.1). Чужой/переиспользованный
+трансформ не трогаем, а живой — возвращаем всегда, без оглядки на возраст.
+
+`[DOWN] verify self boneY=… want=… cct=0x… entY=…` раз в секунду: видно
+держится ли кость, есть ли вообще CCT у локального pawn и где трансформ
+сущности.
