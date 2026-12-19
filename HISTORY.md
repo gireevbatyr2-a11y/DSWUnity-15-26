@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix254 | `releases/BlackSword-2026-12-19-fix254.ipa` (run 50504424261) | arm64 `49BAD729-6B09-3D13-AAAC-45DE207DB8D7` | arm64e `4133F418-0584-3674-81F9-74A6134FF211` | down пишет позицию movement-state, поле определяется на месте |
 | 2026-12-19 fix253 | `releases/BlackSword-2026-12-19-fix253.ipa` (run 50497402105) | arm64 `F8753C28-BD01-3749-B247-1C91E7D973BB` | arm64e `C6B3520C-7E38-312F-B947-3610045896E4` | глубина 25 м + перепись полей позиции (поиск источника ресинка) |
 | 2026-12-19 fix252 | `releases/BlackSword-2026-12-19-fix252.ipa` (run 50474263236) | arm64 `06852065-1923-3252-9771-D652D0261C60` | arm64e `3B17EF9C-50CD-3186-A5D6-19AE8A733347` | глубокий спуск 120 м по entity transform + CCT, враги только в окне огня |
 | 2026-12-19 fix251 | `releases/BlackSword-2026-12-19-fix251.ipa` (run 50469720091) | arm64 `1E79E897-378A-35B9-989F-4C6FF5998358` | arm64e `D2225EFD-EDE6-3E28-9D99-1530CC4C2F7E` | down = donor bone-root (0.9), restore по совпадению значения |
@@ -4039,3 +4040,32 @@ cct=0x0` — кость держится, но **CCT у этого pawn нет �
   `v110 v15c v28c v2b0 v2e8 v398 v3bc`. То поле, которое продолжает показывать
   Y поверхности, пока трансформ стоит на `want`, и есть источник синка —
   следующим шагом пишем его, а не трансформ.
+
+## 2026-12-19 fix254 — масштабный поиск Android/PC читов: down пишет movement-state
+
+Обход аккаунта `cristiancordova1207` (47 репо, 21 с релизами) дал только два
+FF-бинарника — и оба оказались .NET-муляжами интерфейса, без `GameAssembly`,
+`il2cpp` и смещений. Зато меню внутренней версии выдало схему их продукта:
+`No Gravity Fly` + `Xiao Alt (m)` + `Down Player`.
+
+Дальше поиск по GitHub дал рабочие исходники:
+
+| донор | механизм |
+|---|---|
+| `Sohibaidaoui/PROJECT4` `NX NO GRAVITY FLY.cs` | `Player+0x124C` movement component → `+0x20` Vector3 позиция, `+0x2C` vSpeed, `Player+0x150` isGrounded. **Трансформ не трогается вообще** |
+| `Sohibaidaoui/PROJECT4` `NxUnderGroundKill.cs` / `DownPlayer.cs` | root bone matrix `+0x60`, −0.9 (или −1.7 для врага), 50 записей + freeze |
+| `LegiteriumZ/OpenBrMods` `NoGravityFly.cpp` | то же: moveComp position + VSpeed, `isGrounded` сбрасывается на Player |
+| `ac3ss0r/GG-Script-Collection` | 20 GameGuardian-скриптов FF (Android 1.54–1.68), поиск/запись по паттерну |
+
+Вывод: **down/fly у всех пишет позицию movement-state, а не трансформ** —
+поэтому у них нет мерцания.
+
+В OB56 CCT на pawn нет (`cct=0x0`), movement-state — это physx-блок
+`Player+0x2178` (`Player.DLELIGPICPB`: пары Vector3 `+0x28/+0x34` и
+`+0x48/+0x54/+0x60`) плюс три свободных Vector3 на Player (`0x2140`, `0x214C`,
+`0x21B4`). Какое из них позиция — решается **на месте**: кандидат принимается,
+только если его Y уже равен мировой Y pawn (±1 м). Пишутся только принятые
+поля, поэтому неверное смещение никогда не трогается.
+
+Лог `[DOWN] capture ... fields=N` и `[DOWN] verify ... f0=.. f1=.. f2=.. f3=..`
+показывают, сколько полей найдено и держатся ли они.
