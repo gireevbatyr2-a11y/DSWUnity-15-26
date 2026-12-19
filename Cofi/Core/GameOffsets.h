@@ -134,6 +134,9 @@ inline constexpr uint64_t PhysicalCCTVelocity = 0x17CULL;
 // integrates from this cached position, so a transform write alone is
 // overwritten on the next movement tick — the cache has to move with it.
 inline constexpr uint64_t PhysicalCCTPosition = 0x164ULL;
+inline constexpr uint64_t PhysicalCCTUseGravity = 0x48ULL;
+inline constexpr uint64_t PhysicalCCTSolveCollisions = 0x8DULL;
+inline constexpr uint64_t PhysicalCCTDetectGroundHit = 0x94ULL;
 
 // ─── Exploit offsets (OB56 dump) ───
 inline constexpr uint64_t PlayerAttributes = 0x7E8ULL;
