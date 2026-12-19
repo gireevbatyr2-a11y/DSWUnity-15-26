@@ -193,3 +193,27 @@ None of them touch the entity transform or the CharacterController.
 OB56 mapping: `Player + 0x748` (`Player.RootTF()`, `ITransformNode`) → `+0x10`
 (`Transform`) → `TransformAccess(+0x38)` → `TransformData(+0x18)` +
 `sizeof(TMatrix) * index`, Y at `entry + 4`.
+
+## `cristiancordova1207` — full account survey (2026-12-19)
+
+47 repos, 21 with releases. Only two are Free Fire related:
+`Coreus-CHT-Free-Fire-External` and `Coreus-CHT-Free-Fire-Internal`
+(`v1.0.0`, ~663 KB `.exe` each).
+
+Both are **.NET assemblies and UI mockups only** — "simulación visual de un
+panel (solo interfaz)". No `GameAssembly` / `il2cpp` / offset / memory strings;
+the only interop strings are WinForms (`ToolStripDropDown`, `add_KeyDown`).
+There is no down/underground implementation in them to port.
+
+What the internal mockup's menu does tell us is the *feature set* their real
+product advertises:
+
+```
+KeyBinds|k:Speed Lite|s:Speed:0:10:0|k:Invisible|k:Fly Hack X40|
+s:Xiao Alt (m):0:1000:580:2|k:No Gravity Fly|k:Down Player|k:Fake Damage
+```
+
+i.e. their down is driven by **No Gravity + altitude** (`Xiao Alt (m)`), not by a
+collision-aware teleport. That matches the OB55 engine dump
+(`docs/REVERSE-noryx-engine-ob55.md`): DP writes a plain `Vector3` world
+position on the player object (`lp + 0x60`), not the entity transform.
