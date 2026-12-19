@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix252 | `releases/BlackSword-2026-12-19-fix252.ipa` (run 50474263236) | arm64 `06852065-1923-3252-9771-D652D0261C60` | arm64e `3B17EF9C-50CD-3186-A5D6-19AE8A733347` | глубокий спуск 120 м по entity transform + CCT, враги только в окне огня |
 | 2026-12-19 fix251 | `releases/BlackSword-2026-12-19-fix251.ipa` (run 50469720091) | arm64 `1E79E897-378A-35B9-989F-4C6FF5998358` | arm64e `D2225EFD-EDE6-3E28-9D99-1530CC4C2F7E` | down = donor bone-root (0.9), restore по совпадению значения |
 | 2026-12-19 fix250 | `releases/BlackSword-2026-12-19-fix250.ipa` (run 50467398062) | arm64 `438E81CA-B530-3715-89B6-35052AEDC4FB` | arm64e `74E04D85-00B7-30E3-9B00-60A36259261C` | down через PhysX pose (knockdown 8), карта в `docs/REVERSE-down-pose.md` |
 | 2026-12-19 fix249 | `releases/BlackSword-2026-12-19-fix249.ipa` (run 50465626715) | arm64 `9064A197-17A6-3FF7-8129-A955657EAA08` | arm64e `AD1B41E7-7775-33CD-A7D3-F28BA699EA6B` | CCT parked while Down Player on; enemies on the bone |
@@ -3997,3 +3998,29 @@ Y в `entry + 4`. Значение 0.9 (как у Sohibaidaoui/Noryx), темп 
 `[DOWN] verify self boneY=… want=… cct=0x… entY=…` раз в секунду: видно
 держится ли кость, есть ли вообще CCT у локального pawn и где трансформ
 сущности.
+
+## 2026-12-19 fix252 — глубоко под карту, целиком, враги только на выстреле
+
+Лог `BlackSword-log-20261219-125943.txt` (fix251): `boneY=-0.900 want=-0.900
+cct=0x0` — кость держится, но **CCT у этого pawn нет вообще** (`cct=0x0`,
+не отбраковка guard'ом), поэтому парковка гравитации невозможна, а кость
+коллизий не двигает: капсула, коллайдеры и синхронизированная позиция
+остаются на поверхности.
+
+Решение: спускаем **трансформ сущности** (`Entity.m_CachedTransform`, 0x58),
+а не кость, на `kDownDepth = 120 м` — ниже рельефа и застройки, где геометрии
+для выброса тела просто нет. Каждый проход пишем заново (игра ресинкает pawn
+каждый тик), плюс кэш CCT `+0x164` и `Velocity.y` в 0, если CCT резолвится.
+
+Возврат — по владению: слот восстанавливается, только если pawn всё ещё
+резолвится в тот же matrix entry и текущая Y ниже захваченной на 1 м. Так
+переиспользованный трансформ чужого pawn не трогается, а свой возвращается
+всегда.
+
+Враги снова в окне огня: спуск только при стрельбе, на каждом нестреляющем
+тике — `DownRestore(EnemiesOnly)`.
+
+`[DOWN] verify self entY=… want=… cct=0x… pos=(x y z)` — `pos` это
+`Player+0x110` (Vector3 AFDLBONJIEK); по следующему логу видно, совпадает ли
+это поле с мировой позицией (тогда следующим шагом пишем источник синка, а не
+трансформ).
