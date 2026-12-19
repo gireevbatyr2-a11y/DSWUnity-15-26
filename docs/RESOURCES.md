@@ -232,3 +232,11 @@ position on the player object (`lp + 0x60`), not the entity transform.
 | `Coreus-CHT-Free-Fire-Internal` (cristiancordova1207) | UI mockup only; menu lists `No Gravity Fly` + `Xiao Alt (m)` | — |
 
 The common thread: **down/fly writes the movement-state position, not the transform**.
+
+### Выбранный рабочий референс (2026-12-19)
+
+`Anonymousyasin/ffmax-external` @ `44ccf66` (2026-12-18) — FF MAX Android
+`armeabi-v7a` external (socket ESP + silent aim), самый свежий из найденных
+проектов с реальным кодом. Актуальная цепочка игрока, view matrix, полный
+`EPHYSXPOSE` enum и математика `get_position` с подъёмом по parent indices.
+Разбор и сопоставление с OB56: `docs/DONOR-ffmax-external.md`.
