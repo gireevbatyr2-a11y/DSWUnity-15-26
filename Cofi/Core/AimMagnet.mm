@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include <mach/mach_time.h>
+
 #include "GameOffsets.h"
 #include "UnityMath.h"
 #include "MemoryUtils.h"
@@ -13,6 +15,12 @@
 //   donor enemy root node  0x668  -> OB56 Player.RootTF() 0x748
 //   donor IsPrepareAttack  0x7D8  -> OB56 PlayerIsPrepareAttack 0x8C8
 namespace {
+
+uint64_t NowMs(void) {
+    static mach_timebase_info_data_t tb = {};
+    if (tb.denom == 0) mach_timebase_info(&tb);
+    return (mach_absolute_time() * tb.numer / tb.denom) / 1000000ULL;
+}
 
 struct Quat { float x, y, z, w; };
 
@@ -153,7 +161,7 @@ bool sMagnetOn = false;
 uint64_t sMagnetLogMs = 0;
 
 bool MagnetEnabled(void) {
-    uint64_t now = SilentNowMs();
+    uint64_t now = NowMs();
     if (sMagnetPrefMs == 0 || now - sMagnetPrefMs >= kMagnetPrefSyncMs) {
         sMagnetPrefMs = now;
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
@@ -243,7 +251,7 @@ void AimMagnetTick(uint64_t localPawn, uint64_t targetPawn) {
 
     SetNodeWorld(rootTrans, newPos);
 
-    uint64_t now = SilentNowMs();
+    uint64_t now = NowMs();
     if (now - sMagnetLogMs >= 1000) {
         sMagnetLogMs = now;
         log_user("[MAGNET] pawn=0x%llx base=(%.2f %.2f %.2f) cam=(%.2f %.2f %.2f) "
