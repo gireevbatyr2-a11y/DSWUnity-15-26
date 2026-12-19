@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix253 | `releases/BlackSword-2026-12-19-fix253.ipa` (run 50497402105) | arm64 `F8753C28-BD01-3749-B247-1C91E7D973BB` | arm64e `C6B3520C-7E38-312F-B947-3610045896E4` | глубина 25 м + перепись полей позиции (поиск источника ресинка) |
 | 2026-12-19 fix252 | `releases/BlackSword-2026-12-19-fix252.ipa` (run 50474263236) | arm64 `06852065-1923-3252-9771-D652D0261C60` | arm64e `3B17EF9C-50CD-3186-A5D6-19AE8A733347` | глубокий спуск 120 м по entity transform + CCT, враги только в окне огня |
 | 2026-12-19 fix251 | `releases/BlackSword-2026-12-19-fix251.ipa` (run 50469720091) | arm64 `1E79E897-378A-35B9-989F-4C6FF5998358` | arm64e `D2225EFD-EDE6-3E28-9D99-1530CC4C2F7E` | down = donor bone-root (0.9), restore по совпадению значения |
 | 2026-12-19 fix250 | `releases/BlackSword-2026-12-19-fix250.ipa` (run 50467398062) | arm64 `438E81CA-B530-3715-89B6-35052AEDC4FB` | arm64e `74E04D85-00B7-30E3-9B00-60A36259261C` | down через PhysX pose (knockdown 8), карта в `docs/REVERSE-down-pose.md` |
@@ -4024,3 +4025,17 @@ cct=0x0` — кость держится, но **CCT у этого pawn нет �
 `Player+0x110` (Vector3 AFDLBONJIEK); по следующему логу видно, совпадает ли
 это поле с мировой позицией (тогда следующим шагом пишем источник синка, а не
 трансформ).
+
+## 2026-12-19 fix253 — глубина 25 м и перепись полей позиции
+
+Лог `BlackSword-log-20261219-171058.txt`: `entY=-111.444 want=-111.444`
+держался всю сессию — запись в трансформ сущности **не откатывается**, но
+визуально тело мерцает обратно на поверхность. Значит игра ресинкает pawn из
+другого поля, а не из этого трансформа; наши 60 Гц проигрывают редкому синку.
+
+- `kDownDepth` снижен со 120 до **25 м** (120 — слишком глубоко, карта
+  недостижима).
+- В `[DOWN] verify` добавлена перепись Y всех кандидатов-Vector3:
+  `v110 v15c v28c v2b0 v2e8 v398 v3bc`. То поле, которое продолжает показывать
+  Y поверхности, пока трансформ стоит на `want`, и есть источник синка —
+  следующим шагом пишем его, а не трансформ.
