@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix256 | `releases/BlackSword-2026-12-19-fix256-magnet.ipa` (run 50507847745) | arm64 `130C5973-5DC4-379B-B1E9-DC5DFEF34A8D` | arm64e `D3F68A37-6285-33E3-AA60-13C79DBE7963` | Aim Magnet портирован с ffmax-external 44ccf66 на OB56-смещения |
 | 2026-12-19 fix255 | `releases/BlackSword-2026-12-19-fix255-nodown.ipa` (run 50505581395) | arm64 `03F0B921-5B04-3707-8335-35F0B0AB04DA` | arm64e `E559C29B-81E0-36F9-824E-8518B11A2892` | Down Player/Enemy полностью удалён из проекта |
 | 2026-12-19 fix254 | `releases/BlackSword-2026-12-19-fix254.ipa` (run 50504424261) | arm64 `49BAD729-6B09-3D13-AAAC-45DE207DB8D7` | arm64e `4133F418-0584-3674-81F9-74A6134FF211` | down пишет позицию movement-state, поле определяется на месте |
 | 2026-12-19 fix253 | `releases/BlackSword-2026-12-19-fix253.ipa` (run 50497402105) | arm64 `F8753C28-BD01-3749-B247-1C91E7D973BB` | arm64e `C6B3520C-7E38-312F-B947-3610045896E4` | глубина 25 м + перепись полей позиции (поиск источника ресинка) |
@@ -4092,3 +4093,47 @@ FF-бинарника — и оба оказались .NET-муляжами и�
 arm64e `E559C29B-81E0-36F9-824E-8518B11A2892`. Исходники, донорские ссылки и
 разборы остались в `HISTORY.md` и `docs/RESOURCES.md` — когда схема появится,
 начинаем не с нуля.
+
+## 2026-12-19 fix256 — Aim Magnet с ffmax-external @ 44ccf66
+
+Порт магнита с выбранного референса на наши OB56-смещения.
+
+Логика донора (`AimMagnet (1) (1).h`, `UpdateAimMagnet`): пока `IsPrepareAttack`,
+взять мировую позицию корневого узла выбранного врага, спроецировать её на луч
+«камера → вперёд» (сохранив глубину), и записать полученную точку в узел.
+Пуля, которая выходит из камеры по forward, проходит через тело, даже если
+прицел смотрит в сторону.
+
+Смещения (все сверены с dump OB56):
+
+| донор | OB56 | поле |
+|---|---|---|
+| `enemy + 0x668` | `Player + 0x748` | `protected ITransformNode` (`Player.RootTF()`) |
+| `localPlayer + 0x7D8` | `Player + 0x8C8` | `private bool <DDBPMDMHGBL>k__BackingField` (prepare attack) |
+| камера донора | `Player + 0x460` | `public Transform MainCameraTransform` |
+| `transform + 0x10` cachedPtr | `+ 0x8` | `UnityObjectCachedPtr` |
+| `cachedPtr + 0x38` | `+ 0x38` | `TransformAccess` |
+| `cachedPtr + 0x40` index | `+ 0x24` | `TransformIndex` |
+| `transformData + 0x18/0x20` | те же | матрицы / parent indices |
+| stride | `0x30` | `sizeof(TMatrix)` |
+
+Запись: мировая точка переводится в **локальную** позицию узла через цепочку
+родителей с учётом кватерниона (`SetNodeWorld`). Именно этого не хватало
+старому down-порту: матричная запись хранит локальную позицию, поэтому запись
+мировой координаты «держалась» только у корневых объектов.
+
+Про «одна кнопка — несколько функций»: в доноре магнит не отдельная фича, а
+связка на одном выбранном враге — выбор цели (общий с ESP/silent) + запись
+позиции + запись hit-info. Поэтому в порте:
+- `FeatureTargetSelectionEnabled()` = silentAim || silentLegit || aimMagnet —
+  выбор цели теперь работает и при выключенном silent aim;
+- `AimMagnetTick(localPawn, targetPawn)` вызывается в `FeatureTick` прямо перед
+  `TickSilentAim` и получает того же pawn'а;
+- в `AimAssistEngine` гейт выбора цели расширен на `gAimMagnet`, при этом
+  наведение (`if (!gAimbot) return outcome;`) остаётся только за аимботом.
+
+Тумблер: Settings → Exploit → **Aim Magnet** (`renew.aimMagnet`).
+Лог раз в секунду: `[MAGNET] pawn=… base=(…) cam=(…) shift=… new=…`.
+
+Сборка: run 50507847745, arm64 `130C5973-5DC4-379B-B1E9-DC5DFEF34A8D`,
+arm64e `D3F68A37-6285-33E3-AA60-13C79DBE7963`.
