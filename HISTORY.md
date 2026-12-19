@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix250 | `releases/BlackSword-2026-12-19-fix250.ipa` (run 50467398062) | arm64 `438E81CA-B530-3715-89B6-35052AEDC4FB` | arm64e `74E04D85-00B7-30E3-9B00-60A36259261C` | down через PhysX pose (knockdown 8), карта в `docs/REVERSE-down-pose.md` |
 | 2026-12-19 fix249 | `releases/BlackSword-2026-12-19-fix249.ipa` (run 50465626715) | arm64 `9064A197-17A6-3FF7-8129-A955657EAA08` | arm64e `AD1B41E7-7775-33CD-A7D3-F28BA699EA6B` | CCT parked while Down Player on; enemies on the bone |
 | 2026-12-19 fix248 | `releases/BlackSword-2026-12-19-fix248.ipa` (run 50463055333) | arm64 `E0E9EE10-B307-3214-8C96-0FC8D85041A8` | arm64e `F930A8AB-B14C-3452-A595-F8889924D52B` | down = entity transform + PhysicalCCT cache (+0x164), 0.9, verify log |
 | 2026-12-19 fix247 | `releases/BlackSword-2026-12-19-fix247.ipa` (run 50421720389) | arm64 `627D7A00-629C-34E2-B5CC-AB0930AD41DA` | arm64e `2504CF6E-B721-3212-B5F4-41C580DEC686` | down by the donor: root bone 0x748, fixed 0.45/1.0, restore polarity fixed, no slider |
@@ -3924,3 +3925,40 @@ PhysicalCCT. Запись на 0.9 м внутрь геометрии даёт p
   глубину»;
 - в `verify` добавлены флаги CCT (`g= sc= gh=`), чтобы видеть, не сбрасывает
   ли игра запаркованные значения.
+
+## 2026-12-19 fix250 — глобальный поиск: «down» это поза PhysX, а не трансформ
+
+Лог `BlackSword-log-20261219-114702.txt`: `g=-1 sc=-1 gh=-1` — парковка CCT
+не сработала ни разу, `PlayerPhysicalCCT` (0x2E0) не разрешался, и всё
+держалось только на том, что на этой карте солвер не выбросил тело. На
+других картах его выбрасывает. Трансформная дорога закрыта.
+
+Найдена штатная машина поз (`docs/REVERSE-down-pose.md`):
+
+```
+Player + 0x2178  Player.DLELIGPICPB (PhysX data)
+  + 0x20         Player.DHOPOCELBFA (активный pose-объект)
+    + 0x10       JKLBHBEFFAI (значение позы, 0..37)
+```
+
+`Player.GetPhysXPose()` @0x5b40680 ходит ровно по ней. 8 = knockdown —
+падение на плоскость и переворот (ragdoll), 5 = sky-diving, 31 = parachute.
+Смена позы в игре: `SwitchPhysXPose` @0x5cdf250, `SwitchPhysXState`
+@0x5cddd50, `RequestOrSwitchPhysXState` @0x5cc926c, `PlayKnockDownAnim`
+@0x5cdce7c, `RefreshLyingScatterState` @0x5bee15c. Поведений позы 21 класс
+(все наследники `Player.DHOPOCELBFA`).
+
+Реализация: Down Player/Enemy пишет позу 8 в `poseObj+0x10`, хранит исходное
+значение и возвращает его при выключении (только если там всё ещё 8 — чужую
+позу не портим). Поза не имеет коллизии, поэтому:
+
+- нет выброса телом и «проваливания»;
+- никто не остаётся под землёй после отключения — откат это одна запись;
+- враги держатся в позе всё время, пока тумблер включён (не только в окне
+  огня), поэтому «наполовину ушедших» больше нет;
+- в лог идёт `[DOWN] capture … pose=N -> 8` и раз в секунду
+  `[DOWN] verify poses=[…]`.
+
+Если геймплей позу видит, а анимация не играет (класс pose-объекта остаётся
+прежним), следующий шаг — подменить `physX+0x20` на экземпляр knockdown-
+поведения, одолженный у реально лежащего игрока.
