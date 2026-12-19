@@ -865,30 +865,34 @@ void TickFireSpeed(uint64_t localPawn) {
 }
 
 // ---------------------------------------------------------------------------
-// Down Player / Down Enemy
+// Down Player / Down Enemy — donor port (bone root, not the entity transform)
 //
-// Engine-side "down" is the PhysX pose machine, not a transform hack:
-//   Player + 0x2178 (Player.DLELIGPICPB, the PhysX data)
-//     -> + 0x20 (active pose behaviour object, Player.DHOPOCELBFA subclass)
-//       -> + 0x10 (JKLBHBEFFAI pose value)
-// Player.GetPhysXPose() @0x5b40680 walks exactly that chain
-// (0x5b406d8 -> DLELIGPICPB.AJCKNDFGDIH @0x5d0e098 -> pose object +0x10).
-// Known values: 5 sky-diving, 8 knockdown (the ragdoll that lies on the plane
-// and rolls over), 31 parachute-falling, valid range 0..37.
+// Every donor we have does the same thing: take the pawn's ROOT BONE transform,
+// lower its world Y and hold it, then write the captured Y back on release.
+//   minhhai1356tq-sudo/builld-dll  Cheat/DownPlayer.cpp   Root, 0.45, fire window
+//   LibraOnTop/Free-Fire-External-Cheat-Source             Root, 0.45, fire window
+//   pedrivv/Na                     Exploits/DownPlayer.cpp Root, 0.06, fire window
+//   Sohibaidaoui/method-c-         DownPlayer.cpp          Root, 0.9, 1 ms hold
+//   NoryxEngine OB55               lp+0x60 world position, 0.9
+// None of them touch the entity transform or the CharacterController: that is
+// the node PhysicalCCT drives, and writing it makes the solver eject the body
+// (BlackSword-log-20261219-112853: 7.450 -> -16.092 in one second).
 //
-// Writing 8 makes the game report the knockdown pose for the pawn, which is
-// what drives hit height and the get-up flow. Unlike the transform write it
-// cannot be ejected by the CCT, cannot leave a body under the map and comes
-// back on its own when the pose is written back.
+// OB56 root node: Player + 0x748 (ITransformNode, Player.RootTF()) -> + 0x10
+// (Transform) -> TransformAccess(+0x38) -> TransformData(+0x18) +
+// sizeof(TMatrix) * index; the matrix entry starts with the position Vector4.
 // ---------------------------------------------------------------------------
 constexpr int kDownMaxTargets = 24;
-constexpr uint64_t kDownEnemyTickMs = 50;
-constexpr uint64_t kDownStaleMs = 5000;
+constexpr float kDownOffset = 0.9f;
+constexpr float kDownWriteEps = 0.02f;
+constexpr float kDownRestoreEps = 0.1f;
+constexpr uint64_t kDownEnemyTickMs = 16;
 
 struct DownTarget {
-    uint64_t poseObj;
+    uint64_t entry;
+    uint64_t node;
     uint64_t pawn;
-    uint32_t origPose;
+    float origY;
     uint64_t lastMs;
     bool self;
 };
@@ -899,19 +903,29 @@ uint64_t sDownEnemyLastMs = 0;
 bool sDownLogged = false;
 uint64_t sDownVerifyMs = 0;
 
-// Returns the pose behaviour object (Player.DHOPOCELBFA instance) for a pawn.
-static uint64_t DownPoseObject(uint64_t pawn) {
-    uint64_t physX = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerPhysXData);
-    if (!isValidPtr(physX)) return 0;
-    uint64_t poseObj = ReadAddr<uint64_t>(physX + GameOffsets::PhysXStateClassRef);
-    return isValidPtr(poseObj) ? poseObj : 0;
+static uint64_t DownTransformEntry(uint64_t trans, bool *ok) {
+    *ok = false;
+    uint64_t transObj = ReadAddr<uint64_t>(trans + GameOffsets::UnityObjectCachedPtr);
+    if (!isValidPtr(transObj)) return 0;
+    uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
+    int32_t index = ReadAddr<int32_t>(transObj + GameOffsets::TransformIndex);
+    if (!isValidPtr(matrix) || index < 0 || index > 100000) return 0;
+    uint64_t list = ReadAddr<uint64_t>(matrix + GameOffsets::TransformData);
+    if (!isValidPtr(list)) return 0;
+    *ok = true;
+    return list + (uint64_t)sizeof(TMatrix) * (uint64_t)index;
 }
 
-static bool DownReadPose(uint64_t poseObj, uint32_t *outPose) {
-    if (!isValidPtr(poseObj)) return false;
-    uint32_t pose = ReadAddr<uint32_t>(poseObj + GameOffsets::PhysXGhgState);
-    if (pose >= 38) return false;
-    *outPose = pose;
+static bool DownResolveBone(uint64_t pawn, uint64_t *outNode, uint64_t *outEntry) {
+    uint64_t node = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerRootTF);
+    if (!isValidPtr(node)) return false;
+    uint64_t bone = ReadAddr<uint64_t>(node + GameOffsets::TransformNodeTransform);
+    if (!isValidPtr(bone)) return false;
+    bool ok = false;
+    uint64_t entry = DownTransformEntry(bone, &ok);
+    if (!ok) return false;
+    *outNode = node;
+    *outEntry = entry;
     return true;
 }
 
@@ -919,6 +933,7 @@ enum class DownRestoreWhich { All, SelfOnly, EnemiesOnly };
 
 static void DownRestore(DownRestoreWhich which) {
     int kept = 0;
+    int restored = 0;
     for (int i = 0; i < sDownCount; i++) {
         const bool isSelf = sDownTargets[i].self;
         if ((which == DownRestoreWhich::SelfOnly && !isSelf) ||
@@ -926,65 +941,51 @@ static void DownRestore(DownRestoreWhich which) {
             sDownTargets[kept++] = sDownTargets[i];
             continue;
         }
-        uint64_t now = SilentNowMs();
-        bool fresh = sDownTargets[i].lastMs != 0 && now - sDownTargets[i].lastMs < kDownStaleMs;
-        uint32_t cur = 0;
-        if (fresh && DownReadPose(sDownTargets[i].poseObj, &cur) &&
-            cur == GameOffsets::PhysXPoseKnockDown) {
-            FeatureWrite<uint32_t>(sDownTargets[i].poseObj + GameOffsets::PhysXGhgState,
-                                   sDownTargets[i].origPose);
+        // Restore only a slot that still holds OUR value. A recycled transform
+        // now carrying someone else's Y must not be touched, and a live slot is
+        // restored no matter how old it is (the old age gate is what left
+        // bodies under the map after the toggle went off).
+        float cur = ReadAddr<float>(sDownTargets[i].entry + 4);
+        float want = sDownTargets[i].origY - kDownOffset;
+        if (std::isfinite(cur) && fabsf(cur - want) <= kDownRestoreEps) {
+            FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
+            restored++;
         }
     }
-    if (kept != sDownCount) {
-        log_user("[DOWN] restore targets=%d\n", sDownCount - kept);
-    }
+    if (restored) log_user("[DOWN] restore targets=%d\n", restored);
     sDownCount = kept;
 }
 
 static void DownApplyPawn(uint64_t pawn, bool self) {
-    uint64_t poseObj = DownPoseObject(pawn);
-    uint32_t pose = 0;
-    if (!DownReadPose(poseObj, &pose)) return;
+    uint64_t node = 0, entry = 0;
+    if (!DownResolveBone(pawn, &node, &entry)) return;
+    float y = ReadAddr<float>(entry + 4);
+    if (!std::isfinite(y) || fabsf(y) > 1.0e6f) return;
 
     for (int i = 0; i < sDownCount; i++) {
-        if (sDownTargets[i].poseObj != poseObj) continue;
+        if (sDownTargets[i].entry != entry) continue;
         sDownTargets[i].lastMs = SilentNowMs();
-        if (pose != GameOffsets::PhysXPoseKnockDown) {
-            FeatureWrite<uint32_t>(poseObj + GameOffsets::PhysXGhgState,
-                                   GameOffsets::PhysXPoseKnockDown);
+        float want = sDownTargets[i].origY - kDownOffset;
+        if (fabsf(y - want) > kDownWriteEps) {
+            FeatureWrite<float>(entry + 4, want);
         }
         return;
     }
     if (sDownCount >= kDownMaxTargets) return;
 
-    // A respawned self pawn gets a new pose object: release the old one first.
-    if (self) {
-        for (int i = 0; i < sDownCount; i++) {
-            if (!sDownTargets[i].self || sDownTargets[i].poseObj == poseObj) continue;
-            uint32_t cur = 0;
-            if (DownReadPose(sDownTargets[i].poseObj, &cur) &&
-                cur == GameOffsets::PhysXPoseKnockDown) {
-                FeatureWrite<uint32_t>(sDownTargets[i].poseObj + GameOffsets::PhysXGhgState,
-                                       sDownTargets[i].origPose);
-            }
-            sDownTargets[i] = sDownTargets[--sDownCount];
-            break;
-        }
-    }
-
-    sDownTargets[sDownCount].poseObj = poseObj;
+    sDownTargets[sDownCount].entry = entry;
+    sDownTargets[sDownCount].node = node;
     sDownTargets[sDownCount].pawn = pawn;
-    sDownTargets[sDownCount].origPose = pose;
+    sDownTargets[sDownCount].origY = y;
     sDownTargets[sDownCount].lastMs = SilentNowMs();
     sDownTargets[sDownCount].self = self;
     sDownCount++;
 
-    FeatureWrite<uint32_t>(poseObj + GameOffsets::PhysXGhgState,
-                           GameOffsets::PhysXPoseKnockDown);
-    log_user("[DOWN] capture pawn=0x%llx pose=0x%llx src=%s self=%d pose=%u -> %u\n",
-             (unsigned long long)pawn, (unsigned long long)poseObj,
-             self ? "self" : "enemy", self ? 1 : 0, pose,
-             GameOffsets::PhysXPoseKnockDown);
+    FeatureWrite<float>(entry + 4, y - kDownOffset);
+    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s self=%d y=%.3f -> %.3f\n",
+             (unsigned long long)pawn, (unsigned long long)entry,
+             self ? "self" : "enemy", self ? 1 : 0, (double)y,
+             (double)(y - kDownOffset));
 }
 
 static void DownEnemies(uint64_t localPawn) {
@@ -1009,6 +1010,7 @@ static void DownEnemies(uint64_t localPawn) {
         uint64_t pawn = entry.value;
         if (pawn == localPawn) continue;
         if (ReadAddr<uint8_t>(pawn + GameOffsets::EntityIsRecycle) != 0) continue;
+        if (IsPlayerKnockedDown(pawn)) continue;
         if (haveLocalID && PlayerIDIsTeamMate(localID, ReadPlayerID(pawn))) continue;
         DownApplyPawn(pawn, false);
     }
@@ -1060,16 +1062,17 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
     uint64_t nowMs = SilentNowMs();
     if (nowMs - sDownVerifyMs >= 1000) {
         sDownVerifyMs = nowMs;
-        char buf[256];
-        int n = 0;
-        for (int i = 0; i < sDownCount && n < (int)sizeof(buf) - 12; i++) {
-            uint32_t cur = 0;
-            if (!DownReadPose(sDownTargets[i].poseObj, &cur)) cur = 99;
-            n += snprintf(buf + n, sizeof(buf) - n, "%s%u",
-                          i ? "," : "", cur);
+        for (int i = 0; i < sDownCount; i++) {
+            if (!sDownTargets[i].self) continue;
+            float cur = ReadAddr<float>(sDownTargets[i].entry + 4);
+            uint64_t cct = ReadAddr<uint64_t>(sDownTargets[i].pawn + GameOffsets::PlayerPhysicalCCT);
+            uint64_t ent = ReadAddr<uint64_t>(sDownTargets[i].pawn + GameOffsets::EntityCachedTransform);
+            float entY = isValidPtr(ent) ? ReadAddr<float>(ent + 0x60 + 4) : -999.0f;
+            log_user("[DOWN] verify self boneY=%.3f want=%.3f cct=0x%llx entY=%.3f\n",
+                     (double)cur, (double)(sDownTargets[i].origY - kDownOffset),
+                     (unsigned long long)cct, (double)entY);
+            break;
         }
-        buf[n] = 0;
-        log_user("[DOWN] verify poses=[%s]\n", buf);
     }
 }
 

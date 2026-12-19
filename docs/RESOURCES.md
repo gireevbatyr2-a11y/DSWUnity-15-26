@@ -174,3 +174,22 @@ modifier is `HFCAFDGAPDF.MJGFIIOFACL(ref Vector3 dir, float spread, float range)
 at `0x616309c`, vtable **slot 11**, overridden by `OIMHMHBKIHL.MJGFIIOFACL`
 (`0x616d288`, same slot). The handler object holds the aim-info at `+0x28`, with
 direction `+0x40` and origin `+0x4C`.
+
+## Down Player / Down Enemy donors (survey 2026-12-19)
+
+Every FF external we could find implements "down" the same way — lower the
+pawn's ROOT BONE world Y and hold it, write the captured Y back on release.
+None of them touch the entity transform or the CharacterController.
+
+| repo / path | target | value | cadence |
+|---|---|---|---|
+| `minhhai1356tq-sudo/builld-dll` `Cheat/DownPlayer.cpp` | `Bones::Root` → `+8`→`+8`→`+0x20`, write Vector3 at entry | 0.45 | 6 ms, fire window only, closest target in FOV |
+| `LibraOnTop/Free-Fire-External-Cheat-Source` `EspLines/Exploits/Exploit/DownPlayer.cpp` | same chain, position at `+0x80` | 0.45 | fire window only |
+| `pedrivv/Na` `Exploits/DownPlayer.cpp` | same chain, `+0x80` | 0.06 | 1 ms, fire window |
+| `Sohibaidaoui/method-c-` `DownPlayer.cpp` | root matrix `+0x60`, freeze + re-write loop | 0.9 | 1 ms hold, 20×10 ms restore |
+| `LegiteriumZ/OpenBrMods` `EspLines/Exploits/Others/DownPlayer.*` | root bone (hpp only) | — | — |
+| NoryxEngine OB55 (`docs/REVERSE-noryx-engine-ob55.md`) | `lp + 0x60` world position, DE on entity transform | 0.9 | 1 ms |
+
+OB56 mapping: `Player + 0x748` (`Player.RootTF()`, `ITransformNode`) → `+0x10`
+(`Transform`) → `TransformAccess(+0x38)` → `TransformData(+0x18)` +
+`sizeof(TMatrix) * index`, Y at `entry + 4`.
