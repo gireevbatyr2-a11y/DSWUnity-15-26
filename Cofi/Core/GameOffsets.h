@@ -58,6 +58,13 @@ inline constexpr uint64_t PlayerPhysXData = 0x2178ULL;
 inline constexpr uint64_t PhysXStateClassRef = 0x20ULL;
 inline constexpr uint64_t PhysXGhgState = 0x10ULL;
 
+// Root node (fix163, dump-verified): Player.RootTF() reads Player + 0x6C8 and
+// calls get_transform() on the ITransformNode; TransformNode keeps the
+// Transform* at +0x10. The donor down-player writes this bone, not the entity
+// transform — the entity transform is what the CharacterController drives, so
+// lowering it makes the controller push the body back up or drop it through
+// the floor.
+inline constexpr uint64_t PlayerRootTF = 0x6C8ULL;
 inline constexpr uint64_t PlayerHeadNode = 0x720ULL;
 inline constexpr uint64_t PlayerNeckNode = 0x728ULL;
 inline constexpr uint64_t PlayerChestNode = 0x730ULL;

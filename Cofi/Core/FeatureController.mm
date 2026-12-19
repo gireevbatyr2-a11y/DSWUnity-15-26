@@ -878,22 +878,50 @@ void TickFireSpeed(uint64_t localPawn) {
 constexpr int kDownMaxTargets = 24;
 constexpr float kDownWriteEps = 0.02f;
 constexpr uint64_t kDownEnemyTickMs = 50;
+constexpr uint64_t kDownFireWindowMs = 350;
 
 struct DownTarget {
     uint64_t entry;
     float origY;
+    bool self;
 };
 
 DownTarget sDownTargets[kDownMaxTargets];
 int sDownCount = 0;
 uint64_t sDownEnemyLastMs = 0;
 bool sDownLogged = false;
+uint64_t sDownShotSeen = 0;
+uint64_t sDownShotMs = 0;
+
+// The donor writes the root bone, never the entity transform: the entity
+// transform is the node the CharacterController drives, so lowering it makes
+// the controller resolve the penetration by pushing the body back up (or drop
+// it through the floor). RootTF = Player + 0x6C8 -> ITransformNode -> +0x10.
+static bool DownResolveTransform(uint64_t pawn, uint64_t *outTransform, bool *outBone) {
+    uint64_t node = ReadAddr<uint64_t>(pawn + GameOffsets::PlayerRootTF);
+    if (isValidPtr(node)) {
+        uint64_t t = ReadAddr<uint64_t>(node + GameOffsets::TransformNodeTransform);
+        if (isValidPtr(t)) {
+            *outTransform = t;
+            *outBone = true;
+            return true;
+        }
+    }
+    uint64_t t = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
+    if (isValidPtr(t)) {
+        *outTransform = t;
+        *outBone = false;
+        return true;
+    }
+    return false;
+}
 
 static bool DownResolveEntry(uint64_t pawn, uint64_t *outEntry, float *outY,
-                             uint64_t *outTransform) {
+                             uint64_t *outTransform, bool *outBone) {
     if (!isValidPtr(pawn)) return false;
-    uint64_t trans = ReadAddr<uint64_t>(pawn + GameOffsets::EntityCachedTransform);
-    if (!isValidPtr(trans)) return false;
+    uint64_t trans = 0;
+    bool bone = false;
+    if (!DownResolveTransform(pawn, &trans, &bone)) return false;
     uint64_t transObj = ReadAddr<uint64_t>(trans + GameOffsets::UnityObjectCachedPtr);
     if (!isValidPtr(transObj)) return false;
     uint64_t matrix = ReadAddr<uint64_t>(transObj + GameOffsets::TransformAccess);
@@ -906,26 +934,35 @@ static bool DownResolveEntry(uint64_t pawn, uint64_t *outEntry, float *outY,
     if (!std::isfinite(y) || fabsf(y) > 1.0e6f) return false;
     *outEntry = entry;
     *outY = y;
-    if (outTransform) *outTransform = trans;
+    *outTransform = trans;
+    *outBone = bone;
     return true;
 }
 
-static void DownRestoreAll(void) {
+static void DownRestore(bool selfOnly) {
+    int kept = 0;
     for (int i = 0; i < sDownCount; i++) {
+        if (selfOnly && !sDownTargets[i].self) {
+            sDownTargets[kept++] = sDownTargets[i];
+            continue;
+        }
         if (isValidPtr(sDownTargets[i].entry)) {
             FeatureWrite<float>(sDownTargets[i].entry + 4, sDownTargets[i].origY);
         }
     }
-    if (sDownCount > 0) log_user("[DOWN] restore targets=%d\n", sDownCount);
-    sDownCount = 0;
-    sDownLogged = false;
+    if (kept != sDownCount) {
+        log_user("[DOWN] restore targets=%d\n", sDownCount - kept);
+    }
+    sDownCount = kept;
+    if (sDownCount == 0) sDownLogged = false;
 }
 
-static void DownApplyPawn(uint64_t pawn) {
+static void DownApplyPawn(uint64_t pawn, bool self) {
     uint64_t entry = 0;
     float y = 0.0f;
     uint64_t trans = 0;
-    if (!DownResolveEntry(pawn, &entry, &y, &trans)) return;
+    bool bone = false;
+    if (!DownResolveEntry(pawn, &entry, &y, &trans, &bone)) return;
 
     for (int i = 0; i < sDownCount; i++) {
         if (sDownTargets[i].entry != entry) continue;
@@ -937,12 +974,26 @@ static void DownApplyPawn(uint64_t pawn) {
     if (sDownCount >= kDownMaxTargets) return;
     sDownTargets[sDownCount].entry = entry;
     sDownTargets[sDownCount].origY = y;
+    sDownTargets[sDownCount].self = self;
     sDownCount++;
     Vector3 world = getPositionExtUncached(trans);
     FeatureWrite<float>(entry + 4, y - gPrefs.downDepth);
-    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx localY=%.3f worldY=%.3f depth=%.2f\n",
+    log_user("[DOWN] capture pawn=0x%llx entry=0x%llx src=%s localY=%.3f worldY=%.3f depth=%.2f\n",
              (unsigned long long)pawn, (unsigned long long)entry,
-             (double)y, (double)world.y, (double)gPrefs.downDepth);
+             bone ? "bone" : "entity", (double)y, (double)world.y,
+             (double)gPrefs.downDepth);
+}
+
+static bool DownLocalFiring(uint64_t localPawn) {
+    if (!isValidPtr(localPawn)) return false;
+    if (ReadAddr<uint8_t>(localPawn + GameOffsets::PlayerUGCStartFiring) != 0) return true;
+    uint64_t shot = gShotCounter.load(std::memory_order_relaxed);
+    uint64_t now = SilentNowMs();
+    if (shot != sDownShotSeen) {
+        sDownShotSeen = shot;
+        sDownShotMs = now;
+    }
+    return sDownShotMs != 0 && now - sDownShotMs < kDownFireWindowMs;
 }
 
 static void DownEnemies(uint64_t localPawn) {
@@ -969,7 +1020,7 @@ static void DownEnemies(uint64_t localPawn) {
         if (ReadAddr<uint8_t>(pawn + GameOffsets::EntityIsRecycle) != 0) continue;
         if (IsPlayerKnockedDown(pawn)) continue;
         if (haveLocalID && PlayerIDIsTeamMate(localID, ReadPlayerID(pawn))) continue;
-        DownApplyPawn(pawn);
+        DownApplyPawn(pawn, false);
     }
 }
 
@@ -982,13 +1033,13 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
             // toggle drops, but the captured Y values still have to go back.
             bool wasArmed = IsRemoteWriteDomainEnabled(RemoteWriteDomain::Feature);
             SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, true);
-            DownRestoreAll();
+            DownRestore(false);
             if (!wasArmed) SetRemoteWriteDomainEnabled(RemoteWriteDomain::Feature, false);
         }
         return;
     }
     if (!FeatureInMatch()) {
-        DownRestoreAll();
+        DownRestore(false);
         return;
     }
     float depth = gPrefs.downDepth;
@@ -997,13 +1048,18 @@ void TickDownPlayerEnemy(uint64_t localPawn) {
     gPrefs.downDepth = depth;
 
     // Self follows the render tick (the game rewrites its own root every
-    // frame); the enemy sweep runs at 20 Hz to keep the write budget sane.
-    if (self && isValidPtr(localPawn)) DownApplyPawn(localPawn);
+    // frame); the enemy drop is donor-gated to the local fire window and every
+    // non-firing tick restores it.
+    if (self && isValidPtr(localPawn)) DownApplyPawn(localPawn, true);
     if (enemies) {
-        uint64_t now = SilentNowMs();
-        if (sDownEnemyLastMs == 0 || now - sDownEnemyLastMs >= kDownEnemyTickMs) {
-            sDownEnemyLastMs = now;
-            DownEnemies(localPawn);
+        if (DownLocalFiring(localPawn)) {
+            uint64_t now = SilentNowMs();
+            if (sDownEnemyLastMs == 0 || now - sDownEnemyLastMs >= kDownEnemyTickMs) {
+                sDownEnemyLastMs = now;
+                DownEnemies(localPawn);
+            }
+        } else {
+            DownRestore(true);
         }
     }
 
