@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix249 | `releases/BlackSword-2026-12-19-fix249.ipa` (run 50465626715) | arm64 `9064A197-17A6-3FF7-8129-A955657EAA08` | arm64e `AD1B41E7-7775-33CD-A7D3-F28BA699EA6B` | CCT parked while Down Player on; enemies on the bone |
 | 2026-12-19 fix248 | `releases/BlackSword-2026-12-19-fix248.ipa` (run 50463055333) | arm64 `E0E9EE10-B307-3214-8C96-0FC8D85041A8` | arm64e `F930A8AB-B14C-3452-A595-F8889924D52B` | down = entity transform + PhysicalCCT cache (+0x164), 0.9, verify log |
 | 2026-12-19 fix247 | `releases/BlackSword-2026-12-19-fix247.ipa` (run 50421720389) | arm64 `627D7A00-629C-34E2-B5CC-AB0930AD41DA` | arm64e `2504CF6E-B721-3212-B5F4-41C580DEC686` | down by the donor: root bone 0x748, fixed 0.45/1.0, restore polarity fixed, no slider |
 | 2026-12-19 downplayer-b | `releases/BlackSword-2026-12-19-downplayer-b.ipa` (run 50418983731) | arm64 `1485FA90-8E9C-3062-BB5E-1C7F888748F7` | arm64e `ABF896B7-A4C3-33B6-8F71-49740F8E38E6` | root-bone target (Player+0x6C8 -> +0x10), enemy drop fire-window gated, self continuous |
@@ -3895,3 +3896,31 @@ Vector3 в +0x164 и зовёт `transform.set_position` на CCT-трансфо
   держится ли запись или игра откатывает её;
 - лог `[DOWN] active` больше не спамится 60 раз в секунду (только на смене
   тумблеров).
+
+## 2026-12-19 fix249 — «дергается, то захожу, то выталкивает»: CCT гасит запись
+
+Лог `BlackSword-log-20261219-112853.txt`:
+```
+11:24:03.573 capture self worldY=8.350 → пишем 7.450
+11:24:04.335 verify worldY=7.450            ← запись держится
+11:24:05.356 verify worldY=-16.092 base=-15.000 want=-15.900
+```
+Через секунду тело не просто вернулось наверх — его **выбросило вниз**, на
+−15 (пол «пустоты»), а наша логика перезахвата приняла −15 за новую базу и
+держала его там. Причина: трансформ сущности — это узел, которым двигает
+PhysicalCCT. Запись на 0.9 м внутрь геометрии даёт penetration, который солвер
+разрешает выбросом (вниз), а не подъёмом.
+
+Что сделано:
+- пока включён **Down Player**, у CCT сохраняются и обнуляются
+  `UseGravity` (0x48), `SolveMovementCollisions` (0x8D),
+  `ShouldDetectGroundHit` (0x94), а `Velocity.y` (0x17C) и кэш позиции
+  (0x164) пиннятся каждый тик. При выключении всё пишется обратно
+  (`[DOWN] cct parked gravity=… solve=… ground=…` / `[DOWN] cct restored`);
+- **враги остаются на кости** (0x748 → +0x10): у кости нет коллизии, солвер не
+  спорит, дрожания нет, модель уходит целиком на 0.9;
+- перезахват базы теперь только при движении **вверх** > 1.5 м (респавн,
+  телепорт). Выброс вниз базой больше не становится — это и уводило «в
+  глубину»;
+- в `verify` добавлены флаги CCT (`g= sc= gh=`), чтобы видеть, не сбрасывает
+  ли игра запаркованные значения.
