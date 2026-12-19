@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix248 | `releases/BlackSword-2026-12-19-fix248.ipa` (run 50463055333) | arm64 `E0E9EE10-B307-3214-8C96-0FC8D85041A8` | arm64e `F930A8AB-B14C-3452-A595-F8889924D52B` | down = entity transform + PhysicalCCT cache (+0x164), 0.9, verify log |
 | 2026-12-19 fix247 | `releases/BlackSword-2026-12-19-fix247.ipa` (run 50421720389) | arm64 `627D7A00-629C-34E2-B5CC-AB0930AD41DA` | arm64e `2504CF6E-B721-3212-B5F4-41C580DEC686` | down by the donor: root bone 0x748, fixed 0.45/1.0, restore polarity fixed, no slider |
 | 2026-12-19 downplayer-b | `releases/BlackSword-2026-12-19-downplayer-b.ipa` (run 50418983731) | arm64 `1485FA90-8E9C-3062-BB5E-1C7F888748F7` | arm64e `ABF896B7-A4C3-33B6-8F71-49740F8E38E6` | root-bone target (Player+0x6C8 -> +0x10), enemy drop fire-window gated, self continuous |
 | 2026-12-19 downplayer | `releases/BlackSword-2026-12-19-downplayer.ipa` (run 50418130139) | arm64 `E1D92F73-6DB1-38F3-91BF-4714EDA8EDFA` | arm64e `4C887E29-F12B-314D-B74A-40D15CD56B63` | Down Player / Down Enemy port (NoryxEngine OB55): one tick, two toggles + depth slider, restore on release |
@@ -3873,3 +3874,24 @@ Entity transform оставлен только как fallback, и лог `[DOWN
 - `renew.fireScale` добавлен в registerDefaults (@0.45).
 
 Сборка: run 50418983731 не считался, ниже — новый прогон.
+
+## 2026-12-19 fix248 — «модель пропадает, урон проходит»: цель записи = transform + CCT
+
+Лог `BlackSword-log-20261219-105830.txt` показал `src=bone self=1 localY=0.000
+worldY=8.350` — кость пишется, но кость это только скелет. Коллайдер/позиция
+персонажа живут на трансформе сущности, поэтому модель уходит под землю, а
+хитбоксы остаются на уровне земли: урон проходит, враги «наполовину» тонут.
+
+Noryx пишет `transform + 0x60` (world position) самого pawn. Наш эквивалент —
+`EntityCachedTransform` (pawn + 0x58). Дополнительно: `PhysicalCCT` кэширует
+позицию в `+0x164` (см. `PhysicalCCT.ForceSetPosition` @0x69fc238: пишет
+Vector3 в +0x164 и зовёт `transform.set_position` на CCT-трансформе +0x1C8),
+то есть CCT интегрирует движение от своего кэша. Поэтому пишем оба места:
+матрицу сущности и `cct+0x164+4`, иначе тик движения откатывает запись.
+
+- смещение 0.9 (как `downValue` у Noryx), для себя и для врагов;
+- restore возвращает и матрицу, и CCT-кэш (иначе CCT остаётся внизу);
+- раз в секунду `[DOWN] verify self worldY=… base=… want=…` — по нему видно,
+  держится ли запись или игра откатывает её;
+- лог `[DOWN] active` больше не спамится 60 раз в секунду (только на смене
+  тумблеров).
