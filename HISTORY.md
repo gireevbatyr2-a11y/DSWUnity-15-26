@@ -3765,6 +3765,7 @@ escape nor XPF is on the critical path. fix244: run 50331024065, arm64
 | 2026-12-20 fix245f | `releases/BlackSword-2026-12-20-fix245f.ipa` (run 50404187495) | arm64 `EE8FFFB4-B35E-315E-B472-60E51F26FBFB` | arm64e `6F75B07F-B798-3ABA-8FBE-27726C63D3F7` | safe shutdown runs the session stop first |
 | 2026-12-20 fix245g | `releases/BlackSword-2026-12-20-fix245g.ipa` (run 50405385727) | arm64 `A2C66262-7642-3681-8708-EC8BEE840382` | arm64e `EE9ED29A-8E31-34EA-BBFD-F8F0327EA53C` | wipe inventories removed; fire speed on the runtime rep item + [FPROBE] |
 | 2026-12-20 fix245h | `releases/BlackSword-2026-12-20-fix245h.ipa` (run 50406989114) | arm64 `D686F0ED-5EB9-3555-BED6-5D188BBC7B48` | arm64e `1967C281-C3C6-35AE-B6F6-4FF18A00B7F5` | fire speed on PlayerAttributes+0x260 (dump-verified); probe removed |
+| 2026-12-19 fix255 | `releases/BlackSword-2026-12-19-fix255-nodown.ipa` (run 50505581395) | arm64 `03F0B921-5B04-3707-8335-35F0B0AB04DA` | arm64e `E559C29B-81E0-36F9-824E-8518B11A2892` | Down Player/Enemy полностью удалён из проекта |
 | 2026-12-19 fix254 | `releases/BlackSword-2026-12-19-fix254.ipa` (run 50504424261) | arm64 `49BAD729-6B09-3D13-AAAC-45DE207DB8D7` | arm64e `4133F418-0584-3674-81F9-74A6134FF211` | down пишет позицию movement-state, поле определяется на месте |
 | 2026-12-19 fix253 | `releases/BlackSword-2026-12-19-fix253.ipa` (run 50497402105) | arm64 `F8753C28-BD01-3749-B247-1C91E7D973BB` | arm64e `C6B3520C-7E38-312F-B947-3610045896E4` | глубина 25 м + перепись полей позиции (поиск источника ресинка) |
 | 2026-12-19 fix252 | `releases/BlackSword-2026-12-19-fix252.ipa` (run 50474263236) | arm64 `06852065-1923-3252-9771-D652D0261C60` | arm64e `3B17EF9C-50CD-3186-A5D6-19AE8A733347` | глубокий спуск 120 м по entity transform + CCT, враги только в окне огня |
@@ -4069,3 +4070,25 @@ FF-бинарника — и оба оказались .NET-муляжами и�
 
 Лог `[DOWN] capture ... fields=N` и `[DOWN] verify ... f0=.. f1=.. f2=.. f3=..`
 показывают, сколько полей найдено и держатся ли они.
+
+## 2026-12-19 fix255 — Down Player/Enemy удалён из проекта
+
+По решению He фича снята целиком до появления рабочей схемы. Удалено:
+
+- блок Down в `Cofi/Core/FeatureController.mm` (запись позы, парковка CCT,
+  трансформ сущности, авто-поиск поля позиции) — 313 строк;
+- `renew.downPlayer` / `renew.downEnemy`: поля `FeatureState`, чтение
+  `NSUserDefaults`, дефолты, оба тумблера в Settings;
+- смещения, которые использовала только эта фича: `PlayerRootTF`,
+  `PhysicalCCTPosition`, `PhysicalCCTUseGravity`, `PhysicalCCTSolveCollisions`,
+  `PhysicalCCTDetectGroundHit`.
+
+Оставлено (используется другими системами): `IsPlayerKnockedDown`,
+`TryGetPlayerPhysXState` (ESP + silent aim), `PlayerPhysicalCCT`,
+`PhysicalCCTVelocity` (aim + silent aim), `EntityCachedTransform`.
+
+Сборка `releases/BlackSword-2026-12-19-fix255-nodown.ipa` (run 50505581395)
+прошла: arm64 `03F0B921-5B04-3707-8335-35F0B0AB04DA`,
+arm64e `E559C29B-81E0-36F9-824E-8518B11A2892`. Исходники, донорские ссылки и
+разборы остались в `HISTORY.md` и `docs/RESOURCES.md` — когда схема появится,
+начинаем не с нуля.
